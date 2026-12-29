@@ -1,0 +1,19 @@
+[package]
+name = "hark-overlay"
+description = "Hark's overlay: what Hark hears and does, at the top of the screen it acts on"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Built inside a checkout of an Olo release (tools/build-overlay), with
+# Olo's toolchain, cargo settings and lock file: the paths and versions
+# below are that workspace's.
+
+[[bin]]
+name = "hark-overlay"
+path = "src/main.rs"
+
+[dependencies]
+olo-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true

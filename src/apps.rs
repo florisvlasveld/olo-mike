@@ -97,3 +97,26 @@ fn parse(path: &Path) -> Option<App> {
     let name = name?;
     (!program.is_empty()).then_some(App { name, program })
 }
+
+/// The program of the app whose windows go by `app_id`: a GTK or Qt app's
+/// window is named for its desktop entry (`org.gnome.Calculator`), and
+/// Olo's Chrome, `olo-chrome`, has windows that go by `google-chrome`.
+/// Each entry is read once.
+pub fn program_of(app_id: &str) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    if let Some((bin, _)) = WINDOW_IDS.iter().find(|(_, id)| *id == app_id) {
+        return Some((*bin).to_owned());
+    }
+    static READ: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let read = READ.get_or_init(Default::default);
+    if let Some(known) = read.lock().ok()?.get(app_id) {
+        return known.clone();
+    }
+    let found = app_dirs().into_iter().find_map(|d| parse(&d.join(format!("{app_id}.desktop")))).and_then(|a| a.program.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_owned()));
+    read.lock().ok()?.insert(app_id.to_owned(), found.clone());
+    found
+}
+
+/// Olo's programs whose windows go by another app's id.
+const WINDOW_IDS: &[(&str, &str)] = &[("olo-chrome", "google-chrome")];

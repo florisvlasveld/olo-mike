@@ -157,7 +157,19 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                                 let json = serde_json::to_value(&action).unwrap_or(Value::Null);
                                 (fits(&json, &case.expect), json.to_string())
                             }
-                            Some(Ok(ToolCall::Done(m))) => (false, format!("done: {m}")),
+                            // The routing cases expect these: a question answered at once, work handed on.
+                            Some(Ok(ToolCall::Done(m))) => {
+                                let json = serde_json::json!({"do": "done", "message": m});
+                                (fits(&json, &case.expect), format!("done: {m}"))
+                            }
+                            Some(Ok(ToolCall::HandOff(h))) => {
+                                let json = serde_json::json!({"do": "hand_off", "kind": h.kind, "title": h.title, "task": h.task});
+                                (fits(&json, &case.expect), json.to_string())
+                            }
+                            Some(Ok(ToolCall::Steer(job, words))) => {
+                                let json = serde_json::json!({"do": "steer", "job": job, "words": words});
+                                (fits(&json, &case.expect), json.to_string())
+                            }
                             Some(Err(e)) => (false, format!("error: {e}")),
                             None => (false, format!("text: {}", first.text)),
                         };

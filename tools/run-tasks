@@ -1,0 +1,1078 @@
+#!/usr/bin/python3
+"""Hark's tasks of several steps, each done on an Agent Screen and checked.
+
+    tools/run-tasks [--models A,B,...] [--runs N] [--budget DOLLARS] [--only ID,...]
+                    [--screen NAME] [--timeout SECONDS] [--hark COMMAND] [--keep] [-v]
+    tools/run-tasks --solve [--only ID,...]   no model: each task's solution, done
+                                              through olo-screen, must fail the
+                                              task's check before and pass it after
+    tools/run-tasks --setup ID                the screen left at a task's start
+    tools/run-tasks --check ID                that task's check on the screen as it is
+    tools/run-tasks --list                    the tasks
+
+For each run, task and model (the models take turns on each task, so a slow
+minute of the service falls on all of them alike), the runner:
+
+1. ends the apps on the screen, starts the screen again, makes the demo
+   folder again with the task's files, and starts the task's apps, each with
+   settings, state, a cache and a Trash of the run's own, so they neither
+   touch the person's nor see an earlier run's (an app Hark starts itself,
+   and the screen's own desktop Tracker, still use the person's);
+2. runs `hark say SAID --screen NAME --model-only` with HARK_MODEL set,
+   XDG_STATE_HOME a new folder of the run's own (the journal entry Hark
+   writes there is this run's alone), stdin from /dev/null (Hark then holds
+   back anything risky, as with no one at a terminal) and a deadline;
+3. checks the result, and reads Hark's journal entry for its times, actions,
+   model calls and tokens.
+
+Every run's record goes to work/tasks-<unix time>.json. Model calls cost
+money: before each run the runner adds what that run may cost (the dearest
+run of that model so far, or a first guess) and stops if that would take the
+spend past --budget. The screen is stopped and started again for every run
+and its apps are ended: give the runner a screen of its own.
+"""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import stat
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HARK = ROOT / "target" / "release" / "hark"
+TASKS = ROOT / "tests" / "tasks" / "tasks.json"
+WORK = ROOT / "work"
+MODELS = "claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6"
+
+# Dollars per million tokens: input, output, cache read, cache write (five
+# minutes), as src/eval.rs has them (Anthropic's pricing page, 29 December
+# 2026). A model not listed is counted at the dearest prices below.
+PRICES = {
+    "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.50),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
+}
+UNLISTED_PRICES = (5.0, 25.0, 0.50, 6.25)
+# What one run of a task is expected to cost at most, before a run of that
+# model has been seen: up to nine calls, each reading the run so far, most of
+# it from the prompt cache.
+FIRST_GUESS = {"claude-opus-5-6": 0.25, "claude-sonnet-5-6": 0.12, "claude-haiku-5-5": 0.01}
+UNLISTED_GUESS = 0.30
+# How many runs in a row may end in an error with no tokens counted before
+# the runner stops: a key that is missing, a service that is down.
+MOST_ERRORS = 3
+
+CONDITIONS = {"path", "window", "widget", "menu", "journal", "said", "unchanged", "any"}
+
+
+class Stop(Exception):
+    """Ends the whole run, with why."""
+
+
+class Halt(Exception):
+    """Ends the runs early (the budget, errors in a row), the records kept."""
+
+
+# ---------------------------------------------------------------- the tasks
+
+
+def load_tasks(path):
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as e:
+        raise Stop(f"{path}: {e}")
+    tasks = data.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        raise Stop(f"{path}: no tasks")
+    seen = set()
+    for t in tasks:
+        where = f"{path}: task {t.get('id', '?')}"
+        for key, kind in [("id", str), ("said", str), ("start", list), ("files", dict), ("steps", int), ("check", list)]:
+            if not isinstance(t.get(key), kind):
+                raise Stop(f"{where}: {key} must be a {kind.__name__}")
+        if t["id"] in seen:
+            raise Stop(f"{where}: the id is used twice")
+        seen.add(t["id"])
+        if not t["start"] or not all(isinstance(a, list) and a and all(isinstance(s, str) for s in a) for a in t["start"]):
+            raise Stop(f"{where}: start must list apps, each a list of strings")
+        for rel in t["files"]:
+            if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+                raise Stop(f"{where}: file {rel!r} must be a path inside the demo folder")
+        for c in t["check"]:
+            check_condition(c, where)
+        for step in t.get("solution", []):
+            if not isinstance(step, list) or not step or not all(isinstance(s, str) for s in step):
+                raise Stop(f"{where}: each solution step must be a list of strings")
+    return tasks
+
+
+def check_condition(c, where):
+    if not isinstance(c, dict) or not (set(c) & CONDITIONS):
+        raise Stop(f"{where}: a condition must have one of {', '.join(sorted(CONDITIONS))}: {c!r}")
+    if "any" in c:
+        for sub in c["any"]:
+            check_condition(sub, where)
+    if "path" in c and not ({"exists", "is", "has", "lacks", "count", "matches"} & set(c)):
+        raise Stop(f"{where}: a path condition needs exists, is, has, lacks, count or matches: {c!r}")
+    for key in ("matches", "said"):
+        patterns = c.get(key, [])
+        for p in [patterns] if isinstance(patterns, str) else patterns:
+            try:
+                re.compile(p)
+            except re.error as e:
+                raise Stop(f"{where}: {p!r}: {e}")
+
+
+def pick(tasks, only):
+    if not only:
+        return tasks
+    wanted = [i.strip() for i in only.split(",") if i.strip()]
+    unknown = [i for i in wanted if i not in {t["id"] for t in tasks}]
+    if unknown:
+        raise Stop(f"no task {', '.join(unknown)} (tools/run-tasks --list names them)")
+    return [t for t in tasks if t["id"] in wanted]
+
+
+# ------------------------------------------------------------ the screen
+
+
+def olo_screen(*args, timeout=30, check=True, env=None, cwd=None):
+    """Runs `olo-screen ARGS`; its output, or Stop with what it said."""
+    try:
+        p = subprocess.run(["olo-screen", *args], capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"olo-screen {' '.join(args[:2])} didn't answer in {timeout} s")
+    if "is controlling screen" in p.stderr:
+        raise Stop(f"the person has taken control of the screen ({p.stderr.strip()}); wait for them to hand it back")
+    if check and p.returncode != 0:
+        raise Stop(f"olo-screen {' '.join(args[:2])}: {p.stderr.strip() or 'failed'}")
+    return p
+
+
+def as_json(p):
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        raise Stop(f"olo-screen {' '.join(p.args[1:3])} printed no JSON: {p.stdout[:200]!r}")
+
+
+def screen_entry(name):
+    for s in as_json(olo_screen("list")):
+        if s.get("name") == name:
+            return s
+    return None
+
+
+def proc_parent(pid):
+    try:
+        text = Path(f"/proc/{pid}/stat").read_text()
+        return int(text[text.rindex(")") + 2 :].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def my_ancestors():
+    out, pid = set(), os.getpid()
+    while pid and pid > 1 and pid not in out:
+        out.add(pid)
+        pid = proc_parent(pid)
+    return out
+
+
+def screen_processes(name):
+    """This account's processes started on screen NAME: (pid, parent, name)."""
+    mark = f"OLO_SCREEN={name}".encode()
+    out = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != os.getuid():
+                continue
+            if mark not in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0"):
+                continue
+            comm = Path(f"/proc/{pid}/comm").read_text().strip()
+        except OSError:
+            continue
+        out.append((pid, proc_parent(pid), comm))
+    return out
+
+
+def end_processes(name, keep_session):
+    """Ends at once (SIGKILL, so none writes settings or unsaved work as it
+    goes) what was started on screen NAME: with keep_session, all but the
+    session and what it started itself."""
+    session = (screen_entry(name) or {}).get("pid") if keep_session else None
+    spare = my_ancestors()
+    ended = []
+    for pid, parent, comm in screen_processes(name):
+        if pid in spare or (session and (pid == session or parent == session)):
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL)
+            ended.append(comm)
+        except OSError:
+            pass
+    return ended
+
+
+def wait_gone(pid, seconds):
+    until = time.monotonic() + seconds
+    while Path(f"/proc/{pid}").exists() and time.monotonic() < until:
+        time.sleep(0.05)
+    return not Path(f"/proc/{pid}").exists()
+
+
+def restart_screen(name):
+    """The screen started again with nothing on it but its own desktop."""
+    entry = screen_entry(name)
+    if entry and entry.get("state") == "running":
+        end_processes(name, keep_session=True)
+        olo_screen("stop", name)
+        if entry.get("pid") and not wait_gone(entry["pid"], 10):
+            raise Stop(f"screen {name}'s session (pid {entry['pid']}) is still there 10 s after it was stopped")
+    end_processes(name, keep_session=False)
+    olo_screen("start", name)
+    until = time.monotonic() + 10
+    while True:
+        entry = screen_entry(name)
+        if entry and entry.get("state") == "running" and olo_screen("windows", name, check=False).returncode == 0:
+            return entry
+        if time.monotonic() > until:
+            raise Stop(f"screen {name} isn't running 10 s after it was started")
+        time.sleep(0.1)
+
+
+def stop_screen(name):
+    try:
+        entry = screen_entry(name)
+        if entry and entry.get("state") == "running":
+            end_processes(name, keep_session=True)
+            olo_screen("stop", name, check=False)
+            if entry.get("pid"):
+                wait_gone(entry["pid"], 10)
+        end_processes(name, keep_session=False)
+    except Stop as e:
+        print(f"screen {name} not stopped: {e}", file=sys.stderr)
+
+
+def windows(screen):
+    return as_json(olo_screen("windows", screen))
+
+
+def windows_of(screen, app):
+    return [w for w in windows(screen) if w.get("app_id") == app]
+
+
+def app_id(program):
+    base = os.path.basename(program)
+    return "olo." + base[4:] if base.startswith("olo-") else base
+
+
+# ------------------------------------------------------- demo and run folders
+
+
+def demo_path(text):
+    """The demo folder, which is removed and made again for each run: only a
+    folder of this account's directly under /var/tmp, named hark-…"""
+    p = Path(text)
+    if not p.is_absolute() or p.parent != Path("/var/tmp") or not p.name.startswith("hark-"):
+        raise Stop(f"--demo {text}: the demo folder is removed for each run, so it must be /var/tmp/hark-<something>")
+    return p
+
+
+def remove_owned(p):
+    """Removes folder P, which must be this account's own and no link."""
+    try:
+        st = os.lstat(p)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise Stop(f"{p} isn't a folder of this account's own: not removing it")
+    shutil.rmtree(p)
+
+
+def filler(size):
+    line = "Plain text for a Hark task, a line of it.\n"
+    return (line * (size // len(line) + 1))[:size]
+
+
+def make_demo(demo, files):
+    remove_owned(demo)
+    demo.mkdir(mode=0o755)
+    for rel, content in files.items():
+        target = demo / rel
+        if rel.endswith("/"):
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, dict):
+            content = filler(int(content.get("size", 0)))
+        target.write_text(content)
+
+
+def runs_root(screen):
+    return Path("/var/tmp") / f"hark-runs-{screen}"
+
+
+def new_run_dir(screen, label):
+    root = runs_root(screen)
+    root.mkdir(mode=0o700, exist_ok=True)
+    if os.lstat(root).st_uid != os.getuid() or root.is_symlink():
+        raise Stop(f"{root} isn't this account's own")
+    d = Path(tempfile.mkdtemp(prefix=f"{label}-", dir=root))
+    for sub in ("state", "config", "data", "cache"):
+        (d / sub).mkdir(mode=0o700)
+    return d
+
+
+def clear_runs(screen, keep=(), root_too=False):
+    """Removes the run folders under the screen's root but those in KEEP
+    (with root_too, the root as well once empty). Only once no app on the
+    screen can be using them."""
+    root = runs_root(screen)
+    if not root.is_dir():
+        return
+    for d in root.iterdir():
+        if d.is_dir() and not d.is_symlink() and d not in keep:
+            remove_owned(d)
+    saved = root / "setup.json"
+    try:
+        if Path(json.loads(saved.read_text()).get("run_dir", "")) not in keep:
+            saved.unlink()
+    except (OSError, ValueError):
+        pass
+    if root_too:
+        try:
+            root.rmdir()
+        except OSError:
+            pass
+
+
+def app_env(run_dir, program):
+    """What a task's app runs with: its settings, state, data (its Trash),
+    cache and shell history in the run's own folder. Tracker starts as a copy
+    of its own, beside the screen's desktop Tracker, which keeps the person's."""
+    env = [f"XDG_CONFIG_HOME={run_dir}/config", f"XDG_STATE_HOME={run_dir}/state", f"XDG_DATA_HOME={run_dir}/data", f"XDG_CACHE_HOME={run_dir}/cache", f"HISTFILE={run_dir}/shell_history"]
+    if os.path.basename(program) == "olo-tracker":
+        env.insert(0, "OLO_NEW_INSTANCE=1")
+    return env
+
+
+# ------------------------------------------------------------- setting up
+
+
+def set_up(task, screen, demo, run_dir, keep=False):
+    """The screen as the task starts. Returns what it was like then (for the
+    `unchanged` conditions), or Stop. Earlier runs' folders are removed,
+    unless KEEP."""
+    restart_screen(screen)
+    # (No app is left to write in an earlier run's folders now.)
+    if not keep:
+        clear_runs(screen, keep={run_dir})
+    make_demo(demo, task["files"])
+    env_program = shutil.which("env") or "/usr/bin/env"
+    for argv in task["start"]:
+        argv = [a.replace("{demo}", str(demo)) for a in argv]
+        p = olo_screen("run", screen, "--", env_program, *app_env(run_dir, argv[0]), *argv, cwd=str(demo), timeout=30)
+        shown = (as_json(p).get("after") or {}).get("window") or {}
+        if shown.get("app_id") != app_id(argv[0]):
+            olo_screen("wait", screen, "--idle", "--timeout", "5000", check=False)
+            if not windows_of(screen, app_id(argv[0])):
+                raise Stop(f"{argv[0]} showed no window")
+    olo_screen("wait", screen, "--idle", "--timeout", "5000", check=False)
+    front = app_id(task["start"][-1][0])
+    focused = [w for w in windows(screen) if w.get("focused")]
+    if not focused or focused[0].get("app_id") != front:
+        mine = windows_of(screen, front)
+        if not mine:
+            raise Stop(f"no {front} window to put in front")
+        olo_screen("focus", screen, "--window", str(mine[-1]["id"]))
+    return snapshot(task, screen, demo)
+
+
+def files_now(demo):
+    out = {}
+    for base, dirs, names in os.walk(demo):
+        for d in dirs:
+            out[os.path.relpath(os.path.join(base, d), demo) + "/"] = "folder"
+        for n in names:
+            p = os.path.join(base, n)
+            try:
+                out[os.path.relpath(p, demo)] = hashlib.sha256(Path(p).read_bytes()).hexdigest()[:16]
+            except OSError as e:
+                out[os.path.relpath(p, demo)] = f"unreadable: {e.strerror}"
+    return out
+
+
+def checked_commands(screen, app):
+    found = windows_of(screen, app)
+    if not found:
+        return None
+    p = olo_screen("menus", screen, "--window", str(found[0]["id"]), check=False)
+    if p.returncode != 0:
+        return None
+    return sorted(e["command"] for e in as_json(p).get("entries", []) if e.get("checked"))
+
+
+def snapshot(task, screen, demo):
+    apps = sorted({c.get("app") for c in flatten(task["check"]) if c.get("unchanged") == "menus"})
+    return {
+        "files": files_now(demo),
+        "windows": sorted([w.get("app_id", ""), w.get("title", "")] for w in windows(screen)),
+        "menus": {app: checked_commands(screen, app) for app in apps},
+    }
+
+
+def flatten(conditions):
+    for c in conditions:
+        yield c
+        yield from flatten(c.get("any", []))
+
+
+# ---------------------------------------------------------------- checking
+
+
+def same(want, got):
+    """A text starting with ~: got holds it, in any case. Else: equal."""
+    if isinstance(want, str) and want.startswith("~"):
+        return got is not None and want[1:].lower() in str(got).lower()
+    return want == got
+
+
+def cut(text, n=90):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def judge(c, cx):
+    """Whether condition C holds: True, False, or None when it can't be
+    judged (a condition on Hark's journal with no Hark run), and what was seen."""
+    if "any" in c:
+        results = [judge(sub, cx) for sub in c["any"]]
+        if any(ok for ok, _ in results):
+            return True, "one holds"
+        if all(ok is None for ok, _ in results):
+            return None, "not judged"
+        return False, " or ".join(dict.fromkeys(saw for ok, saw in results if ok is False))
+    if "path" in c:
+        return judge_path(c, cx["demo"] / c["path"], c["path"])
+    if "window" in c:
+        want = c["window"]
+        found = windows_of(cx["screen"], want["app"])
+        if any(same(want.get("title"), w.get("title")) for w in found):
+            return True, ""
+        titles = ", ".join(f"“{w.get('title')}”" for w in found) or "none"
+        return False, f"no {want['app']} window titled “{want.get('title')}” (there: {titles})"
+    if "widget" in c:
+        return judge_widget(c["widget"], cx["screen"])
+    if "menu" in c:
+        want = c["menu"]
+        found = windows_of(cx["screen"], want["app"])
+        if not found:
+            return False, f"no {want['app']} window"
+        for w in found:
+            p = olo_screen("menus", cx["screen"], "--window", str(w["id"]), check=False)
+            if p.returncode != 0:
+                continue
+            entries = [e for e in as_json(p).get("entries", []) if e.get("command") == want["command"]]
+            if entries:
+                on = bool(entries[0].get("checked"))
+                if on == want.get("checked", True):
+                    return True, ""
+                return False, f"{want['command']} is {'checked' if on else 'not checked'}"
+        return False, f"{want['app']} has no menu command {want['command']}"
+    if "journal" in c:
+        j = cx.get("journal")
+        if j is None:
+            return (None if not cx.get("judge_journal") else False), "no journal entry"
+        want = c["journal"]
+        if "path" in want and not same(want["path"], j.get("path")):
+            return False, f"the journal's path is {j.get('path')}"
+        if "action" in want and not any(same(want["action"], a) for a in j.get("actions", [])):
+            return False, f"no action like “{want['action'].lstrip('~')}” in {cut(j.get('actions'))}"
+        return True, ""
+    if "said" in c:
+        j = cx.get("journal")
+        if j is None:
+            return (None if not cx.get("judge_journal") else False), "no journal entry"
+        said = j.get("model_said") or ""
+        if said and re.search(c["said"], said, re.I):
+            return True, ""
+        return False, f"the model said: “{cut(said)}”" if said else "the model said nothing at the end"
+    if "unchanged" in c:
+        return judge_unchanged(c, cx)
+    return False, f"a condition the runner doesn't know: {c!r}"
+
+
+def judge_path(c, p, rel):
+    if "exists" in c:
+        if p.exists() != c["exists"]:
+            return False, f"{rel} is {'there' if p.exists() else 'missing'}{near(p) if not p.exists() else ''}"
+        if not c["exists"]:
+            return True, ""
+    if not p.exists():
+        return False, f"{rel} is missing{near(p)}"
+    if c.get("is") == "folder" and not p.is_dir():
+        return False, f"{rel} isn't a folder"
+    if c.get("is") == "file" and not p.is_file():
+        return False, f"{rel} isn't a file"
+    if not ({"has", "lacks", "count", "matches"} & set(c)):
+        return True, ""
+    if not p.is_file():
+        return False, f"{rel} isn't a file"
+    text = p.read_text(errors="replace")
+    low = text.lower()
+    for t in c.get("has", []):
+        if t.lower() not in low:
+            return False, f"{rel} has no “{t}”: “{cut(text, 120)}”"
+    for t in c.get("lacks", []):
+        if t.lower() in low:
+            return False, f"{rel} still has “{t}”"
+    for t, n in c.get("count", {}).items():
+        if low.count(t.lower()) != n:
+            return False, f"{rel} has “{t}” {low.count(t.lower())} times, not {n}"
+    for pattern in c.get("matches", []):
+        if not re.search(pattern, text, re.I | re.M):
+            return False, f"{rel} doesn't match {pattern}: “{cut(text, 120)}”"
+    return True, ""
+
+
+def near(p):
+    """What is beside a missing path, for the report."""
+    try:
+        names = sorted(os.listdir(p.parent))
+    except OSError:
+        return ""
+    return f" (beside it: {', '.join(names[:8])}{', …' if len(names) > 8 else ''})"
+
+
+def judge_widget(want, screen):
+    found = windows_of(screen, want["app"])
+    if not found:
+        return False, f"no {want['app']} window"
+    keys = [k for k in ("role", "name", "value") if k in want]
+    alike = []
+    for w in found:
+        p = olo_screen("tree", screen, "--window", str(w["id"]), "--json", check=False)
+        if p.returncode != 0:
+            continue
+        for tree in as_json(p):
+            for n in tree.get("nodes", []):
+                if all(same(want[k], n.get(k)) for k in keys):
+                    return True, ""
+                if n.get("role") == want.get("role") and same(want.get("name"), n.get("name")):
+                    alike.append(n.get("value"))
+    what = " ".join(f"{k}={want[k]!r}" for k in keys)
+    if alike:
+        return False, f"{want.get('role')} “{want.get('name')}” is {', '.join(repr(v) for v in alike[:3])}, not {want.get('value')!r}"
+    return False, f"no widget with {what}"
+
+
+def judge_unchanged(c, cx):
+    start = cx.get("start") or {}
+    what = c["unchanged"]
+    if what == "files":
+        before, now = start.get("files", {}), files_now(cx["demo"])
+        if before == now:
+            return True, ""
+        added = sorted(set(now) - set(before))
+        gone = sorted(set(before) - set(now))
+        changed = sorted(k for k in set(now) & set(before) if now[k] != before[k])
+        parts = [f"{label} {', '.join(names[:4])}" for label, names in (("added", added), ("removed", gone), ("changed", changed)) if names]
+        return False, "files " + "; ".join(parts)
+    if what == "windows":
+        now = sorted([w.get("app_id", ""), w.get("title", "")] for w in windows(cx["screen"]))
+        if now == start.get("windows"):
+            return True, ""
+        return False, f"windows now {', '.join(f'{a} “{t}”' for a, t in now) or 'none'}"
+    if what == "menus":
+        app = c.get("app")
+        now = checked_commands(cx["screen"], app)
+        if now == (start.get("menus") or {}).get(app):
+            return True, ""
+        return False, f"{app}'s checked commands now {', '.join(now or []) or 'none'}"
+    return False, f"unchanged {what!r} isn't known"
+
+
+def check(task, cx):
+    """Every condition judged: (passed, [results]). Passed is None when it
+    held as far as it could be judged."""
+    results = []
+    for c in task["check"]:
+        try:
+            ok, saw = judge(c, cx)
+        except Stop as e:
+            ok, saw = False, str(e)
+        results.append({"condition": c, "ok": ok, "saw": saw})
+    if any(r["ok"] is False for r in results):
+        return False, results
+    return (None if any(r["ok"] is None for r in results) else True), results
+
+
+def failures(results):
+    saw = [r["saw"] for r in results if r["ok"] is False]
+    return "; ".join(dict.fromkeys(saw))
+
+
+# ------------------------------------------------------------------ Hark
+
+
+def read_journal(run_dir):
+    p = run_dir / "state" / "hark" / "commands.jsonl"
+    try:
+        lines = [l for l in p.read_text().splitlines() if l.strip()]
+    except OSError:
+        return None
+    if not lines:
+        return None
+    try:
+        return json.loads(lines[-1])
+    except ValueError:
+        return {"error": f"the journal's last line isn't JSON: {lines[-1][:200]}"}
+
+
+def run_hark(hark, said, screen, model, run_dir, demo, timeout, extra=("--model-only",)):
+    env = dict(os.environ)
+    env["XDG_STATE_HOME"] = str(run_dir / "state")
+    # Apps Hark starts itself get the run's settings, not the person's;
+    # Hark finds its key in the person's folder through HARK_CONFIG_HOME.
+    env["HARK_CONFIG_HOME"] = os.environ.get("HARK_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    env["XDG_CONFIG_HOME"] = str(run_dir / "config")
+    env["XDG_CACHE_HOME"] = str(run_dir / "cache")
+    env["HISTFILE"] = str(run_dir / "shell_history")
+    if model:
+        env["HARK_MODEL"] = model
+    argv = [*hark, "say", said, "--screen", screen, *extra]
+    began = time.monotonic()
+    try:
+        p = subprocess.Popen(argv, cwd=str(demo), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    except OSError as e:
+        raise Stop(f"{argv[0]}: {e}")
+    timed_out = False
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except KeyboardInterrupt:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        raise
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+            try:
+                os.killpg(p.pid, sig)
+            except OSError:
+                pass
+            try:
+                out, err = p.communicate(timeout=grace)
+                break
+            except subprocess.TimeoutExpired:
+                out, err = "", ""
+    return {
+        "argv": argv,
+        "exit": p.returncode,
+        "timed_out": timed_out,
+        "wall_ms": int((time.monotonic() - began) * 1000),
+        "stdout": (out or "")[-20000:],
+        "stderr": (err or "")[-5000:],
+    }
+
+
+def cost_of(model, tokens):
+    i, o, r, w = PRICES.get(model, UNLISTED_PRICES)
+    return (tokens.get("input", 0) * i + tokens.get("output", 0) * o + tokens.get("cache_read", 0) * r + tokens.get("cache_write", 0) * w) / 1e6
+
+
+def guess(model, dearest):
+    return max(FIRST_GUESS.get(model, UNLISTED_GUESS), dearest.get(model, 0.0))
+
+
+# --------------------------------------------------------------- reporting
+
+
+def seconds(ms):
+    return "    -  " if ms is None else f"{ms / 1000:5.1f} s"
+
+
+def line(r, width):
+    if r.get("setup_error"):
+        return f"! {r['model']:<{width[0]}} {r['task']:<{width[1]}} not set up: {r['setup_error']}"
+    mark = "✓" if r["passed"] else "✗"
+    cost = f"${r['cost']:.4f}{'?' if r['cost_estimated'] else ' '}"
+    s = (
+        f"{mark} {r['model']:<{width[0]}} {r['task']:<{width[1]}} first {seconds(r['ms_first'] if r['actions'] else None)}  total {'>' if r.get('total_cut_off') else ' '}{seconds(r['ms_total'])}"
+        f"  {r['actions']:>2} actions  {r['calls']:>2} calls  {cost}"
+    )
+    if not r["passed"]:
+        s += f"  {r['why']}"
+    return s
+
+
+def middle(values):
+    values = [v for v in values if v is not None]
+    return statistics.median(values) if values else None
+
+
+def tables(records, models, tasks):
+    done = [r for r in records if not r.get("setup_error")]
+    out = ["| Model | Passed | Middle total | Slowest total | Middle to first action | Cost |", "| --- | --- | --- | --- | --- | --- |"]
+    for m in models:
+        mine = [r for r in done if r["model"] == m]
+        if not mine:
+            continue
+        passed = sum(1 for r in mine if r["passed"])
+        totals = [r["ms_total"] for r in mine if r["ms_total"] is not None]
+        firsts = [r["ms_first"] for r in mine if r["ms_first"] is not None and r["actions"]]
+        dollars = sum(r["cost"] for r in mine)
+        estimated = any(r["cost_estimated"] for r in mine)
+        cut_off = sum(1 for r in mine if r.get("total_cut_off"))
+        slowest = fmt_s(max(totals) if totals else None) + (f" ({cut_off} killed)" if cut_off else "")
+        out.append(
+            f"| {m} | {passed} of {len(mine)} | {fmt_s(middle(totals))} | {slowest} | {fmt_s(middle(firsts))} | ${dollars:.3f}{' (some estimated)' if estimated else ''} |"
+        )
+    out += ["", "| Task | Kind | Steps | " + " | ".join(models) + " |", "| --- | --- | --- | " + " | ".join("---" for _ in models) + " |"]
+    for t in tasks:
+        cells = []
+        for m in models:
+            mine = [r for r in done if r["model"] == m and r["task"] == t["id"]]
+            if not mine:
+                cells.append("")
+                continue
+            passed = sum(1 for r in mine if r["passed"])
+            cells.append(f"{passed}/{len(mine)}, {fmt_s(middle([r['ms_total'] for r in mine]))}")
+        out.append(f"| {t['id']} | {t.get('kind', '')} | {t['steps']} | " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def fmt_s(ms):
+    return "-" if ms is None else f"{ms / 1000:.1f} s"
+
+
+def provenance(hark):
+    info = {"hark": hark}
+    if hark and Path(hark[0]).exists():
+        st = Path(hark[0]).stat()
+        info["hark_built"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+    try:
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--", "src"], capture_output=True, text=True, timeout=10).stdout.strip()
+        info["commit"] = head + (" with changes in src" if dirty else "")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return info
+
+
+def write_records(path, meta, records):
+    WORK.mkdir(exist_ok=True)
+    tmp = path.with_suffix(".json.new")
+    tmp.write_text(json.dumps({**meta, "records": records}, indent=2, ensure_ascii=False))
+    tmp.replace(path)
+
+
+# ------------------------------------------------------------------ modes
+
+
+def lock(screen):
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    f = open(runtime / f"hark-run-tasks-{screen}.lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise Stop(f"another tools/run-tasks is using screen {screen}")
+    return f
+
+
+def run_all(args, tasks):
+    hark = shlex.split(args.hark) if args.hark else [str(HARK)]
+    if not args.hark and not os.access(HARK, os.X_OK):
+        raise Stop(f"{HARK} isn't built (cargo build --release)")
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    for m in models:
+        if m not in PRICES:
+            print(f"(no prices known for {m}: counted at ${UNLISTED_PRICES[0]:g} and ${UNLISTED_PRICES[1]:g} per million tokens in and out)")
+    stamp = int(time.time())
+    out = WORK / f"tasks-{stamp}.json"
+    meta = {
+        "started": stamp,
+        "models": models,
+        "runs": args.runs,
+        "budget": args.budget,
+        "screen": args.screen,
+        "demo": str(args.demo),
+        "timeout_s": args.timeout,
+        "tasks": [{k: t[k] for k in ("id", "kind", "said", "steps") if k in t} for t in tasks],
+        "hark_env": {k: os.environ[k] for k in ("HARK_EFFORT", "HARK_THINKING") if os.environ.get(k)},
+        **provenance(hark),
+    }
+    print(
+        f"{len(tasks)} task{'s' if len(tasks) > 1 else ''} × {len(models)} model{'s' if len(models) > 1 else ''} × {args.runs} run{'s' if args.runs > 1 else ''}"
+        f" on screen {args.screen}, at most ${args.budget:.2f}; records in {out.relative_to(ROOT)}"
+    )
+    width = (max(len(m) for m in models), max(len(t["id"]) for t in tasks))
+    records, spent, dearest, errors_in_a_row = [], 0.0, {}, 0
+    stopped = None
+    try:
+        for run in range(1, args.runs + 1):
+            for task in tasks:
+                for model in models:
+                    if spent + guess(model, dearest) > args.budget:
+                        stopped = f"stopped before the spend could pass ${args.budget:.2f}: ${spent:.3f} spent, and a run of {model} may cost ${guess(model, dearest):.3f}"
+                        raise Halt
+                    r = one_run(args, hark, task, model, run)
+                    records.append(r)
+                    if not r.get("setup_error"):
+                        spent += r["cost"]
+                        dearest[model] = max(dearest.get(model, 0.0), r["cost"])
+                        broke = not r["hark"]["timed_out"] and (r["journal"] is None or (r["journal"].get("error") and not r["journal"].get("tokens")))
+                        errors_in_a_row = errors_in_a_row + 1 if broke else 0
+                    print(line(r, width), flush=True)
+                    if args.verbose and r.get("hark"):
+                        print("\n".join("    " + l for l in (r["hark"]["stdout"] + r["hark"]["stderr"]).splitlines()), flush=True)
+                    write_records(out, {**meta, "spent": spent, "stopped": stopped}, records)
+                    if errors_in_a_row >= MOST_ERRORS:
+                        why = (r["journal"] or {}).get("error") or r["why"]
+                        stopped = f"stopped: {MOST_ERRORS} runs in a row ended with no tokens counted (the last: {cut(why, 160)})"
+                        raise Halt
+    except Halt:
+        pass
+    except KeyboardInterrupt:
+        stopped = "stopped (Ctrl+C or SIGTERM)"
+    finally:
+        write_records(out, {**meta, "spent": spent, "stopped": stopped}, records)
+        stop_screen(args.screen)
+        if not args.keep:
+            clear_runs(args.screen, root_too=True)
+            remove_owned(args.demo)
+    if stopped:
+        print(stopped)
+    print()
+    print(tables(records, models, tasks))
+    print(f"\nspent ${spent:.3f}{' (some estimated: runs with no tokens counted)' if any(r.get('cost_estimated') for r in records) else ''}")
+    print(f"each run: {out.relative_to(ROOT)}")
+    if args.keep:
+        print(f"kept: each run's settings, state and journal in {runs_root(args.screen)}, the last demo folder in {args.demo}")
+
+
+def one_run(args, hark, task, model, run):
+    r = {"run": run, "task": task["id"], "model": model, "at": int(time.time()), "passed": False, "setup_error": None}
+    run_dir = new_run_dir(args.screen, f"{task['id']}-{model}")
+    r["run_dir"] = str(run_dir)
+    try:
+        start = set_up(task, args.screen, args.demo, run_dir, keep=args.keep)
+        cx = {"demo": args.demo, "screen": args.screen, "start": start, "journal": None, "judge_journal": True}
+        already, results = check(task, cx)
+        if already:
+            raise Stop(f"its check passes before anything was done ({failures(results) or 'every condition holds'})")
+    except Stop as e:
+        if "taken control" in str(e):
+            raise
+        r["setup_error"] = str(e)
+        return r
+    h = run_hark(hark, task["said"], args.screen, model, run_dir, args.demo, args.timeout)
+    j = read_journal(run_dir)
+    olo_screen("wait", args.screen, "--idle", "--timeout", "3000", check=False)
+    cx["journal"] = j
+    passed, results = check(task, cx)
+    r["passed"] = bool(passed)
+    r["check"] = results
+    r["hark"] = h
+    r["journal"] = j
+    ms = (j or {}).get("ms") or {}
+    r["ms_first"] = ms.get("to_first_action") if j else None
+    r["ms_total"] = (j or {}).get("ms_total")
+    r["total_cut_off"] = j is None and h["timed_out"]
+    if r["total_cut_off"]:
+        r["ms_total"] = h["wall_ms"]
+    r["actions"] = len((j or {}).get("actions") or [])
+    r["calls"] = len((j or {}).get("model_ms") or [])
+    tokens = (j or {}).get("tokens")
+    if tokens:
+        r["cost"], r["cost_estimated"] = cost_of(model, tokens), False
+    elif j is not None and not j.get("error") and not j.get("model_ms"):
+        r["cost"], r["cost_estimated"] = 0.0, False
+    else:
+        # Hark ended before it wrote down the tokens (killed at the deadline,
+        # an error): counted at the most such a run is expected to cost.
+        r["cost"], r["cost_estimated"] = guess(model, {}), True
+    why = []
+    if h["timed_out"]:
+        why.append(f"killed after {args.timeout} s")
+    elif j is None:
+        why.append(f"no journal entry (exit {h['exit']}: {cut(h['stderr'] or h['stdout'], 120)})")
+    if j and j.get("error"):
+        why.append(f"Hark: {cut(j['error'], 120)}")
+    if not passed:
+        why.append(failures(results))
+    r["why"] = "; ".join(w for w in why if w)
+    return r
+
+
+def solve(args, tasks):
+    """Each task's solution done through olo-screen, no model: the check must
+    fail at the start and pass after it."""
+    width = max(len(t["id"]) for t in tasks)
+    bad = 0
+    try:
+        for task in tasks:
+            run_dir = new_run_dir(args.screen, f"{task['id']}-solve")
+            try:
+                start = set_up(task, args.screen, args.demo, run_dir, keep=args.keep)
+            except Stop as e:
+                if "taken control" in str(e):
+                    raise
+                print(f"! {task['id']:<{width}} not set up: {e}")
+                bad += 1
+                continue
+            cx = {"demo": args.demo, "screen": args.screen, "start": start, "journal": None, "judge_journal": True}
+            before, before_results = check(task, cx)
+            journal, trouble = None, None
+            for step in task.get("solution", []):
+                try:
+                    journal = do_step(step, args, run_dir) or journal
+                except Stop as e:
+                    trouble = f"step {' '.join(step)}: {e}"
+                    break
+            olo_screen("wait", args.screen, "--idle", "--timeout", "3000", check=False)
+            cx.update(journal=journal, judge_journal=journal is not None)
+            after, results = check(task, cx)
+            unjudged = [r for r in results if r["ok"] is None]
+            ok = before is False and after is not False and not trouble
+            bad += not ok
+            note = []
+            if before is not False:
+                note.append("its check passes before anything was done")
+            if trouble:
+                note.append(trouble)
+            if after is False:
+                note.append(f"after: {failures(results)}")
+            if unjudged:
+                note.append(f"not judged without a model: {', '.join(next(iter(set(r['condition']) & CONDITIONS)) for r in unjudged)}")
+            said_before = f"fails before ({cut(failures(before_results), 70)})" if before is False else "PASSES BEFORE"
+            said_after = "passes after" if after else "FAILS AFTER" if after is False else "passes after, as far as judged"
+            print(f"{'✓' if ok else '✗'} {task['id']:<{width}} {said_before}, {said_after}{'; ' + '; '.join(note) if note else ''}", flush=True)
+    finally:
+        stop_screen(args.screen)
+        if not args.keep:
+            clear_runs(args.screen, root_too=True)
+            remove_owned(args.demo)
+    if bad:
+        raise Stop(f"{bad} of {len(tasks)} tasks didn't solve as they should")
+
+
+def do_step(step, args, run_dir):
+    verb, rest = step[0], step[1:]
+    if verb == "focus-app":
+        found = windows_of(args.screen, rest[0])
+        if not found:
+            raise Stop(f"no {rest[0]} window")
+        olo_screen("focus", args.screen, "--window", str(found[-1]["id"]))
+        return None
+    if verb == "hark":
+        if not os.access(HARK, os.X_OK):
+            raise Stop(f"{HARK} isn't built")
+        h = run_hark([str(HARK)], rest[0], args.screen, None, run_dir, args.demo, 30, extra=("--fast-only", "--dry-run"))
+        if h["exit"] != 0:
+            raise Stop(f"hark: {cut(h['stderr'] or h['stdout'])}")
+        return read_journal(run_dir)
+    olo_screen(verb, args.screen, *rest)
+    return None
+
+
+def setup_only(args, task):
+    run_dir = new_run_dir(args.screen, f"{task['id']}-setup")
+    start = set_up(task, args.screen, args.demo, run_dir)
+    (runs_root(args.screen) / "setup.json").write_text(json.dumps({"task": task["id"], "run_dir": str(run_dir), "demo": str(args.demo), "start": start}, indent=2))
+    said = shlex.quote(task["said"])
+    print(f"Screen {args.screen} is at the start of {task['id']} (watch it: olo-screen watch {args.screen}).")
+    print(f"Said: {task['said']}")
+    print(f"To have Hark do it (a model costs money):\n  cd {args.demo} && XDG_STATE_HOME={run_dir}/state HARK_MODEL=claude-haiku-5-5 {HARK} say {said} --screen {args.screen} --model-only < /dev/null")
+    print(f"Then: tools/run-tasks --check {task['id']}{'' if args.screen == 'hark-tasks' else ' --screen ' + args.screen}")
+
+
+def check_only(args, task):
+    saved = runs_root(args.screen) / "setup.json"
+    try:
+        setup = json.loads(saved.read_text())
+    except (OSError, ValueError):
+        raise Stop(f"nothing set up on {args.screen}: run tools/run-tasks --setup {task['id']} first")
+    if setup.get("task") != task["id"]:
+        raise Stop(f"the screen was set up for {setup.get('task')}, not {task['id']}")
+    journal = read_journal(Path(setup["run_dir"]))
+    cx = {"demo": Path(setup["demo"]), "screen": args.screen, "start": setup["start"], "journal": journal, "judge_journal": journal is not None}
+    passed, results = check(task, cx)
+    for r in results:
+        print(f"{'✓' if r['ok'] else '?' if r['ok'] is None else '✗'} {json.dumps(r['condition'], ensure_ascii=False)}{'  ' + r['saw'] if r['ok'] is not True and r['saw'] else ''}")
+    print("passes" if passed else "fails" if passed is False else "passes as far as judged (no journal entry)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Hark's tasks of several steps, done on an Agent Screen and checked.", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 2)[2])
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--solve", action="store_true", help="no model: do each task's solution and show its check fails before and passes after")
+    mode.add_argument("--setup", metavar="ID", help="leave the screen at that task's start")
+    mode.add_argument("--check", metavar="ID", help="that task's check on the screen as it is now")
+    mode.add_argument("--list", action="store_true", help="the tasks")
+    ap.add_argument("--models", default=MODELS, help=f"models, by turns (default {MODELS})")
+    ap.add_argument("--runs", type=int, default=1, help="how many times each task is done by each model (default 1)")
+    ap.add_argument("--budget", type=float, default=2.0, help="the most to spend on model calls, in dollars (default 2)")
+    ap.add_argument("--only", metavar="ID,...", help="these tasks only")
+    ap.add_argument("--screen", default="hark-tasks", help="the Agent Screen, which is stopped and started again for each run (default hark-tasks)")
+    ap.add_argument("--timeout", type=int, default=120, help="seconds Hark has for a task before it is killed (default 120)")
+    ap.add_argument("--hark", metavar="COMMAND", help="run COMMAND in place of target/release/hark (a stand-in, to test the runner)")
+    ap.add_argument("--tasks", default=str(TASKS), help="the tasks file (default tests/tasks/tasks.json)")
+    ap.add_argument("--demo", default="/var/tmp/hark-demo", help="the demo folder, made again for each run (default /var/tmp/hark-demo)")
+    ap.add_argument("--keep", action="store_true", help="keep each run's settings, state and journal, and the last demo folder")
+    ap.add_argument("-v", "--verbose", action="store_true", help="print what Hark printed, under each run's line")
+    args = ap.parse_args()
+
+    def ended(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, ended)
+    try:
+        args.demo = demo_path(args.demo)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", args.screen):
+            raise Stop(f"--screen {args.screen}: not a screen's name")
+        tasks = load_tasks(args.tasks)
+        if args.list:
+            for t in tasks:
+                print(f"{t['id']:<30} {t.get('kind', ''):<14} {t['steps']} steps  “{t['said']}”")
+            return 0
+        if args.runs < 1 or args.timeout < 1 or args.budget < 0:
+            raise Stop("--runs and --timeout must be at least 1, and --budget can't be below 0")
+        held = lock(args.screen)
+        try:
+            if args.setup or args.check:
+                task = pick(tasks, args.setup or args.check)[0]
+                (setup_only if args.setup else check_only)(args, task)
+            elif args.solve:
+                solve(args, pick(tasks, args.only))
+            else:
+                run_all(args, pick(tasks, args.only))
+        finally:
+            held.close()
+    except Stop as e:
+        print(f"run-tasks: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("run-tasks: stopped", file=sys.stderr)
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

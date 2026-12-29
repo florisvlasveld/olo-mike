@@ -1,0 +1,31 @@
+[package]
+name = "hark-voice"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Hark's voice: speech and tones made on this computer and played through PipeWire"
+
+[dependencies]
+# ONNX Runtime runs the voice models. ort-sys's build script downloads a
+# prebuilt static library (ONNX Runtime 1.31, 11 MB to fetch) and checks its
+# SHA-256; rustls is the TLS already in Hark's build.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-17"] }
+# espeak-ng, which turns words into the phonemes Piper's voices were trained
+# on, is the system's library, opened at run time: Hark runs without it.
+libloading = "0.8"
+# Playback, as Hark's microphone does capture.
+pipewire = { version = "0.10", features = ["v0_3_49"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Fetching the voices once, and checking them.
+sha2 = "0.11"
+ureq = "3"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+# Hearing Hark's speech back, as Hark's ear does.
+transcribe-cpp = { version = "=0.6.0", default-features = false }
+hound = "3.5"
+rubato = "0.14"
+libc = "0.2"

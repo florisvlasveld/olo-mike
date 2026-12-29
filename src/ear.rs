@@ -35,10 +35,11 @@ pub struct Heard {
 }
 
 impl Ear {
-    /// The model `HARK_STT_MODEL` names, else the first of [`MODELS`] found.
+    /// The model the settings name (`listen.speech_model`, or
+    /// `HARK_STT_MODEL`), else the first of [`MODELS`] found.
     pub fn find_model() -> Result<PathBuf, String> {
-        if let Some(p) = std::env::var_os("HARK_STT_MODEL") {
-            return Ok(PathBuf::from(p));
+        if let Some(p) = &crate::settings::get().listen.speech_model {
+            return Ok(p.clone());
         }
         let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
         let dirs = [data.join("hark/models"), data.join("carbon/models")];
@@ -59,8 +60,10 @@ impl Ear {
         let takes_words = model.supports(Feature::Vocabulary);
         let caps = model.capabilities().map_err(|e| e.to_string())?;
         // Auto-detection settles on one language per run; a person who
-        // speaks Dutch to Hark says so once (`HARK_LANGUAGE=nl`).
-        let language = std::env::var("HARK_LANGUAGE").ok().filter(|l| !l.is_empty());
+        // speaks only Dutch to Hark says so once (`listen.languages = ["nl"]`
+        // or `HARK_LANGUAGE=nl`). With several, the model tells them apart.
+        let languages = &crate::settings::get().listen.languages;
+        let language = if languages.len() == 1 { languages.first().cloned() } else { None };
         let about = format!("{} languages, streaming {}", caps.languages.len(), if caps.supports_streaming { "yes" } else { "no" });
         let options = RunOptions { language, ..Default::default() };
         let mut ear = Ear { session, options, model: path.to_owned(), threads, takes_words, about, ms_load, ms_warm: 0 };
@@ -97,8 +100,10 @@ impl Ear {
 /// The fast cores, as Carbon counts them: with the slow ones in, every
 /// step waits for the slowest thread.
 fn fast_cores() -> i32 {
-    if let Some(n) = std::env::var("HARK_THREADS").ok().and_then(|n| n.parse().ok()) {
-        return n;
+    // `listen.threads` (or `HARK_THREADS`); 0 is the fast cores.
+    let set = crate::settings::get().listen.threads;
+    if set > 0 {
+        return set.min(64) as i32;
     }
     let all = std::thread::available_parallelism().map_or(4, |n| n.get());
     let speed = |i: usize| std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu{i}/cpu_capacity")).ok().and_then(|s| s.trim().parse::<u32>().ok());

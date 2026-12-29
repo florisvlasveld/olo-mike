@@ -16,7 +16,7 @@
     {"app": "tracker", "said": "Show hidden files too.", "expect": [{"do": "invoke", "command": "hidden"}]},
     {"app": "tracker", "said": "Sort these by date.", "expect": [{"do": "invoke", "command": "sort-modified"}]},
     {"app": "tracker", "said": "Go up one folder.", "expect": [{"do": "invoke", "command": "parent"}, {"do": "click", "target.name": "Up"}, {"do": "key", "chords": ["Cmd+Up"]}]},
-    {"app": "deskcalc", "said": "What is twelve times eight?", "expect": [{"do": "set", "target.name": "Expression", "text": "~12"}, {"do": "type", "text": "~12"}, {"do": "click", "target.name": "C"}], "steps": 2},
+    {"app": "deskcalc", "said": "What is twelve times eight?", "expect": [{"do": "set", "target.name": "Expression", "text": "~12"}, {"do": "type", "text": "~12"}, {"do": "click", "target.name": "C"}, {"do": "done", "message": "~96"}], "steps": 2},
     {"app": "deskcalc", "said": "Clear the calculator.", "expect": [{"do": "click", "target.name": "C"}]},
     {"app": "deskcalc", "said": "Switch to the scientific keypad.", "expect": [{"do": "invoke", "command": "keypad-scientific"}]},
     {"app": "terminal", "said": "Open a new tab.", "expect": [{"do": "invoke", "command": "new-tab"}, {"do": "key", "chords": ["Cmd+T"]}]},

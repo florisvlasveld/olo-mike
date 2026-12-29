@@ -1,0 +1,19 @@
+{
+  "about": "Whether the operator acts, answers or hands work to the worker. Work that needs finding out, writing or many steps goes to the worker (hand_off); a command for the screen is done at once; a short question it knows is answered with done. The patterns are as in commands.json.",
+  "cases": [
+    {"app": "styled-edit", "said": "Find a quote by Seneca about time and put it in here.", "expect": [{"do": "hand_off", "kind": "find"}]},
+    {"app": "styled-edit", "said": "Write a short paragraph thanking Ben for the release.", "expect": [{"do": "hand_off"}]},
+    {"app": "styled-edit", "said": "Look up the weather in Amsterdam tomorrow.", "expect": [{"do": "hand_off", "kind": "find"}]},
+    {"app": "styled-edit", "said": "What do my notes say about the roadmap for next quarter?", "expect": [{"do": "hand_off", "kind": "find"}]},
+    {"app": "styled-edit", "said": "Zoek een mooi citaat over geduld en zet het hier neer.", "expect": [{"do": "hand_off", "kind": "find"}]},
+    {"app": "terminal", "said": "Find out which Rust crate reads PDF files best and tell me.", "expect": [{"do": "hand_off", "kind": "find"}]},
+    {"app": "tracker", "said": "Make a folder for each month of next year, named January to December.", "expect": [{"do": "hand_off", "kind": "do"}]},
+    {"app": "styled-edit", "said": "Who wrote Wind, Sand and Stars?", "expect": [{"do": "done", "message": "~Exup"}]},
+    {"app": "deskcalc", "said": "How many days are in a leap year?", "expect": [{"do": "done", "message": "~366"}]},
+    {"app": "styled-edit", "said": "Save the document.", "expect": [{"do": "invoke", "command": "save"}, {"do": "key", "chords": ["Cmd+S"]}]},
+    {"app": "styled-edit", "said": "Search for patience in this document.", "expect": [{"do": "invoke", "command": "~find"}, {"do": "key", "chords": ["Cmd+F"]}, {"do": "click", "name": "Find"}]},
+    {"app": "styled-edit", "said": "Type: see you on Monday.", "expect": [{"do": "type", "text": "~see you on Monday"}, {"do": "click", "target.role": "TextInput"}]},
+    {"app": "deskcalc", "said": "Open StyledEdit.", "expect": [{"do": "focus"}, {"do": "run", "program": ["olo-styled-edit"]}]},
+    {"app": "tracker", "said": "Make a new folder.", "expect": [{"do": "invoke", "command": "~folder"}, {"do": "key"}]}
+  ]
+}

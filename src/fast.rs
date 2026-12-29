@@ -1,7 +1,8 @@
 //! The fast path: what was said, matched against what is on the screen
-//! (the focused window's menu commands and widgets, the windows, the apps)
-//! with no model at all. A match it is sure of becomes one [`Action`];
-//! anything else goes to the model path.
+//! (the focused window's menu commands and widgets, Chrome's keys, the
+//! windows, the apps) with no model at all. A match it is sure of becomes
+//! an [`Action`] (two for a search: the words, then Return); anything else
+//! goes to the model path.
 //!
 //! What was said is a speech model's transcript, in English or Dutch, with
 //! capitals and full stops, and names split or run together ("Styled Edit"
@@ -9,16 +10,27 @@
 //! commands at once, a name that fits two things about as well, or a
 //! command that is off now gives None, and the model path decides.
 
-use crate::screen::{Action, App, Context, MenuEntry, Target, Window};
+use std::collections::HashSet;
 
-/// One action the fast path is sure of.
+use crate::screen::{Action, App, Context, MenuEntry, Node, TAKES_TEXT, Window};
+
+/// What the fast path is sure of: an action, and any that must follow it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
     pub action: Action,
+    /// What follows it: Return, after the words of a search.
+    pub then: Vec<Action>,
     /// 0 to 1: how sure.
     pub score: f32,
     /// What it matched, for the person: `menu File ▸ Save`.
     pub why: String,
+}
+
+impl Plan {
+    /// Its actions in order. The guard judges each before it is done.
+    pub fn actions(&self) -> impl Iterator<Item = &Action> {
+        std::iter::once(&self.action).chain(&self.then)
+    }
 }
 
 /// How sure a plan must be. A name said as the screen shows it scores 1,
@@ -30,6 +42,11 @@ pub const SURE: f32 = 0.85;
 
 /// How far the best match must be ahead of one that does something else.
 const MARGIN: f32 = 0.08;
+
+/// How sure a name said in part is (“Click Getting started” for “Getting
+/// started - Rust Programming Language”): taken only when no name was said
+/// whole and only one widget has those words, and below any whole name.
+const PART: f32 = 0.86;
 
 /// Words that open a request ("OK, save it"), dropped when more follows.
 const OPENERS: &[&str] = &["hey", "hi", "ok", "okay", "oke", "oké", "alright", "so", "well", "um", "uh", "uhm", "er", "erm", "ehm", "euh", "eh", "oh", "nou", "hé"];
@@ -313,6 +330,7 @@ const SYMBOLS: &[(&str, &[&str])] = &[
     ("dot", &["."]),
     ("punt", &["."]),
     ("komma", &[",", "."]),
+    ("comma", &[",", "."]),
     ("open bracket", &["("]),
     ("haakje openen", &["("]),
     ("close bracket", &[")"]),
@@ -356,20 +374,44 @@ const ALIASES: &[(&str, &[&str])] = &[
 ];
 
 /// Widgets that do something when clicked, matched by their name alone
-/// ("Refresh", "seven").
-const BUTTONS: &[&str] = &["Button", "ToggleButton", "DefaultButton", "MenuButton", "PopupButton", "MenuItem", "MenuItemCheckBox", "MenuItemRadio", "CheckBox", "RadioButton", "Switch", "Link"];
+/// ("Refresh", "seven"). (A ButtonMenu is Qt's button with a menu.)
+const BUTTONS: &[&str] =
+    &["Button", "ToggleButton", "DefaultButton", "MenuButton", "PopupButton", "ButtonMenu", "MenuItem", "MenuItemCheckBox", "MenuItemRadio", "CheckBox", "RadioButton", "Switch", "Link"];
 /// Things in a list, opened with a double click ("open quarterly report").
 const ITEMS: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption"];
 /// Other widgets a person clicks after a verb ("click File").
 const OTHERS: &[&str] = &["Tab", "MenuBarItem", "Clickable", "ComboBox", "TextInput", "SearchInput", "MultilineTextInput"];
 
-/// Which widgets a name may mean: buttons (said alone, or pressed),
-/// anything one clicks after a verb, or the things in a list to open.
-#[derive(Clone, Copy)]
+/// What "open" takes besides the things in a list: links, tabs, buttons
+/// and the menus of a menu bar, with one click.
+const OPENED: &[&str] = &["Link", "Tab", "Button", "ToggleButton", "DefaultButton", "MenuButton", "PopupButton"];
+/// The words for a field that searches.
+const SEARCH: &[&str] = &["search", "zoek", "zoeken"];
+/// What can be in front of a window's content, closed with Esc: "close
+/// the dialog".
+const FRONT: &[&str] = &["dialog", "dialoog", "popup", "menu"];
+
+/// Which widgets a name may mean: buttons (said alone), what one presses
+/// (a button, or a cell of a grid of keys), anything one clicks after a
+/// verb, the things in a list, links, tabs, buttons and menus to open, or
+/// a window's tabs.
+#[derive(Clone, Copy, PartialEq)]
 enum Pick {
     Buttons,
+    Press,
     Click,
     Open,
+    Tabs,
+}
+
+/// When a click on a widget is a double click.
+#[derive(Clone, Copy, PartialEq)]
+enum Double {
+    No,
+    /// For the things in a list in an app, which open so; never on a web
+    /// page, where one click opens a link.
+    Items,
+    Yes,
 }
 
 /// Something what was said may name: its names, each with how sure a match
@@ -381,6 +423,9 @@ struct Thing {
     action: Action,
     why: String,
     enabled: bool,
+    /// A widget behind what is in front (a dialog on its page, an open
+    /// menu): one in front of the same name is meant.
+    behind: bool,
 }
 
 /// A thing named: how sure, whether its name is only like what was said,
@@ -392,6 +437,7 @@ struct Cand {
     score: f32,
     fuzzy: bool,
     name: String,
+    behind: bool,
 }
 
 /// The action for `said` (a transcript), if the fast path is sure of one.
@@ -405,43 +451,69 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     if all.first().is_some_and(|w| QUESTION.contains(&w.as_str())) || (said.trim_end().ends_with('?') && !asks) {
         return None;
     }
+    if let Some(plan) = search(said, ctx) {
+        return Some(plan);
+    }
     // `soft` keeps the articles a key may need ("command A"); names are
     // compared with `u`.
     let (soft, u) = (strip(&all, false), strip(&all, true));
     if let Some(dy) = scroll(&u) {
-        return Some(Plan { action: Action::Scroll { dy }, score: 1.0, why: format!("scroll {}", if dy > 0 { "down" } else { "up" }) });
+        return Some(Plan { action: Action::Scroll { dy }, then: Vec::new(), score: 1.0, why: format!("scroll {}", if dy > 0 { "down" } else { "up" }) });
     }
     let (verb, rest) = split_verb(&u);
     if verb == Some(Verb::Type) {
-        return typed(said).map(|text| Plan { action: Action::Type { text }, score: 1.0, why: "text to type".into() });
+        // Only where the letters go into text: on a page or a list with
+        // nothing to type into, they would do something else.
+        return typed(said).filter(|_| takes_typing(ctx)).map(|text| Plan { action: Action::Type { text }, then: Vec::new(), score: 1.0, why: "text to type".into() });
     }
     let mut cands = Vec::new();
-    // The words as a menu command, verb and all: "Select All", "Open in
-    // Terminal", "Go to Documents".
+    // The words as a menu command or Chrome's, verb and all: "Select All",
+    // "Open in Terminal", "Go to Documents", "Go back".
     let whole = readings(&u);
-    find(&whole, menu_things(ctx), &mut cands);
-    // A button said by its name, or a verb that is one's ("Start").
-    if verb.is_none() || rest.is_empty() {
-        find(&whole, widget_things(ctx, Pick::Buttons, false, &labels(ctx)), &mut cands);
-    }
+    find(&whole, commands(ctx), &mut cands);
+    // A button said by its whole name, or by a verb that is one's
+    // ("Start", "Open File…").
+    find(&whole, widget_things(ctx, Pick::Buttons, Double::No, &labels(ctx)), &mut cands);
     match verb {
         Some(Verb::Close) => {
+            let window = rest.iter().any(|w| WINDOW_KINDS.contains(&w.as_str()));
             let mut x: Vec<String> = rest.into_iter().filter(|w| !WINDOWISH.contains(&w.as_str())).collect();
             // "Sluit Tracker af."
             if x.last().is_some_and(|w| w.as_str() == "af") {
                 x.pop();
             }
-            if x.is_empty() {
-                close_focused(ctx, &mut cands);
-            } else {
-                find(&readings(&x), window_things(ctx, |w| Action::Close { window: Some(w.id) }), &mut cands);
+            let front = ctx.in_front().filter(|_| !window && x.iter().all(|w| FRONT.contains(&w.as_str())));
+            let tab = ctx.key_commands().iter().find(|k| k.label == "Close Tab").filter(|_| !window);
+            match (front, tab) {
+                // A dialog on a page, or an open menu: Esc puts it away.
+                (Some(what), _) => cands.push(Cand {
+                    action: Action::Key { chords: vec!["Esc".into()] },
+                    why: format!("key Esc, for {what}"),
+                    enabled: true,
+                    score: 1.0,
+                    fuzzy: false,
+                    name: String::new(),
+                    behind: false,
+                }),
+                // In Chrome, the tab in front: the window has the others.
+                (None, Some(k)) if x.is_empty() => cands.push(Cand {
+                    action: Action::Key { chords: vec![k.keys.into()] },
+                    why: format!("keys {} ({})", k.keys, k.label),
+                    enabled: true,
+                    score: 1.0,
+                    fuzzy: false,
+                    name: String::new(),
+                    behind: false,
+                }),
+                _ if x.is_empty() => close_focused(ctx, &mut cands),
+                _ => find(&readings(&x), window_things(ctx, |w| Action::Close { window: Some(w.id) }), &mut cands),
             }
         }
         _ if rest.is_empty() => {}
         Some(v @ (Verb::Click | Verb::Double | Verb::Press | Verb::Choose)) => {
             let read = readings(&rest);
             if v == Verb::Choose {
-                find(&read, menu_things(ctx), &mut cands);
+                find(&read, commands(ctx), &mut cands);
             }
             // One presses a button or a key, never a menu's title or a tab,
             // and a key said by its name beats a button only like it
@@ -449,26 +521,32 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             // name beats the key.
             let key = (v == Verb::Press).then(|| chord(&split_verb(&soft).1)).flatten();
             let (pick, skip) = match v {
-                Verb::Press => (Pick::Buttons, Vec::new()),
+                Verb::Press => (Pick::Press, Vec::new()),
                 Verb::Choose => (Pick::Click, labels(ctx)),
                 _ => (Pick::Click, Vec::new()),
             };
+            let double = if v == Verb::Double { Double::Yes } else { Double::No };
             let before = cands.len();
             let mut named = Vec::new();
-            find(&read, widget_things(ctx, pick, v == Verb::Double, &skip), &mut named);
+            find(&read, widget_things(ctx, pick, double, &skip), &mut named);
             cands.extend(named.into_iter().filter(|c| key.is_none() || !c.fuzzy));
             // Nothing of that name to click: the key ("press enter"), else
             // the menu command ("click Save").
             if cands.len() == before && v != Verb::Choose {
-                match key {
-                    Some(k) => cands.push(Cand { action: Action::Key { chords: vec![k.clone()] }, why: format!("key {k}"), enabled: true, score: 1.0, fuzzy: false, name: String::new() }),
+                match &key {
+                    Some(k) => {
+                        cands.push(Cand { action: Action::Key { chords: vec![k.clone()] }, why: format!("key {k}"), enabled: true, score: 1.0, fuzzy: false, name: String::new(), behind: false })
+                    }
                     None => {
-                        find(&read, menu_things(ctx), &mut cands);
+                        find(&read, commands(ctx), &mut cands);
                         for c in &mut cands[before..] {
                             c.score *= 0.92;
                         }
                     }
                 }
+            }
+            if cands.len() == before && key.is_none() {
+                find_part(&read, widget_things(ctx, pick, double, &skip), &mut cands);
             }
         }
         Some(Verb::Open) => {
@@ -477,19 +555,86 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             if x.last().is_some_and(|w| w.as_str() == "op") {
                 x.pop();
             }
+            let read = readings(&x);
             let mut things = window_things(ctx, |w| Action::Focus { window: w.id });
-            things.extend(app_things(ctx));
-            things.extend(widget_things(ctx, Pick::Open, true, &[]));
-            find(&readings(&x), things, &mut cands);
+            things.extend(widget_things(ctx, Pick::Open, Double::Items, &[]));
+            let before = cands.len();
+            find(&read, things, &mut cands);
+            // An app is started only when no window of that name is open:
+            // with GNOME Calculator open, "open the calculator" is that
+            // window, not DeskCalc.
+            if !cands[before..].iter().any(|c| matches!(c.action, Action::Focus { .. })) {
+                find(&read, app_things(ctx), &mut cands);
+            }
+            if cands.len() == before {
+                find_part(&read, widget_things(ctx, Pick::Open, Double::Items, &[]), &mut cands);
+            }
         }
-        Some(Verb::Switch) => find(&readings(&rest), window_things(ctx, |w| Action::Focus { window: w.id }), &mut cands),
+        Some(Verb::Switch) => {
+            // A window, or a tab of the focused one.
+            let read = readings(&rest);
+            let mut things = window_things(ctx, |w| Action::Focus { window: w.id });
+            things.extend(widget_things(ctx, Pick::Tabs, Double::No, &[]));
+            let before = cands.len();
+            find(&read, things, &mut cands);
+            if cands.len() == before {
+                find_part(&read, widget_things(ctx, Pick::Tabs, Double::No, &[]), &mut cands);
+            }
+        }
         _ => {}
     }
     let joined = u.iter().find(|w| AND.contains(&w.as_str()));
-    let plan = choose(cands, joined.map(String::as_str))?;
-    // Two widgets of one kind and name: which was meant isn't known, and
-    // olo-screen's index counts ones scrolled out of sight too.
-    (!matches!(plan.action, Action::Click { target: Target { index: Some(_), .. }, .. })).then_some(plan)
+    choose(cands, joined.map(String::as_str))
+}
+
+/// "Search for X", where the window has one field to search with: X in
+/// that field, then Return. With none, or several, the model chooses.
+fn search(said: &str, ctx: &Context) -> Option<Plan> {
+    let (phrase, mut text) = said_after(said, &["search for", "search", "zoek naar", "zoek op", "zoek", "look up"])?;
+    // "Search Wikipedia for Haiku": the field searches it.
+    if matches!(phrase, "search" | "zoek")
+        && let Some((_, x)) = text.split_once(" for ").or_else(|| text.split_once(" naar "))
+    {
+        text = x.trim().to_owned();
+    }
+    let w = words(&text);
+    if w.is_empty() || w.windows(2).any(|p| AND.contains(&p[0].as_str()) && COMMANDS.contains(&p[1].as_str())) {
+        return None;
+    }
+    let tree = ctx.focused.as_ref()?;
+    let fields: Vec<_> = tree.widgets().into_iter().filter(|f| searches(f.node)).collect();
+    let [field] = fields.as_slice() else { return None };
+    let name = field.node.named().unwrap_or_default();
+    Some(Plan {
+        action: Action::Set { target: field.target(tree.window), text: text.clone() },
+        then: vec![Action::Key { chords: vec!["Enter".into()] }],
+        score: 1.0,
+        why: format!("search for “{text}” in {} “{name}”", role_words(&field.node.role)),
+    })
+}
+
+/// Whether `n` is a field to search with: a search field, or a field
+/// whose name says it searches.
+fn searches(n: &Node) -> bool {
+    n.enabled
+        && match n.role.as_str() {
+            "SearchInput" => true,
+            "TextInput" | "ComboBox" => n.named().is_some_and(|name| words(&name).iter().any(|w| SEARCH.contains(&w.as_str()))),
+            _ => false,
+        }
+}
+
+/// Whether letters typed now go into text: the focus is in a field, or
+/// in one of Olo's apps, which don't all say where their focus is
+/// (StyledEdit's text, Terminal). Elsewhere nothing focused means the page
+/// or the window itself, where letters do something else (a web page's
+/// keys, a list's search by first letter).
+fn takes_typing(ctx: &Context) -> bool {
+    let Some(tree) = &ctx.focused else { return false };
+    match tree.nodes.iter().find(|n| n.focused) {
+        Some(n) => TAKES_TEXT.contains(&n.role.as_str()),
+        None => tree.app_id.starts_with("olo."),
+    }
 }
 
 /// The plan, if one candidate stands out: it can be done, nothing that
@@ -498,18 +643,20 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
 /// said as it is), and no second command is joined to it.
 fn choose(mut cands: Vec<Cand>, joined: Option<&str>) -> Option<Plan> {
     cands.retain(|c| c.score >= SURE);
-    cands.sort_by(|a, b| b.score.total_cmp(&a.score).then(b.enabled.cmp(&a.enabled)).then(a.fuzzy.cmp(&b.fuzzy)));
+    cands.sort_by(|a, b| b.score.total_cmp(&a.score).then(b.enabled.cmp(&a.enabled)).then(a.fuzzy.cmp(&b.fuzzy)).then(a.behind.cmp(&b.behind)));
     let best = cands.iter().find(|c| c.enabled)?;
     if cands.iter().any(|c| !c.enabled && c.score > best.score) {
         return None;
     }
-    if cands.iter().any(|c| c.enabled && c.action != best.action && c.score >= best.score - MARGIN && (!c.fuzzy || best.fuzzy)) {
+    // (What is behind a dialog or an open menu never stands against what
+    // is in front of it.)
+    if cands.iter().any(|c| c.enabled && c.action != best.action && c.score >= best.score - MARGIN && (!c.fuzzy || best.fuzzy) && (!c.behind || best.behind)) {
         return None;
     }
     if joined.is_some_and(|j| !best.name.split(' ').any(|w| w == j)) {
         return None;
     }
-    Some(Plan { action: best.action.clone(), score: best.score, why: best.why.clone() })
+    Some(Plan { action: best.action.clone(), then: Vec::new(), score: best.score, why: best.why.clone() })
 }
 
 /// What `readings` name among `things`, into `out`, a reading at a time:
@@ -551,8 +698,53 @@ fn find(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
     }
     for (thing, best) in things.into_iter().zip(best) {
         if let Some((score, fuzzy, name)) = best {
-            out.push(Cand { action: thing.action, why: thing.why, enabled: thing.enabled, score, fuzzy, name });
+            out.push(Cand { action: thing.action, why: thing.why, enabled: thing.enabled, score, fuzzy, name, behind: thing.behind });
         }
+    }
+}
+
+/// What `readings` name in part among `things` (widgets), into `out`,
+/// when none had its whole name said: a name holding every word said, in
+/// order (“Getting started” in “Getting started - Rust Programming
+/// Language”), if only one thing has such a name. The first reading that
+/// any name holds decides: with several, none is sure.
+fn find_part(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
+    for (said, _, kind) in readings {
+        let words: Vec<&str> = said.split(' ').collect();
+        // A word that only says what kind of thing is meant names none of
+        // them: "click tab" isn't the “New Tab” button.
+        if words.iter().all(|w| KINDS.contains(w)) {
+            continue;
+        }
+        let hits: Vec<&Thing> = things.iter().filter(|t| kind.is_none_or(|k| t.kinds.contains(&k)) && t.names.iter().any(|(n, _)| within(&words, n))).collect();
+        if hits.is_empty() {
+            continue;
+        }
+        // What holds another's whole name is around it (a search result's
+        // list item around its link): the one inside is meant.
+        let whole = |t: &Thing| t.names[0].0.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        let inner: Vec<&Thing> = hits
+            .iter()
+            .filter(|t| !hits.iter().any(|o| o.action != t.action && o.names[0].0 != t.names[0].0 && within(&whole(o).iter().map(String::as_str).collect::<Vec<_>>(), &t.names[0].0)))
+            .copied()
+            .collect();
+        // Behind what is in front, only if nothing in front has the words.
+        let front: Vec<&Thing> = inner.iter().filter(|t| !t.behind).copied().collect();
+        let meant = if front.is_empty() { inner } else { front };
+        if let Some(first) = meant.first()
+            && meant.iter().all(|t| t.action == first.action)
+        {
+            out.push(Cand {
+                action: first.action.clone(),
+                why: format!("{}, said in part", first.why),
+                enabled: first.enabled,
+                score: PART,
+                fuzzy: true,
+                name: first.names[0].0.clone(),
+                behind: first.behind,
+            });
+        }
+        return;
     }
 }
 
@@ -697,6 +889,20 @@ fn scroll(u: &[String]) -> Option<i32> {
 /// quotes around it all. None for nothing, or for two commands ("type
 /// hello and press enter").
 fn typed(said: &str) -> Option<String> {
+    let verbs: Vec<&str> = VERBS.iter().filter(|(p, v)| *v == Verb::Type && !p.contains(' ')).map(|(p, _)| *p).collect();
+    let (_, text) = said_after(said, &verbs)?;
+    let w = words(&text);
+    let two = w.windows(2).any(|p| AND.contains(&p[0].as_str()) && COMMANDS.contains(&p[1].as_str()));
+    // "Type in the search field …" names a place as well: the model's.
+    let into = w.first().is_some_and(|x| x.as_str() == "in" || x.as_str() == "into");
+    (!text.is_empty() && !two && !into).then_some(text)
+}
+
+/// The words said after one of `phrases` that opens what was said (after
+/// any words that only make it polite), as said: their case and
+/// punctuation kept, without the full stop that ends the sentence or
+/// quotes around them all. Also which phrase it was.
+fn said_after<'p>(said: &str, phrases: &[&'p str]) -> Option<(&'p str, String)> {
     let mut end = 0;
     let spans: Vec<(Vec<String>, usize)> = said
         .split_inclusive(char::is_whitespace)
@@ -715,11 +921,15 @@ fn typed(said: &str) -> Option<String> {
             break;
         }
     }
-    let (verb, end) = spans.get(i)?;
-    if verb.len() != 1 || !VERBS.iter().any(|(p, v)| *v == Verb::Type && *p == verb[0].as_str()) {
-        return None;
-    }
-    let mut text = said[*end..].trim().trim_start_matches([':', ',']).trim();
+    // The longest phrase first: "search for" before "search".
+    let mut phrases = phrases.to_vec();
+    phrases.sort_by_key(|p| std::cmp::Reverse(p.split(' ').count()));
+    let (phrase, last) = phrases.iter().find_map(|p| {
+        let n = p.split(' ').count();
+        let fits = p.split(' ').enumerate().all(|(j, w)| spans.get(i + j).is_some_and(|(s, _)| s.len() == 1 && s[0] == w));
+        fits.then(|| (*p, spans[i + n - 1].1))
+    })?;
+    let mut text = said[last..].trim().trim_start_matches([':', ',']).trim();
     if let Some(t) = text.strip_suffix(['.', '?']).filter(|t| !t.ends_with('.')) {
         text = t.trim_end();
     }
@@ -729,11 +939,7 @@ fn typed(said: &str) -> Option<String> {
             break;
         }
     }
-    let w = words(text);
-    let two = w.windows(2).any(|p| AND.contains(&p[0].as_str()) && COMMANDS.contains(&p[1].as_str()));
-    // "Type in the search field …" names a place as well: the model's.
-    let into = w.first().is_some_and(|x| x.as_str() == "in" || x.as_str() == "into");
-    (!text.is_empty() && !two && !into).then(|| text.to_owned())
+    Some((phrase, text.to_owned()))
 }
 
 /// A key and its modifiers as said ("command S", "control shift T", "the
@@ -785,33 +991,50 @@ fn modifier(w: &str) -> Option<&'static str> {
 }
 
 /// "Close" said alone: the app's own Close command, which asks about work
-/// not saved, else the window's close box.
+/// not saved, else the window's close box. (A window with a menu open
+/// isn't the focused one to `olo-screen`, so it is named.)
 fn close_focused(ctx: &Context, cands: &mut Vec<Cand>) {
     let close = ctx.menus.entries.iter().find(|e| ["close", "sluit", "sluiten"].contains(&key(&e.label).as_str()));
     let (action, why, enabled) = match close {
         Some(e) => (Action::Invoke { command: e.command.clone(), window: None }, format!("menu {}", place(e)), e.enabled),
-        None => (Action::Close { window: None }, "the focused window".to_owned(), true),
+        None => (Action::Close { window: ctx.focused_window().filter(|w| !w.popups.is_empty()).map(|w| w.id) }, "the focused window".to_owned(), true),
     };
-    cands.push(Cand { action, why, enabled, score: 1.0, fuzzy: false, name: String::new() });
+    cands.push(Cand { action, why, enabled, score: 1.0, fuzzy: false, name: String::new(), behind: false });
 }
 
-/// The focused app's menu commands.
-fn menu_things(ctx: &Context) -> Vec<Thing> {
+/// The focused app's menu commands, then Chrome's keys where it is in
+/// front (it has no menus to read).
+fn commands(ctx: &Context) -> Vec<Thing> {
     let mut things = Vec::new();
     for e in &ctx.menus.entries {
         let label = key(&e.label);
         if label.is_empty() {
             continue;
         }
-        let verb = label.split(' ').next().unwrap_or_default();
-        let kinds = VERB_KINDS.iter().find(|(verbs, _)| verbs.contains(&verb)).map_or(IT, |(_, k)| *k);
+        // A place in the Go menu is gone to, never done to something:
+        // "trash it" with a file selected isn't Go ▸ Trash.
+        let goes = e.path.first().is_some_and(|m| m.as_str() == "Go" || m.as_str() == "Ga") || e.command.starts_with("go-");
+        let kinds = if goes { &[] } else { kinds_for(&label) };
         // Also with the menus it is under, nearest first: "export PDF"
         // for File ▸ Export ▸ PDF….
         let mut names: Vec<(String, f32)> = (0..e.path.len()).rev().map(|i| (format!("{} {label}", key(&e.path[i..].join(" "))), 1.0)).collect();
         names.push((label, 1.0));
-        things.push(Thing { names, kinds, action: Action::Invoke { command: e.command.clone(), window: None }, why: format!("menu {}", place(e)), enabled: e.enabled });
+        things.push(Thing { names, kinds, action: Action::Invoke { command: e.command.clone(), window: None }, why: format!("menu {}", place(e)), enabled: e.enabled, behind: false });
+    }
+    for k in ctx.key_commands() {
+        let label = key(k.label);
+        let kinds = kinds_for(&label);
+        let mut names = vec![(label, 1.0)];
+        names.extend(k.also.iter().map(|a| (key(a), 0.96)));
+        things.push(Thing { names, kinds, action: Action::Key { chords: vec![k.keys.to_owned()] }, why: format!("keys {} ({})", k.keys, k.label), enabled: true, behind: false });
     }
     things
+}
+
+/// The kind words a command's name may be said with, by its verb.
+fn kinds_for(label: &str) -> &'static [&'static str] {
+    let verb = label.split(' ').next().unwrap_or_default();
+    VERB_KINDS.iter().find(|(verbs, _)| verbs.contains(&verb)).map_or(IT, |(_, k)| *k)
 }
 
 /// The labels of the menu commands one can choose now: a button of the
@@ -820,43 +1043,67 @@ fn labels(ctx: &Context) -> Vec<String> {
     ctx.menus.entries.iter().filter(|e| e.enabled).map(|e| key(&e.label)).collect()
 }
 
-/// The focused window's widgets that `pick` takes, as clicks in that window
-/// (olo-screen looks in every window when it isn't given one), but none
-/// named as in `skip`.
-fn widget_things(ctx: &Context, pick: Pick, double: bool, skip: &[String]) -> Vec<Thing> {
+/// The focused window's widgets that `pick` takes, as clicks in that
+/// window, but none named as in `skip`. They are the window's widgets as
+/// [`crate::screen::WindowTree::widgets`] folds them, and each is found as
+/// `olo-screen` counts: by its index in the whole window, shown or not, so
+/// a name the person sees once is never taken for one that is first
+/// somewhere out of sight.
+fn widget_things(ctx: &Context, pick: Pick, double: Double, skip: &[String]) -> Vec<Thing> {
     let Some(tree) = &ctx.focused else { return Vec::new() };
+    // A menu bar's menus, which Qt gives as MenuItems: "the Edit menu".
+    let bars: HashSet<u64> = tree.nodes.iter().filter(|n| n.role == "MenuBar").map(|n| n.id).collect();
+    let all = tree.widgets();
+    // With a dialog or a menu in front, what is behind it on its page or
+    // in its window (not Chrome's tabs, which are Chrome's own).
+    let fronted = all.iter().any(|w| w.front);
     let mut things = Vec::new();
-    for n in &tree.nodes {
-        let Some(name) = n.name.as_ref().filter(|s| !s.trim().is_empty()) else { continue };
+    for w in all {
+        let n = w.node;
+        let Some(name) = n.named() else { continue };
+        let behind = fronted && !w.front && n.command.is_none();
         let role = n.role.as_str();
+        // A radio button that is on does nothing when clicked: "Search."
+        // beside a search field means the search, not its mode.
+        if matches!(role, "RadioButton" | "MenuItemRadio") && (n.checked == Some(true) || n.selected == Some(true)) {
+            continue;
+        }
+        let menu = role == "MenuBarItem" || (role == "MenuItem" && n.parent.is_some_and(|p| bars.contains(&p)));
         let fit = match pick {
             Pick::Buttons if BUTTONS.contains(&role) => 1.0,
+            Pick::Press if BUTTONS.contains(&role) || role == "Cell" => 1.0,
             Pick::Click if BUTTONS.contains(&role) || ITEMS.contains(&role) || OTHERS.contains(&role) => 1.0,
             Pick::Click if n.clickable && role != "Window" => 0.92,
-            Pick::Open if ITEMS.contains(&role) => 1.0,
+            Pick::Open if menu || ITEMS.contains(&role) || OPENED.contains(&role) => 1.0,
+            Pick::Tabs if role == "Tab" => 1.0,
             _ => continue,
         };
-        let k = key(name);
+        let k = key(&name);
         if skip.contains(&k) {
             continue;
         }
         // A name of symbols has no words ("=", "."): itself, then.
-        let mut names = vec![(if k.is_empty() { name.trim().to_lowercase() } else { k }, fit)];
-        if let Some(s) = stem(name) {
+        let k = if k.is_empty() { name.trim().to_lowercase() } else { k };
+        // A menu is opened by its name with "menu" ("open the Edit menu"):
+        // "open file" is File ▸ Open, not the File menu.
+        let mut names = if pick == Pick::Open && menu { vec![(format!("{k} menu"), fit)] } else { vec![(k, fit)] };
+        if let Some(s) = stem(&name) {
             names.push((key(s), fit * 0.94));
         }
-        let same: Vec<u64> = tree.nodes.iter().filter(|m| m.role == n.role && m.name == n.name).map(|m| m.id).collect();
-        let index = (same.len() > 1).then(|| same.iter().position(|&id| id == n.id).unwrap_or(0));
-        let target = Target { role: Some(n.role.clone()), name: name.clone(), index, window: Some(tree.window) };
-        let kinds = ROLE_KINDS.iter().find(|(roles, _)| roles.contains(&role)).map_or(BUTTON_KINDS, |(_, k)| *k);
-        things.push(Thing { names, kinds, action: Action::Click { target, double }, why: format!("{} “{name}”", role_words(role)), enabled: n.enabled });
+        let kinds = if menu { &["menu"] } else { ROLE_KINDS.iter().find(|(roles, _)| roles.contains(&role)).map_or(BUTTON_KINDS, |(_, k)| *k) };
+        let double = match double {
+            Double::Yes => true,
+            Double::Items => ITEMS.contains(&role) && !w.on_page,
+            Double::No => false,
+        };
+        things.push(Thing { names, kinds, action: Action::Click { target: w.target(tree.window), double }, why: format!("{} “{name}”", role_words(role)), enabled: n.enabled, behind });
     }
     things
 }
 
 /// The windows, each as `act` on it.
 fn window_things(ctx: &Context, act: impl Fn(&Window) -> Action) -> Vec<Thing> {
-    ctx.windows.iter().map(|w| Thing { names: window_names(w, &ctx.apps), kinds: WINDOW_KINDS, action: act(w), why: format!("window “{}”", w.title), enabled: true }).collect()
+    ctx.windows.iter().map(|w| Thing { names: window_names(w, &ctx.apps), kinds: WINDOW_KINDS, action: act(w), why: format!("window “{}”", w.title), enabled: true, behind: false }).collect()
 }
 
 /// The apps with no window, as started.
@@ -864,7 +1111,7 @@ fn app_things(ctx: &Context) -> Vec<Thing> {
     ctx.apps
         .iter()
         .filter(|a| !ctx.windows.iter().any(|w| same_app(w, a)))
-        .map(|a| Thing { names: app_names(a), kinds: WINDOW_KINDS, action: Action::Run { program: a.program.clone() }, why: format!("app {}", a.name), enabled: true })
+        .map(|a| Thing { names: app_names(a), kinds: WINDOW_KINDS, action: Action::Run { program: a.program.clone() }, why: format!("app {}", a.name), enabled: true, behind: false })
         .collect()
 }
 
@@ -898,11 +1145,17 @@ fn app_names(a: &App) -> Vec<(String, f32)> {
 }
 
 /// Whether window `w` is app `a`'s: Olo's `olo.styled-edit` is
-/// `olo-styled-edit`; another's app id is its program or names it.
+/// `olo-styled-edit`; another's app id is its program or names it, or
+/// names the desktop entry that starts it (GNOME Calculator's windows go
+/// by `org.gnome.Calculator`, Olo's Chrome's by `google-chrome`).
 fn same_app(w: &Window, a: &App) -> bool {
     let id = w.app_id.to_lowercase();
-    let bin = a.program.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_lowercase());
-    bin.is_some_and(|b| b == id.replace('.', "-") || b == id || id.rsplit('.').next() == Some(b.as_str())) || a.program.iter().any(|p| p.eq_ignore_ascii_case(&w.app_id))
+    let Some(bin) = a.program.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_lowercase()) else { return false };
+    bin == id.replace('.', "-")
+        || bin == id
+        || id.rsplit('.').next() == Some(bin.as_str())
+        || a.program.iter().any(|p| p.eq_ignore_ascii_case(&w.app_id))
+        || crate::apps::program_of(&w.app_id).is_some_and(|p| p.to_lowercase() == bin)
 }
 
 /// A menu command's place: `File ▸ Export ▸ PDF…`.
@@ -973,13 +1226,25 @@ fn role_words(role: &str) -> String {
 pub(crate) mod tests {
     use super::*;
     use crate::apps::OLO_APPS;
+    use crate::screen::Target;
 
     /// The screen in the fixtures, with `app`'s window focused, and Olo's
     /// apps to start.
     pub(crate) fn screen(app: &str) -> Context {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let apps = OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect();
-        Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), apps).unwrap()
+        Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), olo_apps()).unwrap()
+    }
+
+    /// A screen saved from an Agent Screen as `{name}-windows.json`,
+    /// `-tree.json` and `-menus.json`, with Olo's apps to start.
+    pub(crate) fn saved(name: &str) -> Context {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let file = |part: &str| dir.join(format!("{name}-{part}.json"));
+        Context::from_files(&file("windows"), &file("tree"), &file("menus"), olo_apps()).unwrap()
+    }
+
+    fn olo_apps() -> Vec<App> {
+        OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect()
     }
 
     fn invoke(command: &str) -> Option<Action> {
@@ -994,14 +1259,23 @@ pub(crate) mod tests {
         Some(Action::Key { chords: vec![chord.into()] })
     }
 
+    /// A Chrome tab, switched to by its command: `olo-screen` takes that
+    /// click only without the window.
+    fn tab(name: &str) -> Option<Action> {
+        Some(Action::Click { target: Target { role: Some("Tab".into()), name: name.into(), index: None, window: None }, double: false })
+    }
+
     /// Says each line with `app`'s window focused, and checks what the
     /// fast path does (None: it leaves it to the model).
     fn check(app: &str, cases: &[(&str, Option<Action>)]) {
-        let ctx = screen(app);
+        check_on(app, &screen(app), cases);
+    }
+
+    fn check_on(app: &str, ctx: &Context, cases: &[(&str, Option<Action>)]) {
         let wrong: Vec<String> = cases
             .iter()
             .filter_map(|(said, want)| {
-                let got = plan(said, &ctx).map(|p| p.action);
+                let got = plan(said, ctx).map(|p| p.action);
                 (got != *want).then(|| format!("{said:?}: {got:?}, not {want:?}"))
             })
             .collect();
@@ -1056,6 +1330,8 @@ pub(crate) mod tests {
                 ("Sluit het venster.", invoke("close")),
                 // Nothing is selected and there is nowhere to go back to.
                 ("Move to trash.", None),
+                // A place in the Go menu is gone to, not done to a file.
+                ("Trash it.", None),
                 ("Go back.", None),
                 ("Click the button.", None),
                 ("Open the report and print it.", None),
@@ -1095,5 +1371,91 @@ pub(crate) mod tests {
                 ("Copy.", None),
             ],
         );
+    }
+
+    /// Wikipedia's BeOS article in Olo's Chrome: links inside list items
+    /// of the same name, Chrome's commands as Olo's keys (a Mac's: ⌘[ goes
+    /// back), a page that takes no typing, and "Close." for the tab.
+    #[test]
+    fn web_page() {
+        check_on(
+            "Wikipedia",
+            &saved("web-wikipedia"),
+            &[
+                ("Click Talk.", click("Link", "Talk", 1, false)),
+                ("Click View history.", click("Link", "View history", 1, false)),
+                ("Go back.", press("Cmd+[")),
+                ("Reload the page.", press("Cmd+R")),
+                ("Close.", press("Cmd+W")),
+                // Nothing has the focus: the letters would go to the page.
+                ("Type hello.", None),
+                // Two links of that name show.
+                ("Click Be Inc.", None),
+            ],
+        );
+    }
+
+    /// The same page with its Languages dialog open, and four tabs: Esc
+    /// for the dialog, tabs by part of their titles, the open Chrome for
+    /// "Open Chrome", and a search in the one search field.
+    #[test]
+    fn web_dialog_and_tabs() {
+        let ctx = saved("web-wikipedia-languages");
+        check_on(
+            "the Languages dialog",
+            &ctx,
+            &[
+                ("Close.", press("Esc")),
+                ("Close the dialog.", press("Esc")),
+                ("Click Español.", click("Link", "Español", 1, false)),
+                ("Type Dutch.", Some(Action::Type { text: "Dutch".into() })),
+                ("Switch to the Hacker News tab.", tab("Hacker News")),
+                ("Go to the DuckDuckGo tab.", tab("rust programming language at DuckDuckGo")),
+                ("Open Chrome.", Some(Action::Focus { window: 1 })),
+            ],
+        );
+        let field = Target { role: Some("ComboBox".into()), name: "Search languages".into(), index: None, window: Some(1) };
+        let plan = plan("Search for Nederlands.", &ctx).map(|p| p.actions().cloned().collect::<Vec<_>>());
+        assert_eq!(plan, Some(vec![Action::Set { target: field, text: "Nederlands".into() }, Action::Key { chords: vec!["Enter".into()] }]));
+    }
+
+    /// GNOME Calculator (GTK 4), whose buttons hold toggles of the same
+    /// name, and KWrite (Qt 6), with its status bar's menu buttons and a
+    /// menu bar of MenuItems.
+    #[test]
+    fn gtk_and_qt_apps() {
+        check_on(
+            "GNOME Calculator",
+            &saved("gtk-calculator"),
+            &[("Click main menu.", click("ToggleButton", "Main Menu", 2, false)), ("Comma.", click("Button", ",", 2, false)), ("Type 12 times 8.", Some(Action::Type { text: "12 times 8".into() }))],
+        );
+        check_on(
+            "KWrite",
+            &saved("qt-kwrite"),
+            &[("Click UTF-8.", click("ButtonMenu", "UTF-8", 3, false)), ("Open the Edit menu.", click("MenuItem", "Edit", 3, false)), ("Type hello.", Some(Action::Type { text: "hello".into() }))],
+        );
+    }
+
+    /// Wikipedia's article scrolled down: the “edit” and “PowerPC” links
+    /// in view each have others of their name above, which `olo-screen`
+    /// counts, so each goes with its index in the whole page. (With none,
+    /// the first on the page was meant, and `olo-screen` refused to scroll
+    /// to it.)
+    #[test]
+    fn counts_what_is_out_of_sight() {
+        let link = |name: &str, index| Some(Action::Click { target: Target { role: Some("Link".into()), name: name.into(), index: Some(index), window: Some(1) }, double: false });
+        check_on("Wikipedia scrolled", &saved("web-wikipedia-scrolled"), &[("Click edit.", link("edit", 1)), ("Click PowerPC.", link("PowerPC", 3))]);
+    }
+
+    /// KWrite with its File menu open: `olo-screen` says no window has the
+    /// focus, and the window with the menu is the one spoken to. The
+    /// menu's New comes before the toolbar's New behind it.
+    #[test]
+    fn open_menu() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let windows: Vec<Window> = serde_json::from_str(&std::fs::read_to_string(dir.join("qt-kwrite-menu-windows.json")).unwrap()).unwrap();
+        assert!(windows.iter().all(|w| !w.focused));
+        assert_eq!(Context::spoken_to(&windows).map(|w| w.id), Some(3));
+        check_on("KWrite's File menu", &saved("qt-kwrite-menu"), &[("Click New.", click("MenuItem", "New", 3, false)), ("Save all.", click("MenuItem", "Save All", 3, false))]);
     }
 }

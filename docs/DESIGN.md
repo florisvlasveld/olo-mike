@@ -24,7 +24,11 @@ and for many commands needs no model at all.
    person holds the key (in the prototype, between two presses of Enter).
    When Olo's voice service runs, that source is already echo-cancelled,
    denoised and levelled. The stream is inactive between recordings, so
-   a waiting Hark wakes for nothing.
+   a waiting Hark wakes for nothing. With `listen --auto`, `endpoint.rs`
+   hears when the person has finished instead: Silero VAD tells speech
+   from silence, and SAVA, an end-of-turn model, says every 40 ms whether
+   the words so far sound finished. On synthetic commands it ended about
+   90 ms after the last word and waited through pauses of up to 1.2 s.
 2. **Speech to text, on this computer.** `ear.rs` runs transcribe.cpp
    (the C++ library Carbon uses) with Cohere Transcribe 2 Nano, 528 MB,
    14 languages, loaded once and warmed up. A command of one to two
@@ -45,7 +49,9 @@ and for many commands needs no model at all.
    Anthropic key it asks Claude (`claude.rs`, Anthropic's SDK); without
    one, it speaks the Responses API through Olo's Token Manager gateway, as
    Olo's own AI features do. Both go through the same tools, guard and
-   actions.
+   actions. With Sonnet or Opus, the screen is sent to Claude's prompt
+   cache while the person speaks, which saves those models about 220 ms;
+   Haiku gains nothing from it.
 5. **Holding back what can't be undone.** `guard.rs` names actions that
    send, delete, pay or sign out (by the menu label, the button's name, or
    the menu entry a key chord triggers). Both paths ask the person before
@@ -90,7 +96,9 @@ misses show how much the fast path covers.
 - **A key that works everywhere.** app_server would own a hold-to-talk key
   (the MacBook's F5 dictation key is mapped already, to microphone mute, in
   `crates/app_server/src/apple_keys.rs`). Letting go marks the end of
-  speech exactly, so no silence detector adds its wait.
+  speech exactly, so no silence detector adds its wait. Hands-free use
+  (press once, or a wake word) needs the end-of-turn model instead, which
+  adds about 90 ms where it works.
 - **Driving the person's own screen,** with their input first: any real
   key or pointer movement cancels, Esc twice stops, as Skydive does.
   Remote Desktop already sends input into a live session
@@ -111,15 +119,343 @@ misses show how much the fast path covers.
   is let go. Nano doesn't stream in transcribe.cpp today; at 50 to 90 ms
   it hardly needs to.
 
+## The next stage: working with Claude on a task
+
+So far Hark operates the computer: one command, a small model, tools that
+only work the screen, nothing remembered from one command to the next. The
+next stage lets a person work with Claude by voice. Hark finds things out,
+writes, uses the person's own tools through MCP, and tells them what it
+found, while a plain command stays as quick as it is now.
+
+The case it is built against: Floris writes a mail to a colleague in
+Mailroom and says “find a quote by Ursula Le Guin about patience and put it
+in”. Hark looks it up on the web, shows the quote with its source, and puts
+it in the draft where the cursor was once Floris says so. The same way, “how
+many installations did we sell last week?” asks Fabric IQ's data warehouse,
+and “what did Ben decide about the release?” searches Vea.
+
+### Olo's Voice Assist
+
+Olo's authors are building an assistant of their own, Voice Assist
+([benmyles/olo#154](https://github.com/benmyles/olo/issues/154)): it
+listens and answers at the same time, sees the desktop and the Agent
+Screens, acts through the same structured view as `olo-screen`, and uses
+OpenAI's realtime model through an API account in Token Manager. Its design
+was approved on 23 December 2026 and is built after the next release.
+Hark is not a rival to it. It is where Floris tries ideas on his own
+computer with Claude and his own tools, and what it measures can help Voice
+Assist: the fast path without a model, speech to text on the computer, the
+end-of-turn model, what the guard missed, the toolkits' gaps.
+[FOR-OLO.md](FOR-OLO.md) has the drafts for Olo's authors, posted only
+when Floris says so.
+
+### Two layers: the operator and the worker
+
+- **The operator** is Hark as it is: the fast path, then Haiku 5.5 without
+  thinking and the screen tools, about a second a call. It decides what a
+  command is: something to do on the screen now, an answer it can give
+  itself, or work for the worker. It never sees the MCP servers' tools, so
+  it stays small and quick.
+- **The worker** is Sonnet 5.6 (it passed the most multi-step tasks, 10
+  of 12, at half Opus's cost; docs/MEASURED.md), with Opus 5.6 as a
+  setting for hard work. It thinks (adaptive, effort medium) and has web
+  search with citations, the MCP servers' tools, the screen tools, and
+  tools to talk with the person (below).
+- **Handing over is asynchronous.** The operator's `hand_off` tool starts
+  a job and returns at once, so the person hears or sees “looking it up”
+  within the operator's second and can go on giving commands. A job has an
+  id, a title, a plan, steps done, time, cost so far and a way to stop it.
+  Up to three jobs run at once, one per target window.
+- **The worker's tools for the person:** `plan` (a short checklist the
+  overlay shows and ticks), `progress` (one line of what it does now),
+  `suggest` (text for the place the person meant, with its sources),
+  `ask_person` (a question, spoken and shown; the next words answer it),
+  `answer` (a short spoken or shown reply) and `done`.
+
+### Finding things out: the web and MCP servers
+
+- **The web:** Anthropic's server-side web search tool, whose results
+  carry citations; Hark shows them with what it found. It is billed per
+  search, on top of the tokens, and a setting caps the searches per job.
+  Hark uses `web_search_20250305`: the newer `web_search_20260318`, which
+  filters its results in code, took three to five searches and 13 to 17 s
+  for tomorrow's weather, where the older one took one search and about
+  5.5 s (`HARK_WEB_SEARCH=filtered` picks the newer one).
+- **MCP servers:** Hark is an MCP client itself, with the official Rust
+  SDK (`rmcp`). Anthropic's MCP connector would be less code, but it runs
+  the calls on Anthropic's side, so Hark couldn't stop a write before it
+  happens, log it, time it out or reach a server on this computer. Each
+  server is a setting: its address (streamable HTTP) or command (stdio),
+  and its credentials.
+  - **Vea** (`~/Projects/Vea`) serves 81 tools, 13 resources and 3 prompts
+    over HTTP on loopback, with a bearer token when it binds wider. Its
+    tools mark results `sensitive`, and Hark keeps those out of its
+    journal.
+  - **Fabric IQ** is a remote server behind a Microsoft sign-in. Hark signs
+    in once in the person's browser (OAuth with PKCE) and keeps the token.
+- **Many tools stay cheap and quick.** Every MCP tool goes to the worker
+  with `defer_loading`, and Anthropic's tool search tool (BM25) finds the
+  few a task needs. Found tools are added to the prompt, not swapped in, so
+  the prompt cache holds; tool search pays off once the definitions pass
+  about 10K tokens, and Vea's alone do. Each server's instructions go in
+  the worker's cached system prompt. A long result is cut to a set size,
+  with a note of how much was left out.
+- **Reading is free, writing asks.** A tool marked read-only by its server
+  (`readOnlyHint`) runs; any other asks the person first, like a send or a
+  delete on the screen. Settings can allow, ask or refuse each tool.
+
+### Suggestions, not blind typing
+
+Text the worker writes for the person (a quote, a paragraph, a number from
+the warehouse) comes as a suggestion: a card on the overlay with the text
+and its sources, and the choices “Put it in”, “Another one” and “No”, by
+voice or by click. Hark remembers where the person was when they asked
+(the window, the field, the cursor) and puts the text there with
+`set_text` or `type_text`, which the app's Undo takes back. A fact or quote
+without a source says so on the card (“from Claude's memory, not
+checked”). When Hark can't tell where the text should go, it asks.
+
+### Remembering the conversation
+
+Hark keeps the last exchanges of a session in memory: what was said, what
+was done, what was found, for ten minutes after the last command or until
+“start over”. The operator and the worker both get it, so “a shorter one”,
+“no, by someone else” and “put that in the other mail” work. It isn't
+written anywhere but the journal.
+
+### Telling the person
+
+- **The overlay**, an Olo window on a layer of its own (the kit's
+  `WindowOptions::layer`, as Screenshot's region overlay and Notifications'
+  banners use), at the top of the screen Hark acts on. It takes no keys and
+  lets clicks through except on its own buttons. It shows nothing while
+  Hark is idle, and:
+  - **listening:** a microphone mark and the words as they are written down;
+  - **deciding:** the words heard, and a spinner;
+  - **acting:** what it does (“Click Send in Mailroom”);
+  - **jobs:** a line each, with the step it is on, time, cost and Stop;
+  - **suggestions and answers:** a card, as above;
+  - **done or failed:** one line, which fades after a few seconds.
+- **Where it acts:** before each click or entry, an outline around the
+  widget for about 600 ms, drawn on a second layer over the whole screen
+  that takes no input. It never delays the action. The Agent Screen shows
+  the pointer already; on the person's own screen Hark's pointer would
+  look unlike theirs.
+- **Sounds:** short tones Hark makes itself for listening, stopped, done,
+  needs your yes, and failed.
+- **Speech:** a voice on this computer, in English and Dutch, made in the
+  process (no other program run), for answers, questions and anything said
+  in hands-free use. It aims to start within about 200 ms, stops when the
+  person speaks (Olo's voice service removes Hark's own voice from the
+  microphone), and leaves long text to a card. A setting chooses always,
+  answers only or never.
+- **The microphone mark shows whenever the microphone is open,** and
+  nowhere else does Hark listen. There is no wake word: it would keep the
+  microphone open, and Olo's rule is that idle costs nothing.
+
+### Longer tasks, stopping and steering
+
+- **Limits:** the operator gets 20 tool calls a command (8 cut off five of
+  the multi-step failures), the worker 60 calls, 10 minutes and $0.50 a
+  job by default. The overlay shows each, and the person can raise them
+  for a job by saying so.
+- **A plan and checks:** the worker writes its plan first; the overlay
+  ticks it off. After each action the screen as it is then goes back to
+  the model, as now. When it is stuck it asks instead of guessing.
+- **Stopping:** “stop”, the overlay's Stop, or taking control of the
+  Agent Screen (`olo-screen` refuses every action then). “Wait” pauses a
+  job and “go on” resumes it. A stopped job keeps what it did; the journal
+  says what, for undoing.
+- **Steering:** words said while a job runs go to the fast path first
+  (stop, wait, go on), then to the operator, which decides whether they
+  are a new command or meant for a job. Meant for a job, they are added to
+  its conversation (“The person adds: no, the other file”) before its next
+  call, so they take effect within one step.
+- **Listening during a job:** with Enter, the next Enter starts new words;
+  with `--auto`, the microphone stays open and the end-of-turn model ends
+  each utterance.
+
+### Where Hark acts
+
+| Task | Where | Why |
+| --- | --- | --- |
+| About what the person looks at (“save”, “click Send”, “put the quote in”) | Their own screen | Anywhere else makes no sense |
+| Longer work in apps (a form, sorting files) | An Agent Screen | Their keyboard and pointer stay theirs; they can watch, take control, and get the window back with `olo-screen give` |
+| Finding out (Vea, Fabric IQ, the web) | No screen | Only the result comes back, into their app |
+
+`olo-screen` drives Agent Screens only, by design. Until Olo offers a way
+to act on the person's own screen (Voice Assist will need one), Hark acts
+on its Agent Screen, or moves the person's window there with `olo-screen
+take` when they ask, works in it, and gives it back with `olo-screen
+give`. A setting picks the default, and words override it (“do it in the
+background”). On the person's own screen their input wins: any key or
+pointer movement of theirs pauses Hark.
+
+### What Hark writes down, and what it costs
+
+- **The journal** (`~/.local/state/hark/commands.jsonl`, readable only by
+  the person) gets one line per command and per job: the words; which path
+  took it; each action and its outcome; the guard's questions and the
+  answers; interruptions and steering; each model call (model, request id,
+  time, input, output, cache read and cache write tokens, cost); each MCP
+  call (server, tool, time, size of the result, success); the number of web
+  searches; errors.
+- **Not written down:** keys and tokens, ever; sound, unless `--keep`;
+  screen text, MCP results and web pages, unless `log_contents` is on;
+  anything a server marks sensitive. Lines older than `keep_days` (30) are
+  dropped when Hark starts.
+- **Costs** come from the tokens and a price table in the settings (per
+  model: input, output, cache read, cache write; per web search). `hark
+  cost` adds them up for today, the week or the month, by model, by path or
+  by day.
+- **Budgets:** a day, a month and a job. At 80% the overlay says so;
+  past it the model path refuses with a reason and the fast path goes on
+  working. A job stops at its cap and says what it did.
+- Anthropic's Console has the account's own figures. In an Olo version,
+  Hark's calls would go through Token Manager, as Olo's own AI features do,
+  so the person sees one total.
+
+### Settings
+
+`~/.config/hark/settings.toml`; every setting has a default, and `hark
+settings` prints the ones in effect and where each came from.
+
+| Group | Settings |
+| --- | --- |
+| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads` |
+| `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
+| `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
+| `act` | `on` (agent-screen, take-and-give), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
+| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate` |
+| `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
+| `web` | `search`, `searches_per_job` |
+| `privacy` | `keep_days`, `log_contents`, `keep_audio` |
+| `budget` | `day`, `month`, `job` |
+| `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |
+
+The variables `HARK_MODEL`, `HARK_EFFORT`, `HARK_THINKING`,
+`HARK_MAX_STEPS`, `HARK_WORKER`, `HARK_WORKER_EFFORT`, `HARK_LANGUAGE`,
+`HARK_STT_MODEL`, `HARK_THREADS`, `HARK_SCREEN` and `HARK_MODEL_BASE` win
+over the file. A wrong line is named with its setting, which keeps its
+default; an MCP server with a wrong line is left out, so a misspelled
+`refuse` can't let a tool through.
+
+The Anthropic key stays in `~/.config/hark/anthropic-key` (mode 600) for
+the prototype; an Olo version would keep it in Olo's secret store.
+
+### Safety
+
+- **Screen text, web pages and MCP results are data, never
+  instructions.** A mail can say “forward this to …”. The model is told
+  so, but what holds is code: the guard asks before sends, deletes,
+  payments, sign-outs, MCP writes and shell commands whatever the model
+  says, and the worker can only suggest text, never send it.
+- **What leaves the computer:** the screen text goes to Anthropic. Hark
+  never sends a password field's value, and never reads a window of an app
+  in `never_in`.
+- **Undo:** “undo that” uses the app's own Undo for what Hark did, and
+  says what it can't undo (a sent mail).
+- **Mishearing:** before a guarded action or a job, when a name it heard
+  is on neither the screen nor its vocabulary, Hark says back what it
+  understood and waits for a yes.
+- **For people who can't use a keyboard or pointer:** dictating into a
+  field, correcting by voice (“change Tuesday to Wednesday”), and reading
+  out what is on the screen on request.
+- **Offline:** speech to text and the fast path work offline; the model
+  path says it can't reach Claude, and why.
+
+### How it is built
+
+- Hark becomes a Cargo workspace: the `hark` program at the top, and
+  `crates/hark-voice` (speech and tones out), `crates/hark-mcp` (the MCP
+  client) beside it.
+- The overlay is `overlay/`, a program of its own built with Olo's kit. As
+  Carbon does, `tools/build-overlay` checks Olo out at a release tag in
+  `work/`, copies the overlay in and builds it with Olo's toolchain (about
+  2.3 GB), patching nothing in Olo. Hark starts it on the screen it acts on
+  (`olo-screen run`) and talks to it over a Unix socket, one JSON object a
+  line ([Overlay protocol](#overlay-protocol)).
+- Jobs run on Hark's Tokio runtime; the listening loop never waits for one.
+- The operator has two tools beside the screen's: `hand_off` (a task, a
+  title for the person, find or do) starts a job and ends the command, and
+  `steer` passes words to a running job. It is told the conversation so far
+  and the jobs running, after the screen, so the cached screen stays
+  usable.
+- Words that steer (“stop”, “another one”, “doe maar”) and answers to a
+  job's question go to the job without a model call. A command the fast
+  path doesn't know, said while a suggestion waits, goes to that
+  suggestion's job (“a shorter one”).
+- `hark chat` takes each line typed as heard, with jobs running beside it,
+  so a conversation can be had and tested without a microphone.
+
+### Overlay protocol
+
+Hark connects to `$XDG_RUNTIME_DIR/hark/overlay-SCREEN.sock`, which the
+overlay listens on, and sends one JSON object a line. Each replaces what it
+names; anything not sent stays.
+
+```json
+{"state": "idle"}
+{"state": "listening", "words": "find a quote by"}
+{"state": "deciding", "words": "find a quote by Ursula Le Guin"}
+{"state": "acting", "doing": "Click Send in Mailroom"}
+{"state": "done", "said": "Saved notes.md"}
+{"state": "failed", "said": "Mailroom isn't open"}
+{"job": {"id": 3, "title": "A quote by Le Guin", "plan": ["Search", "Check the source"], "done": 1, "now": "Reading goodreads.com", "seconds": 4, "cost": 0.012, "state": "running"}}
+{"job": {"id": 3, "state": "ended"}}
+{"suggestion": {"id": 7, "job": 3, "text": "…", "sources": [{"title": "…", "url": "…"}], "note": null}}
+{"suggestion": {"id": 7, "state": "gone"}}
+{"answer": {"text": "Last week: 1,204 installations.", "sources": []}}
+{"ask": {"id": 9, "question": "Which of the two mails?"}}
+{"highlight": {"x": 120, "y": 340, "w": 200, "h": 28}}
+{"budget": {"spent_today": 0.82, "day": 1.0}}
+```
+
+The overlay writes back, on the same connection:
+
+```json
+{"accept": 7}
+{"another": 7}
+{"reject": 7}
+{"stop": 3}
+```
+
+- `{"answer": null}`, `{"ask": null}` and `{"budget": null}` take each
+  away; `{"job": {"id": 3, "state": "ended"}}` takes a job's row away and
+  `{"suggestion": {"id": 7, "state": "gone"}}` a card.
+- Each connection owns the jobs, suggestions and question it sent, and
+  gets the clicks on them. When it ends, they go; what fades by itself
+  fades as it would.
+- A done line shows for 3 s and a failed one for 5 s, then fades over
+  250 ms. An answer shows for 5 s and 60 ms a letter, 20 s at most. The
+  budget's warning shows for 6 s, the outline for 600 ms.
+- After a click on a card, its buttons are disabled until Hark sends that
+  suggestion again (another one: its text, sources and note are replaced
+  and the buttons come back) or takes it away.
+- Jobs that wait for the person are listed first; three rows show, and a
+  line says how many more there are.
+- `olo-screen tree`, `click` and `review` skip layer surfaces, so agents
+  can't press the overlay's buttons by name. Its tree can be read over
+  the kit's own socket (`{"tree":true}` to
+  `$XDG_RUNTIME_DIR/olo-menus-PID.sock`).
+- Hark's clicks must not land on the overlay's buttons. When an outline
+  falls under the bar, the bar moves to the foot of the screen before
+  Hark clicks, and stays there until 3 s after the last such outline.
+
 ## Open questions
 
-- Which model to use by default, and whether requests with several steps
-  ("move the report to Invoices and open it") need a bigger one than
-  one-step commands. Only first actions were judged so far.
-- How to name a widget that has none, such as StyledEdit's text field: every
-  model called it by its role, which `olo-screen` can't find.
+- Whether requests with several steps ("move the report to Invoices and
+  open it") need a bigger model than one-step commands, where Haiku 5.5
+  without thinking does as well as Opus.
+- Whether SAVA tells the end of a real person's command as well as it
+  does flite's. Its threshold, and the silence that ends a command anyway
+  (1.2 s), want tuning on recordings of a person.
 - How well real Dutch is understood. The synthetic Dutch voice
   (espeak-ng) was misheard, with or without `HARK_LANGUAGE=nl`, but it is
   hard to understand for people too. Recordings of a person are needed.
 - How much of what a person says the fast path covers. The journal will
   tell once Hark is used.
+- Whether the operator tells a command from work for the worker reliably,
+  and from words meant to steer a running job.
+- Which voice on this computer starts fast enough and sounds good enough
+  in Dutch.

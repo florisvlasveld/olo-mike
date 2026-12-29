@@ -1,0 +1,114 @@
+[
+  {
+    "id": 1,
+    "app_id": "google-chrome",
+    "title": "BeOS - Wikipedia - Google Chrome",
+    "pid": 1323714,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 190,
+      "y": 8,
+      "width": 1060,
+      "height": 884
+    },
+    "content": {
+      "x": 195,
+      "y": 34,
+      "width": 1050,
+      "height": 853
+    },
+    "least": [
+      510,
+      118
+    ],
+    "tab_frame": {
+      "x": 190,
+      "y": 8,
+      "width": 240,
+      "height": 21
+    },
+    "stack": 2,
+    "surface": 6
+  },
+  {
+    "id": 2,
+    "app_id": "org.gnome.Calculator",
+    "title": "Calculator",
+    "pid": 1364253,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 564,
+      "y": 166,
+      "width": 360,
+      "height": 616
+    },
+    "content": {
+      "x": 564,
+      "y": 166,
+      "width": 360,
+      "height": 616
+    },
+    "least": [
+      360,
+      616
+    ],
+    "stack": 1,
+    "surface": 43
+  },
+  {
+    "id": 3,
+    "app_id": "org.kde.kwrite",
+    "title": "Welcome  — KWrite",
+    "pid": 1369148,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 443,
+      "y": 242,
+      "width": 650,
+      "height": 511
+    },
+    "content": {
+      "x": 448,
+      "y": 268,
+      "width": 640,
+      "height": 480
+    },
+    "least": [
+      514,
+      190
+    ],
+    "tab_frame": {
+      "x": 443,
+      "y": 242,
+      "width": 167,
+      "height": 21
+    },
+    "popups": [
+      {
+        "x": 448,
+        "y": 297,
+        "width": 226,
+        "height": 415
+      }
+    ],
+    "stack": 0,
+    "surface": 35
+  }
+]

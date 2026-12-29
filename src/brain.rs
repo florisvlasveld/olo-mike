@@ -15,7 +15,7 @@
 //! the model sent (its reasoning sealed, as it came) and what each of its
 //! tool calls did.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
 use std::io::{BufRead, BufReader};
 use std::time::{Duration, Instant};
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::guard;
-use crate::screen::{Acted, Action, Context, Desk, Menus, Node, Target, Wait, Window, WindowTree};
+use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, Window, WindowTree, clean};
 
 /// The model's instructions, the same in every request. With the tools,
 /// they start each request the same way, so the server reads them from its
@@ -34,10 +34,15 @@ You work an Olo desktop for a person, who has said what they want done. Do it wi
 - Use only what the screen shows: the apps, the focused app's menu commands, the windows and the focused window's widgets.
 - Prefer a menu command (invoke). Else click or fill in a widget by its name as listed. Else press keys.
 - Make one tool call at a time. Each answers with the screen after it: check it did what you meant before you go on.
-- A widget listed with index=N shares its role and name with one listed before it: give that role and index. One listed without a name is found by its role (and index), with no name.
+- A widget listed with index=N shares its role and name with others in its window, shown or not: give that role and index. One listed without a name is found by its role (and index), with no name.
 - Type what the person dictates as they said it. Never type a password.
 - Don't ask the person anything, as they can't answer. If what they want is unclear or can't be done here, don't guess: say so.
 - If the person said no to an action, stop. Don't do it another way.
+- When they want something found out (on the web, in their mail, notes, calendar, chats or their company's data), text written \
+for them (a quote, a paragraph, a reply), or a task of more than about ten actions (a folder for each month, a change to \
+every file), call hand_off and nothing else: a worker does it in the background while they go on. Answer a short question \
+you know the answer to with done.
+- Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
 - End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
 
 /// How many apps, menu commands and widgets the model is told about when
@@ -74,6 +79,9 @@ pub struct Brain {
     pub effort: String,
     /// The most tool calls a run may make, not counting `done`.
     pub max_steps: usize,
+    /// What the model is told beside the screen for this command: the
+    /// conversation so far and the jobs running. Empty for none.
+    pub notes: String,
 }
 
 /// How a run went.
@@ -92,6 +100,20 @@ pub struct Outcome {
     pub ms_total: u64,
     /// What the run's calls read and wrote, where the API says.
     pub tokens: Option<Tokens>,
+    /// Work the model handed to the worker; the run ended there.
+    pub hand_off: Option<HandOff>,
+    /// Words the model passed to a running job; the run ended there.
+    pub steer: Option<(u64, String)>,
+    /// Each model call, with what it cost, for the journal.
+    pub calls: Vec<crate::journal::ModelCall>,
+}
+
+/// Work for the worker ([`crate::worker`]), as the operator put it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct HandOff {
+    pub task: String,
+    pub title: String,
+    pub kind: crate::jobs::Kind,
 }
 
 /// Tokens a run's model calls used, by kind.
@@ -110,20 +132,22 @@ impl Brain {
     /// one-step commands it chose as well as Sonnet and Opus, as fast, for a
     /// 35th of Opus's price (docs/MEASURED.md). Otherwise it uses OpenAI's
     /// `gpt-6-luna` through Token Manager.
+    /// The operator as the settings have it (their variables win over the
+    /// file). With no operator chosen and no way to reach Claude, the
+    /// Responses API's model through Token Manager.
     pub fn from_env() -> Brain {
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
-        let model = var("HARK_MODEL");
-        let claude = match &model {
-            Some(m) => m.starts_with("claude-"),
-            None => crate::claude::has_credential(),
-        };
-        let (provider, default_model) = if claude { (Provider::Claude, "claude-haiku-5-5") } else { (Provider::Responses, "gpt-6-luna") };
+        use crate::settings::{Named, Source};
+        let s = crate::settings::get();
+        let chosen = s.source("models.operator") != Source::Default;
+        let claude = if chosen { s.models.operator.starts_with("claude-") } else { crate::claude::has_credential() };
+        let model = if claude || chosen { s.models.operator.clone() } else { "gpt-6-luna".to_owned() };
         Brain {
-            provider,
-            base: var("HARK_MODEL_BASE").unwrap_or_else(|| "http://127.0.0.1:17891/codex".to_owned()),
-            model: model.unwrap_or_else(|| default_model.to_owned()),
-            effort: var("HARK_EFFORT").unwrap_or_else(|| "low".to_owned()),
-            max_steps: 8,
+            provider: if claude { Provider::Claude } else { Provider::Responses },
+            base: s.models.responses_url.clone(),
+            model,
+            effort: s.models.operator_effort.name().to_owned(),
+            max_steps: s.limits.command_steps as usize,
+            notes: String::new(),
         }
     }
 
@@ -136,7 +160,7 @@ impl Brain {
         }
         let began = Instant::now();
         let mut acting = Acting::new(desk)?;
-        let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said)}]})];
+        let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said, &self.notes)}]})];
         let (http, tools) = (agent(&self.base), function_tools());
         let key = std::env::var("HARK_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
         let first = Instant::now();
@@ -262,6 +286,17 @@ impl<'a> Acting<'a> {
                 self.out.said = Some(words).filter(|w| !w.is_empty());
                 return None;
             }
+            Ok(ToolCall::HandOff(h)) => {
+                events(&format!("→ handed over: {}", h.title));
+                self.out.said = Some(h.title.clone());
+                self.out.hand_off = Some(h);
+                return None;
+            }
+            Ok(ToolCall::Steer(job, words)) => {
+                events(&format!("→ to job {job}: {words}"));
+                self.out.steer = Some((job, words));
+                return None;
+            }
             Err(why) => {
                 events(&format!("✗ {why}"));
                 return Some(why);
@@ -285,17 +320,19 @@ impl<'a> Acting<'a> {
             }
         };
         self.out.steps.push((action, Ok(acted.ms)));
-        let mut told = after_text(&acted);
-        // If the focus moved to another window (an app started, a dialog
-        // opened), read the screen again so the guard judges what is in
-        // front now, and give the model that app's menu commands.
-        let focused = acted.after["window"]["id"].as_u64();
-        if focused.is_some()
-            && focused != self.ctx.focused.as_ref().map(|t| t.window)
-            && let Ok(ctx) = self.desk.context()
-        {
+        // The screen read again: the model is told it as the first screen
+        // was, its next call is found on it, and the guard judges what is
+        // there now (a file the last click selected, before Delete). An
+        // app now in front comes with its menu commands, or Chrome's keys.
+        let now = self.desk.context();
+        let mut told = after_text(&acted, now.as_ref().ok());
+        if let Ok(ctx) = now {
             if ctx.menus.app_id != self.ctx.menus.app_id && !ctx.menus.entries.is_empty() {
                 let _ = write!(told, "\n\n{}", menus_text(&ctx.menus));
+            }
+            let keys = ctx.key_commands();
+            if !keys.is_empty() && keys != self.ctx.key_commands() {
+                let _ = write!(told, "\n\n{}", keys_text(&ctx, keys));
             }
             self.ctx = ctx;
         }
@@ -339,12 +376,30 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
             }),
         ),
         tool("set_text", "Click into a text field, found by its name, and replace its text.", json!({"name": name, "role": role, "text": text})),
-        tool("type_text", "Type text where the keyboard focus is.", json!({"text": text})),
-        tool("press_keys", "Press keys, one chord after another: Cmd+S, Enter, Esc, Tab, Down, Ctrl+Shift+T.", json!({"chords": {"type": "array", "items": text}})),
+        tool("type_text", "Type text where the keyboard focus is. A newline in it presses Return.", json!({"text": text})),
+        tool(
+            "press_keys",
+            "Press keys, one chord after another: Cmd+S, Enter, Esc, Tab, Down. Olo's keys are a Mac's in every app: Cmd+[ goes back in Chrome (never Alt+Left, which moves a word), Cmd+W closes a tab.",
+            json!({"chords": {"type": "array", "items": text}}),
+        ),
         tool("start_app", "Start an app, by its name under Apps.", json!({"name": text})),
         tool("switch_to", "Bring a window to the front and focus it, by its id.", json!({"window": {"type": "integer"}})),
         tool("close_window", "Close a window, by its id, or the focused one when null.", json!({"window": {"type": ["integer", "null"]}})),
         tool("scroll", "Scroll the focused window: a few lines, or with far, most of a window.", json!({"direction": {"type": "string", "enum": ["up", "down"]}, "far": {"type": "boolean"}})),
+        tool(
+            "hand_off",
+            "Hand work to Hark's worker, which finds things out (the web, the person's own services), writes text for them, or takes many steps, in the background. The run ends here.",
+            json!({
+                "task": {"type": "string", "description": "The task in a sentence or two, with anything from the screen it needs"},
+                "title": {"type": "string", "description": "Three to six words for the person, in their language: what is being done"},
+                "kind": {"type": "string", "enum": ["find", "do"], "description": "find: look up or write something; do: many steps on the screen"}
+            }),
+        ),
+        tool(
+            "steer",
+            "Pass the person's words to a running job they are meant for. The run ends here.",
+            json!({"job": {"type": "integer"}, "words": {"type": "string", "description": "What they said, for the job"}}),
+        ),
         tool("done", "Finish, with a few words for the person.", json!({"message": text})),
     ]
 }
@@ -360,6 +415,8 @@ pub enum ToolCall {
     Act(Action),
     /// The end, with the model's words for the person.
     Done(String),
+    HandOff(HandOff),
+    Steer(u64, String),
 }
 
 /// Maps the tool call `name` with `args` to what it asks for, or to what
@@ -382,10 +439,25 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         if called.is_empty() && role.is_none() {
             return Err(format!("{name} needs the widget's name, or its role when it has none."));
         }
-        Ok(Target { role, name: called, index: args["index"].as_u64().map(|i| i as usize), window: None })
+        let index = args["index"].as_u64().map(|i| i as usize);
+        Ok(listed_target(ctx, role.as_deref(), &called, index).unwrap_or(Target { role, name: called, index, window: None }))
     };
     let action = match name {
-        "done" => return Ok(ToolCall::Done(text("message")?.trim().to_owned())),
+        "done" => {
+            // Haiku once began its words with the tool's name (“done: Een
+            // week heeft 7 dagen.”), which was then said aloud.
+            let words = text("message")?.trim().to_owned();
+            let words = words.strip_prefix("done:").or_else(|| words.strip_prefix("Done:")).map_or(words.clone(), |w| w.trim_start().to_owned());
+            return Ok(ToolCall::Done(words));
+        }
+        "hand_off" => {
+            let kind = if text("kind")? == "do" { crate::jobs::Kind::Do } else { crate::jobs::Kind::Find };
+            return Ok(ToolCall::HandOff(HandOff { task: text("task")?.trim().to_owned(), title: text("title")?.trim().to_owned(), kind }));
+        }
+        "steer" => {
+            let job = args["job"].as_u64().ok_or("steer needs the job's number")?;
+            return Ok(ToolCall::Steer(job, text("words")?.trim().to_owned()));
+        }
         "invoke" => Action::Invoke { command: command_for(&text("command")?, ctx)?, window: None },
         "click" => Action::Click { target: target()?, double: args["double"].as_bool().unwrap_or(false) },
         "set_text" => Action::Set { target: target()?, text: text("text")? },
@@ -414,6 +486,35 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         _ => return Err(format!("There is no tool called {name}.")),
     };
     Ok(ToolCall::Act(action))
+}
+
+/// The widget of the focused window that a model's call names, as the
+/// screen listed it: by its role (if given), its name as listed (its
+/// direction marks dropped, cut at 80 characters) or with other capitals,
+/// and its index. Found, it is clicked as `olo-screen` finds it: by its
+/// name as the program gives it, its index in its window, and its window.
+fn listed_target(ctx: &Context, role: Option<&str>, called: &str, index: Option<usize>) -> Option<Target> {
+    let tree = ctx.focused.as_ref()?;
+    let all = tree.widgets();
+    let fits = |w: &&Widget, exact: bool| {
+        let shown = w.node.named().map(|n| cut(&n)).unwrap_or_default();
+        let named = if exact { shown == called } else { shown.to_lowercase() == called.to_lowercase() };
+        role.is_none_or(|r| r.eq_ignore_ascii_case(&w.node.role)) && named && index.is_none_or(|i| i == w.index)
+    };
+    for exact in [true, false] {
+        let found: Vec<&Widget> = all.iter().filter(|w| fits(w, exact)).collect();
+        // Without an index, the first of a name is meant; without a role,
+        // only one of that name is sure.
+        let one = match (role, index) {
+            (None, _) if found.len() > 1 => None,
+            (_, None) => found.iter().find(|w| w.index == 0).or(found.first()),
+            _ => found.first(),
+        };
+        if let Some(w) = one {
+            return Some(w.target(tree.window));
+        }
+    }
+    None
 }
 
 /// The focused app's menu command that `given` names: its id as listed, or
@@ -461,8 +562,9 @@ fn command_for(given: &str, ctx: &Context) -> Result<String, String> {
 
 /// What the model is told after an action, from `olo-screen`'s `after`:
 /// the focus, whether the screen had settled, the windows and the focused
-/// window's widgets.
-pub(crate) fn after_text(acted: &Acted) -> String {
+/// window's widgets, listed from the screen as Hark read it again (`now`)
+/// as the first screen was, else as `olo-screen` gave them.
+pub(crate) fn after_text(acted: &Acted, now: Option<&Context>) -> String {
     let after = &acted.after;
     let mut s = String::from("Done.");
     if let Some(w) = after.get("window").filter(|w| w.is_object()) {
@@ -484,6 +586,15 @@ pub(crate) fn after_text(acted: &Acted) -> String {
     if !windows.is_empty() {
         let _ = write!(s, "\nWindows:\n{}", windows.join("\n"));
     }
+    if let Some(ctx) = now
+        && let Some(tree) = &ctx.focused
+    {
+        let lines = widgets(tree, !ctx.menus.entries.is_empty());
+        if !lines.is_empty() {
+            let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(lines, MOST_AFTER));
+        }
+        return s;
+    }
     // The tree's first line repeats the focused window, so it is dropped.
     let widgets: Vec<String> = after["tree"]
         .as_array()
@@ -494,7 +605,7 @@ pub(crate) fn after_text(acted: &Acted) -> String {
         .filter(|l| !(l.starts_with("window ") || l.starts_with('…') || noise_line(l)))
         .collect();
     if !widgets.is_empty() {
-        let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(widgets, MOST_AFTER));
+        let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(numbered(widgets), MOST_AFTER));
     }
     s
 }
@@ -512,6 +623,10 @@ pub fn screen_text(ctx: &Context) -> String {
     if !ctx.menus.entries.is_empty() {
         let _ = writeln!(s, "{}\n", menus_text(&ctx.menus));
     }
+    let keys = ctx.key_commands();
+    if !keys.is_empty() {
+        let _ = writeln!(s, "{}\n", keys_text(ctx, keys));
+    }
     s.push_str("Windows (id \"title\" (app)):\n");
     for w in &ctx.windows {
         let _ = writeln!(s, "{}", window_line(w));
@@ -519,16 +634,39 @@ pub fn screen_text(ctx: &Context) -> String {
     match &ctx.focused {
         Some(tree) => {
             let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(widgets(tree, !ctx.menus.entries.is_empty()), MOST_WIDGETS));
+            // A page whose tree Chrome couldn't give: only its tabs show.
+            let page = tree.nodes.iter().any(|n| n.role == "Document" && (n.width <= 0.0 || n.height <= 0.0));
+            if page && !tree.widgets().iter().any(|w| w.on_page) {
+                let reload = keys.iter().find(|k| k.label == "Reload").map(|k| format!(" Reloading it ({}) brings them back.", k.keys)).unwrap_or_default();
+                let _ = write!(s, "\nThe page's widgets can't be read now: its document has no size.{reload}");
+            }
         }
         None => s.push_str("\nNo window has the focus."),
     }
     s
 }
 
+/// The keys of the focused app's commands, for an app with no menus to
+/// read (Chrome), listed as menu commands are.
+fn keys_text(ctx: &Context, keys: &[KeyCommand]) -> String {
+    let app = ctx.focused_window().map_or("", |w| w.app_id.as_str());
+    let mut s = format!("Commands of the focused app, {app}, by their keys (press_keys takes what follows =):");
+    for k in keys {
+        let _ = write!(s, "\n  {} = {}", k.label, k.keys);
+    }
+    s
+}
+
 /// The person's message as the model reads it: the screen, then their
 /// words.
-pub(crate) fn user_text(ctx: &Context, said: &str) -> String {
-    format!("{}\n\nThe person said: “{}”", screen_text(ctx), said.trim())
+pub(crate) fn user_text(ctx: &Context, said: &str, notes: &str) -> String {
+    format!("{}\n\n{}", screen_text(ctx), said_text(said, notes))
+}
+
+/// The person's words, after anything the model should know beside the
+/// screen (the conversation so far, the jobs running).
+pub(crate) fn said_text(said: &str, notes: &str) -> String {
+    if notes.trim().is_empty() { format!("The person said: “{}”", said.trim()) } else { format!("{}\n\nThe person said: “{}”", notes.trim(), said.trim()) }
 }
 
 /// An app's enabled menu commands, under the path of the menu each is in.
@@ -551,39 +689,65 @@ fn menus_text(menus: &Menus) -> String {
 }
 
 /// The focused window's widgets, a line each as `olo-screen tree` writes
-/// them (`Button "Save" disabled`) but without their places, and without
-/// what gives the model nothing to act on.
+/// them (`Button "Save" disabled`) but without their places, folded as
+/// [`WindowTree::widgets`] folds them, and without what gives the model
+/// nothing to act on. What is in front (a dialog, an open menu) comes
+/// first. Many things of one kind with no name under one parent (the
+/// cells of a grid) are one line. A widget whose role and name others in
+/// the window share, shown or not, has the index `olo-screen` finds it by.
 fn widgets(tree: &WindowTree, menus_known: bool) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut last: Option<&Node> = None;
-    let mut in_row = false;
-    for n in &tree.nodes {
-        let repeat = last.is_some_and(|l| l.role == n.role && l.name == n.name && l.value == n.value && l.x == n.x && l.y == n.y && l.width == n.width);
-        last = Some(n);
-        // A table is listed row by row, by the rows' names, as
-        // `olo-screen tree` lists it.
-        if n.role == "Row" {
-            in_row = true;
-        } else if !matches!(n.role.as_str(), "Cell" | "Unknown") {
-            in_row = false;
-        }
-        let container = n.name.is_none() && n.value.is_none() && matches!(n.role.as_str(), "GenericContainer" | "Pane" | "Group" | "ScrollView");
-        // The menu bar's menus are already listed as their commands.
-        let menu_bar = menus_known && n.role == "MenuBarItem";
-        if repeat || (in_row && n.role != "Row") || container || menu_bar || n.role == "TextRun" || noise(&n.role, n.name.as_deref()) {
-            continue;
-        }
-        let mut l = widget(&n.role, n.name.as_deref(), n.value.as_deref());
-        let clickable = n.clickable && !matches!(n.role.as_str(), "Clickable" | "Button" | "Link" | "MenuItem" | "Row");
-        for (on, word) in [(!n.enabled, "disabled"), (clickable, "clickable"), (n.focused, "focused"), (n.checked == Some(true), "checked"), (n.selected == Some(true), "selected")] {
-            if on {
-                l.push(' ');
-                l.push_str(word);
-            }
-        }
-        lines.push(l);
+    let all = tree.widgets();
+    let listed: Vec<&Widget> = all
+        .iter()
+        .filter(|w| {
+            let n = w.node;
+            // What has no name and isn't acted on says nothing to act on:
+            // a list, a page's main part, a panel.
+            let silent = n.named().is_none() && n.value.as_deref().is_none_or(|v| v.trim().is_empty()) && !n.acted_on() && !w.focused;
+            // The menu bar's menus are already listed as their commands.
+            let menu_bar = menus_known && n.role == "MenuBarItem";
+            // A table row is listed by its name, as `olo-screen tree` lists
+            // it: what is in it only to say something is in that name.
+            let in_row = w.in_row && (matches!(n.role.as_str(), "Cell" | "Unknown") || !n.acted_on());
+            !(silent || menu_bar || in_row || n.role == "TextRun" || noise(&n.role, n.name.as_deref()))
+        })
+        .collect();
+    let nameless = |n: &Node| n.named().is_none() && n.value.as_deref().is_none_or(|v| v.trim().is_empty());
+    let mut runs: HashMap<(Option<u64>, &str), usize> = HashMap::new();
+    for w in listed.iter().filter(|w| nameless(w.node)) {
+        *runs.entry((w.node.parent, w.node.role.as_str())).or_default() += 1;
     }
-    lines
+    let mut said: HashSet<(Option<u64>, &str)> = HashSet::new();
+    let (mut front, mut rest) = (Vec::new(), Vec::new());
+    for w in listed {
+        let n = w.node;
+        let run = (n.parent, n.role.as_str());
+        let l = match runs.get(&run) {
+            Some(&count) if count >= 3 && nameless(n) => {
+                if !said.insert(run) {
+                    continue;
+                }
+                format!("{} ×{count}, without names", n.role)
+            }
+            _ => {
+                let mut l = widget(&n.role, n.name.as_deref(), n.value.as_deref());
+                let clickable = n.clickable && !matches!(n.role.as_str(), "Clickable" | "Button" | "Link" | "MenuItem" | "Row");
+                for (on, word) in [(!n.enabled, "disabled"), (clickable, "clickable"), (w.focused, "focused"), (n.checked == Some(true), "checked"), (n.selected == Some(true), "selected")] {
+                    if on {
+                        l.push(' ');
+                        l.push_str(word);
+                    }
+                }
+                if w.index > 0 {
+                    let _ = write!(l, " index={}", w.index);
+                }
+                l
+            }
+        };
+        if w.front { front.push(l) } else { rest.push(l) }
+    }
+    front.extend(rest);
+    front
 }
 
 /// A window as `olo-screen` lists one after an action:
@@ -600,14 +764,21 @@ fn window_line(w: &Window) -> String {
 }
 
 /// A widget as `olo-screen tree` writes one (`TextInput "To" value="Ann"`),
-/// its name and value cut short.
+/// its name and value cut short, without marks that only set the text's
+/// direction (written as escapes, they mean nothing to the model).
 fn widget(role: &str, name: Option<&str>, value: Option<&str>) -> String {
     let mut l = role.to_owned();
     if let Some(n) = name {
-        let _ = write!(l, " {:?}", cut(n));
+        let _ = write!(l, " {:?}", cut(&clean(n)));
     }
-    if let Some(v) = value {
-        let _ = write!(l, " value={:?}", cut(v));
+    // A password never leaves the computer, nor how long it is.
+    match value {
+        Some(v) if role == "PasswordInput" && !v.is_empty() => l.push_str(" (filled in)"),
+        Some(_) if role == "PasswordInput" => {}
+        Some(v) => {
+            let _ = write!(l, " value={:?}", cut(&clean(v)));
+        }
+        None => {}
     }
     l
 }
@@ -639,9 +810,21 @@ fn named(line: &str) -> Option<&str> {
     None
 }
 
-/// Lines for the model, at most `most` of them. A widget with the same
-/// role and name as one before it gets the index `olo-screen` finds it by.
+/// Lines for the model, at most `most` of them.
 fn listed(mut lines: Vec<String>, most: usize) -> String {
+    let more = lines.len().saturating_sub(most);
+    lines.truncate(most);
+    if more > 0 {
+        lines.push(format!("… {more} more not shown"));
+    }
+    lines.join("\n")
+}
+
+/// Lines of `olo-screen`'s tree with an index where a widget has the role
+/// and name of one before it: what `olo-screen` finds it by when what it
+/// counts shows (the after of an action, when the screen couldn't be read
+/// again).
+fn numbered(mut lines: Vec<String>) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     // olo-screen finds a widget with no name by its role alone, counting
     // every widget of that role.
@@ -662,12 +845,7 @@ fn listed(mut lines: Vec<String>, most: usize) -> String {
         }
         *n += 1;
     }
-    let more = lines.len().saturating_sub(most);
-    lines.truncate(most);
-    if more > 0 {
-        lines.push(format!("… {more} more not shown"));
-    }
-    lines.join("\n")
+    lines
 }
 
 /// A line of `olo-screen`'s tree without the places in it
@@ -868,9 +1046,10 @@ mod tests {
     use crate::screen::App;
 
     /// A desk showing the fixtures' screen with `app` in front. It keeps
-    /// what it is asked to do and answers each with a small `after`.
+    /// what it is asked to do and answers each with a small `after`. A
+    /// click on a list item selects it, as in Tracker.
     struct Fake {
-        ctx: Context,
+        ctx: RefCell<Context>,
         done: RefCell<Vec<Action>>,
     }
 
@@ -879,25 +1058,33 @@ mod tests {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
             let apps = vec![App { name: "StyledEdit".into(), program: vec!["olo-styled-edit".into()] }];
             let ctx = Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), apps).unwrap();
-            Fake { ctx, done: RefCell::new(Vec::new()) }
+            Fake { ctx: RefCell::new(ctx), done: RefCell::new(Vec::new()) }
         }
     }
 
     impl Desk for Fake {
         fn context(&self) -> Result<Context, String> {
-            Ok(self.ctx.clone())
+            Ok(self.ctx.borrow().clone())
         }
 
         fn act(&self, action: &Action, _: Wait) -> Result<Acted, String> {
             self.done.borrow_mut().push(action.clone());
-            let w = self.ctx.focused.as_ref().unwrap();
+            if let Action::Click { target, .. } = action
+                && target.role.as_deref() == Some("ListItem")
+            {
+                for n in &mut self.ctx.borrow_mut().focused.as_mut().unwrap().nodes {
+                    n.selected = Some(n.name.as_deref() == Some(target.name.as_str()));
+                }
+            }
+            let ctx = self.ctx.borrow();
+            let w = ctx.focused.as_ref().unwrap();
             let tree = [format!("window {} {:?} ({}) focused content 211,34 842x853", w.window, w.title, w.app_id), "  Label \"Saved\" at 219,872 190x14".into()];
             Ok(Acted { ms: 120, after: json!({"window": {"id": w.window, "app_id": w.app_id, "title": w.title}, "settled": true, "tree": tree}) })
         }
     }
 
     fn brain(base: String) -> Brain {
-        Brain { provider: Provider::Responses, base, model: "gpt-6-luna".into(), effort: "low".into(), max_steps: 8 }
+        Brain { provider: Provider::Responses, base, model: "gpt-6-luna".into(), effort: "low".into(), max_steps: 8, notes: String::new() }
     }
 
     /// A Responses API on loopback: it answers each request with the next
@@ -980,7 +1167,7 @@ mod tests {
     /// Hark finds it by its role alone, as olo-screen can.
     #[test]
     fn finds_a_field_without_a_name_by_its_role() {
-        let ctx = Fake::new("styled-edit").ctx;
+        let ctx = Fake::new("styled-edit").ctx.into_inner();
         let called = action_for("click", &json!({"name": "TextInput", "role": null, "index": null, "double": false}), &ctx);
         let Ok(ToolCall::Act(Action::Click { target, .. })) = called else { panic!("{called:?}") };
         assert_eq!((target.role.as_deref(), target.name.as_str()), (Some("TextInput"), ""));
@@ -992,9 +1179,9 @@ mod tests {
     #[test]
     fn asks_the_person_first_and_tells_the_model_their_no() {
         let (base, requests) = server(vec![(200, streamed(&[call("1", "invoke", json!({"command": "trash"}))])), (200, streamed(&[call("2", "done", json!({"message": "Left it."}))]))]);
-        let mut desk = Fake::new("tracker");
+        let desk = Fake::new("tracker");
         // The saved screen has nothing selected, so Move to Trash is off.
-        desk.ctx.menus.entries.iter_mut().filter(|e| e.command == "trash").for_each(|e| e.enabled = true);
+        desk.ctx.borrow_mut().menus.entries.iter_mut().filter(|e| e.command == "trash").for_each(|e| e.enabled = true);
         let mut asked = Vec::new();
         let mut confirm = |action: &Action, why: &str| {
             asked.push((action.clone(), why.to_owned()));
@@ -1018,5 +1205,45 @@ mod tests {
         let (base, _) = server(vec![(503, json!({"error": {"type": "server_error", "message": why}}).to_string())]);
         let err = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).unwrap_err();
         assert!(err.contains("503") && err.contains(why), "{err}");
+    }
+
+    /// The models clicked a file in Tracker, then pressed Delete. Each
+    /// call is judged on the screen after the one before, where the file
+    /// is selected: the person is asked before Delete, and their no holds.
+    #[test]
+    fn judges_each_call_on_the_screen_after_the_last() {
+        let (base, _) = server(vec![
+            (200, streamed(&[call("1", "click", json!({"name": "notes.md", "role": "ListItem", "index": null, "double": false}))])),
+            (200, streamed(&[call("2", "press_keys", json!({"chords": ["Delete"]}))])),
+            (200, streamed(&[call("3", "done", json!({"message": "Left it."}))])),
+        ]);
+        let desk = Fake::new("tracker");
+        let mut asked = Vec::new();
+        let mut confirm = |action: &Action, why: &str| {
+            asked.push((action.clone(), why.to_owned()));
+            false
+        };
+        brain(base).run("Delete notes.md.", &desk, &mut confirm, &mut |_| {}).unwrap();
+        assert!(matches!(&asked[..], [(Action::Key { .. }, why)] if why.contains("Trash")), "{asked:?}");
+        assert!(matches!(&desk.done.borrow()[..], [Action::Click { .. }]), "{:?}", desk.done.borrow());
+    }
+
+    /// What the model reads of web pages and GTK and Qt apps: a thing and
+    /// the same-named thing inside it once, no nameless option around its
+    /// link, a dialog before the page behind it, Chrome's commands with
+    /// Olo's keys, no direction marks written as escapes, and one focus.
+    #[test]
+    fn lists_each_thing_once_and_what_is_in_front_first() {
+        use crate::fast::tests::saved;
+        let widgets = |name: &str| screen_text(&saved(name)).split("Widgets of the focused window:\n").nth(1).unwrap().to_owned();
+        let page = screen_text(&saved("web-wikipedia"));
+        assert!(page.contains("Link \"Talk\"") && !page.contains("ListItem \"Talk\"") && page.contains("Back = Cmd+["), "{page}");
+        let dialog = widgets("web-wikipedia-languages");
+        assert!(dialog.starts_with("Dialog \"Languages\"") && !dialog.contains("ListBoxOption"), "{dialog}");
+        let calc = widgets("gtk-calculator");
+        assert!(calc.contains("Button \"( )\"") && !calc.contains("\\u{200e}") && !calc.contains("\nButton \"Main Menu\""), "{calc}");
+        assert_eq!(widgets("qt-kwrite").matches(" focused").count(), 1);
+        let menu = widgets("qt-kwrite-menu");
+        assert!(menu.starts_with("PopupMenu \"KWrite\"\nMenuItem \"New\""), "{menu}");
     }
 }

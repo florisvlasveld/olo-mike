@@ -23,8 +23,14 @@ use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
 use crate::screen::{Action, Context, Desk};
 
 /// The file a person saves a Platform API key in.
+/// `HARK_CONFIG_HOME` says where Hark's own settings are when
+/// `XDG_CONFIG_HOME` points elsewhere for the apps it starts (as
+/// `tools/run-tasks` does, so they don't change the person's settings).
 pub fn key_file() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
+    let config = std::env::var_os("HARK_CONFIG_HOME")
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
     config.join("hark/anthropic-key")
 }
 
@@ -37,7 +43,11 @@ pub fn has_credential() -> bool {
 /// credential itself).
 fn client() -> Result<(Client, String), String> {
     // A spoken command waits on every call: give up rather than hang.
-    let timeout = Duration::from_secs(60);
+    client_with(Duration::from_secs(60))
+}
+
+/// A client whose calls may take `timeout`.
+fn client_with(timeout: Duration) -> Result<(Client, String), String> {
     let from_env = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
     if from_env {
         let c = ClientBuilder::from_env().timeout(timeout).build().map_err(|e| e.to_string())?;
@@ -74,6 +84,17 @@ pub fn run(brain: &Brain, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&
 }
 
 static SESSION: OnceLock<Session> = OnceLock::new();
+static WORKER: OnceLock<Client> = OnceLock::new();
+
+/// The worker's client: its calls think and search the web, so they may
+/// take minutes where the operator's take a second.
+pub(crate) fn worker_client() -> Result<&'static Client, String> {
+    if let Some(c) = WORKER.get() {
+        return Ok(c);
+    }
+    let (c, _) = client_with(Duration::from_secs(300))?;
+    Ok(WORKER.get_or_init(|| c))
+}
 
 /// The client for every command while Hark runs, so its connection to
 /// Anthropic stays open between them.
@@ -109,6 +130,16 @@ async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, des
         let took = t.elapsed().as_millis() as u64;
         acting.out.ms_model.push(took);
         let u = &reply.usage;
+        let usage = crate::cost::Usage {
+            input: u.input_tokens,
+            output: u.output_tokens,
+            cache_read: u.cache_read_input_tokens.unwrap_or(0),
+            cache_write: u.cache_creation_input_tokens.unwrap_or(0),
+            web_searches: 0,
+        };
+        let mut call = crate::journal::ModelCall::new(&brain.model, took, usage, &crate::settings::get().prices);
+        call.request_id = Some(reply.id.clone());
+        acting.out.calls.push(call);
         let tokens = acting.out.tokens.get_or_insert_default();
         tokens.input += u.input_tokens;
         tokens.output += u.output_tokens;
@@ -172,7 +203,7 @@ pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<bool, String>
 /// `HARK_THINKING=on`, as it was right as often that way and its slowest
 /// answers came sooner. Only Haiku can be asked not to think.
 fn thinking_off(model: &str) -> bool {
-    model.starts_with("claude-haiku") && std::env::var("HARK_THINKING").as_deref() != Ok("on")
+    model.starts_with("claude-haiku") && !crate::settings::get().models.operator_thinking
 }
 
 /// The first request for `said` on the screen `ctx`. What stays the same
@@ -183,12 +214,9 @@ fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cac
     // The screen before the words. With a breakpoint after it, a screen
     // sent ahead ([`Session::prewarm`]) is read from the cache.
     let first = if screen_cache {
-        BetaMessageParam::user(vec![
-            BetaTextBlockParam::new(brain::screen_text(ctx)).cache_control(BetaCacheControlEphemeral::new()),
-            BetaTextBlockParam::new(format!("The person said: “{}”", said.trim())),
-        ])
+        BetaMessageParam::user(vec![BetaTextBlockParam::new(brain::screen_text(ctx)).cache_control(BetaCacheControlEphemeral::new()), BetaTextBlockParam::new(brain::said_text(said, &brain.notes))])
     } else {
-        BetaMessageParam::user(brain::user_text(ctx, said))
+        BetaMessageParam::user(brain::user_text(ctx, said, &brain.notes))
     };
     let mut params = MessageCreateParams::new(brain.model.as_str(), [first], 8000)
         // A breakpoint on the instructions caches them and the tools before
@@ -243,6 +271,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// The runtime jobs run on, beside the operator's calls.
+    pub fn runtime(&self) -> &tokio::runtime::Runtime {
+        &self.rt
+    }
+
     pub fn open() -> Result<Session, String> {
         // Two threads of its own, so a screen can be sent ahead from one
         // thread while another waits on the speech model.
@@ -298,7 +331,7 @@ impl Session {
 
 /// One call. A strict tool call that didn't match its schema is thrown away
 /// and asked again once, as the API advises; none of its calls are run.
-async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
+pub(crate) async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
     let mut tries = 0;
     loop {
         let reply = client.beta().messages().create(params).await.map_err(|e| e.to_string())?;

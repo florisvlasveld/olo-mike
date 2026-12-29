@@ -41,6 +41,7 @@ Or give it a sound file, or the words alone:
 target/release/hark hear tests/speech/save.wav
 target/release/hark say "export to PDF"
 target/release/hark say "click refresh" --dry-run
+target/release/hark chat
 ```
 
 `hark listen --auto` needs no second Enter: it hears when you've finished
@@ -91,9 +92,112 @@ Without one, Hark uses OpenAI's Responses API through Olo's Token Manager
 `HARK_MODEL_BASE` and `HARK_MODEL_KEY` point it elsewhere. Without either,
 Hark still does what the fast path matches.
 
+## Working with Claude on a task
+
+Some requests are work rather than commands: “find a quote by Le Guin about
+patience for this mail”, “what do my notes say about the roadmap?”, “make
+a folder for each month of next year”. The model hands these to a worker,
+Claude Sonnet 5.6, which runs beside Hark while you go on. It can search
+the web, ask the MCP servers in your settings (Vea, say) and act on the
+screen, and it shows its plan and progress as it goes. Text it writes for
+you is offered, with its sources, and goes in only when you say “put it
+in”; “another one” asks for a different one and “no” leaves it out. “Stop”
+ends a job, “wait” and “go on” pause it, and when it asks you something,
+your next words are the answer. A job ends at 60 model calls, 10 minutes or
+$0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
+
+`hark chat` is a conversation typed rather than spoken: each line is taken
+as heard, with jobs running beside it. `hark job WORDS…` gives the words
+to the worker directly, and asks on the terminal what the job asks
+(`--accept` puts its first suggestion in). Both cost money; a job like the
+ones above cost between $0.03 and $0.12 ([docs/MEASURED.md](docs/MEASURED.md)).
+
 `hark eval` compares models on the commands in `tests/eval/commands.json`.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
-stops it there (2 unless you say).
+stops it there (2 unless you say). `tests/eval/routing.json` checks which
+requests the model hands to the worker, answers or does itself.
+
+## The overlay
+
+While Hark listens (and in `hark chat`), a bar at the top of the screen it
+acts on shows what it hears and does, an outline round each widget just
+before Hark clicks or types there, each job with its plan, time, cost and
+a Stop button, and cards for suggestions (No, Another One, Put It In),
+answers and questions. It takes no keys, and clicks pass through it except
+on its buttons. It is `hark-overlay`, built with Olo's kit at a release
+tag, as Carbon is:
+
+```sh
+tools/build-overlay          # checks Olo out in work/ (about 2.6 GB) and builds it
+```
+
+Hark finds it beside its own program (`target/release/hark-overlay`), in
+`HARK_OVERLAY`, or on the PATH, and starts it on the screen with
+`olo-screen run`. `[feedback] overlay` is `full`, `minimal` (only what
+Hark hears and does) or `off`.
+
+## Hearing Hark
+
+While it listens, Hark plays short tones (listening, stopped, done, needs
+your yes, failed) and says answers, questions and suggestions aloud, in
+the language you spoke, with Piper's voices on this computer. Pressing
+Enter to speak stops it talking. Fetch the two default voices once (126
+MB, checked against their SHA-256):
+
+```sh
+target/release/hark voices fetch
+```
+
+`hark voices` lists the voices it knows. It needs espeak-ng's library
+(`espeak-ng` on Fedora) for the phonemes; without it, or without the
+voices, Hark shows what it would have said. `[feedback]` in the settings
+sets `speech` (always, answers, off), `sounds`, `voice_en`, `voice_nl` and
+`speech_rate`. `hark chat`, `say` and `hear` stay silent.
+[crates/hark-voice](crates/hark-voice/README.md) says how the voice was
+chosen and measured.
+
+## Settings
+
+Hark reads `~/.config/hark/settings.toml`, or `settings.toml` in
+`$HARK_CONFIG_HOME/hark` or `$XDG_CONFIG_HOME/hark` when one of them is set.
+Every setting has a default, so the file holds only what you change:
+
+```toml
+[models]
+operator = "claude-haiku-5-5"
+worker = "claude-sonnet-5-6"
+worker_effort = "medium"
+
+[budget]
+day = 2.0        # dollars a day, local time
+month = 20.0
+job = 0.5
+
+[mcp.servers.vea]
+url = "http://127.0.0.1:7486/mcp"
+token_file = "~/.vea/mcp-http-token"
+timeout_s = 120  # Vea's first search can take a minute or two
+
+[prices.claude-opus-5-6]
+input = 4.0      # dollars per million tokens
+```
+
+The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`,
+`privacy`, `budget`, `prices` and `mcp.servers.NAME` (see
+[docs/DESIGN.md](docs/DESIGN.md), “Settings”). The environment variables
+`HARK_MODEL`, `HARK_EFFORT`, `HARK_THINKING`, `HARK_MAX_STEPS`,
+`HARK_WORKER`, `HARK_WORKER_EFFORT`, `HARK_LANGUAGE`, `HARK_STT_MODEL`,
+`HARK_THREADS`, `HARK_SCREEN` and `HARK_MODEL_BASE` win over the file. When a line of the file is wrong, Hark
+names the line and the setting, keeps that setting's default and reads the
+rest. Keep tokens out of the file: put each in a file only you can read and
+name that file with `token_file`.
+
+`hark settings` prints every setting in effect and where it came from, and
+never a key or a token. `hark cost [today|week|month|all] [--by
+model|path|day]` adds up what the model calls cost, from the journal. From
+80% of a budget Hark warns you; at 100% it asks no model until the day or
+the month is over, a job stops, and commands the fast path matches still
+work.
 
 ## Looking inside
 

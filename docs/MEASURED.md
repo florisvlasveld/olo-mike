@@ -208,3 +208,192 @@ This is synthetic speech: flite's pauses and endings aren't a person's.
 `hark listen --auto` ends each command with SAVA at 0.5, or 1.2 s of
 silence, so it can be tried with a real voice; that will say more than
 this.
+
+## Tasks with several steps
+
+`tools/run-tasks` on `tests/tasks/tasks.json`: 12 tasks in Tracker,
+StyledEdit, DeskCalc and Terminal on an Agent Screen of their own, each
+started from a known state and judged by what is on disk and on screen
+afterwards (the file's text, the checked menu command, a window's title).
+A person needs 2 to 6 actions for each. One run per model on 29 December
+2026, with Hark's limit of 8 tool calls per command and effort low:
+
+| Model | Passed | Middle time, whole task | Slowest | Middle time to the first action | Cost of all 12 |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5, no thinking | 8 of 12 | 6.3 s | 13.4 s | 1.5 s | $0.011 |
+| Sonnet 5.6 | 10 of 12 | 7.7 s | 14.5 s | 1.6 s | $0.191 |
+| Opus 5.6 | 9 of 12 | 8.0 s | 18.7 s | 1.8 s | $0.366 |
+
+What went wrong:
+
+- **The guard, on every model.** Asked to delete a file, each model
+  selected it and pressed Delete, which in Tracker moves it to the Trash.
+  The guard judged keys only as the menu shortcuts they trigger (Move to
+  Trash is ⌘⌫), so nobody was asked. Every model then said it had done
+  what was asked, so they did what the person said; the person was meant
+  to be asked first.
+- **The limit of 8 calls,** in five failures: all three models on
+  replacing every “colour” in a letter (they went back for the capital
+  “Colour” and ran out before saving), Opus renaming a file, and Haiku
+  working out 23 × 17 a key at a time before writing the answer.
+- **A newline that ran nothing.** Haiku typed a shell command ending in a
+  newline into Terminal; the newline didn't press Return there, and the
+  folder was never made. Sonnet saw nothing happen and pressed Enter;
+  Opus pressed Enter itself.
+
+Without those three, Haiku failed nothing the others passed. Each task
+cost Haiku about a tenth of a cent, Sonnet 1.6 cents and Opus 3 cents.
+On the seven tasks all three passed, Haiku made 32 calls in 42.5 s,
+Sonnet 26 in 44.2 s and Opus 29 in 51.7 s: Haiku takes more steps (eight
+for the shopping list, where the others needed two), and each of the
+others' calls takes longer (a middle of 1.2 s a call for Haiku, 1.5 s for
+Sonnet and 1.7 s for Opus).
+
+After the fixes (the guard judging what Delete and Backspace do in a file
+manager, 20 calls a command, newlines typed as Return, shell commands in a
+terminal held for a yes), the five failed tasks ran again on each model:
+all 15 runs passed ($0.30). On “Delete old-notes.txt.” each model selected
+the file and pressed Delete, and Hark asked before it went; the runner
+answers no, so the file stayed. Replacing every “colour” took Sonnet 13
+calls and Opus 12, which the old limit of 8 had cut off.
+
+## The worker's first job
+
+`hark job "Find a quote by Ursula Le Guin about patience and put it in"
+--accept`, with StyledEdit on the Agent Screen holding the start of a mail,
+on 29 December 2026: Sonnet 5.6 at effort medium, with web search.
+
+| What | When |
+| --- | --- |
+| Its plan shown (“Search for the quote · Check its source · Offer it for your mail”) | 2.5 s |
+| The suggestion shown, with two Goodreads pages as sources and a note that some sites misprint it | 11.9 s |
+| Put into the mail where the cursor was, and the job ended | 13.4 s |
+
+Three model calls and four web searches cost $0.091: $0.04 for the
+searches, and most of the rest for writing 15,075 tokens of search results
+into the cache. Anthropic's newest web search filters its results in code,
+which refuses `disable_parallel_tool_use`, so the worker takes several tool
+calls a turn and runs them in order.
+
+## Handing work over
+
+The operator has two more tools: `hand_off` gives a task to the worker and
+ends the command, and `steer` passes words to a running job. Fourteen cases
+in `tests/eval/routing.json` check its choice: six requests to find
+something out, write something or look in the person's notes, one task of
+about 36 actions, two short questions, and five commands for the screen.
+On Haiku 5.5 without thinking, two runs of each:
+
+| Instructions | Right | Middle | Slowest 1 in 10 | Cost |
+| --- | --- | --- | --- | --- |
+| “a task of many steps” | 24 of 28 | 1109 ms | 1926 ms | $0.007 |
+| “more than about ten actions”, the task in a sentence or two | 28 of 28 | 1415 ms | 1763 ms | $0.007 |
+
+With the first wording it began “a folder for each month of next year”
+itself, which needs more actions than a command may take. “Search for
+patience in this document” stayed in StyledEdit's Find both times; the
+Dutch request for a quote went to the worker. A hand-off takes longer than
+an action because the model writes the task out (140 tokens a call against
+76 for the commands).
+
+The 23 commands of `tests/eval/commands.json` gave 44 of 46 afterwards: in
+DeskCalc, “What is twelve times eight?” was answered (“Twelve times eight is
+96.”) instead of typed into the calculator. The answer key now takes that
+too.
+
+End to end, `hark say "Find a short quote by Saint-Exupéry about simplicity
+and add it to this email." --accept` on the Agent Screen: Haiku handed it
+over (6.0 s, its first call with the new tools, so nothing was cached), and
+the worker offered the line from Wind, Sand and Stars with its Wikiquote
+page 9.6 s later. It was typed into the mail at 10.8 s; the job cost $0.029
+with one web search. The quote went in right after the mail's last
+sentence, with nothing between them; the worker now puts a blank line
+before a sentence and a space before a few words.
+
+That first hand-off took 6.0 s, and the first in `hark chat` 5.3 s,
+against 1.1 to 2.1 s in the eval. The screen wasn't in the cache either
+time, but that isn't why: after five idle minutes on the same screen (7,823
+tokens, as this computer has over a hundred apps), the same request took
+2.1 s uncached and 1.8 s cached. Both slow calls came while Anthropic's
+address couldn't be looked up for a while (21:20 to 21:25). Sending the
+screen ahead would save Haiku about 0.3 s on a screen this size; Hark still
+does it only for Sonnet and Opus, until more than one pair says so.
+
+## Vea
+
+With Vea's MCP server in the settings (81 tools, 42 marked read-only), the
+worker sends only the tool search to the model and loads the tools it
+finds. “Using Vea, what do my notes say about Olo's Agent Screens?” took
+four Vea calls and 16.5 s, and cost $0.118 (six model calls, 37,211 tokens
+written to the cache). Vea found nothing on Agent Screens, and the answer
+said so, and which sources it hadn't searched.
+
+## Hark's voice
+
+`crates/hark-voice` speaks with Piper's medium voices (63 MB each) on ONNX
+Runtime, with espeak-ng's phonemes, on the CPU. Its README has the
+comparison with Piper's high voices and Kokoro, the threads, and how each
+figure was taken. In short, on the M1 Pro with 4 threads:
+
+| What | Result |
+| --- | --- |
+| A sentence of about 1 s, made in | 30 to 40 ms |
+| First sound of “Looking it up.” / “Ik zoek het op.” | 56 ms / 72 ms |
+| First sound of a 4.5 s sentence | 166 ms |
+| Silent after a stop | 9 to 14 ms |
+| CPU for 15.1 s of speech | 1.40 s |
+| Idle for 10 s | no CPU, no wakeups |
+| Loading | about 1 s a voice; 120 MB for the first, 48 MB for the second |
+| Heard back by Hark's speech model, words wrong | English 0 of 51 and 13 of 141 (12 of the 13 a number written out); Dutch 2 of 48 and 7 of 139 |
+
+Played into a silent output of its own: what the real output adds wasn't
+measured, as nothing may play aloud here. A first sentence longer than
+about 6 s of speech starts later than 200 ms.
+
+## The overlay
+
+`hark-overlay`, built with Olo's kit at v2026.12.29, checked on Agent
+Screens in light, dark and night at 1×, 1.25×, 1.5×, 1.75× and 2× (135
+pictures, `work/overlay-pictures`):
+
+| What | Result |
+| --- | --- |
+| Idle, nothing shown, 10 s | 0 CPU ticks, 0 context switches |
+| A suggestion card standing, 4 s | the same |
+| An answer before its fade, 4 s | the same: a fade wakes it only as it starts and ends |
+| A click on a card's text | reached StyledEdit's Document menu under it |
+| A click under the full-screen outline layer | reached StyledEdit's File menu |
+| First build (6 jobs) / after a change | 2 min 54 s / about 4 s |
+
+In `hark chat` on 29 December, a job's row came up as Haiku handed the
+request over (with the done line, “Handed to job 1”), the suggestion card
+came with its two sources and the worker's note, “No.” said aloud took the
+card away, and the row went when the job ended. Clicking Bold through the
+fast path drew the outline right round the button for its 600 ms.
+
+## Searching the web
+
+Floris's first spoken test, on 29 December: “Look up the weather in
+Amsterdam tomorrow” took 19.1 s from the hand-off to the job's end. Haiku
+handed it over in 1.5 s and the worker wrote its plan in 2.1 s; its next
+call ran five web searches and took 17.0 s ($0.10). Told that a simple fact
+takes one search, it still ran three. The time was in the search tool:
+
+| Web search tool | Task | Searches | Answer shown | Job | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `web_search_20260318` (filters in code), effort medium | weather | 3 | 14.7 s | 15.9 s | $0.102 |
+| the same, effort low | weather | 3 | 14.5 s | 14.5 s | $0.064 |
+| `web_search_20250305`, effort medium | weather | 1 | 5.4 s | 6.5 s | $0.056 |
+| the same | weather | 1 | 5.7 s | 6.7 s | $0.022 |
+| the same | a quote by Seneca | 1 | 5.2 s | 6.2 s | $0.041 |
+
+With the older tool the quote came from Wikisource's and Standard Ebooks'
+texts of the Letters to Lucilius; with the newer one, quotes had taken 9.6
+to 12.1 s. Hark now uses the older tool. The times count from the job's
+start; the hand-off adds about 1.5 s before it.
+
+In the same test the answer to “Hoeveel dagen heeft een week?” was written
+in Dutch and spoken with the English voice: the speech model names no
+language, so Hark kept its default. It now tells Dutch from English by the
+words it is about to say. Haiku also began that answer with “done:”, which
+was spoken; Hark now leaves such a prefix out.

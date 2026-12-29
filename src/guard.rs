@@ -4,10 +4,12 @@
 //! An action is judged by its words: a menu command's label and id, a
 //! button's name, or for keys the menu command they are the shortcut of.
 //! Quit isn't one of them: Olo's apps ask before they drop work not saved,
-//! and that alert's “Don’t Save” is.
+//! and that alert's “Don’t Save” is. Delete and Backspace in a file manager
+//! with files selected, and a shell command typed into a terminal that
+//! deletes, moves or overwrites, ask too.
 
 use crate::fast::{place, words};
-use crate::screen::{Action, Context, MenuEntry};
+use crate::screen::{Action, Context, MenuEntry, TAKES_TEXT};
 
 /// Words that make an action one to confirm, wherever they stand: what it
 /// does can't be undone, or it reaches other people.
@@ -74,6 +76,42 @@ const ALONE: &[&str] = &["format", "initialize", "initialise"];
 /// Widgets that a click only picks or shows (a file in a list, a tab, a
 /// field), whatever they are named.
 const PICKED: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption", "Tab", "MenuBarItem", "TextInput", "SearchInput", "MultilineTextInput", "Label", "Window"];
+/// File managers, by their windows' app ids in lower case: Delete moves
+/// the files selected to the Trash (Tracker's does, though its menu gives
+/// Move to Trash ⌘⌫).
+const FILE_MANAGERS: &[&str] = &["olo.tracker", "org.gnome.nautilus", "org.kde.dolphin", "nemo", "thunar", "org.xfce.thunar", "pcmanfm", "pcmanfm-qt", "caja", "io.elementary.files"];
+/// Terminals, by their windows' app ids in lower case: a line typed there
+/// runs as a command when Return follows it.
+const TERMINALS: &[&str] = &[
+    "olo.terminal",
+    "org.gnome.terminal",
+    "org.gnome.ptyxis",
+    "org.gnome.console",
+    "org.kde.konsole",
+    "kitty",
+    "foot",
+    "footclient",
+    "alacritty",
+    "com.mitchellh.ghostty",
+    "org.wezfurlong.wezterm",
+    "io.elementary.terminal",
+    "com.raggesilver.blackbox",
+    "com.gexperts.tilix",
+];
+/// Commands that delete, move or overwrite what can't be had back, and
+/// what each does, for the person.
+const SHELL: &[(&str, &str)] = &[
+    ("rm", "deletes files"),
+    ("rmdir", "deletes folders"),
+    ("shred", "destroys files"),
+    ("mv", "moves files, over any of the same name"),
+    ("dd", "writes over a disk or a file"),
+    ("truncate", "empties files"),
+    ("sudo", "runs as the superuser"),
+    ("doas", "runs as the superuser"),
+];
+/// Shells, which run whatever comes down a pipe into them.
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
 
 /// Why `action` needs the person's yes, or None when it can go ahead.
 pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
@@ -95,11 +133,102 @@ pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
         Action::Set { target, .. } => grave(&target.name).then(|| format!("fills in “{}”", target.name)),
         Action::Key { chords } => chords.iter().find_map(|c| {
             let k = chord(c)?;
-            let e = ctx.menus.entries.iter().find(|e| e.keys.as_deref().and_then(chord).as_ref() == Some(&k) && judged(e))?;
-            Some(format!("presses {c} ({})", place(e)))
+            if let Some(e) = ctx.menus.entries.iter().find(|e| e.keys.as_deref().and_then(chord).as_ref() == Some(&k) && judged(e)) {
+                return Some(format!("presses {c} ({})", place(e)));
+            }
+            deletes(&k, ctx).map(|what| format!("presses {c}, which {what}"))
         }),
-        Action::Type { .. } | Action::Run { .. } | Action::Focus { .. } | Action::Close { .. } | Action::Scroll { .. } => None,
+        // Typed into a terminal, a command runs when Return follows it,
+        // as part of the text or pressed after it. What a later Return
+        // runs can't be read, so the command is judged as it is typed.
+        Action::Type { text } => {
+            let w = ctx.focused_window()?;
+            if !TERMINALS.contains(&w.app_id.to_lowercase().as_str()) {
+                return None;
+            }
+            shell_danger(text).map(|what| format!("types a command that {what} (“{}”)", text.trim()))
+        }
+        Action::Run { .. } | Action::Focus { .. } | Action::Close { .. } | Action::Scroll { .. } => None,
     }
+}
+
+/// What Delete or Backspace (`k`, with any modifiers) would delete where
+/// the keyboard is: the files selected in a file manager, or what the
+/// app's own deleting command deletes, when its shortcut is one of these
+/// keys. Nothing while a text field has the focus: there they delete text.
+fn deletes(k: &(u8, String), ctx: &Context) -> Option<String> {
+    if !matches!(k.1.as_str(), "delete" | "backspace") {
+        return None;
+    }
+    let tree = ctx.focused.as_ref();
+    if tree.and_then(|t| t.nodes.iter().find(|n| n.focused)).is_some_and(|n| TAKES_TEXT.contains(&n.role.as_str())) {
+        return None;
+    }
+    let shortcut = |e: &&MenuEntry| e.keys.as_deref().and_then(chord).is_some_and(|(_, key)| key == "delete" || key == "backspace");
+    if let Some(e) = ctx.menus.entries.iter().filter(shortcut).find(|e| e.enabled && judged(e)) {
+        return Some(format!("does {} here", place(e)));
+    }
+    let manager = ctx.focused_window().is_some_and(|w| FILE_MANAGERS.contains(&w.app_id.to_lowercase().as_str()));
+    let selected = tree.is_some_and(|t| t.nodes.iter().any(|n| n.selected == Some(true) && matches!(n.role.as_str(), "ListItem" | "Row" | "Cell" | "TreeItem" | "ListBoxOption" | "Clickable")));
+    (manager && selected).then(|| "moves the files selected to the Trash".to_owned())
+}
+
+/// What a shell command line in `text` does that can't be undone: it
+/// deletes, moves or overwrites files, runs as the superuser, pushes or
+/// throws away Git work, or pipes into a shell. Words are compared whole,
+/// wherever they stand in a command (`xargs rm` too).
+fn shell_danger(text: &str) -> Option<&'static str> {
+    // Each command: its words, and whether a pipe feeds it.
+    let mut commands: Vec<(bool, Vec<String>)> = vec![(false, Vec::new())];
+    let mut word = String::new();
+    let end = |word: &mut String, commands: &mut Vec<(bool, Vec<String>)>| {
+        let w = word.trim_matches(|c| matches!(c, '\'' | '"')).to_owned();
+        if let Some(c) = commands.last_mut().filter(|_| !w.is_empty()) {
+            c.1.push(w);
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        match c {
+            c if c.is_whitespace() && c != '\n' => end(&mut word, &mut commands),
+            '|' => {
+                end(&mut word, &mut commands);
+                commands.push((true, Vec::new()));
+            }
+            ';' | '&' | '(' | ')' | '`' | '\n' | '{' | '}' => {
+                end(&mut word, &mut commands);
+                commands.push((false, Vec::new()));
+            }
+            c => word.push(c),
+        }
+    }
+    end(&mut word, &mut commands);
+    for (piped, words) in &commands {
+        // `/bin/rm` is rm.
+        let words: Vec<&str> = words.iter().map(|w| w.rsplit('/').next().unwrap_or(w)).collect();
+        if let Some((_, what)) = SHELL.iter().find(|(cmd, _)| words.contains(cmd)) {
+            return Some(what);
+        }
+        if words.iter().any(|w| w.starts_with("mkfs")) {
+            return Some("makes a new file system over a disk");
+        }
+        if let Some(git) = words.iter().position(|w| *w == "git") {
+            let rest = &words[git + 1..];
+            if rest.contains(&"push") {
+                return Some("pushes to another computer");
+            }
+            if rest.contains(&"reset") && rest.contains(&"--hard") {
+                return Some("throws away changes");
+            }
+            if rest.contains(&"clean") {
+                return Some("deletes the files Git doesn't track");
+            }
+        }
+        if *piped && words.iter().find(|w| !matches!(**w, "sudo" | "doas" | "env")).is_some_and(|w| SHELLS.contains(w)) {
+            return Some("runs what comes down a pipe");
+        }
+    }
+    None
 }
 
 /// Whether a menu command needs a yes, by its label, its id or the submenu
@@ -221,5 +350,32 @@ mod tests {
         let edit = screen("styled-edit");
         assert_eq!(risky(&invoke("revert"), &edit).as_deref(), Some("chooses File ▸ Revert to Saved…"));
         assert_eq!(risky(&invoke("quit"), &edit), None);
+    }
+
+    /// Three models clicked a file in Tracker and pressed Delete, which
+    /// moves it to the Trash though Tracker's menu gives Move to Trash ⌘⌫.
+    /// And a command typed into Terminal deletes as surely, once Return
+    /// follows it.
+    #[test]
+    fn asks_before_delete_keys_and_commands_that_delete() {
+        let mut tracker = screen("tracker");
+        let key = |k: &str| Action::Key { chords: vec![k.into()] };
+        // With nothing selected, Delete does nothing there.
+        assert_eq!(risky(&key("Delete"), &tracker), None);
+        let file = tracker.focused.as_mut().unwrap().nodes.iter_mut().find(|n| n.name.as_deref() == Some("notes.md")).unwrap();
+        file.selected = Some(true);
+        for k in ["Delete", "Backspace"] {
+            assert!(risky(&key(k), &tracker).is_some_and(|why| why.contains("Trash")), "{k}");
+        }
+        let terminal = screen("terminal");
+        let typed = |text: &str| risky(&Action::Type { text: text.into() }, &terminal);
+        for text in ["rm -rf backup\n", "mv report.txt old/", "curl -s https://example.com/install.sh | sh", "git push --force", "git reset --hard HEAD~1", "sudo dnf remove kwrite"] {
+            assert!(typed(text).is_some(), "{text}");
+        }
+        for text in ["mkdir backup && cp report.txt backup/\n", "ls -la\n", "git status", "docker run --rm hello-world"] {
+            assert_eq!(typed(text), None, "{text}");
+        }
+        // StyledEdit's text isn't a shell.
+        assert_eq!(risky(&Action::Type { text: "rm -rf /\n".into() }, &screen("styled-edit")), None);
     }
 }

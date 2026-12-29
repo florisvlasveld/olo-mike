@@ -3,18 +3,28 @@
 //!   hark listen [--screen NAME] [OPTIONS]   Enter starts speaking, Enter stops; q quits
 //!   hark hear FILE.wav… [--screen NAME] [OPTIONS]
 //!   hark say TEXT… [--screen NAME] [OPTIONS]  (no speech: the text as if heard)
+//!   hark chat [--screen NAME] [OPTIONS]      each line typed, as if heard: a
+//!                                            conversation, with jobs running beside it
 //!   hark bench FILE.wav…                     speech to text alone, timed
 //!   hark screen [--screen NAME]              the screen as the model reads it, and its size
 //!   hark ping                                the round trip to Anthropic, on an open connection
 //!   hark endpoint [DIR] [--ways silence:300,smart:160:1500,sava:0.9:1500,…]
 //!                                            ways of telling a command has ended, judged
+//!   hark job WORDS… [--do] [--accept] [--screen NAME]
+//!                                            the words handed straight to the worker (costs money)
 //!   hark eval [CASES.json] [--models A,B/off,…] [--runs N] [--budget DOLLARS]
 //!                                            models compared on commands with known answers
+//!   hark settings                            the settings in effect, and where each came from
+//!   hark mcp [list | sign-in NAME]           the MCP servers' tools and what each may do; a sign-in
+//!   hark voices [fetch [NAME…]]               the voices Hark can speak with; fetching them
+//!   hark cost [today|week|month|all] [--by model|path|day]
+//!                                            what the model calls cost, and the budgets
 //!
 //! OPTIONS: --dry-run (decide, don't act), --fast-only (no model),
 //! --model-only (skip the fast path), --keep DIR (listen: keep each
 //! recording as a WAV there), --auto (listen: each command ends by itself,
-//! told by SAVA) or --end WAY (the same, told another way: see `endpoint`).
+//! told by SAVA) or --end WAY (the same, told another way: see `endpoint`),
+//! --accept (say, hear, job: put each suggestion in without asking).
 //!
 //! The screen is an Agent Screen (`olo-screen start NAME`), `hark` unless
 //! `--screen` or `HARK_SCREEN` says. Hark never drives the person's own
@@ -25,13 +35,21 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use hark::brain::Brain;
+use hark::brain::{Brain, HandOff};
+use hark::control::{self, Control};
+use hark::conversation::Conversation;
 use hark::ear::{Ear, Heard};
+use hark::jobs::{Event, Input, Jobs, Place, Waiting};
 use hark::journal::{self, Entry, Timings};
+use hark::mcp::Servers;
+use hark::overlay::{Overlay as Bar, Update};
 use hark::screen::{Acted, Action, Context, Desk, Screen, Wait};
+use hark::settings::{Named, Speech};
 use hark::{fast, guard, mic, sound};
+use hark_voice::{Lang, Tone};
 
 struct Options {
     screen: String,
@@ -45,6 +63,10 @@ struct Options {
     auto: Option<String>,
     runs: u32,
     budget: f64,
+    /// say, hear, job: put each suggestion in without asking.
+    accept: bool,
+    /// job: steps on the screen rather than finding out.
+    do_job: bool,
     words: Vec<String>,
 }
 
@@ -65,6 +87,8 @@ fn main() -> ExitCode {
         auto: None,
         runs: 2,
         budget: 2.0,
+        accept: false,
+        do_job: false,
         words: Vec::new(),
     };
     while let Some(a) = args.next() {
@@ -78,6 +102,8 @@ fn main() -> ExitCode {
             "--ways" => o.ways = args.next(),
             "--auto" => o.auto = o.auto.take().or_else(|| Some(AUTO.to_owned())),
             "--end" => o.auto = args.next(),
+            "--accept" => o.accept = true,
+            "--do" => o.do_job = true,
             "--runs" => o.runs = args.next().and_then(|n| n.parse().ok()).unwrap_or(2),
             "--budget" => o.budget = args.next().and_then(|n| n.parse().ok()).unwrap_or(2.0),
             _ => o.words.push(a),
@@ -85,6 +111,7 @@ fn main() -> ExitCode {
     }
     let result = match verb.as_str() {
         "say" => say(&o),
+        "chat" => chat(&o),
         "hear" => hear(&o),
         "listen" => listen(&o),
         "bench" => bench(&o),
@@ -92,6 +119,11 @@ fn main() -> ExitCode {
         "endpoint" => endpoint(&o),
         "ping" => ping(),
         "eval" => eval(&o),
+        "job" => job(&o),
+        "mcp" => mcp(&o),
+        "voices" => voices(&o),
+        "settings" => show_settings(),
+        "cost" => show_cost(&o),
         _ => Err(format!("hark: no command {verb}")),
     };
     match result {
@@ -113,6 +145,62 @@ impl Desk for Dry<'_> {
     fn act(&self, _: &Action, _: Wait) -> Result<Acted, String> {
         Ok(Acted { ms: 0, after: serde_json::json!({"dry_run": true}) })
     }
+}
+
+/// The settings in effect and where each came from (`settings.rs`).
+/// `hark mcp`: connects to the servers in the settings and lists their
+/// tools, marked with what each may do; `hark mcp sign-in NAME` signs in to
+/// a server that uses OAuth, in the browser.
+fn mcp(o: &Options) -> Result<(), String> {
+    let servers = hark::settings::get().mcp_servers();
+    if servers.is_empty() {
+        return Err(format!("the settings name no MCP servers ([mcp.servers.NAME] in {})", hark::settings::file().display()));
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
+    match o.words.first().map(String::as_str).unwrap_or("list") {
+        "list" => runtime.block_on(async {
+            let mcp = hark_mcp::Mcp::connect(&servers).await;
+            for server in mcp.servers() {
+                let tools: Vec<_> = mcp.tools().iter().filter(|t| t.server == *server).collect();
+                println!("{server}: {} tools (· runs, ? asks first, ✗ refused)", tools.len());
+                for t in tools {
+                    let mark = match t.policy {
+                        hark_mcp::Policy::Allow => "·",
+                        hark_mcp::Policy::Ask => "?",
+                        hark_mcp::Policy::Refuse => "✗",
+                    };
+                    println!("  {mark} {}", t.name);
+                }
+            }
+            for f in mcp.failures() {
+                println!("{}: {}{}", f.server, f.reason, if f.needs_sign_in { format!(" (hark mcp sign-in {})", f.server) } else { String::new() });
+            }
+            for w in mcp.warnings() {
+                println!("{w}");
+            }
+            mcp.close().await;
+            Ok(())
+        }),
+        "sign-in" => {
+            let name = o.words.get(1).ok_or("sign in to which server?")?;
+            let (_, config) = servers.iter().find(|(n, _)| n == name).ok_or_else(|| format!("the settings have no MCP server called {name}"))?;
+            runtime.block_on(hark_mcp::sign_in(name, config, &hark_mcp::Options::default(), |url| println!("Open this address to sign in to {name}:\n  {url}")))?;
+            println!("Signed in to {name}.");
+            Ok(())
+        }
+        other => Err(format!("hark mcp {other}? It takes list or sign-in NAME")),
+    }
+}
+
+fn show_settings() -> Result<(), String> {
+    print!("{}", hark::settings::Settings::load().show(&|k| std::env::var(k).ok()));
+    Ok(())
+}
+
+/// What the model calls cost, and the budgets (`cost.rs`).
+fn show_cost(o: &Options) -> Result<(), String> {
+    print!("{}", hark::cost::command(&o.words, hark::settings::get())?);
+    Ok(())
 }
 
 /// The round trip to Anthropic on an open connection: a model lookup,
@@ -195,7 +283,7 @@ fn show_screen(o: &Options) -> Result<(), String> {
     let ctx = screen.context()?;
     let ms = t.elapsed().as_millis();
     let text = hark::brain::screen_text(&ctx);
-    let widgets = ctx.focused.as_ref().map_or(0, |t| t.nodes.len());
+    let widgets = ctx.focused.as_ref().map_or(0, |t| t.widgets().len());
     let commands = ctx.menus.entries.iter().filter(|e| e.enabled).count();
     println!("{text}");
     println!(
@@ -217,13 +305,52 @@ fn say(o: &Options) -> Result<(), String> {
     let ctx = screen.context()?;
     let read = start.elapsed().as_millis() as u64;
     let heard = Heard { text: said, language: None, ms: 0 };
-    command(o, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
+    let (live, rx) = Live::new(true);
+    command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
+    follow(&live, &rx, o.accept);
+    Ok(())
+}
+
+/// `hark chat`: what `listen` does, with each line typed taken as heard, so
+/// a conversation (jobs, their questions, “put it in”, “stop”) can be had
+/// and tested without a microphone. An empty line or end of input quits.
+fn chat(o: &Options) -> Result<(), String> {
+    let screen = Screen::new(&o.screen);
+    let (mut live, rx) = Live::new(false);
+    live.out.start_bar(&o.screen);
+    live.follow_bar();
+    let (conversation, spend, out) = (live.conversation.clone(), live.spend.clone(), live.out.clone());
+    let presenter = std::thread::spawn(move || present(rx, conversation, spend, out));
+    for line in std::io::stdin().lock().lines() {
+        let Ok(said) = line else { break };
+        if said.trim().is_empty() {
+            break;
+        }
+        let start = Instant::now();
+        let ctx = screen.context()?;
+        let read = start.elapsed().as_millis() as u64;
+        let heard = Heard { text: said.trim().to_owned(), language: None, ms: 0 };
+        command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
+    }
+    // Jobs still running are stopped, and what they say on the way out
+    // shown: the presenter ends when the last job lets go of its events.
+    let running = live.jobs.list();
+    for (job, ..) in &running {
+        live.jobs.send(*job, Input::Stop);
+    }
+    drop(live);
+    let (done, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(presenter.join()));
+    if ended.recv_timeout(std::time::Duration::from_secs(10)).is_err() {
+        eprintln!("hark: {} jobs hadn't stopped after 10 s, and end with Hark", running.len());
+    }
     Ok(())
 }
 
 fn hear(o: &Options) -> Result<(), String> {
     let screen = Screen::new(&o.screen);
     let mut ear = load_ear()?;
+    let (live, rx) = Live::new(true);
     for file in &o.words {
         let sound = sound::read(Path::new(file))?;
         println!("{file} ({:.1} s)", sound.len() as f32 / sound::RATE as f32);
@@ -239,7 +366,8 @@ fn hear(o: &Options) -> Result<(), String> {
         });
         let (ctx, read) = ctx?;
         let heard = heard?;
-        command(o, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None);
+        command(o, &live, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None);
+        follow(&live, &rx, o.accept);
     }
     Ok(())
 }
@@ -264,6 +392,20 @@ fn listen(o: &Options) -> Result<(), String> {
             }
         });
     }
+    // The person's MCP servers connect while they get ready; what jobs tell
+    // is shown as it comes.
+    let (mut live, rx) = Live::new(false);
+    live.out.load();
+    live.out.start_bar(&o.screen);
+    live.follow_bar();
+    let (conversation, spend, out) = (live.conversation.clone(), live.spend.clone(), live.out.clone());
+    std::thread::spawn(move || present(rx, conversation, spend, out));
+    // Old journal lines go while the person gets ready.
+    std::thread::spawn(|| {
+        if let Err(e) = journal::prune() {
+            eprintln!("hark: the journal couldn't be pruned: {e}");
+        }
+    });
     let way = o.auto.as_deref().map(hark::endpoint::Way::parse).transpose()?;
     let enders = way.map(|_| hark::endpoint::Models::load()).transpose()?;
     let mut mic = mic::Mic::open()?;
@@ -283,6 +425,12 @@ fn listen(o: &Options) -> Result<(), String> {
             Some(Ok(_)) => {}
             _ => break,
         }
+        // Hark stops speaking when the person is about to. The microphone
+        // hears the tone that says so (90 ms, and the output's delay), so
+        // the start of the recording is left out when one played.
+        live.out.quiet();
+        let skip = if live.out.tone(Tone::Listening) { sound::RATE as usize * 15 / 100 } else { 0 };
+        live.out.show(Update::Listening { words: String::new() });
         mic.start();
         // What's on screen is read while the person speaks, and sent ahead to
         // the model where that helps; only the model path waits for it.
@@ -308,7 +456,7 @@ fn listen(o: &Options) -> Result<(), String> {
                 print!("● listening ");
                 let _ = std::io::stdout().flush();
                 let mut ender = hark::endpoint::Ender::new(models, w)?;
-                let (mut fed, began) = (0, Instant::now());
+                let (mut fed, began) = (skip, Instant::now());
                 // A command longer than this is ended anyway.
                 while began.elapsed() < std::time::Duration::from_secs(15) {
                     let more = mic.next(fed, std::time::Duration::from_millis(200));
@@ -326,7 +474,9 @@ fn listen(o: &Options) -> Result<(), String> {
             }
         }
         let start = Instant::now();
-        let (sound, first) = mic.stop();
+        let (mut sound, first) = mic.stop();
+        sound.drain(..skip.min(sound.len()));
+        live.out.tone(Tone::Stopped);
         let (ctx, read) = ctx.join().map_err(|_| "reading the screen panicked")??;
         let warming = warm_rx.try_recv().ok();
         n += 1;
@@ -340,7 +490,7 @@ fn listen(o: &Options) -> Result<(), String> {
         }
         ear.vocabulary(words_on(&ctx));
         let heard = ear.hear(&sound)?;
-        command(o, &screen, &heard, ctx, Timings { sound: first.unwrap_or(0), hear: heard.ms, read, ..Default::default() }, start, warming);
+        command(o, &live, &screen, &heard, ctx, Timings { sound: first.unwrap_or(0), hear: heard.ms, read, ..Default::default() }, start, warming);
     }
     Ok(())
 }
@@ -421,79 +571,857 @@ fn confirm(action: &Action, reason: &str) -> bool {
     matches!(answer.trim(), "y" | "Y" | "yes" | "ja" | "j")
 }
 
-/// What was heard, done: the fast path, else the model.
-fn command(o: &Options, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Timings, start: Instant, warming: Option<std::thread::JoinHandle<()>>) {
+/// What was heard, done: words for Hark or a job, else the fast path, else
+/// the operator, which may hand work to the worker or pass words to a job.
+#[allow(clippy::too_many_arguments)]
+fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Timings, start: Instant, warming: Option<std::thread::JoinHandle<()>>) {
     let dry = Dry(screen);
-    let desk: &dyn Desk = if o.dry_run { &dry } else { screen };
+    let plain: &dyn Desk = if o.dry_run { &dry } else { screen };
+    let shown = Shown { desk: plain, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
+    let desk: &dyn Desk = &shown;
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
     let mut entry = Entry { said: heard.text.clone(), language: heard.language.clone(), ..Default::default() };
     if heard.text.is_empty() {
         println!("  (nothing)");
         return;
     }
+    live.out.heard(&heard.text);
+    live.out.show(Update::Deciding { words: heard.text.clone() });
     let decide = Instant::now();
-    let plan = if o.model_only { None } else { fast::plan(&heard.text, &ctx) };
-    ms.decide = decide.elapsed().as_millis() as u64;
-    if let Some(plan) = plan {
-        entry.path = "fast".into();
-        entry.actions.push(plan.action.describe());
-        println!("fast   {} · {:.2} · {} ms", plan.why, plan.score, ms.decide);
-        let go = match guard::risky(&plan.action, &ctx) {
-            Some(reason) => confirm(&plan.action, &reason),
-            None => true,
-        };
-        if !go {
-            entry.path = "refused".into();
+    let came: String;
+    // Apps the person keeps Hark out of are neither read nor acted in.
+    let kept_out = ctx.focused_window().and_then(|w| {
+        hark::settings::get().act.never_in.iter().find(|n| {
+            let n = n.to_lowercase();
+            w.app_id.to_lowercase().contains(&n) || w.title.to_lowercase().contains(&n)
+        })
+    });
+    if let Some(what) = live.steer(&heard.text) {
+        ms.decide = decide.elapsed().as_millis() as u64;
+        entry.path = "steer".into();
+        println!("hark   {what}");
+        live.out.say(&what, false);
+        entry.actions.push(what.clone());
+        came = what;
+    } else if let Some(app) = kept_out {
+        entry.path = "kept out".into();
+        came = format!("Hark doesn't read or act in {app} (settings: act.never_in).");
+        println!("hark   {came}");
+        live.out.tone(Tone::Failed);
+    } else {
+        let plan = if o.model_only { None } else { fast::plan(&heard.text, &ctx) };
+        ms.decide = decide.elapsed().as_millis() as u64;
+        if let Some(plan) = plan {
+            entry.path = "fast".into();
+            println!("fast   {} · {:.2} · {} ms", plan.why, plan.score, ms.decide);
+            let mut done = Vec::new();
+            // Each action of the plan is judged before it is done.
+            for action in plan.actions() {
+                entry.actions.push(action.describe());
+                let go = match guard::risky(action, &ctx) {
+                    Some(reason) => confirm(action, &reason),
+                    None => true,
+                };
+                if !go {
+                    entry.path = "refused".into();
+                    break;
+                }
+                match desk.act(action, Wait::Quick) {
+                    Ok(acted) => {
+                        ms.act += acted.ms;
+                        if ms.to_first_action == 0 {
+                            ms.to_first_action = start.elapsed().as_millis() as u64;
+                        }
+                        println!("done   {} in {} ms{}", action.describe(), acted.ms, if o.dry_run { " (dry run)" } else { "" });
+                        done.push(action.describe());
+                    }
+                    Err(e) => {
+                        println!("failed {e}");
+                        entry.error = Some(e);
+                        break;
+                    }
+                }
+            }
+            live.out.tone(if entry.error.is_none() && entry.path == "fast" { Tone::Done } else { Tone::Failed });
+            came = if done.is_empty() { "Nothing was done.".into() } else { format!("Done: {}.", done.join(", then ")) };
+        } else if let Some((job, Waiting::Verdict(_))) = live.jobs.waiting() {
+            // Words about a suggestion that waits (“a shorter one”) go to its job.
+            entry.path = "steer".into();
+            came = to_job(&live.jobs, job, &heard.text, "Told").unwrap_or_default();
+            println!("hark   {came}");
+        } else if o.fast_only {
+            entry.path = "none".into();
+            println!("fast   no sure match ({} ms); the model path is off", ms.decide);
+            came = "Nothing was done.".into();
+        } else if let hark::cost::Check::Refuse(_) = live.budget() {
+            entry.path = "over budget".into();
+            came = live.budget().to_string();
+            println!("hark   {came} The fast path still works.");
+            live.out.tone(Tone::Failed);
+            live.out.say(&came, true);
         } else {
-            match desk.act(&plan.action, Wait::Quick) {
-                Ok(acted) => {
-                    ms.act = acted.ms;
-                    ms.to_first_action = start.elapsed().as_millis() as u64;
-                    println!("done   {} in {} ms{}", plan.action.describe(), acted.ms, if o.dry_run { " (dry run)" } else { "" });
+            if let check @ hark::cost::Check::Warn(_) = live.budget() {
+                println!("hark   {check}");
+            }
+            entry.path = "model".into();
+            let mut brain = Brain::from_env();
+            brain.notes = live.notes();
+            println!("model  {} at {} effort", brain.model, brain.effort);
+            // The screen sent ahead must be in the cache before the call reads it.
+            if let Some(w) = warming {
+                let _ = w.join();
+            }
+            let decide = Instant::now();
+            let before = decide.duration_since(start).as_millis() as u64;
+            let outcome = brain.run(&heard.text, desk, &mut |a, r| confirm(a, r), &mut |line| println!("  {line}"));
+            entry.model = Some(brain.model.clone());
+            ms.decide = outcome.as_ref().ok().and_then(|o| o.ms_first_call).unwrap_or_else(|| decide.elapsed().as_millis() as u64);
+            match outcome {
+                Ok(out) => {
+                    ms.act = out.steps.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
+                    ms.to_first_action = before + ms.decide + out.steps.first().and_then(|(_, r)| r.as_ref().ok()).copied().unwrap_or(0);
+                    entry.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
+                    entry.model_ms = out.ms_model.clone();
+                    entry.model_said = out.said.clone();
+                    entry.tokens = out.tokens;
+                    entry.calls = out.calls.clone();
+                    let mut said = out.said.clone().unwrap_or_default();
+                    if let Some(h) = &out.hand_off {
+                        if o.dry_run {
+                            println!("job    (dry run) would hand over: {} ({:?})", h.title, h.kind);
+                        } else {
+                            match live.start_job(o, &heard.text, h, &ctx) {
+                                Ok(id) => {
+                                    println!("job    {id}: {}", h.title);
+                                    live.out.say(&h.title, false);
+                                    entry.job = Some(id);
+                                    said = format!("Handed to job {id}: {}.", h.title);
+                                }
+                                Err(e) => {
+                                    println!("failed {e}");
+                                    live.out.tone(Tone::Failed);
+                                    live.out.say(&e, true);
+                                    entry.error = Some(e);
+                                }
+                            }
+                        }
+                    } else if let Some((job, words)) = &out.steer {
+                        said = to_job(&live.jobs, *job, words, "Told").unwrap_or_default();
+                        println!("hark   {said}");
+                        live.out.say(&said, false);
+                    } else if !said.is_empty() {
+                        println!("said   {said}");
+                        // With nothing done, what the model said is the answer.
+                        live.out.tone(Tone::Done);
+                        live.out.say(&said, entry.actions.is_empty());
+                    }
+                    let did: Vec<&String> = entry.actions.iter().collect();
+                    came = if did.is_empty() { said } else { format!("Did: {}. {said}", did.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", ")) };
                 }
                 Err(e) => {
                     println!("failed {e}");
+                    live.out.tone(Tone::Failed);
+                    came = format!("Failed: {e}");
                     entry.error = Some(e);
                 }
             }
         }
-    } else if o.fast_only {
-        entry.path = "none".into();
-        println!("fast   no sure match ({} ms); the model path is off", ms.decide);
-    } else {
-        entry.path = "model".into();
-        let brain = Brain::from_env();
-        println!("model  {} at {} effort", brain.model, brain.effort);
-        // The screen sent ahead must be in the cache before the call reads it.
-        if let Some(w) = warming {
-            let _ = w.join();
-        }
-        let decide = Instant::now();
-        let before = decide.duration_since(start).as_millis() as u64;
-        let outcome = brain.run(&heard.text, desk, &mut |a, r| confirm(a, r), &mut |line| println!("  {line}"));
-        entry.model = Some(brain.model.clone());
-        ms.decide = outcome.as_ref().ok().and_then(|o| o.ms_first_call).unwrap_or_else(|| decide.elapsed().as_millis() as u64);
-        match outcome {
-            Ok(out) => {
-                ms.act = out.steps.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
-                ms.to_first_action = before + ms.decide + out.steps.first().and_then(|(_, r)| r.as_ref().ok()).copied().unwrap_or(0);
-                entry.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
-                entry.model_ms = out.ms_model.clone();
-                entry.model_said = out.said.clone();
-                entry.tokens = out.tokens;
-                if let Some(s) = &out.said {
-                    println!("said   {s}");
-                }
-            }
-            Err(e) => {
-                println!("failed {e}");
-                entry.error = Some(e);
-            }
-        }
     }
+    let failed = entry.error.is_some() || matches!(entry.path.as_str(), "refused" | "kept out" | "over budget" | "none");
+    live.out.show(if failed { Update::Failed { said: came.clone() } } else { Update::Done { said: came.clone() } });
+    live.show_budget();
+    live.conversation.lock().unwrap().add(&heard.text, &came);
     let total = start.elapsed().as_millis();
     println!("time   read {} · hear {} · decide {} · act {} · end of speech to action {} ms (all {total} ms)", ms.read, ms.hear, ms.decide, ms.act, ms.to_first_action);
     entry.ms = ms;
     entry.ms_total = total as u64;
     journal::add(entry);
+}
+
+/// `hark job WORDS… [--do] [--accept]`: hands the words to the worker, as
+/// the operator would, and follows it. A question is answered on the
+/// terminal; `--accept` puts each suggestion in, where the screen's focused
+/// window is. The model is the settings' worker, or `HARK_WORKER`.
+fn job(o: &Options) -> Result<(), String> {
+    let said = o.words.join(" ");
+    let ctx = Screen::new(&o.screen).context()?;
+    let (live, rx) = Live::new(true);
+    let kind = if o.do_job { hark::jobs::Kind::Do } else { hark::jobs::Kind::Find };
+    let h = HandOff { task: said.clone(), title: said.chars().take(40).collect(), kind };
+    live.start_job(o, &said, &h, &ctx)?;
+    follow(&live, &rx, o.accept);
+    Ok(())
+}
+
+/// Hark's voice and tones. Only `listen` loads the voice; until it has
+/// loaded, and in `chat`, `say` and `hear`, Hark is silent.
+#[derive(Clone)]
+struct Out {
+    voice: Arc<OnceLock<hark_voice::Voice>>,
+    /// The language the person last spoke, for what Hark says back.
+    lang: Arc<Mutex<Option<Lang>>>,
+    /// The overlay on the screen Hark acts on (`listen` and `chat`).
+    bar: Bar,
+}
+
+impl Default for Out {
+    fn default() -> Out {
+        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none() }
+    }
+}
+
+impl Out {
+    /// Starts the overlay on `screen`, unless the settings turn it off.
+    fn start_bar(&mut self, screen: &str) {
+        if hark::settings::get().feedback.overlay != hark::settings::Overlay::Off {
+            self.bar = Bar::start(screen);
+        }
+    }
+
+    /// Shows `update` on the overlay. A minimal overlay shows only what
+    /// Hark hears and does, not jobs and their cards.
+    fn show(&self, update: Update) {
+        let minimal = hark::settings::get().feedback.overlay == hark::settings::Overlay::Minimal;
+        let card = matches!(update, Update::Job(_) | Update::JobEnded(_) | Update::Suggestion(_) | Update::SuggestionGone(_) | Update::Answer(_) | Update::Ask { .. } | Update::Budget(_));
+        if !(minimal && card) {
+            self.bar.send(update);
+        }
+    }
+
+    /// Loads the voices the settings name, on a thread of its own (about
+    /// 2 s); without them Hark shows what it would have said.
+    fn load(&self) {
+        let f = &hark::settings::get().feedback;
+        if f.speech == Speech::Off && !f.sounds {
+            return;
+        }
+        let pick = |lang, name: &str| if name.is_empty() || name == "default" { hark_voice::default_voice(lang).to_owned() } else { name.to_owned() };
+        let options = hark_voice::Options { voices: vec![(Lang::En, pick(Lang::En, &f.voice_en)), (Lang::Nl, pick(Lang::Nl, &f.voice_nl))], speed: f.speech_rate as f32, ..Default::default() };
+        let voice = self.voice.clone();
+        std::thread::spawn(move || match hark_voice::Voice::load(&options) {
+            Ok(v) => {
+                let _ = voice.set(v);
+            }
+            Err(e) => eprintln!("hark: no voice, so nothing is said aloud ({e}); `hark voices fetch` gets the voices"),
+        });
+    }
+
+    /// Plays `tone`; whether it did.
+    fn tone(&self, tone: Tone) -> bool {
+        if hark::settings::get().feedback.sounds
+            && let Some(v) = self.voice.get()
+        {
+            v.tone(tone);
+            return true;
+        }
+        false
+    }
+
+    /// Stops whatever Hark is saying: the person is about to speak.
+    fn quiet(&self) {
+        if let Some(v) = self.voice.get() {
+            v.quiet();
+        }
+    }
+
+    /// The person spoke `said`: what Hark says next is in that language,
+    /// unless its own words are plainly in another. (The speech model
+    /// names no language, so it is told from the words.)
+    fn heard(&self, said: &str) {
+        if let Some(l) = language_of(said) {
+            *self.lang.lock().unwrap() = Some(l);
+        }
+    }
+
+    /// Says `text` aloud: an answer or a question (`answer`) unless speech is
+    /// off, anything else only when it is always on. Long text is cut after
+    /// its first sentences; the rest stays on the screen.
+    fn say(&self, text: &str, answer: bool) {
+        let go = match hark::settings::get().feedback.speech {
+            Speech::Off => false,
+            Speech::Answers => answer,
+            Speech::Always => true,
+        };
+        let Some(v) = self.voice.get().filter(|_| go && !text.trim().is_empty()) else { return };
+        let lang = language_of(text).or(*self.lang.lock().unwrap()).unwrap_or(Lang::En);
+        v.say(&spoken(text), lang);
+    }
+}
+
+/// Whether `text` is Dutch or English, by the short words each uses most;
+/// `None` when it can't tell (a name, a number).
+fn language_of(text: &str) -> Option<Lang> {
+    const NL: &[&str] = &[
+        "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij", "nog", "wat", "hoe",
+        "dit", "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar", "wanneer", "graag", "dank", "ja", "nee",
+    ];
+    const EN: &[&str] = &[
+        "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be", "was", "can",
+        "will", "put", "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes",
+    ];
+    let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    let nl = words.iter().filter(|w| NL.contains(&w.as_str())).count();
+    let en = words.iter().filter(|w| EN.contains(&w.as_str())).count();
+    match nl.cmp(&en) {
+        std::cmp::Ordering::Greater => Some(Lang::Nl),
+        std::cmp::Ordering::Less => Some(Lang::En),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
+/// What of `text` is said aloud: the sentences that fit in about 15 seconds.
+fn spoken(text: &str) -> String {
+    const MOST: usize = 240;
+    if text.chars().count() <= MOST {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    for sentence in text.split_inclusive(['.', '!', '?']) {
+        if !out.is_empty() && out.chars().count() + sentence.chars().count() > MOST {
+            break;
+        }
+        out.push_str(sentence);
+    }
+    out.chars().take(MOST).collect()
+}
+
+/// A desk that shows what Hark does on it: before each action, the
+/// action on the overlay's status line and an outline round its target,
+/// found on the screen as Hark last read it.
+struct Shown<'a> {
+    desk: &'a dyn Desk,
+    out: &'a Out,
+    last: Mutex<Option<Context>>,
+}
+
+impl Desk for Shown<'_> {
+    fn context(&self) -> Result<Context, String> {
+        let ctx = self.desk.context()?;
+        *self.last.lock().unwrap() = Some(ctx.clone());
+        Ok(ctx)
+    }
+
+    fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {
+        if let Some(r) = self.last.lock().unwrap().as_ref().and_then(|c| outline(action, c)) {
+            self.out.show(Update::Highlight(r));
+        }
+        self.out.show(Update::Acting { doing: action.describe() });
+        self.desk.act(action, wait)
+    }
+}
+
+/// Where `action` lands on the screen, in points: the widget it clicks or
+/// fills in, or the field that has the keyboard for typing.
+fn outline(action: &Action, ctx: &Context) -> Option<hark::overlay::Rect> {
+    let tree = ctx.focused.as_ref()?;
+    let rect = |n: &hark::screen::Node| hark::overlay::Rect { x: n.x, y: n.y, w: n.width, h: n.height };
+    match action {
+        Action::Click { target, .. } | Action::Set { target, .. } => {
+            if target.window.is_some_and(|w| ctx.focused_window().map(|f| f.id) != Some(w)) {
+                return None;
+            }
+            let index = target.index.unwrap_or(0);
+            tree.widgets()
+                .into_iter()
+                .find(|w| {
+                    let n = w.node;
+                    let named = target.name.is_empty() || n.name.as_deref() == Some(target.name.as_str());
+                    named && target.role.as_deref().is_none_or(|r| r == n.role) && w.index == index
+                })
+                .map(|w| rect(w.node))
+        }
+        Action::Type { .. } => tree.nodes.iter().rev().find(|n| n.focused).map(rect),
+        _ => None,
+    }
+}
+
+/// `hark voices`: the voices Hark knows and which are here; `hark voices
+/// fetch [NAME…]` fetches them (the defaults unless named), checking each
+/// file's SHA-256.
+fn voices(o: &Options) -> Result<(), String> {
+    let folder = hark_voice::folder();
+    match o.words.first().map(String::as_str) {
+        None | Some("list") => {
+            println!("Voices in {}:", folder.display());
+            for k in hark_voice::KNOWN {
+                let here = folder.join(format!("{}.onnx", k.name)).is_file();
+                let default = hark_voice::default_voice(k.lang) == k.name;
+                println!("  {} {:<24} {:?}{}", if here { "✓" } else { " " }, k.name, k.lang, if default { ", the default" } else { "" });
+            }
+            Ok(())
+        }
+        Some("fetch") => {
+            let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { [Lang::En, Lang::Nl].iter().map(|l| hark_voice::default_voice(*l).to_owned()).collect() };
+            for name in names {
+                print!("{name} ");
+                let _ = std::io::stdout().flush();
+                let mut shown = 0;
+                let path = hark_voice::fetch(&name, &folder, |done, total| {
+                    let tenth = (done * 10).checked_div(total).unwrap_or(0);
+                    while shown < tenth {
+                        print!(".");
+                        let _ = std::io::stdout().flush();
+                        shown += 1;
+                    }
+                })?;
+                println!(" {}", path.display());
+            }
+            Ok(())
+        }
+        Some(other) => Err(format!("hark voices {other}? It takes list or fetch [NAME…]")),
+    }
+}
+
+/// What lives while Hark runs, beside the screen: the jobs, the
+/// conversation, the person's MCP servers, and where jobs tell what they do.
+struct Live {
+    jobs: Jobs,
+    events: std::sync::mpsc::Sender<Event>,
+    conversation: Arc<Mutex<Conversation>>,
+    servers: Arc<Mutex<Option<Arc<Servers>>>>,
+    /// What the journal says was spent today and this month.
+    ledger: Mutex<hark::cost::Ledger>,
+    /// What each running job has spent so far (not in the journal yet).
+    spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>,
+    out: Out,
+}
+
+impl Live {
+    /// Connects to the person's MCP servers: in the background while they
+    /// get ready to speak, or at once (`wait`) for a single command.
+    fn new(wait: bool) -> (Live, std::sync::mpsc::Receiver<Event>) {
+        let (events, rx) = std::sync::mpsc::channel();
+        let live = Live {
+            jobs: Jobs::default(),
+            events,
+            conversation: Default::default(),
+            servers: Default::default(),
+            ledger: Mutex::new(hark::cost::Ledger::open(hark::settings::get())),
+            spend: Default::default(),
+            out: Out::default(),
+        };
+        let config = hark::settings::get().mcp_servers();
+        if config.is_empty() {
+            return (live, rx);
+        }
+        let session = match hark::claude::session() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("hark: the MCP servers wait for Claude: {e}");
+                return (live, rx);
+            }
+        };
+        let servers = live.servers.clone();
+        let connect = async move {
+            let (s, problems) = Servers::connect(&config).await;
+            for p in problems {
+                eprintln!("hark: MCP {p}");
+            }
+            eprintln!("MCP servers: {}", s.summary());
+            *servers.lock().unwrap() = Some(s);
+        };
+        if wait {
+            session.runtime().block_on(connect);
+        } else {
+            session.runtime().spawn(connect);
+        }
+        (live, rx)
+    }
+
+    /// What the budgets say about asking a model now, counting what the
+    /// running jobs have spent.
+    fn budget(&self) -> hark::cost::Check {
+        let running: f64 = self.spend.lock().unwrap().values().sum();
+        let spent = self.ledger.lock().unwrap().spent(journal::now()).and(running);
+        hark::cost::check(&hark::settings::get().budget, &spent)
+    }
+
+    /// Today's spending on the overlay, from 80% of the day's budget.
+    fn show_budget(&self) {
+        let running: f64 = self.spend.lock().unwrap().values().sum();
+        let spent = self.ledger.lock().unwrap().spent(journal::now()).and(running);
+        let day = hark::settings::get().budget.day;
+        if day > 0.0 && spent.day >= day * 0.8 {
+            self.out.show(Update::Budget(hark::overlay::Budget { spent_today: spent.day, day }));
+        }
+    }
+
+    /// The overlay's buttons, in the background: Put It In, Another One
+    /// and No go to the job whose suggestion it is, Stop to its job.
+    fn follow_bar(&self) {
+        let (events, jobs, out) = (self.out.bar.events(), self.jobs.clone(), self.out.clone());
+        std::thread::spawn(move || {
+            for e in events {
+                let owner = |sid: u64| jobs.list().into_iter().find(|(_, _, w, _)| *w == Waiting::Verdict(sid)).map(|(j, ..)| j);
+                match e {
+                    hark::overlay::Event::Accept(sid) | hark::overlay::Event::Reject(sid) | hark::overlay::Event::Another(sid) => {
+                        let Some(job) = owner(sid) else {
+                            out.show(Update::SuggestionGone(sid));
+                            continue;
+                        };
+                        let input = match e {
+                            hark::overlay::Event::Accept(_) => Input::Accept(sid),
+                            hark::overlay::Event::Reject(_) => Input::Reject(sid),
+                            _ => Input::Another(sid),
+                        };
+                        if !matches!(input, Input::Another(_)) {
+                            out.show(Update::SuggestionGone(sid));
+                        }
+                        jobs.send(job, input);
+                    }
+                    hark::overlay::Event::Stop(job) => {
+                        jobs.send(job, Input::Stop);
+                    }
+                }
+            }
+        });
+    }
+
+    fn toolbox(&self) -> Option<Arc<dyn hark::worker::Toolbox>> {
+        self.servers.lock().unwrap().clone().map(|s| s as Arc<dyn hark::worker::Toolbox>)
+    }
+
+    /// What the operator is told beside the screen: the conversation so far
+    /// and the jobs running.
+    fn notes(&self) -> String {
+        let mut notes = Vec::new();
+        let earlier = self.conversation.lock().unwrap().text();
+        if !earlier.is_empty() {
+            notes.push(format!("Earlier in this conversation:\n{earlier}"));
+        }
+        let jobs = self.jobs.list();
+        if !jobs.is_empty() {
+            let lines: Vec<String> = jobs
+                .into_iter()
+                .map(|(id, title, waiting, paused)| {
+                    let state = match waiting {
+                        Waiting::Answer => " (waits for the person's answer)",
+                        Waiting::Yes => " (waits for a yes)",
+                        Waiting::Verdict(_) => " (its suggestion waits for the person)",
+                        Waiting::Nothing if paused => " (paused)",
+                        Waiting::Nothing => "",
+                    };
+                    format!("- job {id}: {title}{state}")
+                })
+                .collect();
+            notes.push(format!("Jobs running in the background:\n{}", lines.join("\n")));
+        }
+        notes.join("\n\n")
+    }
+
+    /// Starts the worker on what the operator handed over.
+    fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<u64, String> {
+        let s = hark::settings::get();
+        let place = ctx.focused_window().map(|w| Place {
+            window: w.id,
+            app: w.app_id.clone(),
+            title: w.title.clone(),
+            field: ctx.focused.as_ref().and_then(|t| t.nodes.iter().rev().find(|n| n.focused)).map(|n| format!("{} “{}”", n.role, n.name.clone().unwrap_or_default())),
+        });
+        let spec = hark::worker::Spec {
+            said: said.to_owned(),
+            task: h.task.clone(),
+            title: h.title.clone(),
+            kind: h.kind,
+            screen: o.screen.clone(),
+            place,
+            conversation: self.conversation.lock().unwrap().text(),
+            model: std::env::var("HARK_WORKER").unwrap_or_else(|_| s.models.worker.clone()),
+            effort: std::env::var("HARK_WORKER_EFFORT").unwrap_or_else(|_| s.models.worker_effort.name().to_owned()),
+            limits: hark::worker::Limits {
+                calls: s.limits.job_calls,
+                seconds: u64::from(s.limits.job_minutes) * 60,
+                dollars: s.budget.job,
+                searches: if s.web.search { i64::from(s.web.searches_per_job) } else { 0 },
+            },
+        };
+        hark::worker::start(spec, &self.jobs, self.events.clone(), self.toolbox())
+    }
+
+    /// When the whole of what was said steers Hark or a job (“stop”, “doe
+    /// maar”, “another one”), or answers a job's question, it goes there:
+    /// what came of it, for the person.
+    fn steer(&self, said: &str) -> Option<String> {
+        let waiting = self.jobs.waiting();
+        if let Some(c) = control::control(said) {
+            let newest = self.jobs.newest();
+            let to = |job: u64, input: Input, what: &str| Some(if self.jobs.send(job, input) { format!("{what} (job {job})") } else { format!("Job {job} has ended.") });
+            match (c, waiting.clone()) {
+                (Control::StartOver, _) => {
+                    self.conversation.lock().unwrap().clear();
+                    return Some("Starting over.".into());
+                }
+                (Control::Yes, Some((job, Waiting::Yes))) => {
+                    self.answered(job);
+                    return to(job, Input::Yes, "Yes");
+                }
+                (Control::No, Some((job, Waiting::Yes))) => {
+                    self.answered(job);
+                    return to(job, Input::No, "No");
+                }
+                (Control::Accept | Control::Yes, Some((job, Waiting::Verdict(id)))) => {
+                    self.out.show(Update::SuggestionGone(id));
+                    return to(job, Input::Accept(id), "Putting it in");
+                }
+                (Control::Another, Some((job, Waiting::Verdict(id)))) => return to(job, Input::Another(id), "Looking for another"),
+                (Control::No, Some((job, Waiting::Verdict(id)))) => {
+                    self.out.show(Update::SuggestionGone(id));
+                    return to(job, Input::Reject(id), "Left out");
+                }
+                (Control::Stop, w) => {
+                    let job = w.map(|(j, _)| j).or(newest);
+                    return Some(match job {
+                        Some(j) => {
+                            self.jobs.send(j, Input::Stop);
+                            format!("Stopping job {j}.")
+                        }
+                        None => "Nothing is running.".into(),
+                    });
+                }
+                (Control::StopAll, _) => {
+                    let all = self.jobs.list();
+                    for (j, ..) in &all {
+                        self.jobs.send(*j, Input::Stop);
+                    }
+                    return Some(format!("Stopping {} jobs.", all.len()));
+                }
+                (Control::Pause, _) => {
+                    if let Some((j, ..)) = self.jobs.list().into_iter().rev().find(|(_, _, _, paused)| !paused) {
+                        self.out.show(Update::Job(hark::overlay::Job { id: j, state: Some(hark::overlay::JobState::Paused), ..Default::default() }));
+                        return to(j, Input::Pause, "Pausing");
+                    }
+                }
+                (Control::Resume, _) => {
+                    if let Some((j, ..)) = self.jobs.list().into_iter().rev().find(|(_, _, _, paused)| *paused) {
+                        self.out.show(Update::Job(hark::overlay::Job { id: j, state: Some(hark::overlay::JobState::Running), ..Default::default() }));
+                        return to(j, Input::Resume, "Going on");
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some((job, Waiting::Answer)) = waiting {
+            self.answered(job);
+            return to_job(&self.jobs, job, said, "Told");
+        }
+        None
+    }
+
+    /// Job `job`'s question has its answer: the card goes, the job runs on.
+    fn answered(&self, job: u64) {
+        self.out.show(Update::AskGone);
+        self.out.show(Update::Job(hark::overlay::Job { id: job, state: Some(hark::overlay::JobState::Running), ..Default::default() }));
+    }
+}
+
+fn to_job(jobs: &Jobs, job: u64, said: &str, what: &str) -> Option<String> {
+    Some(if jobs.send(job, Input::Words(said.to_owned())) { format!("{what} job {job}.") } else { format!("Job {job} has ended.") })
+}
+
+/// One line for what a job tells, as the terminal shows it.
+fn show_event(e: &Event, t: Instant, listening: bool) {
+    let at = format!("{:5.1} s", t.elapsed().as_secs_f32());
+    match e {
+        Event::Started { job, title } => println!("{at}  job {job}: {title}"),
+        Event::Plan { job, steps } => println!("{at}  job {job} plans: {}", steps.join(" · ")),
+        Event::Progress { job, now, done } => println!("{at}  job {job} ({done} done): {now}"),
+        Event::Spent { .. } => {}
+        Event::Answer { job, text, sources } => {
+            println!("{at}  job {job} answers: {text}");
+            for s in sources {
+                println!("          {} <{}>", s.title, s.url);
+            }
+        }
+        Event::Suggest(s) => {
+            println!("{at}  job {} suggests: {}", s.job, s.text);
+            for src in &s.sources {
+                println!("          {} <{}>", src.title, src.url);
+            }
+            if let Some(n) = &s.note {
+                println!("          ({n})");
+            }
+            if listening {
+                println!("          say “put it in”, “another one” or “no”");
+            }
+        }
+        Event::Ask { job, question } => println!("{at}  job {job} asks: {question}{}", if listening { "  (answer by speaking)" } else { "" }),
+        Event::Confirm { job, what } => println!("{at}  job {job} would {what}{}", if listening { ": say yes or no" } else { "" }),
+        Event::Ended { job, end } => {
+            println!("{at}  job {job} ended ({:?}): {}\n          {} calls, {} web searches, ${:.4}, {:.1} s", end.how, end.said, end.calls, end.web_searches, end.dollars, end.ms as f32 / 1000.0)
+        }
+    }
+}
+
+/// Keeps what a job tells: in the conversation, and in the journal when it
+/// ends.
+fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collections::HashMap<u64, f64>>, titles: &mut std::collections::HashMap<u64, String>, e: &Event) {
+    match e {
+        Event::Spent { job, dollars, .. } => {
+            spend.lock().unwrap().insert(*job, *dollars);
+        }
+        Event::Started { job, title } => {
+            titles.insert(*job, title.clone());
+        }
+        Event::Suggest(s) => conversation.lock().unwrap().note(&format!("Job {} offered: “{}”.", s.job, s.text)),
+        Event::Answer { job, text, .. } => conversation.lock().unwrap().note(&format!("Job {job} answered: {text}")),
+        Event::Ended { job, end } => {
+            conversation.lock().unwrap().note(&format!("Job {job} ended: {}", end.said));
+            journal::add(Entry {
+                kind: journal::Kind::Job,
+                job: Some(*job),
+                said: titles.remove(job).unwrap_or_default(),
+                path: format!("job {:?}", end.how).to_lowercase(),
+                actions: end.actions.clone(),
+                model: Some(end.model.clone()),
+                model_said: Some(end.said.clone()),
+                tokens: Some(end.tokens),
+                ms_total: end.ms,
+                calls: end.model_calls.clone(),
+                tools: end
+                    .tool_calls
+                    .iter()
+                    .map(|t| journal::ToolUse {
+                        server: t.tool.split("__").next().unwrap_or_default().to_owned(),
+                        tool: t.tool.clone(),
+                        ms: t.ms,
+                        bytes: t.bytes as u64,
+                        ok: t.ok,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+            // Now in the journal, so no longer counted as running.
+            spend.lock().unwrap().remove(job);
+        }
+        _ => {}
+    }
+}
+
+/// While Hark listens: shows and keeps what jobs tell, in the background.
+fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Conversation>>, spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>, out: Out) {
+    let (t, mut titles, mut cards) = (Instant::now(), Default::default(), Default::default());
+    for e in rx {
+        show_event(&e, t, true);
+        show_event_on_bar(&out, &mut cards, &e);
+        say_event(&out, &e);
+        record_event(&conversation, &spend, &mut titles, &e);
+    }
+}
+
+/// What of a job's events is shown on the overlay: its line, its cards,
+/// its question. `cards` keeps which suggestion cards each job has up.
+fn show_event_on_bar(out: &Out, cards: &mut std::collections::HashMap<u64, Vec<u64>>, e: &Event) {
+    use hark::overlay::{Answer, Job, JobState, Source, Suggestion};
+    let job = |id: u64| Job { id, ..Job::default() };
+    let sources = |s: &[hark::jobs::Source]| s.iter().map(|s| Source { title: s.title.clone(), url: s.url.clone() }).collect::<Vec<_>>();
+    match e {
+        Event::Started { job: id, title } => out.show(Update::Job(Job { title: Some(title.clone()), seconds: Some(0), cost: Some(0.0), state: Some(JobState::Running), ..job(*id) })),
+        Event::Plan { job: id, steps } => out.show(Update::Job(Job { plan: Some(steps.clone()), done: Some(0), ..job(*id) })),
+        Event::Progress { job: id, now, done } => out.show(Update::Job(Job { now: Some(now.clone()), done: Some(*done), state: Some(JobState::Running), ..job(*id) })),
+        Event::Spent { job: id, dollars, seconds, .. } => out.show(Update::Job(Job { cost: Some(*dollars), seconds: Some(*seconds), ..job(*id) })),
+        Event::Suggest(s) => {
+            // Another one replaces the card before it.
+            for old in cards.remove(&s.job).unwrap_or_default() {
+                if old != s.id {
+                    out.show(Update::SuggestionGone(old));
+                }
+            }
+            cards.insert(s.job, vec![s.id]);
+            out.show(Update::Suggestion(Suggestion { id: s.id, job: Some(s.job), text: Some(s.text.clone()), sources: Some(sources(&s.sources)), note: s.note.clone(), state: None }));
+        }
+        Event::Answer { text, sources: s, .. } => out.show(Update::Answer(Answer { text: text.clone(), sources: sources(s) })),
+        Event::Ask { job: id, question } => {
+            out.show(Update::Job(Job { state: Some(JobState::Asking), ..job(*id) }));
+            out.show(Update::Ask { id: *id, question: question.clone() });
+        }
+        Event::Confirm { job: id, what } => {
+            out.show(Update::Job(Job { state: Some(JobState::Asking), ..job(*id) }));
+            out.show(Update::Ask { id: *id, question: format!("{what}? Say yes or no.") });
+        }
+        Event::Ended { job: id, .. } => {
+            for card in cards.remove(id).unwrap_or_default() {
+                out.show(Update::SuggestionGone(card));
+            }
+            out.show(Update::JobEnded(*id));
+        }
+    }
+}
+
+/// What of a job's events is heard: answers, questions and suggestions,
+/// and a tone when it needs a yes or ends.
+fn say_event(out: &Out, e: &Event) {
+    match e {
+        Event::Answer { text, .. } => out.say(text, true),
+        Event::Ask { question, .. } => {
+            out.tone(Tone::NeedsYes);
+            out.say(question, true);
+        }
+        Event::Confirm { what, .. } => {
+            out.tone(Tone::NeedsYes);
+            out.say(&format!("{what}?"), true);
+        }
+        Event::Suggest(s) => out.say(&s.text, true),
+        Event::Ended { end, .. } => match end.how {
+            hark::jobs::How::Done => {
+                out.tone(Tone::Done);
+                out.say(&end.said, false);
+            }
+            hark::jobs::How::Stopped => {
+                out.tone(Tone::Stopped);
+            }
+            hark::jobs::How::Limit | hark::jobs::How::Failed => {
+                out.tone(Tone::Failed);
+                out.say(&end.said, true);
+            }
+        },
+        _ => {}
+    }
+}
+
+/// For a single command: follows the jobs it started until they end,
+/// asking on the terminal what they ask the person. `accept` puts each
+/// suggestion in.
+fn follow(live: &Live, rx: &std::sync::mpsc::Receiver<Event>, accept: bool) {
+    if live.jobs.is_empty() {
+        return;
+    }
+    let (t, mut titles) = (Instant::now(), Default::default());
+    let line = || {
+        let mut l = String::new();
+        let _ = std::io::stdin().lock().read_line(&mut l);
+        l.trim().to_owned()
+    };
+    for e in rx.iter() {
+        show_event(&e, t, false);
+        record_event(&live.conversation, &live.spend, &mut titles, &e);
+        match &e {
+            Event::Suggest(s) => {
+                let verdict = if accept {
+                    Input::Accept(s.id)
+                } else {
+                    print!("          put it in (p), another (a), or no (n)? ");
+                    let _ = std::io::stdout().flush();
+                    match line().as_str() {
+                        "p" => Input::Accept(s.id),
+                        "a" => Input::Another(s.id),
+                        _ => Input::Reject(s.id),
+                    }
+                };
+                live.jobs.send(s.job, verdict);
+            }
+            Event::Ask { job, .. } => {
+                print!("          › ");
+                let _ = std::io::stdout().flush();
+                live.jobs.send(*job, Input::Words(line()));
+            }
+            Event::Confirm { job, .. } => {
+                print!("          go ahead? (y/n) ");
+                let _ = std::io::stdout().flush();
+                live.jobs.send(*job, if line() == "y" { Input::Yes } else { Input::No });
+            }
+            Event::Ended { .. } if live.jobs.is_empty() => break,
+            _ => {}
+        }
+    }
 }

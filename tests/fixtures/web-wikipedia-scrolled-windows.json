@@ -1,0 +1,39 @@
+[
+  {
+    "id": 1,
+    "app_id": "google-chrome",
+    "title": "BeOS - Wikipedia - Google Chrome",
+    "pid": 1323714,
+    "workspace": 0,
+    "minimized": false,
+    "focused": true,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 190,
+      "y": 8,
+      "width": 1060,
+      "height": 884
+    },
+    "content": {
+      "x": 195,
+      "y": 34,
+      "width": 1050,
+      "height": 853
+    },
+    "least": [
+      510,
+      118
+    ],
+    "tab_frame": {
+      "x": 190,
+      "y": 8,
+      "width": 240,
+      "height": 21
+    },
+    "stack": 0,
+    "surface": 6
+  }
+]

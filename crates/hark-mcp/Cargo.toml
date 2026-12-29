@@ -1,0 +1,35 @@
+[package]
+name = "hark-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Hark's MCP client: the person's MCP servers, their tools, and calls to them"
+
+[dependencies]
+# The official Rust SDK for MCP, its client side: a server started as a
+# child process (stdio), one reached over streamable HTTP, and OAuth for
+# servers behind a sign-in. TLS through rustls, as the anthropic crate has it.
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest", "auth"] }
+reqwest = { version = "0.13", default-features = false }
+# rmcp's CredentialStore is an async_trait.
+async-trait = "0.1"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "time", "net", "io-util", "sync", "process", "fs"] }
+# CancellationToken, for stopping a call.
+tokio-util = "0.7"
+url = "2"
+
+[dev-dependencies]
+# The mock server the tests talk to: rmcp's server side, over stdio and over
+# HTTP on loopback.
+rmcp = { version = "3.17", default-features = false, features = ["client", "server", "transport-io", "transport-streamable-http-server", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest", "auth"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-std"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+# The mock's sign-in service checks the PKCE verifier against the challenge.
+sha2 = "0.11"
+base64 = "0.23"
