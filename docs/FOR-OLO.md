@@ -54,10 +54,7 @@ https://github.com/benmyles/olo/issues/154#issuecomment-8199998092
 
 ## Bugs met in `olo-screen` and the Chrome extension
 
-Each could be an issue of its own, with the steps given here.
-[TOOLKITS.md](TOOLKITS.md) has the screens they were met on. They are in
-Olo, not in Hark, but they decide how well any agent does with these
-programs.
+Filed as four issues and a comment, with Floris, one at a time.
 
 1. **Apps on an Agent Screen take over the person's own work.** Filed
    on 29 December 2026 as https://github.com/benmyles/olo/issues/319,
@@ -65,71 +62,18 @@ programs.
    window, deleted its saved shell and left `{"windows":[]}`), DeskCalc
    (it started from the person's expression and saved over it) and the
    Trash (an agent's Move to Trash goes to the person's Trash).
-2. **GTK 3 windows with client-side shadows are read off by the shadow.**
-   The GTK 3 demo's AT-SPI frame is 852 × 699 for a window of 800 × 647,
-   so every place in its tree is about 25 points too low and too far
-   right. After `olo-screen run NAME gtk3-demo`, `click --role Cell --name
-   Assistant` selects Benchmark, the row below, and `click --role Tab
-   --name Source` lands in the text under the tabs.
-3. **A GTK 3 window whose frame has no title and is bigger than its window
-   gets no tree.** gtk3-widget-factory's frame is `''`, 1344 × 784, for a
-   window “gtk3-widget-factory” of 1292 × 732, and `tree_by` matches
-   neither title nor size. A program with one window and one frame could
-   take it anyway, as only the shadow differs.
-4. **GTK 4's popover menu items have no names over AT-SPI.** Each item's
-   `labelled-by` points at an invalid object. With GNOME Calculator's main
-   menu open, `tree` has `MenuItem`s and `MenuItemRadio`s without names,
-   where the picture shows New Window, Clear History, Automatic, Fixed
-   and the rest.
-5. **No menus for GTK and Qt apps.** `menus` gives none for GNOME
-   Calculator or KWrite. Qt's menu items have names once a menu is open
-   (KWrite's File menu: New, New Window, Open…, Save All, …, Quit),
-   without their keys. Reading menu bars over AT-SPI, and invoking through
-   its Action interface, would give these apps' commands to `menus` and
-   `invoke`.
-6. **A Qt menu taller than its window loses the items below the window.**
-   In KWrite with a document open, the File menu is 589 points tall in a
-   window 480 tall. `windows` lists the menu's frame under the window's
-   `popups`, but `tree --visible-only` drops Close Orphaned, Close Window,
-   File Actions and Quit, and `click --role MenuItem --name "File Actions"
-   --window 3` answers “could not bring role MenuItem, name "File Actions"
-   into view”. Over AT-SPI the menu is inside the window's own tree, so
-   `with_popups` (`apps/screen/src/main.rs`) finds no tree of the menu's
-   size to give the frame to, and the tree's `popups` stays empty. Giving
-   a window's popup frames to the `PopupMenu` or `Menu` nodes already in
-   its tree would let both see the items.
-7. **`type --stdin` drops a newline at the end.** In Olo's Terminal,
-   `printf 'touch /var/tmp/x/a\n' | olo-screen type NAME --stdin` types
-   the command without its Return, so it doesn't run
-   (`text.strip_suffix('\n')` in `apps/screen/src/main.rs`, there for the
-   newline `echo` adds). With two newlines at the end, one Return is
-   typed. A newline inside the text, or at the end of text given on the
-   command line, is typed as Return. An agent that sends a command and
-   its Return through standard input loses the Return.
-8. **With a menu open, no window has the focus.** `windows` reports none
-   focused while KWrite's File menu or GNOME Calculator's main menu is
-   open, so `olo-screen close` without `--window` fails then.
-9. **`--index` counts the whole window, `--visible-only` lists what is in
-   view.** An agent that numbers what it sees clicks the wrong one when an
-   earlier copy of the name is out of view (Wikipedia's PowerPC links),
-   and a click with no index on a name whose first copy is scrolled away
-   is refused (“cannot tell which role Link, name "edit" to follow while
-   scrolling”). If `tree --visible-only` gave each node's index, agents
-   could read it rather than count the whole tree.
-10. **Wikipedia's search takes Chrome's page tree away until a reload.**
-    `olo-screen run NAME olo-chrome https://en.wikipedia.org/wiki/BeOS`,
-    then `olo-screen click NAME --role Link --name Search`: from then on
-    the tree has the window and its tabs only (the Document is there with
-    height 0, so `--visible-only` drops it), after Esc as well, and Cmd+R
-    brings it back. Seen twice. `background.js` swallows the error (`try {
-    … } catch {}` around `executeScript`), so one frame or node that fails
-    loses the whole page.
-11. **Chrome's links carry no address.** The Document has its URL as its
-    value, but a link has none, so nothing says that two links of one
-    name (“BeBox” twice in view) go to the same page.
-12. **`--visible-only` on the web keeps what is under Chrome's toolbar:**
-    6 of 76 nodes on a scrolled page were wholly above the page's top.
-13. **Quick answers are slow for these programs,** 210 to 380 ms, as the
-    focus is read through the whole tree.
-14. `olo-screen key NAME 8` doesn't enter a digit in GNOME Calculator;
-    `type` does.
+2. **GTK and Qt programs** (the shadow offset, a window with no tree,
+   GTK 4's nameless menu items, no menus for GTK and Qt, a tall Qt menu
+   losing items, no focus with a menu open, a digit key in GNOME
+   Calculator): https://github.com/benmyles/olo/issues/320
+3. **Chrome's page tree** (one failed frame loses the page, links without
+   their address, `--visible-only` under the toolbar):
+   https://github.com/benmyles/olo/issues/321
+4. **`type --stdin` leaves out a final newline without saying so**: a
+   comment on #320,
+   https://github.com/benmyles/olo/issues/320#issuecomment-8200295372
+5. **`--index` against `--visible-only`, and slow quick answers**:
+   https://github.com/benmyles/olo/issues/322
+
+All filed on 29 December 2026; [TOOLKITS.md](TOOLKITS.md) has the
+screens each was met on.
