@@ -1,0 +1,565 @@
+{
+  "app_id": "olo.tracker",
+  "entries": [
+    {
+      "path": [
+        "File"
+      ],
+      "label": "About Tracker",
+      "command": "about-app",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Preferences…",
+      "command": "app-settings:tracker",
+      "keys": "⌘,",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Keyboard Shortcuts…",
+      "command": "keyboard-shortcuts",
+      "keys": "⇧⌘/",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "New Window",
+      "command": "new",
+      "keys": "⌘N",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "New Folder",
+      "command": "new-folder",
+      "keys": "⇧⌘N",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open",
+      "command": "open",
+      "keys": "⌘O",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open Parent",
+      "command": "parent",
+      "keys": "⌘↑",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Get Info",
+      "command": "info",
+      "keys": "⌘I",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open in Terminal",
+      "command": "terminal",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open in Olo Rex Client",
+      "command": "rex",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Quick Look",
+      "command": "quick-look",
+      "keys": "⌘Y",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Edit Name",
+      "command": "rename",
+      "keys": "⌘E",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Duplicate",
+      "command": "duplicate",
+      "keys": "⌘D",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Create Link",
+      "command": "link",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Move to Trash",
+      "command": "trash",
+      "keys": "⌘⌫",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Close",
+      "command": "close",
+      "keys": "⌘W",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Quit",
+      "command": "quit",
+      "keys": "⌘Q",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Undo",
+      "command": "undo",
+      "keys": "⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Redo",
+      "command": "redo",
+      "keys": "⇧⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Cut",
+      "command": "cut",
+      "keys": "⌘X",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Copy",
+      "command": "copy",
+      "keys": "⌘C",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Paste",
+      "command": "paste",
+      "keys": "⌘V",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Select All",
+      "command": "select-all",
+      "keys": "⌘A",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Invert Selection",
+      "command": "invert",
+      "keys": "⇧⌘I",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find…",
+      "command": "find",
+      "keys": "⌘F",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Icon View",
+      "command": "view-icons",
+      "keys": "⌘1",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Mini Icon View",
+      "command": "view-mini",
+      "keys": "⌘2",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "List View",
+      "command": "view-list",
+      "keys": "⌘3",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Column View",
+      "command": "view-columns",
+      "keys": "⌘4",
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "View",
+        "Sort By"
+      ],
+      "label": "Folders by Name, Files by Date",
+      "command": "sort-default",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "View",
+        "Sort By"
+      ],
+      "label": "Name",
+      "command": "sort-name",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Sort By"
+      ],
+      "label": "Size",
+      "command": "sort-size",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Sort By"
+      ],
+      "label": "Modified",
+      "command": "sort-modified",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Sort By"
+      ],
+      "label": "Kind",
+      "command": "sort-kind",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Show Navigator",
+      "command": "navigator",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Show Hidden Files",
+      "command": "hidden",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Refresh",
+      "command": "reload",
+      "keys": "⌘R",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Back",
+      "command": "back",
+      "keys": "⌘[",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Forward",
+      "command": "forward",
+      "keys": "⌘]",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Edit Location",
+      "command": "edit-location",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Go to File or Folder…",
+      "command": "go-to",
+      "keys": "⇧⌘G",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Home",
+      "command": "go-home",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Desktop",
+      "command": "go-place:/home/person/Desktop",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Documents",
+      "command": "go-place:/home/person/Documents",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Downloads",
+      "command": "go-place:/home/person/Downloads",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Pictures",
+      "command": "go-place:/home/person/Pictures",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Music",
+      "command": "go-place:/home/person/Music",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Videos",
+      "command": "go-place:/home/person/Videos",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "System",
+      "command": "go-root",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go"
+      ],
+      "label": "Trash",
+      "command": "go-trash",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go",
+        "Favorites"
+      ],
+      "label": "Add “demo” to Favorites",
+      "command": "favorite-on",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go",
+        "Recent Folders"
+      ],
+      "label": "person",
+      "command": "go-place:/home/person",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go",
+        "Recent Folders"
+      ],
+      "label": "/",
+      "command": "go-place:/",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go",
+        "Recent Folders"
+      ],
+      "label": "Documents",
+      "command": "go-place:/home/person/Documents",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Go",
+        "Recent Folders"
+      ],
+      "label": "Desktop",
+      "command": "go-place:/home/person/Desktop",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    }
+  ]
+}

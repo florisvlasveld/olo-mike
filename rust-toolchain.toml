@@ -1,0 +1,6 @@
+# The toolchain Olo pins, already installed here: no download, and the
+# same compiler as the desktop Hark drives.
+[toolchain]
+channel = "nightly-2026-11-14"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

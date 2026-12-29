@@ -1,0 +1,95 @@
+{
+  "app_id": "olo.deskcalc",
+  "entries": [
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Undo",
+      "command": "undo",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Redo",
+      "command": "redo",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Copy",
+      "command": "copy",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Paste",
+      "command": "paste",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Basic Keypad",
+      "command": "keypad-basic",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Scientific Keypad",
+      "command": "keypad-scientific",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "No Keypad",
+      "command": "keypad-compact",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Radians",
+      "command": "radians",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "DeskCalc"
+      ],
+      "label": "Degrees",
+      "command": "degrees",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    }
+  ]
+}

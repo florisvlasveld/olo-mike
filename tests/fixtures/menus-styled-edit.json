@@ -1,0 +1,1547 @@
+{
+  "app_id": "olo.styled-edit",
+  "entries": [
+    {
+      "path": [
+        "File"
+      ],
+      "label": "About StyledEdit",
+      "command": "about-app",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Preferences…",
+      "command": "app-settings:styled-edit",
+      "keys": "⌘,",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Keyboard Shortcuts…",
+      "command": "keyboard-shortcuts",
+      "keys": "⇧⌘/",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "New",
+      "command": "new",
+      "keys": "⌘N",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "New Rich Text",
+      "command": "new-rich",
+      "keys": "⇧⌘N",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open…",
+      "command": "open",
+      "keys": "⌘O",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Save",
+      "command": "save",
+      "keys": "⌘S",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Save As…",
+      "command": "save-as",
+      "keys": "⇧⌘S",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Revert to Saved…",
+      "command": "revert",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Print…",
+      "command": "print",
+      "keys": "⌘P",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Present",
+      "command": "present",
+      "keys": "⌥⌘P",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Import…",
+      "command": "import",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "PDF…",
+      "command": "export:pdf",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "Word Document…",
+      "command": "export:docx",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "OpenDocument Text…",
+      "command": "export:odt",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "Rich Text (RTF)…",
+      "command": "export:rtf",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "Markdown…",
+      "command": "export:md",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File",
+        "Export"
+      ],
+      "label": "Web Page (HTML)…",
+      "command": "export:html",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Open in Tracker",
+      "command": "open-in-tracker",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Close",
+      "command": "close",
+      "keys": "⌘W",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "File"
+      ],
+      "label": "Quit",
+      "command": "quit",
+      "keys": "⌘Q",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Undo",
+      "command": "undo",
+      "keys": "⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Redo",
+      "command": "redo",
+      "keys": "⇧⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Cut",
+      "command": "cut",
+      "keys": "⌘X",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Copy",
+      "command": "copy",
+      "keys": "⌘C",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Paste",
+      "command": "paste",
+      "keys": "⌘V",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Clear",
+      "command": "clear",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Insert Picture…",
+      "command": "insert-picture",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit",
+        "Picture Size"
+      ],
+      "label": "Fit Page Width",
+      "command": "picture:fit",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit",
+        "Picture Size"
+      ],
+      "label": "Larger",
+      "command": "picture:larger",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit",
+        "Picture Size"
+      ],
+      "label": "Smaller",
+      "command": "picture:smaller",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Select All",
+      "command": "select-all",
+      "keys": "⌘A",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find…",
+      "command": "find",
+      "keys": "⌘F",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Again",
+      "command": "find-again",
+      "keys": "⌘G",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Previous",
+      "command": "find-previous",
+      "keys": "⇧⌘G",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Selection",
+      "command": "find-selection",
+      "keys": "⌘E",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Replace…",
+      "command": "replace",
+      "keys": "⌥⌘F",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Replace Same",
+      "command": "replace-same",
+      "keys": "⌥⌘G",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Check Spelling While Typing",
+      "command": "spelling",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "Font"
+      ],
+      "label": "Bold",
+      "command": "bold",
+      "keys": "⌘B",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Font"
+      ],
+      "label": "Italic",
+      "command": "italic",
+      "keys": "⌘I",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Font"
+      ],
+      "label": "Strikeout",
+      "command": "strikeout",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Font"
+      ],
+      "label": "Code",
+      "command": "md:code",
+      "keys": "⌘E",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Font"
+      ],
+      "label": "Link",
+      "command": "md:link",
+      "keys": "⌘K",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Body",
+      "command": "md:body",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 1",
+      "command": "md:heading-1",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 2",
+      "command": "md:heading-2",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 3",
+      "command": "md:heading-3",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 4",
+      "command": "md:heading-4",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 5",
+      "command": "md:heading-5",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Heading 6",
+      "command": "md:heading-6",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Quote",
+      "command": "md:quote",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Bulleted List",
+      "command": "list-bullet",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Numbered List",
+      "command": "list-number",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Paragraph"
+      ],
+      "label": "Task List",
+      "command": "md:tasks",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Show Source",
+      "command": "source",
+      "keys": "⌘/",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Wrap Lines",
+      "command": "wrap",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Line Numbers",
+      "command": "line-numbers",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Show Ruler",
+      "command": "ruler",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Page View",
+      "command": "page-view",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Show Toolbars",
+      "command": "tool-bars",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Plain Text",
+      "command": "language:styled",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Markdown",
+      "command": "language:markdown",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Alloy",
+      "command": "language:alloy",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Apex",
+      "command": "language:apex",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Assembly",
+      "command": "language:asm",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Batch",
+      "command": "language:batch",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "C",
+      "command": "language:c",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "C#",
+      "command": "language:csharp",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "C++",
+      "command": "language:cpp",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Clojure",
+      "command": "language:clojure",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "CMake",
+      "command": "language:cmake",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Crumpet",
+      "command": "language:crumpet",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "CSS",
+      "command": "language:css",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Dart",
+      "command": "language:dart",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Device Tree",
+      "command": "language:devicetree",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Diff",
+      "command": "language:diff",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Dockerfile",
+      "command": "language:dockerfile",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "EBNF",
+      "command": "language:ebnf",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Elixir",
+      "command": "language:elixir",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Emacs Lisp",
+      "command": "language:elisp",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Embedded Template",
+      "command": "language:erb",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Environment",
+      "command": "language:dotenv",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Erlang",
+      "command": "language:erlang",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "F#",
+      "command": "language:fsharp",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "F# Signature",
+      "command": "language:fsharp-signature",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Fish",
+      "command": "language:fish",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Gherkin",
+      "command": "language:gherkin",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Git Attributes",
+      "command": "language:gitattributes",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Git Ignore",
+      "command": "language:gitignore",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "GLSL",
+      "command": "language:glsl",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Go",
+      "command": "language:go",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Go Module",
+      "command": "language:gomod",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "GraphQL",
+      "command": "language:graphql",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Groovy",
+      "command": "language:groovy",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Haskell",
+      "command": "language:haskell",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "HCL",
+      "command": "language:hcl",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "HTML",
+      "command": "language:html",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "INI",
+      "command": "language:ini",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Java",
+      "command": "language:java",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "JavaScript",
+      "command": "language:javascript",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Jinja",
+      "command": "language:jinja",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "JSON",
+      "command": "language:json",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Julia",
+      "command": "language:julia",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Justfile",
+      "command": "language:just",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Kotlin",
+      "command": "language:kotlin",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "LaTeX",
+      "command": "language:latex",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Lua",
+      "command": "language:lua",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Makefile",
+      "command": "language:make",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "MATLAB",
+      "command": "language:matlab",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "nginx",
+      "command": "language:nginx",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Nix",
+      "command": "language:nix",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Objective-C",
+      "command": "language:objc",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "OCaml",
+      "command": "language:ocaml",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "OCaml Interface",
+      "command": "language:ocaml-interface",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Pascal",
+      "command": "language:pascal",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Perl",
+      "command": "language:perl",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "PHP",
+      "command": "language:php",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Ply",
+      "command": "language:ply",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "PowerShell",
+      "command": "language:powershell",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Properties",
+      "command": "language:properties",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Protocol Buffers",
+      "command": "language:proto",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Python",
+      "command": "language:python",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "R",
+      "command": "language:r",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Requirements",
+      "command": "language:requirements",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Ruby",
+      "command": "language:ruby",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Rust",
+      "command": "language:rust",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Scala",
+      "command": "language:scala",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Scheme",
+      "command": "language:scheme",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "SCSS",
+      "command": "language:scss",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Shell",
+      "command": "language:bash",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "SOQL",
+      "command": "language:soql",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "SQL",
+      "command": "language:sql",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Svelte",
+      "command": "language:svelte",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Swift",
+      "command": "language:swift",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "TOML",
+      "command": "language:toml",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "TSX",
+      "command": "language:tsx",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "TypeScript",
+      "command": "language:typescript",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "udev Rules",
+      "command": "language:udev",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Vim Script",
+      "command": "language:vim",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "WGSL",
+      "command": "language:wgsl",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "XML",
+      "command": "language:xml",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "YAML",
+      "command": "language:yaml",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document",
+        "Language"
+      ],
+      "label": "Zig",
+      "command": "language:zig",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Document"
+      ],
+      "label": "Header & Footer…",
+      "command": "margins",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    }
+  ]
+}

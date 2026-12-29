@@ -1,0 +1,115 @@
+[
+  {
+    "window": 4,
+    "app_id": "olo.terminal",
+    "title": "person@computer:~/demo",
+    "focused": true,
+    "content": {
+      "x": 208,
+      "y": 283,
+      "width": 992,
+      "height": 497
+    },
+    "nodes": [
+      {
+        "id": 1,
+        "role": "Window",
+        "name": "person@computer:~/demo",
+        "x": 208.0,
+        "y": 283.0,
+        "width": 992.0,
+        "height": 497.0,
+        "enabled": true
+      },
+      {
+        "id": 2,
+        "parent": 1,
+        "role": "Tab",
+        "name": "person@computer:~/demo",
+        "x": 218.0,
+        "y": 317.0,
+        "width": 250.0,
+        "height": 26.0,
+        "enabled": true,
+        "clickable": true,
+        "selected": true
+      },
+      {
+        "id": 3,
+        "parent": 1,
+        "role": "Button",
+        "name": "Close person@computer:~/demo",
+        "x": 437.0,
+        "y": 322.0,
+        "width": 16.0,
+        "height": 16.0,
+        "enabled": true,
+        "clickable": true
+      },
+      {
+        "id": 4,
+        "parent": 1,
+        "role": "Button",
+        "name": "New Tab",
+        "x": 476.0,
+        "y": 320.0,
+        "width": 20.0,
+        "height": 20.0,
+        "enabled": true,
+        "clickable": true
+      },
+      {
+        "id": 5,
+        "parent": 1,
+        "role": "MenuBarItem",
+        "name": "Terminal",
+        "x": 216.0,
+        "y": 284.0,
+        "width": 65.116,
+        "height": 24.0,
+        "enabled": true,
+        "clickable": true,
+        "selected": false
+      },
+      {
+        "id": 6,
+        "parent": 1,
+        "role": "MenuBarItem",
+        "name": "Edit",
+        "x": 281.116,
+        "y": 284.0,
+        "width": 37.480003,
+        "height": 24.0,
+        "enabled": true,
+        "clickable": true,
+        "selected": false
+      },
+      {
+        "id": 7,
+        "parent": 1,
+        "role": "MenuBarItem",
+        "name": "View",
+        "x": 318.596,
+        "y": 284.0,
+        "width": 42.256004,
+        "height": 24.0,
+        "enabled": true,
+        "clickable": true,
+        "selected": false
+      },
+      {
+        "id": 8,
+        "parent": 1,
+        "role": "MenuBarItem",
+        "name": "Tabs",
+        "x": 360.852,
+        "y": 284.0,
+        "width": 41.572006,
+        "height": 24.0,
+        "enabled": true,
+        "clickable": true,
+        "selected": false
+      }
+    ]
+  }
+]

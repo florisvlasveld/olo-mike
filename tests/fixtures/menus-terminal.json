@@ -1,0 +1,583 @@
+{
+  "app_id": "olo.terminal",
+  "entries": [
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "About Terminal",
+      "command": "about-app",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Preferences…",
+      "command": "app-settings:terminal",
+      "keys": "⌘,",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Keyboard Shortcuts…",
+      "command": "keyboard-shortcuts",
+      "keys": "⇧⌘/",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "New Terminal",
+      "command": "new",
+      "keys": "⌘N",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "New Tab",
+      "command": "new-tab",
+      "keys": "⌘T",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Open in Tracker",
+      "command": "open-in-tracker",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Terminal Daemon…",
+      "command": "daemon",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Close",
+      "command": "close",
+      "keys": "⌘W",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Close Window",
+      "command": "close-window",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Terminal"
+      ],
+      "label": "Quit",
+      "command": "quit",
+      "keys": "⌘Q",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Undo",
+      "command": "undo",
+      "keys": "⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Redo",
+      "command": "redo",
+      "keys": "⇧⌘Z",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Copy",
+      "command": "copy",
+      "keys": "⌘C",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Paste",
+      "command": "paste",
+      "keys": "⌘V",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Select All",
+      "command": "select-all",
+      "keys": "⌘A",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find…",
+      "command": "find",
+      "keys": "⌘F",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Again",
+      "command": "find-again",
+      "keys": "⌘G",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Previous",
+      "command": "find-previous",
+      "keys": "⇧⌘G",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Find Selection",
+      "command": "find-selection",
+      "keys": "⌘E",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Edit"
+      ],
+      "label": "Clear Scrollback",
+      "command": "clear",
+      "keys": "⌘K",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Bigger Text",
+      "command": "bigger",
+      "keys": "⌘=",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Smaller Text",
+      "command": "smaller",
+      "keys": "⌘-",
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View"
+      ],
+      "label": "Default Text Size",
+      "command": "default-size",
+      "keys": "⌘0",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "80 × 24",
+      "command": "grid-80x24",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "80 × 25",
+      "command": "grid-80x25",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "80 × 40",
+      "command": "grid-80x40",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "120 × 25",
+      "command": "grid-120x25",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "120 × 40",
+      "command": "grid-120x40",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "132 × 25",
+      "command": "grid-132x25",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "View",
+        "Window Size"
+      ],
+      "label": "132 × 50",
+      "command": "grid-132x50",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Previous Tab",
+      "command": "prev-tab",
+      "keys": "⇧⌘[",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Next Tab",
+      "command": "next-tab",
+      "keys": "⇧⌘]",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Rename Tab…",
+      "command": "tab-rename:8616284527900723281",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Move Tab to New Window",
+      "command": "detach",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Move Tab to Window"
+      ],
+      "label": "No Other Windows",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "New Group…",
+      "command": "tab-new-group:8616284527900723281",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group",
+        "Add Tab to Group"
+      ],
+      "label": "No Groups",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Remove Tab from Group",
+      "command": "tab-ungroup:8616284527900723281",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Rename Group…",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "New Tab in Group",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Save Group",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Move Group to New Window",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group",
+        "Move Group to Window"
+      ],
+      "label": "No Group",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Ungroup",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group"
+      ],
+      "label": "Close Group",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group",
+        "Open Saved Group"
+      ],
+      "label": "No Saved Groups",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Group",
+        "Forget Saved Group"
+      ],
+      "label": "No Saved Groups",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Repository"
+      ],
+      "label": "Not in a Repository",
+      "command": "none",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Tile All Tabs",
+      "command": "tile-tabs",
+      "keys": "⌘D",
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Hide Tab When Tiled",
+      "command": "tab-tile-hide:8616284527900723281",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Keep It Going"
+      ],
+      "label": "On",
+      "command": "tab-keep-going:8616284527900723281",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs",
+        "Keep It Going"
+      ],
+      "label": "Default Message (“Please continue”)",
+      "command": "tab-keep-going-default:8616284527900723281",
+      "keys": null,
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "path": [
+        "Tabs",
+        "Keep It Going"
+      ],
+      "label": "Custom Message…",
+      "command": "tab-keep-going-message:8616284527900723281",
+      "keys": null,
+      "enabled": true,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "Auto Approve",
+      "command": "tab-auto-approve:8616284527900723281",
+      "keys": null,
+      "enabled": false,
+      "checked": false
+    },
+    {
+      "path": [
+        "Tabs"
+      ],
+      "label": "person@computer:~/demo",
+      "command": "tab:0",
+      "keys": "⌘1",
+      "enabled": true,
+      "checked": true
+    }
+  ]
+}

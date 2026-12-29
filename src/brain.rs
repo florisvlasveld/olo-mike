@@ -1,0 +1,976 @@
+//! The model path: what was said and what is on the screen go to a model
+//! with tools for each kind of [`Action`]; each tool call is done as soon as
+//! it has streamed in, and the screen after it goes back to the model,
+//! until it says it is done.
+//!
+//! The model is asked through one of two APIs ([`Provider`]): OpenAI's
+//! Responses API, here, at Olo's Token Manager gateway (which puts in an
+//! account's key) or any server that speaks it; or Anthropic's Messages
+//! API, in [`crate::claude`]. Both give the model the same instructions,
+//! screen and tools, and both should act through `Acting`, so the guard and
+//! the person's yes work the same whichever model is asked.
+//!
+//! The Responses API keeps nothing here (`store: false`), so each request
+//! carries the run so far: the person's words with the screen, each item
+//! the model sent (its reasoning sealed, as it came) and what each of its
+//! tool calls did.
+
+use std::collections::{HashMap, VecDeque};
+use std::fmt::Write;
+use std::io::{BufRead, BufReader};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::guard;
+use crate::screen::{Acted, Action, Context, Desk, Menus, Node, Target, Wait, Window, WindowTree};
+
+/// The model's instructions, the same in every request. With the tools,
+/// they start each request the same way, so the server reads them from its
+/// cache.
+pub(crate) const INSTRUCTIONS: &str = "\
+You work an Olo desktop for a person, who has said what they want done. Do it with your tools, on the screen their message describes.
+
+- Use only what the screen shows: the apps, the focused app's menu commands, the windows and the focused window's widgets.
+- Prefer a menu command (invoke). Else click or fill in a widget by its name as listed. Else press keys.
+- Make one tool call at a time. Each answers with the screen after it: check it did what you meant before you go on.
+- A widget listed with index=N shares its role and name with one listed before it: give that role and index.
+- Type what the person dictates as they said it. Never type a password.
+- Don't ask the person anything, as they can't answer. If what they want is unclear or can't be done here, don't guess: say so.
+- If the person said no to an action, stop. Don't do it another way.
+- End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
+
+/// How many apps, menu commands and widgets the model is told about when
+/// the person has spoken, and how many widgets after an action. Every line
+/// costs tokens the model reads before it answers.
+const MOST_APPS: usize = 150;
+const MOST_COMMANDS: usize = 200;
+const MOST_WIDGETS: usize = 150;
+const MOST_AFTER: usize = 60;
+/// A scroll, in pixels: a few lines, or most of a window.
+const SCROLL: i32 = 400;
+const SCROLL_FAR: i32 = 1200;
+
+/// Which API the model is asked through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    /// OpenAI's Responses API: Olo's Token Manager gateway, or any server
+    /// that speaks it.
+    Responses,
+    /// Anthropic's Messages API, with the person's Anthropic key
+    /// ([`crate::claude`]).
+    Claude,
+}
+
+/// Where the model is and how hard it thinks.
+#[derive(Debug, Clone)]
+pub struct Brain {
+    pub provider: Provider,
+    /// The Responses API's base: Olo's Token Manager gateway
+    /// (`http://127.0.0.1:17891/codex`) unless `HARK_MODEL_BASE` says.
+    /// Claude's requests go where [`crate::claude`] sends them.
+    pub base: String,
+    pub model: String,
+    pub effort: String,
+    /// The most tool calls a run may make, not counting `done`.
+    pub max_steps: usize,
+}
+
+/// How a run went.
+#[derive(Debug, Clone, Default)]
+pub struct Outcome {
+    /// Each action and how it went: its time in ms, or why it failed or
+    /// was refused.
+    pub steps: Vec<(Action, Result<u64, String>)>,
+    /// The model's last words to the person.
+    pub said: Option<String>,
+    /// From the request to the first tool call streamed in.
+    pub ms_first_call: Option<u64>,
+    /// For each request to the model, the time until its first tool call
+    /// or words came in.
+    pub ms_model: Vec<u64>,
+    pub ms_total: u64,
+}
+
+impl Brain {
+    /// Reads the model from `HARK_MODEL`. A name starting with `claude-`
+    /// goes to Claude. With no model named, Hark uses Claude Haiku 5.5 when
+    /// it has a way to reach Claude ([`crate::claude::has_credential`]): on
+    /// one-step commands it chose as well as Sonnet and Opus, as fast, for a
+    /// 35th of Opus's price (docs/MEASURED.md). Otherwise it uses OpenAI's
+    /// `gpt-6-luna` through Token Manager.
+    pub fn from_env() -> Brain {
+        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+        let model = var("HARK_MODEL");
+        let claude = match &model {
+            Some(m) => m.starts_with("claude-"),
+            None => crate::claude::has_credential(),
+        };
+        let (provider, default_model) = if claude { (Provider::Claude, "claude-haiku-5-5") } else { (Provider::Responses, "gpt-6-luna") };
+        Brain {
+            provider,
+            base: var("HARK_MODEL_BASE").unwrap_or_else(|| "http://127.0.0.1:17891/codex".to_owned()),
+            model: model.unwrap_or_else(|| default_model.to_owned()),
+            effort: var("HARK_EFFORT").unwrap_or_else(|| "low".to_owned()),
+            max_steps: 8,
+        }
+    }
+
+    /// Does what `said` asks on `desk`. `confirm` is asked before an
+    /// action [`crate::guard::risky`] names (with its reason); `events`
+    /// hears what happens, a line at a time.
+    pub fn run(&self, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
+        if self.provider == Provider::Claude {
+            return crate::claude::run(self, said, desk, confirm, events);
+        }
+        let began = Instant::now();
+        let mut acting = Acting::new(desk)?;
+        let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said)}]})];
+        let (http, tools) = (agent(&self.base), function_tools());
+        let key = std::env::var("HARK_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
+        let first = Instant::now();
+        let mut calls = 0;
+        loop {
+            let asked = Instant::now();
+            let mut reply = self.ask(&http, key.as_deref(), &tools, &input)?;
+            let (mut outputs, mut words) = (Vec::new(), String::new());
+            let (mut heard, mut called, mut finished) = (false, false, false);
+            while let Some(item) = reply.item()? {
+                let kind = item["type"].as_str().unwrap_or("").to_owned();
+                if !heard && (kind == "function_call" || kind == "message") {
+                    heard = true;
+                    let took = ms(asked);
+                    acting.out.ms_model.push(took);
+                    events(&format!("model {took} ms"));
+                }
+                if kind == "message" {
+                    words.push_str(&words_of(&item));
+                } else if kind == "function_call" {
+                    called = true;
+                    // Act the moment the call is whole, while the rest of
+                    // the answer streams in. The request asks for one call
+                    // per answer; a call after done, or past the most
+                    // steps, is skipped.
+                    if !finished && calls < self.max_steps {
+                        if acting.out.ms_first_call.is_none() {
+                            acting.out.ms_first_call = Some(ms(first));
+                        }
+                        let name = item["name"].as_str().unwrap_or("");
+                        let args: Value = serde_json::from_str(item["arguments"].as_str().unwrap_or("")).unwrap_or_default();
+                        match acting.call(name, &args, confirm, events) {
+                            Some(told) => {
+                                calls += 1;
+                                outputs.push(json!({"type": "function_call_output", "call_id": item["call_id"], "output": told}));
+                            }
+                            None => finished = true,
+                        }
+                    }
+                }
+                if let Some(back) = echo(item) {
+                    input.push(back);
+                }
+            }
+            if finished {
+                break;
+            }
+            if !called {
+                acting.out.said = Some(words.trim().to_owned()).filter(|w| !w.is_empty());
+                break;
+            }
+            if calls >= self.max_steps {
+                events(&format!("stopped after {calls} steps, the most a run may take"));
+                break;
+            }
+            input.extend(outputs);
+        }
+        acting.out.ms_total = ms(began);
+        Ok(acting.out)
+    }
+
+    /// Sends one request to the Responses API and returns its answer, to
+    /// read as it streams in.
+    fn ask(&self, http: &ureq::Agent, key: Option<&str>, tools: &Value, input: &[Value]) -> Result<Reply, String> {
+        // Only gpt-6.3-astra takes max. Olo's own AI features send xhigh to
+        // the others.
+        let effort = if self.effort == "max" && self.model != "gpt-6.3-astra" { "xhigh" } else { self.effort.as_str() };
+        let body = json!({
+            "model": self.model,
+            "instructions": INSTRUCTIONS,
+            "tools": tools,
+            "tool_choice": "auto",
+            "parallel_tool_calls": false,
+            "reasoning": {"effort": effort},
+            "input": input,
+            "include": ["reasoning.encrypted_content"],
+            "store": false,
+            "stream": true,
+            // Requests with the same key go where their shared start is
+            // cached.
+            "prompt_cache_key": "hark",
+        });
+        let url = format!("{}/v1/responses", self.base.trim_end_matches('/'));
+        let mut request = http.post(url.as_str()).header("content-type", "application/json").header("accept", "text/event-stream");
+        if let Some(key) = key {
+            request = request.header("authorization", format!("Bearer {key}"));
+        }
+        let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
+        let reply = request.send(body).map_err(|e| format!("The model at {} couldn't be reached: {e}", self.base))?;
+        let status = reply.status();
+        if !status.is_success() {
+            let text = reply.into_body().read_to_string().unwrap_or_default();
+            return Err(refused(status.as_u16(), &text));
+        }
+        Ok(Reply { lines: BufReader::new(reply.into_body().into_reader()), left: VecDeque::new(), items: 0, completed: false })
+    }
+}
+
+/// What a run knows and has done, whichever API it asks: the screen as last
+/// read (the guard and `start_app` go by it) and the outcome so far. Every
+/// tool call goes through [`Acting::call`], so the guard and the person's
+/// yes work the same for both APIs.
+pub(crate) struct Acting<'a> {
+    desk: &'a dyn Desk,
+    pub(crate) ctx: Context,
+    pub(crate) out: Outcome,
+}
+
+impl<'a> Acting<'a> {
+    /// Reads the screen, to start a run on `desk`.
+    pub(crate) fn new(desk: &'a dyn Desk) -> Result<Self, String> {
+        Ok(Acting { desk, ctx: desk.context()?, out: Outcome::default() })
+    }
+
+    /// Carries out the tool call `name` with `args` if the guard and the
+    /// person allow it, records it in `out.steps`, and returns what to tell
+    /// the model. Returns None for `done`, after putting its words in
+    /// `out.said`.
+    pub(crate) fn call(&mut self, name: &str, args: &Value, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Option<String> {
+        let action = match action_for(name, args, &self.ctx) {
+            Ok(ToolCall::Act(action)) => action,
+            Ok(ToolCall::Done(words)) => {
+                self.out.said = Some(words).filter(|w| !w.is_empty());
+                return None;
+            }
+            Err(why) => {
+                events(&format!("✗ {why}"));
+                return Some(why);
+            }
+        };
+        if let Some(reason) = guard::risky(&action, &self.ctx)
+            && !confirm(&action, &reason)
+        {
+            events("✗ the person said no");
+            self.out.steps.push((action, Err("the person said no".into())));
+            return Some("The person said no.".into());
+        }
+        events(&format!("→ {}", action.describe()));
+        let acted = match self.desk.act(&action, Wait::Settled) {
+            Ok(acted) => acted,
+            Err(e) => {
+                events(&format!("✗ {e}"));
+                let told = format!("That failed: {e}");
+                self.out.steps.push((action, Err(e)));
+                return Some(told);
+            }
+        };
+        self.out.steps.push((action, Ok(acted.ms)));
+        let mut told = after_text(&acted);
+        // If the focus moved to another window (an app started, a dialog
+        // opened), read the screen again so the guard judges what is in
+        // front now, and give the model that app's menu commands.
+        let focused = acted.after["window"]["id"].as_u64();
+        if focused.is_some()
+            && focused != self.ctx.focused.as_ref().map(|t| t.window)
+            && let Ok(ctx) = self.desk.context()
+        {
+            if ctx.menus.app_id != self.ctx.menus.app_id && !ctx.menus.entries.is_empty() {
+                let _ = write!(told, "\n\n{}", menus_text(&ctx.menus));
+            }
+            self.ctx = ctx;
+        }
+        Some(told)
+    }
+}
+
+/// A tool the model can call: its name, what it does, and its arguments as
+/// a JSON Schema object that strict modes take (every property required,
+/// one that can be left out nullable, nothing else allowed).
+#[derive(Debug, Clone)]
+pub(crate) struct ToolSpec {
+    pub(crate) name: &'static str,
+    pub(crate) description: &'static str,
+    pub(crate) schema: Value,
+}
+
+/// The tools: one for each kind of [`Action`], and `done`.
+pub(crate) fn tools() -> Vec<ToolSpec> {
+    let text = json!({"type": "string"});
+    let role = json!({"type": ["string", "null"], "description": "Its role as listed (Button, ListItem…), when another widget has the same name"});
+    let tool = |name: &'static str, description: &'static str, properties: Value| {
+        let required: Vec<String> = properties.as_object().map(|p| p.keys().cloned().collect()).unwrap_or_default();
+        ToolSpec { name, description, schema: json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false}) }
+    };
+    vec![
+        tool(
+            "invoke",
+            "Choose one of the focused app's menu commands: what follows = in its list.",
+            json!({"command": {"type": "string", "description": "The command's id, as listed after =: for “Save As… = save-as”, save-as"}}),
+        ),
+        tool(
+            "click",
+            "Click a widget of the focused window, found by its name as listed (or part of it).",
+            json!({
+                "name": text,
+                "role": role,
+                "index": {"type": ["integer", "null"], "description": "Which of the widgets with that role and name, from 0: the index=N listed"},
+                "double": {"type": "boolean", "description": "A double-click, as to open a file or folder"},
+            }),
+        ),
+        tool("set_text", "Click into a text field, found by its name, and replace its text.", json!({"name": text, "role": role, "text": text})),
+        tool("type_text", "Type text where the keyboard focus is.", json!({"text": text})),
+        tool("press_keys", "Press keys, one chord after another: Cmd+S, Enter, Esc, Tab, Down, Ctrl+Shift+T.", json!({"chords": {"type": "array", "items": text}})),
+        tool("start_app", "Start an app, by its name under Apps.", json!({"name": text})),
+        tool("switch_to", "Bring a window to the front and focus it, by its id.", json!({"window": {"type": "integer"}})),
+        tool("close_window", "Close a window, by its id, or the focused one when null.", json!({"window": {"type": ["integer", "null"]}})),
+        tool("scroll", "Scroll the focused window: a few lines, or with far, most of a window.", json!({"direction": {"type": "string", "enum": ["up", "down"]}, "far": {"type": "boolean"}})),
+        tool("done", "Finish, with a few words for the person.", json!({"message": text})),
+    ]
+}
+
+/// The tools in the Responses API's shape: strict functions.
+fn function_tools() -> Value {
+    tools().into_iter().map(|t| json!({"type": "function", "name": t.name, "description": t.description, "strict": true, "parameters": t.schema})).collect()
+}
+
+/// What a tool call asks for. (Public, as `claude::FirstCall` hands it out.)
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolCall {
+    Act(Action),
+    /// The end, with the model's words for the person.
+    Done(String),
+}
+
+/// Maps the tool call `name` with `args` to what it asks for, or to what
+/// to tell the model when it can't be done as asked (an unknown app, a
+/// missing argument).
+pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<ToolCall, String> {
+    let text = |key: &str| args[key].as_str().map(str::to_owned).ok_or_else(|| format!("{name} needs {key}."));
+    let target = || -> Result<Target, String> {
+        let role = args["role"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_owned);
+        Ok(Target { role, name: text("name")?, index: args["index"].as_u64().map(|i| i as usize), window: None })
+    };
+    let action = match name {
+        "done" => return Ok(ToolCall::Done(text("message")?.trim().to_owned())),
+        "invoke" => Action::Invoke { command: command_for(&text("command")?, ctx)?, window: None },
+        "click" => Action::Click { target: target()?, double: args["double"].as_bool().unwrap_or(false) },
+        "set_text" => Action::Set { target: target()?, text: text("text")? },
+        "type_text" => Action::Type { text: text("text")? },
+        "press_keys" => {
+            let chords: Vec<String> = args["chords"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            if chords.is_empty() {
+                return Err("press_keys needs chords.".into());
+            }
+            Action::Key { chords }
+        }
+        "start_app" => {
+            let wanted = text("name")?;
+            let lower = wanted.trim().to_lowercase();
+            let Some(app) = ctx.apps.iter().find(|a| a.name.to_lowercase() == lower) else {
+                return Err(format!("There is no app called “{}”: start_app takes a name under Apps.", wanted.trim()));
+            };
+            Action::Run { program: app.program.clone() }
+        }
+        "switch_to" => Action::Focus { window: args["window"].as_u64().ok_or("switch_to needs window.")? },
+        "close_window" => Action::Close { window: args["window"].as_u64() },
+        "scroll" => {
+            let far = if args["far"].as_bool().unwrap_or(false) { SCROLL_FAR } else { SCROLL };
+            Action::Scroll { dy: if args["direction"] == "up" { -far } else { far } }
+        }
+        _ => return Err(format!("There is no tool called {name}.")),
+    };
+    Ok(ToolCall::Act(action))
+}
+
+/// The focused app's menu command that `given` names: its id as listed, or
+/// what a model makes of the list (the whole `Label = id` line, the id with
+/// its menu's name in front, the label alone). A command that is off now or
+/// isn't there goes back to the model as an error naming the nearest ids,
+/// so it can choose again. With no menus known, `given` goes as it is.
+fn command_for(given: &str, ctx: &Context) -> Result<String, String> {
+    let entries: Vec<&crate::screen::MenuEntry> = ctx.menus.entries.iter().filter(|e| e.command != "none").collect();
+    if entries.is_empty() {
+        return Ok(given.trim().to_owned());
+    }
+    // “Paragraph ▸ Numbered List = list-number”, or the path and label alone.
+    let given = given.rsplit('=').next().unwrap_or(given);
+    let given = given.rsplit('▸').next().unwrap_or(given).trim();
+    let bare = |l: &str| l.trim_end_matches(['…', '.']).trim().to_lowercase();
+    let found = entries.iter().find(|e| e.command == given).copied().or_else(|| {
+        // “view-bigger” for “bigger”: one id that ends the given one after a
+        // dash, colon or dot.
+        let mut ends = entries.iter().filter(|e| given.len() > e.command.len() && given.ends_with(&e.command) && given[..given.len() - e.command.len()].ends_with(['-', ':', '.']));
+        match (ends.next(), ends.next()) {
+            (Some(e), None) => Some(*e),
+            _ => {
+                let mut labels = entries.iter().filter(|e| bare(&e.label) == bare(given));
+                match (labels.next(), labels.next()) {
+                    (Some(e), None) => Some(*e),
+                    _ => None,
+                }
+            }
+        }
+    });
+    match found {
+        Some(e) if e.enabled => Ok(e.command.clone()),
+        Some(e) => Err(format!("{} ▸ {} is off now, so it can't be chosen.", e.path.join(" ▸ "), e.label)),
+        None => {
+            let lower = given.to_lowercase();
+            let mut near: Vec<(f64, &str)> =
+                entries.iter().filter(|e| e.enabled).map(|e| (strsim::jaro_winkler(&lower, &e.command).max(strsim::jaro_winkler(&lower, &bare(&e.label))), e.command.as_str())).collect();
+            near.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let names: Vec<String> = near.iter().take(3).map(|(_, c)| format!("“{c}”")).collect();
+            Err(format!("This app has no menu command “{given}”. invoke takes an id as listed after =, such as {}.", names.join(", ")))
+        }
+    }
+}
+
+/// What the model is told after an action, from `olo-screen`'s `after`:
+/// the focus, whether the screen had settled, the windows and the focused
+/// window's widgets.
+pub(crate) fn after_text(acted: &Acted) -> String {
+    let after = &acted.after;
+    let mut s = String::from("Done.");
+    if let Some(w) = after.get("window").filter(|w| w.is_object()) {
+        let _ = write!(s, "\nFocused window: {} {:?} ({})", w["id"], w["title"].as_str().unwrap_or(""), w["app_id"].as_str().unwrap_or(""));
+    }
+    if let Some(f) = after.get("focused").filter(|f| f.is_object()) {
+        let _ = write!(s, "\nFocus: {}", widget(f["role"].as_str().unwrap_or("?"), f["name"].as_str(), f["value"].as_str()));
+    }
+    if after["settled"] == false {
+        s.push_str("\nIt was still changing when this was read.");
+    }
+    if after["shown"] == false {
+        s.push_str("\nNothing has shown yet.");
+    }
+    if let Some(e) = after["error"].as_str() {
+        let _ = write!(s, "\n{e}");
+    }
+    let windows: Vec<&str> = after["windows"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if !windows.is_empty() {
+        let _ = write!(s, "\nWindows:\n{}", windows.join("\n"));
+    }
+    // The tree's first line repeats the focused window, so it is dropped.
+    let widgets: Vec<String> = after["tree"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|l| without_places(l.trim_start()))
+        .filter(|l| !(l.starts_with("window ") || l.starts_with('…') || noise_line(l)))
+        .collect();
+    if !widgets.is_empty() {
+        let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(widgets, MOST_AFTER));
+    }
+    s
+}
+
+/// The screen as the model reads it when the person has spoken: the apps,
+/// the focused app's menu commands, the windows and the focused window's
+/// widgets. What changes least comes first, so more of each request
+/// matches an earlier one and the server reads it from its cache.
+pub(crate) fn screen_text(ctx: &Context) -> String {
+    let mut s = String::new();
+    let apps: Vec<&str> = ctx.apps.iter().take(MOST_APPS).map(|a| a.name.as_str()).collect();
+    if !apps.is_empty() {
+        let _ = writeln!(s, "Apps (start_app): {}\n", apps.join(", "));
+    }
+    if !ctx.menus.entries.is_empty() {
+        let _ = writeln!(s, "{}\n", menus_text(&ctx.menus));
+    }
+    s.push_str("Windows (id \"title\" (app)):\n");
+    for w in &ctx.windows {
+        let _ = writeln!(s, "{}", window_line(w));
+    }
+    match &ctx.focused {
+        Some(tree) => {
+            let _ = write!(s, "\nWidgets of the focused window:\n{}", listed(widgets(tree, !ctx.menus.entries.is_empty()), MOST_WIDGETS));
+        }
+        None => s.push_str("\nNo window has the focus."),
+    }
+    s
+}
+
+/// The person's message as the model reads it: the screen, then their
+/// words.
+pub(crate) fn user_text(ctx: &Context, said: &str) -> String {
+    format!("{}\n\nThe person said: “{}”", screen_text(ctx), said.trim())
+}
+
+/// An app's enabled menu commands, under the path of the menu each is in.
+fn menus_text(menus: &Menus) -> String {
+    let shown = menus.entries.iter().filter(|e| e.enabled && e.command != "none");
+    let total = shown.clone().count();
+    let mut s = format!("Menu commands of the focused app, {} (invoke takes what follows =):", menus.app_id);
+    let mut under: &[String] = &[];
+    for e in shown.take(MOST_COMMANDS) {
+        if e.path != under {
+            let _ = write!(s, "\n{} ▸", e.path.join(" ▸ "));
+            under = &e.path;
+        }
+        let _ = write!(s, "\n  {}{} = {}", e.label, if e.checked { " (checked)" } else { "" }, e.command);
+    }
+    if total > MOST_COMMANDS {
+        let _ = write!(s, "\n… {} more not shown", total - MOST_COMMANDS);
+    }
+    s
+}
+
+/// The focused window's widgets, a line each as `olo-screen tree` writes
+/// them (`Button "Save" disabled`) but without their places, and without
+/// what gives the model nothing to act on.
+fn widgets(tree: &WindowTree, menus_known: bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut last: Option<&Node> = None;
+    let mut in_row = false;
+    for n in &tree.nodes {
+        let repeat = last.is_some_and(|l| l.role == n.role && l.name == n.name && l.value == n.value && l.x == n.x && l.y == n.y && l.width == n.width);
+        last = Some(n);
+        // A table is listed row by row, by the rows' names, as
+        // `olo-screen tree` lists it.
+        if n.role == "Row" {
+            in_row = true;
+        } else if !matches!(n.role.as_str(), "Cell" | "Unknown") {
+            in_row = false;
+        }
+        let container = n.name.is_none() && n.value.is_none() && matches!(n.role.as_str(), "GenericContainer" | "Pane" | "Group" | "ScrollView");
+        // The menu bar's menus are already listed as their commands.
+        let menu_bar = menus_known && n.role == "MenuBarItem";
+        if repeat || (in_row && n.role != "Row") || container || menu_bar || n.role == "TextRun" || noise(&n.role, n.name.as_deref()) {
+            continue;
+        }
+        let mut l = widget(&n.role, n.name.as_deref(), n.value.as_deref());
+        let clickable = n.clickable && !matches!(n.role.as_str(), "Clickable" | "Button" | "Link" | "MenuItem" | "Row");
+        for (on, word) in [(!n.enabled, "disabled"), (clickable, "clickable"), (n.focused, "focused"), (n.checked == Some(true), "checked"), (n.selected == Some(true), "selected")] {
+            if on {
+                l.push(' ');
+                l.push_str(word);
+            }
+        }
+        lines.push(l);
+    }
+    lines
+}
+
+/// A window as `olo-screen` lists one after an action:
+/// `5 "demo" (olo.tracker) focused`.
+fn window_line(w: &Window) -> String {
+    let mut l = format!("{} {:?} ({})", w.id, w.title, w.app_id);
+    for (on, word) in [(w.focused, "focused"), (w.minimized, "minimized")] {
+        if on {
+            l.push(' ');
+            l.push_str(word);
+        }
+    }
+    l
+}
+
+/// A widget as `olo-screen tree` writes one (`TextInput "To" value="Ann"`),
+/// its name and value cut short.
+fn widget(role: &str, name: Option<&str>, value: Option<&str>) -> String {
+    let mut l = role.to_owned();
+    if let Some(n) = name {
+        let _ = write!(l, " {:?}", cut(n));
+    }
+    if let Some(v) = value {
+        let _ = write!(l, " value={:?}", cut(v));
+    }
+    l
+}
+
+/// What only holds or moves what is shown: the window itself, scroll bars
+/// and their buttons, splitters. (The model scrolls with a tool of its own.)
+fn noise(role: &str, name: Option<&str>) -> bool {
+    matches!(role, "Window" | "ScrollBar" | "Splitter") || (role == "Button" && matches!(name, Some("Scroll Up" | "Scroll Down" | "Scroll Left" | "Scroll Right")))
+}
+
+/// [`noise`], for a line of `olo-screen`'s tree.
+fn noise_line(line: &str) -> bool {
+    let role = line.split(' ').next().unwrap_or("");
+    noise(role, named(line).map(|key| &key[role.len() + 2..key.len() - 1]))
+}
+
+/// The role and name a line starts with (`Button "OK"`), if it names one.
+fn named(line: &str) -> Option<&str> {
+    let (role, rest) = line.split_once(' ')?;
+    let mut escaped = false;
+    for (i, c) in rest.strip_prefix('"')?.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return Some(&line[..role.len() + i + 3]),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Lines for the model, at most `most` of them. A widget with the same
+/// role and name as one before it gets the index `olo-screen` finds it by.
+fn listed(mut lines: Vec<String>, most: usize) -> String {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for line in &mut lines {
+        let Some(key) = named(line) else { continue };
+        let n = seen.entry(key.to_owned()).or_default();
+        if *n > 0 {
+            let _ = write!(line, " index={n}");
+        }
+        *n += 1;
+    }
+    let more = lines.len().saturating_sub(most);
+    lines.truncate(most);
+    if more > 0 {
+        lines.push(format!("… {more} more not shown"));
+    }
+    lines.join("\n")
+}
+
+/// A line of `olo-screen`'s tree without the places in it
+/// (` at 908,326 22x20`, ` content 376,294 560x380`). The model acts by
+/// name, and every number is a token it reads before it answers.
+fn without_places(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let (mut quoted, mut escaped) = (false, false);
+    let mut i = 0;
+    while let Some(c) = line[i..].chars().next() {
+        if !quoted && let Some(n) = [" at ", " content "].into_iter().find_map(|w| line[i..].strip_prefix(w).and_then(place_len).map(|n| w.len() + n)) {
+            i += n;
+            continue;
+        }
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            _ => {}
+        }
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
+/// How long the place at the start of `s` is (`908,326 22x20`), if one is.
+fn place_len(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    for (signed, then) in [(true, Some(b',')), (true, Some(b' ')), (false, Some(b'x')), (false, None)] {
+        if signed && b.get(i) == Some(&b'-') {
+            i += 1;
+        }
+        let from = i;
+        while b.get(i).is_some_and(u8::is_ascii_digit) {
+            i += 1;
+        }
+        if i == from {
+            return None;
+        }
+        if let Some(then) = then {
+            if b.get(i) != Some(&then) {
+                return None;
+            }
+            i += 1;
+        }
+    }
+    (i == b.len() || b[i] == b' ').then_some(i)
+}
+
+/// At most 80 characters of `s`, as `olo-screen` cuts a name.
+fn cut(s: &str) -> String {
+    match s.char_indices().nth(80) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_owned(),
+    }
+}
+
+/// One HTTP agent for a run, so each request after the first can reuse the
+/// connection the one before it opened. A refusal's status isn't an error
+/// here, because its body says why.
+fn agent(base: &str) -> ureq::Agent {
+    let mut config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(2)))
+        .timeout_global(Some(Duration::from_secs(60)))
+        .user_agent(concat!("hark/", env!("CARGO_PKG_VERSION")))
+        // Uncompressed: a compressed stream can hold an event back until
+        // more comes, and each tool call is acted on the moment it is in.
+        .accept_encoding("");
+    // A server on this computer is reached directly, never through a proxy
+    // the environment names (ureq takes HTTPS_PROXY for every request).
+    let host = base.parse::<ureq::http::Uri>().ok().and_then(|u| u.host().map(str::to_owned));
+    if matches!(host.as_deref(), Some("127.0.0.1" | "localhost" | "::1" | "[::1]")) {
+        config = config.proxy(None);
+    }
+    config.build().into()
+}
+
+/// A Responses API answer as it streams in: server-sent events, each a
+/// `data:` line of JSON.
+struct Reply {
+    lines: BufReader<ureq::BodyReader<'static>>,
+    /// Output items still to hand out that came whole in
+    /// `response.completed`, from a server that sends no
+    /// `response.output_item.done`.
+    left: VecDeque<Value>,
+    /// Output items handed out so far.
+    items: usize,
+    completed: bool,
+}
+
+impl Reply {
+    /// The next output item, once it is whole; None at the end.
+    fn item(&mut self) -> Result<Option<Value>, String> {
+        if let Some(item) = self.left.pop_front() {
+            return Ok(Some(item));
+        }
+        let mut line = String::new();
+        loop {
+            line.clear();
+            // Read to the end, so the connection can carry the next request
+            // and Token Manager sees `response.completed`, where it counts
+            // the tokens used.
+            if self.lines.read_line(&mut line).map_err(|e| format!("The model's answer broke off: {e}"))? == 0 {
+                if !self.completed && self.items == 0 {
+                    return Err("The model's server ended its answer before it began.".into());
+                }
+                return Ok(None);
+            }
+            let Some(data) = line.strip_prefix("data:") else { continue };
+            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            match event["type"].as_str().unwrap_or("") {
+                "response.output_item.done" => {
+                    self.items += 1;
+                    return Ok(Some(event["item"].clone()));
+                }
+                "response.completed" | "response.done" => {
+                    self.completed = true;
+                    if self.items == 0 {
+                        self.left.extend(event["response"]["output"].as_array().into_iter().flatten().cloned());
+                        self.items = self.left.len();
+                        if let Some(item) = self.left.pop_front() {
+                            return Ok(Some(item));
+                        }
+                    }
+                }
+                "response.incomplete" => {
+                    let why = event["response"]["incomplete_details"]["reason"].as_str().unwrap_or("no reason given");
+                    return Err(format!("The model's answer was cut off ({why})."));
+                }
+                "response.failed" => return Err(format!("The model failed: {}", says(&event["response"]["error"]))),
+                "error" => return Err(format!("The model's server said: {}", says(&event))),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// An output item as the next request carries it back. The server keeps
+/// nothing (`store: false`), so no item can be looked up by its id; they
+/// go back without ids, as Codex sends its own. Reasoning goes back sealed,
+/// as it came, or not at all.
+fn echo(item: Value) -> Option<Value> {
+    let kind = item["type"].as_str()?.to_owned();
+    Some(match kind.as_str() {
+        "reasoning" => {
+            let sealed = item.get("encrypted_content").filter(|c| c.is_string())?;
+            let summary = item.get("summary").cloned().unwrap_or_else(|| json!([]));
+            json!({"type": "reasoning", "summary": summary, "encrypted_content": sealed})
+        }
+        "function_call" => json!({"type": "function_call", "call_id": item["call_id"], "name": item["name"], "arguments": item["arguments"]}),
+        "message" => json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": words_of(&item)}]}),
+        _ => {
+            let mut item = item;
+            if let Some(o) = item.as_object_mut() {
+                o.remove("id");
+                o.remove("status");
+            }
+            item
+        }
+    })
+}
+
+/// The words of a message item.
+fn words_of(item: &Value) -> String {
+    item["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect()
+}
+
+/// Why the server turned a request away: its status, and its own words
+/// where it gave them (`{"error": {"message": …}}`, `{"detail": …}`), else
+/// the start of what it said.
+fn refused(status: u16, body: &str) -> String {
+    let json: Value = serde_json::from_str(body).unwrap_or_default();
+    let why = [&json["error"]["message"], &json["detail"], &json["message"], &json["error"]].iter().find_map(|m| m.as_str()).map(str::to_owned).unwrap_or_else(|| cut(body.trim()));
+    if why.is_empty() { format!("The model's server answered {status}.") } else { format!("The model's server answered {status}: {why}") }
+}
+
+/// What an error says: its message, else its code.
+fn says(error: &Value) -> String {
+    [&error["message"], &error["error"]["message"], &error["code"], &error["error"]].iter().find_map(|m| m.as_str()).unwrap_or("no reason given").to_owned()
+}
+
+fn ms(since: Instant) -> u64 {
+    since.elapsed().as_millis() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::screen::App;
+
+    /// A desk showing the fixtures' screen with `app` in front. It keeps
+    /// what it is asked to do and answers each with a small `after`.
+    struct Fake {
+        ctx: Context,
+        done: RefCell<Vec<Action>>,
+    }
+
+    impl Fake {
+        fn new(app: &str) -> Fake {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            let apps = vec![App { name: "StyledEdit".into(), program: vec!["olo-styled-edit".into()] }];
+            let ctx = Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), apps).unwrap();
+            Fake { ctx, done: RefCell::new(Vec::new()) }
+        }
+    }
+
+    impl Desk for Fake {
+        fn context(&self) -> Result<Context, String> {
+            Ok(self.ctx.clone())
+        }
+
+        fn act(&self, action: &Action, _: Wait) -> Result<Acted, String> {
+            self.done.borrow_mut().push(action.clone());
+            let w = self.ctx.focused.as_ref().unwrap();
+            let tree = [format!("window {} {:?} ({}) focused content 211,34 842x853", w.window, w.title, w.app_id), "  Label \"Saved\" at 219,872 190x14".into()];
+            Ok(Acted { ms: 120, after: json!({"window": {"id": w.window, "app_id": w.app_id, "title": w.title}, "settled": true, "tree": tree}) })
+        }
+    }
+
+    fn brain(base: String) -> Brain {
+        Brain { provider: Provider::Responses, base, model: "gpt-6-luna".into(), effort: "low".into(), max_steps: 8 }
+    }
+
+    /// A Responses API on loopback: it answers each request with the next
+    /// of `replies` (a status, and a body: events for 200) and keeps the
+    /// body of each request.
+    fn server(replies: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Value>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let kept = requests.clone();
+        std::thread::spawn(move || {
+            let mut replies = replies.into_iter();
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut body = vec![0u8; length];
+                let _ = reader.read_exact(&mut body);
+                kept.lock().unwrap().push(serde_json::from_slice(&body).unwrap_or(Value::Null));
+                let (status, reply) = replies.next().unwrap_or((500, r#"{"error": {"message": "the test's server has no more replies"}}"#.into()));
+                let kind = if status == 200 { "text/event-stream" } else { "application/json" };
+                let _ = write!(stream, "HTTP/1.1 {status} X\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
+            }
+        });
+        (base, requests)
+    }
+
+    /// An answer streamed as the Responses API streams one: each item
+    /// added, then done, then the response completed.
+    fn streamed(items: &[Value]) -> String {
+        let mut events = vec![json!({"type": "response.created", "response": {"status": "in_progress"}})];
+        for (i, item) in items.iter().enumerate() {
+            events.push(json!({"type": "response.output_item.added", "output_index": i, "item": item}));
+            events.push(json!({"type": "response.output_item.done", "output_index": i, "item": item}));
+        }
+        events.push(json!({"type": "response.completed", "response": {"status": "completed", "output": items}}));
+        events.iter().map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap_or_default())).collect()
+    }
+
+    fn call(id: &str, name: &str, arguments: Value) -> Value {
+        json!({"type": "function_call", "id": format!("fc_{id}"), "call_id": format!("call_{id}"), "name": name, "arguments": arguments.to_string(), "status": "completed"})
+    }
+
+    /// “Save this.” with StyledEdit in front: the menu command the model
+    /// calls is done once, as it streams in, and the next request carries
+    /// the run back (the reasoning sealed, since the server keeps nothing)
+    /// with what the command did, until the model says it is done.
+    #[test]
+    fn acts_as_calls_stream_in_and_carries_the_run_back() {
+        let reasoning = json!({"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "sealed"});
+        let (base, requests) = server(vec![(200, streamed(&[reasoning, call("1", "invoke", json!({"command": "save"}))])), (200, streamed(&[call("2", "done", json!({"message": "Saved."}))]))]);
+        let desk = Fake::new("styled-edit");
+        let out = brain(base).run("Save this.", &desk, &mut |_, _| panic!("saving needs no yes"), &mut |_| {}).unwrap();
+        assert_eq!(*desk.done.borrow(), [Action::Invoke { command: "save".into(), window: None }]);
+        assert_eq!(out.said.as_deref(), Some("Saved."));
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0]["store"] == false && requests[0]["include"] == json!(["reasoning.encrypted_content"]), "{}", requests[0]);
+        let said = requests[0]["input"][0]["content"][0]["text"].as_str().unwrap();
+        assert!(said.contains("save-as") && said.ends_with("The person said: “Save this.”"), "{said}");
+        let input = requests[1]["input"].as_array().unwrap();
+        assert_eq!(input.len(), 4, "{input:?}");
+        assert_eq!(input[0], requests[0]["input"][0]);
+        assert_eq!((&input[1]["type"], &input[1]["encrypted_content"]), (&json!("reasoning"), &json!("sealed")));
+        assert_eq!((&input[2]["type"], &input[2]["call_id"], &input[2]["name"]), (&json!("function_call"), &json!("call_1"), &json!("invoke")));
+        assert_eq!((&input[3]["type"], &input[3]["call_id"]), (&json!("function_call_output"), &json!("call_1")));
+        assert!(input[3]["output"].as_str().is_some_and(|o| o.starts_with("Done.")), "{}", input[3]);
+    }
+
+    /// Tracker's Move to Trash, with a file selected, waits for the person's
+    /// yes. Refused, it isn't done, and the model hears that the person said
+    /// no.
+    #[test]
+    fn asks_the_person_first_and_tells_the_model_their_no() {
+        let (base, requests) = server(vec![(200, streamed(&[call("1", "invoke", json!({"command": "trash"}))])), (200, streamed(&[call("2", "done", json!({"message": "Left it."}))]))]);
+        let mut desk = Fake::new("tracker");
+        // The saved screen has nothing selected, so Move to Trash is off.
+        desk.ctx.menus.entries.iter_mut().filter(|e| e.command == "trash").for_each(|e| e.enabled = true);
+        let mut asked = Vec::new();
+        let mut confirm = |action: &Action, why: &str| {
+            asked.push((action.clone(), why.to_owned()));
+            false
+        };
+        let out = brain(base).run("Throw this away.", &desk, &mut confirm, &mut |_| {}).unwrap();
+        assert!(desk.done.borrow().is_empty());
+        assert!(matches!(&asked[..], [(Action::Invoke { command, .. }, why)] if command == "trash" && !why.is_empty()), "{asked:?}");
+        let requests = requests.lock().unwrap();
+        let told = &requests[1]["input"][2];
+        assert_eq!((&told["type"], &told["call_id"]), (&json!("function_call_output"), &json!("call_1")));
+        assert!(told["output"].as_str().is_some_and(|o| o.contains("said no")), "{told}");
+        assert_eq!(out.said.as_deref(), Some("Left it."));
+    }
+
+    /// Token Manager with no account to use turns the request away (503):
+    /// the person hears its reason, not a broken stream.
+    #[test]
+    fn says_why_the_server_turned_the_request_away() {
+        let why = "There are no Codex accounts in the pool to use (open Token Pool to add one).";
+        let (base, _) = server(vec![(503, json!({"error": {"type": "server_error", "message": why}}).to_string())]);
+        let err = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).unwrap_err();
+        assert!(err.contains("503") && err.contains(why), "{err}");
+    }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Makes the spoken commands in tests/speech from commands.tsv there (name,
+# language, text): flite's "slt" voice for English, espeak-ng for Dutch.
+# Synthetic voices are clearer than people in some ways and worse in
+# others (espeak-ng's Dutch is hard even for people): they test the
+# pipeline and its timing, not how well a person is understood.
+set -euo pipefail
+cd "$(dirname "$0")/../tests/speech"
+while IFS=$'\t' read -r name lang text; do
+    [ -n "$name" ] || continue
+    if [ "$lang" = en ]; then
+        flite -voice slt -t "$text" -o "$name.wav"
+    else
+        espeak-ng -v "$lang" -s 150 -w "$name.wav" "$text"
+    fi
+done < commands.tsv
+ls -1 ./*.wav | wc -l

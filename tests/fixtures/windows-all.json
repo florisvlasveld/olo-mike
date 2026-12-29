@@ -1,0 +1,150 @@
+[
+  {
+    "id": 1,
+    "app_id": "olo.styled-edit",
+    "title": "Untitled",
+    "pid": 518402,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 206,
+      "y": 8,
+      "width": 852,
+      "height": 884
+    },
+    "content": {
+      "x": 211,
+      "y": 34,
+      "width": 842,
+      "height": 853
+    },
+    "least": [
+      290,
+      211
+    ],
+    "tab_frame": {
+      "x": 206,
+      "y": 8,
+      "width": 100,
+      "height": 21
+    },
+    "stack": 3,
+    "surface": 42
+  },
+  {
+    "id": 3,
+    "app_id": "olo.deskcalc",
+    "title": "DeskCalc",
+    "pid": 521514,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "floating": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 542,
+      "y": 355,
+      "width": 276,
+      "height": 285
+    },
+    "content": {
+      "x": 547,
+      "y": 381,
+      "width": 266,
+      "height": 254
+    },
+    "least": [
+      226,
+      115
+    ],
+    "tab_frame": {
+      "x": 542,
+      "y": 355,
+      "width": 105,
+      "height": 21
+    },
+    "stack": 2,
+    "surface": 42
+  },
+  {
+    "id": 4,
+    "app_id": "olo.terminal",
+    "title": "person@computer:~/demo",
+    "pid": 521585,
+    "workspace": 0,
+    "minimized": false,
+    "focused": false,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 203,
+      "y": 257,
+      "width": 1002,
+      "height": 528
+    },
+    "content": {
+      "x": 208,
+      "y": 283,
+      "width": 992,
+      "height": 497
+    },
+    "least": [
+      210,
+      151
+    ],
+    "tab_frame": {
+      "x": 203,
+      "y": 257,
+      "width": 240,
+      "height": 21
+    },
+    "stack": 1,
+    "surface": 42
+  },
+  {
+    "id": 5,
+    "app_id": "olo.tracker",
+    "title": "demo",
+    "pid": 518192,
+    "workspace": 0,
+    "minimized": false,
+    "focused": true,
+    "kept": true,
+    "private": false,
+    "groupable": true,
+    "output": "HEADLESS-1",
+    "frame": {
+      "x": 371,
+      "y": 268,
+      "width": 570,
+      "height": 411
+    },
+    "content": {
+      "x": 376,
+      "y": 294,
+      "width": 560,
+      "height": 380
+    },
+    "least": [
+      250,
+      191
+    ],
+    "tab_frame": {
+      "x": 371,
+      "y": 268,
+      "width": 90,
+      "height": 21
+    },
+    "stack": 0,
+    "surface": 62
+  }
+]

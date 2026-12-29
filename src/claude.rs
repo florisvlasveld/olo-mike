@@ -1,0 +1,253 @@
+//! The model path with Claude, through Anthropic's official SDK: the same
+//! screen text, tools and actions as the Responses path in `brain.rs`, on
+//! the Messages API.
+//!
+//! The key is the first found of: `ANTHROPIC_API_KEY` (or the SDK's other
+//! variables) in Hark's environment, the file `~/.config/hark/anthropic-key`
+//! (only its owner may read it), an `ant auth login` sign-in. It never goes
+//! in a log or an event.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use anthropic::types::beta::messages::{
+    BetaCacheControlEphemeral, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTextBlockParam, BetaThinkingConfigDisabled,
+    BetaTool, BetaToolChoiceAuto, BetaToolInputSchema, BetaToolUnion, MessageCreateParams,
+};
+use anthropic::types::models::ModelRetrieveParams;
+use anthropic::{Client, ClientBuilder};
+
+use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
+use crate::screen::{Action, Context, Desk};
+
+/// The file a person saves a Platform API key in.
+pub fn key_file() -> PathBuf {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
+    config.join("hark/anthropic-key")
+}
+
+/// Whether Hark has a way to reach Claude: a variable, the file, or a sign-in.
+pub fn has_credential() -> bool {
+    ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty())) || key_file().is_file()
+}
+
+/// A client, and where its credential came from (for the person; never the
+/// credential itself).
+fn client() -> Result<(Client, String), String> {
+    // A spoken command waits on every call: give up rather than hang.
+    let timeout = Duration::from_secs(60);
+    let from_env = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+    if from_env {
+        let c = ClientBuilder::from_env().timeout(timeout).build().map_err(|e| e.to_string())?;
+        return Ok((c, "the environment".into()));
+    }
+    let file = key_file();
+    if file.is_file() {
+        let meta = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if meta.permissions().mode() & 0o077 != 0 {
+            return Err(format!("{} can be read by others; `chmod 600` it first", file.display()));
+        }
+        let key = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let c = Client::builder().api_key(key.trim()).timeout(timeout).build().map_err(|e| e.to_string())?;
+        return Ok((c, file.display().to_string()));
+    }
+    let c = ClientBuilder::from_env().timeout(timeout).build().map_err(|e| e.to_string())?;
+    Ok((c, "the ant sign-in".into()))
+}
+
+fn effort(level: &str) -> BetaEffortLevel {
+    match level {
+        "medium" => BetaEffortLevel::Medium,
+        "high" => BetaEffortLevel::High,
+        "xhigh" => BetaEffortLevel::XHigh,
+        "max" => BetaEffortLevel::Max,
+        _ => BetaEffortLevel::Low,
+    }
+}
+
+/// [`Brain::run`] with Claude.
+pub fn run(brain: &Brain, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
+    let session = session()?;
+    session.rt.block_on(run_async(brain, &session.client, &session.source, said, desk, confirm, events))
+}
+
+static SESSION: OnceLock<Session> = OnceLock::new();
+
+/// The client for every command while Hark runs, so its connection to
+/// Anthropic stays open between them.
+pub fn session() -> Result<&'static Session, String> {
+    if let Some(s) = SESSION.get() {
+        return Ok(s);
+    }
+    let s = Session::open()?;
+    Ok(SESSION.get_or_init(|| s))
+}
+
+/// Opens the connection before the person first speaks, by asking about
+/// the model (which costs nothing), so the first command doesn't wait for
+/// it.
+pub fn warm(model: &str) -> Result<(), String> {
+    let s = session()?;
+    s.rt.block_on(async { s.client.models().retrieve(ModelRetrieveParams::new(model)).await.map(|_| ()).map_err(|e| e.to_string()) })
+}
+
+async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
+    let start = Instant::now();
+    let thinking_off = thinking_off(&brain.model);
+    events(&format!("Claude {} at {} effort{}, key from {source}", brain.model, brain.effort, if thinking_off { ", no thinking" } else { "" }));
+    // Every tool call goes through `Acting`, as the Responses path's do: the
+    // same guard, the same yes from the person, the same events.
+    let mut acting = Acting::new(desk)?;
+    let mut params = request(brain, thinking_off, said, &acting.ctx, true);
+    let asked = Instant::now();
+    let mut steps = 0;
+    loop {
+        let t = Instant::now();
+        let mut reply = ask(client, &params).await?;
+        let took = t.elapsed().as_millis() as u64;
+        acting.out.ms_model.push(took);
+        events(&format!("model {took} ms"));
+        // Blocks before the last fallback came from a model that refused:
+        // the API takes them back only without them.
+        if let Some(i) = reply.content.iter().rposition(|b| b.kind() == "fallback") {
+            reply.content.drain(..i);
+        }
+        reply.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));
+        if reply.stop_reason != Some(BetaStopReason::ToolUse) {
+            let text = reply.text();
+            if !text.trim().is_empty() {
+                acting.out.said = Some(text.trim().to_owned());
+            }
+            break;
+        }
+        acting.out.ms_first_call.get_or_insert(asked.elapsed().as_millis() as u64);
+        let mut results = Vec::new();
+        let mut finished = false;
+        for call in reply.tool_uses() {
+            if finished || steps >= brain.max_steps {
+                results.push(call.error_result("Not done: the run had ended."));
+                continue;
+            }
+            match acting.call(&call.name, &call.input, confirm, events) {
+                None => {
+                    results.push(call.result("Done."));
+                    finished = true;
+                }
+                Some(told) => {
+                    steps += 1;
+                    results.push(call.result(told));
+                }
+            }
+        }
+        if finished || steps >= brain.max_steps {
+            break;
+        }
+        params = params.add_message(reply).add_message(BetaMessageParam::user(results));
+    }
+    let mut outcome = acting.out;
+    outcome.ms_total = start.elapsed().as_millis() as u64;
+    Ok(outcome)
+}
+
+/// Whether the model answers without thinking: Haiku doesn't, unless
+/// `HARK_THINKING=on`, as it was right as often that way and its slowest
+/// answers came sooner. Only Haiku can be asked not to think.
+fn thinking_off(model: &str) -> bool {
+    model.starts_with("claude-haiku") && std::env::var("HARK_THINKING").as_deref() != Ok("on")
+}
+
+/// The first request for `said` on the screen `ctx`. What stays the same
+/// from call to call comes first (tools, then the instructions), so the
+/// prompt cache holds it.
+fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cache: bool) -> MessageCreateParams {
+    let tools: Vec<BetaToolUnion> = brain::tools().into_iter().map(|t| BetaTool::new(t.name, BetaToolInputSchema::from_raw(t.schema)).description(t.description).strict(true).into()).collect();
+    // The screen before the words, so a second command on the same screen
+    // reads all but its last line from the cache.
+    let first = BetaMessageParam::user(brain::user_text(ctx, said));
+    let mut params = MessageCreateParams::new(brain.model.as_str(), [first], 8000)
+        // A breakpoint on the instructions caches them and the tools before
+        // them: the same in every request Hark makes. The one at the top
+        // level follows the end of the run, for its next call.
+        .system([BetaTextBlockParam::new(brain::INSTRUCTIONS).cache_control(BetaCacheControlEphemeral::new())])
+        .tools(tools)
+        .tool_choice(BetaToolChoiceAuto::new().disable_parallel_tool_use(true))
+        .output_config(BetaOutputConfig::new().effort(effort(&brain.effort)));
+    if run_cache {
+        params = params.cache_control(BetaCacheControlEphemeral::new());
+    }
+    // Only Haiku can think not at all (at high effort or below).
+    if thinking_off && brain.model.starts_with("claude-haiku") {
+        params = params.thinking(BetaThinkingConfigDisabled::new());
+    }
+    // If the model refuses, another one answers (Haiku has no fallback).
+    if !brain.model.starts_with("claude-haiku") {
+        params = params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default);
+    }
+    params
+}
+
+/// Tokens one call used, by kind.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Usage {
+    pub input: i64,
+    pub output: i64,
+    pub cache_read: i64,
+    pub cache_write: i64,
+}
+
+/// What a model's first call did with a command: its first tool call
+/// (mapped to an action, or why it couldn't be), any text, how long it took
+/// and the tokens it used.
+pub struct FirstCall {
+    pub call: Option<Result<ToolCall, String>>,
+    pub text: String,
+    pub ms: u64,
+    pub usage: Usage,
+}
+
+/// One client and one connection for many calls, as Hark keeps them while it
+/// runs, for comparing models on the same commands.
+pub struct Session {
+    rt: tokio::runtime::Runtime,
+    client: Client,
+    pub source: String,
+}
+
+impl Session {
+    pub fn open() -> Result<Session, String> {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+        let (client, source) = client()?;
+        Ok(Session { rt, client, source })
+    }
+
+    pub fn first_call(&self, brain: &Brain, thinking_off: bool, said: &str, ctx: &Context) -> Result<FirstCall, String> {
+        // One call only: nothing follows to read the run's cache, and a later
+        // run of the same command would read all of this one's.
+        let params = request(brain, thinking_off, said, ctx, false);
+        self.rt.block_on(async {
+            let t = Instant::now();
+            let reply = ask(&self.client, &params).await?;
+            let ms = t.elapsed().as_millis() as u64;
+            let u = &reply.usage;
+            let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
+            let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
+            Ok(FirstCall { call, text: reply.text().trim().to_owned(), ms, usage })
+        })
+    }
+}
+
+/// One call. A strict tool call that didn't match its schema is thrown away
+/// and asked again once, as the API advises; none of its calls are run.
+async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
+    let mut tries = 0;
+    loop {
+        let reply = client.beta().messages().create(params).await.map_err(|e| e.to_string())?;
+        let failed = reply.stop_details.as_ref().is_some_and(|d| d.kind() == "schema_enforcement_failed");
+        if !failed || tries == 1 {
+            return Ok(reply);
+        }
+        tries += 1;
+    }
+}
