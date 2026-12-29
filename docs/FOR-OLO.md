@@ -59,14 +59,12 @@ Each could be an issue of its own, with the steps given here.
 Olo, not in Hark, but they decide how well any agent does with these
 programs.
 
-1. **Apps on an Agent Screen read and write the person's settings.**
-   With `294` left in the person's DeskCalc, `olo-screen run NAME
-   olo-deskcalc`, then `olo-screen type NAME "6*7"` and Return: the
-   expression becomes `2946*7`, and the person's
-   `~/.config/olo/deskcalc.json` is saved with it (checked 29 December,
-   with the file put back afterwards). To check before posting: Terminal
-   writing `~/.local/state/olo/terminal/windows.json`, and Tracker's Move
-   to Trash on an Agent Screen going to the person's Trash.
+1. **Apps on an Agent Screen take over the person's own work.** Filed
+   on 29 December 2026 as https://github.com/benmyles/olo/issues/319,
+   after checking Terminal (the agent's Terminal opened the person's kept
+   window, deleted its saved shell and left `{"windows":[]}`), DeskCalc
+   (it started from the person's expression and saved over it) and the
+   Trash (an agent's Move to Trash goes to the person's Trash).
 2. **GTK 3 windows with client-side shadows are read off by the shadow.**
    The GTK 3 demo's AT-SPI frame is 852 × 699 for a window of 800 × 647,
    so every place in its tree is about 25 points too low and too far
