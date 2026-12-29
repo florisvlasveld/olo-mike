@@ -5,6 +5,9 @@ posted until Floris says so; each is written to be pasted as it is.
 
 ## A comment on #154, Voice Assist
 
+Posted on 29 December 2026:
+https://github.com/benmyles/olo/issues/154#issuecomment-8199998092
+
 > I've been trying computer use by voice on my own Olo, in a prototype
 > called Hark (Claude through my own API key, a local speech model, and
 > `olo-screen` on an Agent Screen). Some of what it measured on a MacBook
@@ -16,8 +19,8 @@ posted until Floris says so; each is written to be pasted as it is.
 >   from the end of speech to the action on Olo's own apps. It answers only
 >   when it is sure, and leaves the rest to the model.
 > - **Speech to text on the computer is fast enough.** Cohere Transcribe 2
->   Nano through transcribe.cpp writes down a command of one to two seconds
->   in 50 to 90 ms on the CPU.
+>   Nano through transcribe.cpp wrote down my spoken commands of one to two
+>   seconds in 70 to 170 ms on the CPU.
 > - **Ending a command without a key:** SAVA, an end-of-turn model, ended
 >   synthetic commands about 90 ms after the last word and waited through
 >   pauses of up to 1.2 s in the middle; a fixed silence needs about 800 ms
@@ -27,8 +30,9 @@ posted until Floris says so; each is written to be pasted as it is.
 >   and pressed Delete, which moves it to the Trash; the menu's shortcut
 >   for that is ⌘⌫, so nobody was asked. A guard needs to know what a key
 >   does in the window it goes to.
-> - **Apps on an Agent Screen share the person's settings.** DeskCalc on
->   an Agent Screen saved its expression to the person's
+> - **Apps on an Agent Screen share the person's settings.** DeskCalc
+>   started on an Agent Screen with the expression I had last left in mine,
+>   so the agent's `6*7` became `2946*7`, and it saved that to my
 >   `~/.config/olo/deskcalc.json`.
 > - **A small model can tell commands from work.** Given a tool that hands
 >   a task to a slower model running in the background, Claude Haiku 5.5
@@ -38,7 +42,7 @@ posted until Floris says so; each is written to be pasted as it is.
 > - **Outside Olo's own apps there is much less to go on.** Chrome, GTK
 >   and Qt apps give no menus through `menus`, so a model has no commands
 >   to invoke there, and reading their trees takes 8 to 235 ms against
->   2 ms for Olo's apps. The bugs we met are listed separately.
+>   2 ms for Olo's apps.
 >
 > One question: when Voice Assist acts on the window in front of the
 > person, will that way of acting be open to other agents too, with the
@@ -55,10 +59,12 @@ Each could be an issue of its own, with the steps given here.
 Olo, not in Hark, but they decide how well any agent does with these
 programs.
 
-1. **Apps on an Agent Screen write to the person's settings.**
-   `olo-screen run NAME olo-deskcalc`, type `(12+30)×7`, quit: the person's
-   `~/.config/olo/deskcalc.json` holds it afterwards (seen 18 December,
-   from another session's test). To check before posting: Terminal
+1. **Apps on an Agent Screen read and write the person's settings.**
+   With `294` left in the person's DeskCalc, `olo-screen run NAME
+   olo-deskcalc`, then `olo-screen type NAME "6*7"` and Return: the
+   expression becomes `2946*7`, and the person's
+   `~/.config/olo/deskcalc.json` is saved with it (checked 29 December,
+   with the file put back afterwards). To check before posting: Terminal
    writing `~/.local/state/olo/terminal/windows.json`, and Tracker's Move
    to Trash on an Agent Screen going to the person's Trash.
 2. **GTK 3 windows with client-side shadows are read off by the shadow.**
