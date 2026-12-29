@@ -43,6 +43,11 @@ target/release/hark say "export to PDF"
 target/release/hark say "click refresh" --dry-run
 ```
 
+`hark listen --auto` needs no second Enter: it hears when you've finished
+speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
+picks another way, see `hark endpoint`). It needs
+`silero-vad-v6.2-F32.gguf` and `sava-Q8_0.gguf` in either model folder.
+
 `--dry-run` decides without acting, `--fast-only` never asks a model,
 `--screen NAME` picks another screen. Each command prints what was heard,
 which path decided, what was done and how long each part took, and is
@@ -90,10 +95,19 @@ Hark still does what the fast path matches.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
 stops it there (2 unless you say).
 
+## Looking inside
+
+```sh
+target/release/hark screen               # the screen as the model reads it, and its size
+target/release/hark ping                 # the round trip to Anthropic
+target/release/hark endpoint             # ways of telling a command has ended, judged
+```
+
 ## Tests
 
 ```sh
 cargo test --release
 tools/make-speech        # the spoken commands in tests/speech, again
+tools/make-pauses        # the ones with pauses, in tests/speech/pauses
 target/release/hark bench tests/speech/*.wav
 ```

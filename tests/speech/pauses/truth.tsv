@@ -1,0 +1,11 @@
+name	speech_end	pauses
+open-report	39568	11696-21296
+click-refresh	25248	8960-15360
+type-hello	41888	10288-21488
+bigger	29936	15520-23520
+switch-terminal	35600	12336-25136
+two-pauses	64000	9664-16064 35808-45408
+long-pause	54768	22144-41344
+save-file	20336	none
+export-pdf	24624	none
+go-deskcalc	23776	none

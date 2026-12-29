@@ -4,12 +4,17 @@
 //!   hark hear FILE.wav… [--screen NAME] [OPTIONS]
 //!   hark say TEXT… [--screen NAME] [OPTIONS]  (no speech: the text as if heard)
 //!   hark bench FILE.wav…                     speech to text alone, timed
+//!   hark screen [--screen NAME]              the screen as the model reads it, and its size
+//!   hark ping                                the round trip to Anthropic, on an open connection
+//!   hark endpoint [DIR] [--ways silence:300,smart:160:1500,sava:0.9:1500,…]
+//!                                            ways of telling a command has ended, judged
 //!   hark eval [CASES.json] [--models A,B/off,…] [--runs N] [--budget DOLLARS]
 //!                                            models compared on commands with known answers
 //!
 //! OPTIONS: --dry-run (decide, don't act), --fast-only (no model),
 //! --model-only (skip the fast path), --keep DIR (listen: keep each
-//! recording as a WAV there).
+//! recording as a WAV there), --auto (listen: each command ends by itself,
+//! told by SAVA) or --end WAY (the same, told another way: see `endpoint`).
 //!
 //! The screen is an Agent Screen (`olo-screen start NAME`), `hark` unless
 //! `--screen` or `HARK_SCREEN` says. Hark never drives the person's own
@@ -35,6 +40,9 @@ struct Options {
     model_only: bool,
     keep: Option<PathBuf>,
     models: Option<String>,
+    ways: Option<String>,
+    /// listen: end each command by itself, and how.
+    auto: Option<String>,
     runs: u32,
     budget: f64,
     words: Vec<String>,
@@ -53,6 +61,8 @@ fn main() -> ExitCode {
         model_only: false,
         keep: None,
         models: None,
+        ways: None,
+        auto: None,
         runs: 2,
         budget: 2.0,
         words: Vec::new(),
@@ -65,6 +75,9 @@ fn main() -> ExitCode {
             "--model-only" => o.model_only = true,
             "--keep" => o.keep = args.next().map(PathBuf::from),
             "--models" => o.models = args.next(),
+            "--ways" => o.ways = args.next(),
+            "--auto" => o.auto = o.auto.take().or_else(|| Some(AUTO.to_owned())),
+            "--end" => o.auto = args.next(),
             "--runs" => o.runs = args.next().and_then(|n| n.parse().ok()).unwrap_or(2),
             "--budget" => o.budget = args.next().and_then(|n| n.parse().ok()).unwrap_or(2.0),
             _ => o.words.push(a),
@@ -75,6 +88,9 @@ fn main() -> ExitCode {
         "hear" => hear(&o),
         "listen" => listen(&o),
         "bench" => bench(&o),
+        "screen" => show_screen(&o),
+        "endpoint" => endpoint(&o),
+        "ping" => ping(),
         "eval" => eval(&o),
         _ => Err(format!("hark: no command {verb}")),
     };
@@ -99,6 +115,98 @@ impl Desk for Dry<'_> {
     }
 }
 
+/// The round trip to Anthropic on an open connection: a model lookup,
+/// which costs nothing, ten times.
+fn ping() -> Result<(), String> {
+    let model = Brain::from_env().model;
+    hark::claude::warm(&model)?;
+    let mut ms: Vec<u128> = (0..10)
+        .map(|_| {
+            let t = Instant::now();
+            hark::claude::warm(&model).map(|_| t.elapsed().as_millis())
+        })
+        .collect::<Result<_, _>>()?;
+    ms.sort();
+    println!("round trip to Anthropic: {} ms middle, {}..{} ms", ms[5], ms[0], ms[9]);
+    Ok(())
+}
+
+/// Judges ways of telling that a command has ended on the recordings in a
+/// folder (`tests/speech/pauses` unless named) against its `truth.tsv`.
+fn endpoint(o: &Options) -> Result<(), String> {
+    use hark::endpoint::{self, Way};
+    let dir = PathBuf::from(o.words.first().map_or("tests/speech/pauses", String::as_str));
+    let ways = o.ways.clone().unwrap_or_else(|| "silence:200,silence:300,silence:500,silence:800,smart:160:1500,sava:0.5:1500,sava:0.9:1500".into());
+    let ways: Vec<Way> = ways.split(',').map(Way::parse).collect::<Result<_, _>>()?;
+    let truth = std::fs::read_to_string(dir.join("truth.tsv")).map_err(|e| format!("{}: {e}", dir.join("truth.tsv").display()))?;
+    let rows: Vec<(String, usize, usize)> = truth
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            Some((f.first()?.to_string(), f.get(1)?.parse().ok()?, f.get(2).map_or(0, |p| p.split_whitespace().filter(|w| *w != "none").count())))
+        })
+        .collect();
+    let t = Instant::now();
+    let models = endpoint::Models::load()?;
+    println!("models loaded in {} ms", t.elapsed().as_millis());
+    let sounds: Vec<Vec<f32>> = rows.iter().map(|(name, _, _)| sound::read(&dir.join(format!("{name}.wav")))).collect::<Result<_, _>>()?;
+    println!("| Way | Ended in a pause | Never ended | Middle wait after speech | Longest wait | Model time per second |\n| --- | --- | --- | --- | --- | --- |");
+    let mut details = Vec::new();
+    for way in &ways {
+        let (mut cut, mut never, mut late, mut compute, mut seconds) = (0, 0, Vec::new(), 0.0, 0.0);
+        for ((name, end, pauses), pcm) in rows.iter().zip(&sounds) {
+            let j = endpoint::judge(&models, *way, pcm, *end)?;
+            compute += j.compute.as_secs_f64() * 1000.0;
+            seconds += j.seconds;
+            let what = match j.late_ms() {
+                None => {
+                    never += 1;
+                    "never".to_owned()
+                }
+                Some(ms) if ms < 0 => {
+                    cut += 1;
+                    format!("{} ms before the end", -ms)
+                }
+                Some(ms) => {
+                    late.push(ms);
+                    format!("{ms} ms after")
+                }
+            };
+            details.push(format!("{:<34} {name:<16} ({pauses} pauses) {what}", way.label()));
+        }
+        late.sort();
+        let mid = late.get(late.len() / 2).map_or("·".into(), |m| format!("{m} ms"));
+        let most = late.last().map_or("·".into(), |m| format!("{m} ms"));
+        println!("| {} | {cut} of {} | {never} | {mid} | {most} | {:.1} ms |", way.label(), rows.len(), compute / seconds);
+    }
+    println!();
+    for d in details {
+        println!("{d}");
+    }
+    Ok(())
+}
+
+/// Prints the screen as the model path gives it to the model, then how big
+/// it is and how long reading it took.
+fn show_screen(o: &Options) -> Result<(), String> {
+    let screen = Screen::new(&o.screen);
+    let t = Instant::now();
+    let ctx = screen.context()?;
+    let ms = t.elapsed().as_millis();
+    let text = hark::brain::screen_text(&ctx);
+    let widgets = ctx.focused.as_ref().map_or(0, |t| t.nodes.len());
+    let commands = ctx.menus.entries.iter().filter(|e| e.enabled).count();
+    println!("{text}");
+    println!(
+        "\n{} characters, about {} tokens; {} windows, {widgets} widgets in the focused one, {commands} menu commands on; read in {ms} ms",
+        text.chars().count(),
+        text.chars().count() / 4,
+        ctx.windows.len()
+    );
+    Ok(())
+}
+
 fn say(o: &Options) -> Result<(), String> {
     let said = o.words.join(" ");
     if said.trim().is_empty() {
@@ -109,7 +217,7 @@ fn say(o: &Options) -> Result<(), String> {
     let ctx = screen.context()?;
     let read = start.elapsed().as_millis() as u64;
     let heard = Heard { text: said, language: None, ms: 0 };
-    command(o, &screen, &heard, ctx, Timings { read, ..Default::default() }, start);
+    command(o, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
     Ok(())
 }
 
@@ -131,10 +239,15 @@ fn hear(o: &Options) -> Result<(), String> {
         });
         let (ctx, read) = ctx?;
         let heard = heard?;
-        command(o, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start);
+        command(o, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None);
     }
     Ok(())
 }
+
+/// How `--auto` tells that a command has ended: SAVA, or 1.2 s of silence.
+/// On synthetic speech it ended about 90 ms after the words in 7 of 10 and
+/// waited through pauses of up to 1.2 s (docs/MEASURED.md).
+const AUTO: &str = "sava:0.5:1200";
 
 fn listen(o: &Options) -> Result<(), String> {
     let screen = Screen::new(&o.screen);
@@ -142,15 +255,22 @@ fn listen(o: &Options) -> Result<(), String> {
     // Claude opens.
     let ear = std::thread::spawn(load_ear);
     let brain = hark::brain::Brain::from_env();
-    if brain.provider == hark::brain::Provider::Claude && !o.fast_only {
+    let model_path = brain.provider == hark::brain::Provider::Claude && !o.fast_only;
+    if model_path {
+        let model = brain.model.clone();
         std::thread::spawn(move || {
-            if let Err(e) = hark::claude::warm(&brain.model) {
+            if let Err(e) = hark::claude::warm(&model) {
                 eprintln!("Claude can't be reached yet: {e}");
             }
         });
     }
+    let way = o.auto.as_deref().map(hark::endpoint::Way::parse).transpose()?;
+    let enders = way.map(|_| hark::endpoint::Models::load()).transpose()?;
     let mut mic = mic::Mic::open()?;
-    println!("Hark listens for screen “{}”. Press Enter, speak, press Enter. q and Enter quits.", o.screen);
+    match way {
+        Some(w) => println!("Hark listens for screen “{}”. Press Enter and speak; it hears when you've finished ({}). q and Enter quits.", o.screen, w.label()),
+        None => println!("Hark listens for screen “{}”. Press Enter, speak, press Enter. q and Enter quits.", o.screen),
+    }
     let mut ear = ear.join().map_err(|_| "loading the speech model panicked".to_owned())??;
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
@@ -164,20 +284,51 @@ fn listen(o: &Options) -> Result<(), String> {
             _ => break,
         }
         mic.start();
-        // What's on screen is read while the person speaks.
+        // What's on screen is read while the person speaks, and sent ahead to
+        // the model where that helps; only the model path waits for it.
+        let (warm_tx, warm_rx) = std::sync::mpsc::channel();
         let ctx = std::thread::spawn({
-            let name = o.screen.clone();
+            let (name, brain) = (o.screen.clone(), brain.clone());
             move || {
                 let t = Instant::now();
-                Screen::new(&name).context().map(|c| (c, t.elapsed().as_millis() as u64))
+                let read = Screen::new(&name).context().map(|c| (c, t.elapsed().as_millis() as u64));
+                if model_path && let Ok((c, _)) = &read {
+                    let c = c.clone();
+                    let _ = warm_tx.send(std::thread::spawn(move || {
+                        if let Err(e) = hark::claude::prewarm_if_it_helps(&brain, &c) {
+                            eprintln!("sending the screen ahead failed: {e}");
+                        }
+                    }));
+                }
+                read
             }
         });
-        print!("● listening, Enter to stop ");
-        let _ = std::io::stdout().flush();
-        let _ = lines.next();
+        match (way, &enders) {
+            (Some(w), Some(models)) => {
+                print!("● listening ");
+                let _ = std::io::stdout().flush();
+                let mut ender = hark::endpoint::Ender::new(models, w)?;
+                let (mut fed, began) = (0, Instant::now());
+                // A command longer than this is ended anyway.
+                while began.elapsed() < std::time::Duration::from_secs(15) {
+                    let more = mic.next(fed, std::time::Duration::from_millis(200));
+                    fed += more.len();
+                    if !more.is_empty() && ender.feed(&more)? {
+                        break;
+                    }
+                }
+                println!("(ended)");
+            }
+            _ => {
+                print!("● listening, Enter to stop ");
+                let _ = std::io::stdout().flush();
+                let _ = lines.next();
+            }
+        }
         let start = Instant::now();
         let (sound, first) = mic.stop();
         let (ctx, read) = ctx.join().map_err(|_| "reading the screen panicked")??;
+        let warming = warm_rx.try_recv().ok();
         n += 1;
         if let Some(dir) = &o.keep {
             let _ = std::fs::create_dir_all(dir);
@@ -189,7 +340,7 @@ fn listen(o: &Options) -> Result<(), String> {
         }
         ear.vocabulary(words_on(&ctx));
         let heard = ear.hear(&sound)?;
-        command(o, &screen, &heard, ctx, Timings { sound: first.unwrap_or(0), hear: heard.ms, read, ..Default::default() }, start);
+        command(o, &screen, &heard, ctx, Timings { sound: first.unwrap_or(0), hear: heard.ms, read, ..Default::default() }, start, warming);
     }
     Ok(())
 }
@@ -271,7 +422,7 @@ fn confirm(action: &Action, reason: &str) -> bool {
 }
 
 /// What was heard, done: the fast path, else the model.
-fn command(o: &Options, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Timings, start: Instant) {
+fn command(o: &Options, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Timings, start: Instant, warming: Option<std::thread::JoinHandle<()>>) {
     let dry = Dry(screen);
     let desk: &dyn Desk = if o.dry_run { &dry } else { screen };
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
@@ -313,15 +464,23 @@ fn command(o: &Options, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Ti
         entry.path = "model".into();
         let brain = Brain::from_env();
         println!("model  {} at {} effort", brain.model, brain.effort);
+        // The screen sent ahead must be in the cache before the call reads it.
+        if let Some(w) = warming {
+            let _ = w.join();
+        }
         let decide = Instant::now();
         let before = decide.duration_since(start).as_millis() as u64;
         let outcome = brain.run(&heard.text, desk, &mut |a, r| confirm(a, r), &mut |line| println!("  {line}"));
+        entry.model = Some(brain.model.clone());
         ms.decide = outcome.as_ref().ok().and_then(|o| o.ms_first_call).unwrap_or_else(|| decide.elapsed().as_millis() as u64);
         match outcome {
             Ok(out) => {
                 ms.act = out.steps.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
                 ms.to_first_action = before + ms.decide + out.steps.first().and_then(|(_, r)| r.as_ref().ok()).copied().unwrap_or(0);
                 entry.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
+                entry.model_ms = out.ms_model.clone();
+                entry.model_said = out.said.clone();
+                entry.tokens = out.tokens;
                 if let Some(s) = &out.said {
                     println!("said   {s}");
                 }
@@ -335,5 +494,6 @@ fn command(o: &Options, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Ti
     let total = start.elapsed().as_millis();
     println!("time   read {} · hear {} · decide {} · act {} · end of speech to action {} ms (all {total} ms)", ms.read, ms.hear, ms.decide, ms.act, ms.to_first_action);
     entry.ms = ms;
+    entry.ms_total = total as u64;
     journal::add(entry);
 }

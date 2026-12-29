@@ -124,3 +124,87 @@ subscription accounts only for the programs it knows as Claude Code
 (`crates/pool/src/peer.rs`, `is_client`); any other program's connection
 goes straight through, untouched. So Hark's calls reach Anthropic as Hark
 sends them, with the person's API key, and are billed to it.
+
+## Widgets without a name
+
+StyledEdit's text field has no name, and every model named it by its role
+(“TextInput”), which `olo-screen` couldn't find. Hark now lists such a
+widget with an index among those of its role, lets a model leave the name
+out, and reads a role given as a name as the role; `olo-screen` finds a
+widget by its role alone (checked on a live screen). With that, and the
+answer key taking a click into the empty field or filling it in as right,
+Haiku 5.5 without thinking was right on all 46 (two runs of 23), against 44
+before.
+
+## Sending the screen ahead
+
+While the person speaks, Hark has read the screen; it could send it to
+Claude's prompt cache then (`max_tokens: 0`), so the call after the words
+reads all but the words from the cache. `hark eval` with each model's call
+made both ways, in turn, on 29 December 2026:
+
+| Model | As before: middle, slowest 1 in 10 | Screen sent ahead: middle, slowest 1 in 10 |
+| --- | --- | --- |
+| Haiku 5.5, no thinking (2 runs of 23) | 902 ms, 1269 ms | 895 ms, 1259 ms |
+| Opus 5.6 (1 run of 23) | 1284 ms, 1707 ms | 1063 ms, 1452 ms |
+
+After the screen was sent ahead, a call read about 3,760 tokens from the
+cache and 16 to 20 not. It saves Opus about 220 ms and Haiku nothing, so
+`hark listen` sends it ahead only for Sonnet and Opus. Sending it ahead took
+650 to 1,150 ms with Haiku, so it is done by the time a command of a second
+or two has been said. In use it costs a little more than not: each
+command's screen is written to the cache (1.25 times the price of reading
+it fresh) and then read (a tenth of that). The comparison's own costs say
+less, as its commands repeat the same four screens.
+
+## Where a call's second goes
+
+Haiku 5.5 began each tool call with a sentence about the screen in 31 of 46
+replies (“The focused app is StyledEdit with an untitled document…”),
+about 14 tokens on average. Telling it not to changed little: 33 of 46
+still did, its replies were 84 tokens against 86, and it was no faster. A
+reply with no words still takes about 45 tokens, the tool call itself.
+
+Streamed, the 23 calls of one run (middle values): the first event, once
+the prompt is read and the answer begins, came after 693 ms, and the whole
+reply after 990 ms, so writing 77 tokens took about 260 ms. The round trip
+to Anthropic on an open connection (`hark ping`: a model lookup, which
+costs nothing) is 243 ms (191 to 356). So of Haiku's second, about a
+quarter is the way there and back, nearly half is Anthropic's side before
+the answer begins, and a quarter is writing it. The prompt's length barely
+matters any more; fewer calls do, which is the fast path's job.
+
+## Telling that the person has finished
+
+`hark endpoint` on `tests/speech/pauses` (`tools/make-pauses`): ten
+commands spoken by flite, seven of them cut at a word boundary with
+silence put in (400 to 1,200 ms, one with two pauses), each with 300 ms
+before, 2 s after and a faint noise floor. The sound is fed 20 ms at a
+time, as from a microphone; each way is judged by where it would have
+ended the command against where its speech ended.
+
+| Way | Ended in a pause | Middle wait after speech | Longest wait |
+| --- | --- | --- | --- |
+| 200 ms of silence | 7 of 10 | 269 ms | 274 ms |
+| 300 ms of silence | 7 of 10 | 369 ms | 374 ms |
+| 500 ms of silence | 5 of 10 | 569 ms | 582 ms |
+| 800 ms of silence | 1 of 10 | 854 ms | 880 ms |
+| Smart Turn v3.2, asked after 160 ms of silence | 4 of 10 | 227 ms | 1,580 ms |
+| SAVA at 0.5 (0.9 the same here) | 1 of 10 | 89 ms | 1,554 ms |
+
+SAVA ended 77 to 102 ms after the speech in seven of the ten and waited
+through every pause but one: “Open… the invoices folder… and sort it by
+date” ended after “the invoices folder”, which sounds finished. For “Export
+to PDF.” and “Go to Desk Calc.” it never passed its threshold, and the
+silence limit (1.5 s here) ended them. A fixed silence long enough not to
+cut people off (800 ms) waits that long after every command.
+
+With two threads each, SAVA took 75 ms of model time per second of sound,
+Smart Turn 55 and Silero VAD 4, with the computer busy (load average 10).
+On the library's default threads SAVA took 240 to 1,800 ms, depending on
+what else was running.
+
+This is synthetic speech: flite's pauses and endings aren't a person's.
+`hark listen --auto` ends each command with SAVA at 0.5, or 1.2 s of
+silence, so it can be tried with a real voice; that will say more than
+this.

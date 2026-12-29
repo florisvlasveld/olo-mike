@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,8 @@ pub struct Mic {
     tx: pw::channel::Sender<Msg>,
     recording: Arc<AtomicBool>,
     heard: Arc<Mutex<Vec<f32>>>,
+    /// Woken as sound comes in, for [`Mic::next`].
+    came: Arc<Condvar>,
     /// When the first sound of a recording came, to see how long the stream
     /// takes to start.
     first: Arc<Mutex<Option<Instant>>>,
@@ -36,21 +38,22 @@ impl Mic {
         let (tx, rx) = pw::channel::channel::<Msg>();
         let recording = Arc::new(AtomicBool::new(false));
         let heard = Arc::new(Mutex::new(Vec::new()));
+        let came = Arc::new(Condvar::new());
         let first = Arc::new(Mutex::new(None));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("hark-mic".into())
             .spawn({
-                let (recording, heard, first) = (recording.clone(), heard.clone(), first.clone());
+                let (recording, heard, came, first) = (recording.clone(), heard.clone(), came.clone(), first.clone());
                 move || {
-                    if let Err(e) = run(rx, recording, heard, first, &ready_tx) {
+                    if let Err(e) = run(rx, recording, heard, came, first, &ready_tx) {
                         let _ = ready_tx.send(Err(e));
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
         ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "PipeWire didn't answer in 5 s".to_owned())??;
-        Ok(Mic { tx, recording, heard, first, started: Instant::now(), thread: Some(thread) })
+        Ok(Mic { tx, recording, heard, came, first, started: Instant::now(), thread: Some(thread) })
     }
 
     /// Starts a recording.
@@ -60,6 +63,14 @@ impl Mic {
         self.started = Instant::now();
         self.recording.store(true, Ordering::Release);
         let _ = self.tx.send(Msg::Active(true));
+    }
+
+    /// The sound after the first `from` samples of this recording, once there
+    /// is some, or empty after `within`.
+    pub fn next(&self, from: usize, within: Duration) -> Vec<f32> {
+        let heard = self.heard.lock().unwrap();
+        let (heard, _) = self.came.wait_timeout_while(heard, within, |h| h.len() <= from).unwrap();
+        heard.get(from..).map(<[f32]>::to_vec).unwrap_or_default()
     }
 
     /// Ends the recording: what was heard, and how long the stream took to
@@ -82,7 +93,14 @@ impl Drop for Mic {
     }
 }
 
-fn run(rx: pw::channel::Receiver<Msg>, recording: Arc<AtomicBool>, heard: Arc<Mutex<Vec<f32>>>, first: Arc<Mutex<Option<Instant>>>, ready: &mpsc::Sender<Result<(), String>>) -> Result<(), String> {
+fn run(
+    rx: pw::channel::Receiver<Msg>,
+    recording: Arc<AtomicBool>,
+    heard: Arc<Mutex<Vec<f32>>>,
+    came: Arc<Condvar>,
+    first: Arc<Mutex<Option<Instant>>>,
+    ready: &mpsc::Sender<Result<(), String>>,
+) -> Result<(), String> {
     pw::init();
     let mainloop = pw::main_loop::MainLoopRc::new(None).map_err(|e| e.to_string())?;
     let context = pw::context::ContextRc::new(&mainloop, None).map_err(|e| e.to_string())?;
@@ -113,6 +131,7 @@ fn run(rx: pw::channel::Receiver<Msg>, recording: Arc<AtomicBool>, heard: Arc<Mu
             if !samples.is_empty() {
                 first.lock().unwrap().get_or_insert_with(Instant::now);
                 heard.lock().unwrap().extend_from_slice(samples);
+                came.notify_all();
             }
         })
         .register()

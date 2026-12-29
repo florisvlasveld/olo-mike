@@ -34,7 +34,7 @@ You work an Olo desktop for a person, who has said what they want done. Do it wi
 - Use only what the screen shows: the apps, the focused app's menu commands, the windows and the focused window's widgets.
 - Prefer a menu command (invoke). Else click or fill in a widget by its name as listed. Else press keys.
 - Make one tool call at a time. Each answers with the screen after it: check it did what you meant before you go on.
-- A widget listed with index=N shares its role and name with one listed before it: give that role and index.
+- A widget listed with index=N shares its role and name with one listed before it: give that role and index. One listed without a name is found by its role (and index), with no name.
 - Type what the person dictates as they said it. Never type a password.
 - Don't ask the person anything, as they can't answer. If what they want is unclear or can't be done here, don't guess: say so.
 - If the person said no to an action, stop. Don't do it another way.
@@ -90,6 +90,17 @@ pub struct Outcome {
     /// or words came in.
     pub ms_model: Vec<u64>,
     pub ms_total: u64,
+    /// What the run's calls read and wrote, where the API says.
+    pub tokens: Option<Tokens>,
+}
+
+/// Tokens a run's model calls used, by kind.
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
+pub struct Tokens {
+    pub input: i64,
+    pub output: i64,
+    pub cache_read: i64,
+    pub cache_write: i64,
 }
 
 impl Brain {
@@ -305,7 +316,8 @@ pub(crate) struct ToolSpec {
 /// The tools: one for each kind of [`Action`], and `done`.
 pub(crate) fn tools() -> Vec<ToolSpec> {
     let text = json!({"type": "string"});
-    let role = json!({"type": ["string", "null"], "description": "Its role as listed (Button, ListItem…), when another widget has the same name"});
+    let role = json!({"type": ["string", "null"], "description": "Its role as listed (Button, ListItem…), when another widget has the same name or it has none"});
+    let name = json!({"type": ["string", "null"], "description": "Its name as listed, or null for a widget listed without one"});
     let tool = |name: &'static str, description: &'static str, properties: Value| {
         let required: Vec<String> = properties.as_object().map(|p| p.keys().cloned().collect()).unwrap_or_default();
         ToolSpec { name, description, schema: json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false}) }
@@ -320,13 +332,13 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
             "click",
             "Click a widget of the focused window, found by its name as listed (or part of it).",
             json!({
-                "name": text,
+                "name": name,
                 "role": role,
                 "index": {"type": ["integer", "null"], "description": "Which of the widgets with that role and name, from 0: the index=N listed"},
                 "double": {"type": "boolean", "description": "A double-click, as to open a file or folder"},
             }),
         ),
-        tool("set_text", "Click into a text field, found by its name, and replace its text.", json!({"name": text, "role": role, "text": text})),
+        tool("set_text", "Click into a text field, found by its name, and replace its text.", json!({"name": name, "role": role, "text": text})),
         tool("type_text", "Type text where the keyboard focus is.", json!({"text": text})),
         tool("press_keys", "Press keys, one chord after another: Cmd+S, Enter, Esc, Tab, Down, Ctrl+Shift+T.", json!({"chords": {"type": "array", "items": text}})),
         tool("start_app", "Start an app, by its name under Apps.", json!({"name": text})),
@@ -356,8 +368,21 @@ pub enum ToolCall {
 pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<ToolCall, String> {
     let text = |key: &str| args[key].as_str().map(str::to_owned).ok_or_else(|| format!("{name} needs {key}."));
     let target = || -> Result<Target, String> {
-        let role = args["role"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_owned);
-        Ok(Target { role, name: text("name")?, index: args["index"].as_u64().map(|i| i as usize), window: None })
+        let mut role = args["role"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_owned);
+        let mut called = args["name"].as_str().map(str::trim).unwrap_or("").to_owned();
+        // A widget with no name, named by its role (“TextInput”), as every
+        // model did before it could leave the name out.
+        let nameless = ctx.focused.iter().flat_map(|t| &t.nodes).find(|n| n.name.as_deref().unwrap_or("").is_empty() && n.role.eq_ignore_ascii_case(&called));
+        if let Some(n) = nameless
+            && role.as_deref().is_none_or(|r| r.eq_ignore_ascii_case(&n.role))
+        {
+            role = Some(n.role.clone());
+            called.clear();
+        }
+        if called.is_empty() && role.is_none() {
+            return Err(format!("{name} needs the widget's name, or its role when it has none."));
+        }
+        Ok(Target { role, name: called, index: args["index"].as_u64().map(|i| i as usize), window: None })
     };
     let action = match name {
         "done" => return Ok(ToolCall::Done(text("message")?.trim().to_owned())),
@@ -478,7 +503,7 @@ pub(crate) fn after_text(acted: &Acted) -> String {
 /// the focused app's menu commands, the windows and the focused window's
 /// widgets. What changes least comes first, so more of each request
 /// matches an earlier one and the server reads it from its cache.
-pub(crate) fn screen_text(ctx: &Context) -> String {
+pub fn screen_text(ctx: &Context) -> String {
     let mut s = String::new();
     let apps: Vec<&str> = ctx.apps.iter().take(MOST_APPS).map(|a| a.name.as_str()).collect();
     if !apps.is_empty() {
@@ -618,8 +643,19 @@ fn named(line: &str) -> Option<&str> {
 /// role and name as one before it gets the index `olo-screen` finds it by.
 fn listed(mut lines: Vec<String>, most: usize) -> String {
     let mut seen: HashMap<String, usize> = HashMap::new();
+    // olo-screen finds a widget with no name by its role alone, counting
+    // every widget of that role.
+    let mut of_role: HashMap<String, usize> = HashMap::new();
     for line in &mut lines {
-        let Some(key) = named(line) else { continue };
+        let role = line.split(' ').next().unwrap_or("").to_owned();
+        let before = *of_role.get(&role).unwrap_or(&0);
+        *of_role.entry(role).or_default() += 1;
+        let Some(key) = named(line) else {
+            if before > 0 && !line.starts_with('…') {
+                let _ = write!(line, " index={before}");
+            }
+            continue;
+        };
         let n = seen.entry(key.to_owned()).or_default();
         if *n > 0 {
             let _ = write!(line, " index={n}");
@@ -938,6 +974,16 @@ mod tests {
         assert_eq!((&input[2]["type"], &input[2]["call_id"], &input[2]["name"]), (&json!("function_call"), &json!("call_1"), &json!("invoke")));
         assert_eq!((&input[3]["type"], &input[3]["call_id"]), (&json!("function_call_output"), &json!("call_1")));
         assert!(input[3]["output"].as_str().is_some_and(|o| o.starts_with("Done.")), "{}", input[3]);
+    }
+
+    /// StyledEdit's text field has no name, and models call it by its role:
+    /// Hark finds it by its role alone, as olo-screen can.
+    #[test]
+    fn finds_a_field_without_a_name_by_its_role() {
+        let ctx = Fake::new("styled-edit").ctx;
+        let called = action_for("click", &json!({"name": "TextInput", "role": null, "index": null, "double": false}), &ctx);
+        let Ok(ToolCall::Act(Action::Click { target, .. })) = called else { panic!("{called:?}") };
+        assert_eq!((target.role.as_deref(), target.name.as_str()), (Some("TextInput"), ""));
     }
 
     /// Tracker's Move to Trash, with a file selected, waits for the person's

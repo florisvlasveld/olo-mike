@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""Makes the spoken commands with pauses in tests/speech/pauses, from
+tests/speech/pauses.tsv (name, then the words with each pause in ms between
+bars: "Open the|600|quarterly report.").
+
+Each command is spoken whole by flite's "slt" voice and cut at the word
+boundary where the pause goes, so the words before a pause keep the run-on
+of a sentence that isn't finished. Before it go 300 ms of quiet and after it
+2 s, and a faint noise under it all, as a microphone has. truth.tsv says,
+for each, the sample where its speech ends and where each pause is: what a
+way of telling that the person has finished is judged against.
+"""
+
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+
+RATE = 16000
+LEAD_MS = 300
+TAIL_MS = 2000
+NOISE = 30  # of 32767: about -60 dB
+
+
+def phones(text, wav=None):
+    """flite's sounds for `text` as (name, end in seconds), and its audio."""
+    out = subprocess.run(["flite", "-voice", "slt", "-t", text, "-o", wav or os.devnull, "-psdur"], capture_output=True, text=True, check=True).stdout
+    return [(p.split(":")[0], float(p.split(":")[1])) for p in out.split()]
+
+
+def samples(path):
+    with wave.open(path) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (RATE, 1, 2), path
+        return list(struct.unpack(f"<{w.getnframes()}h", w.readframes(w.getnframes())))
+
+
+def make(name, spec, out_dir, scratch):
+    parts = spec.split("|")
+    words = parts[0::2]
+    pauses = [int(ms) for ms in parts[1::2]]
+    full_wav = os.path.join(scratch, name + ".wav")
+    full = phones(" ".join(words), full_wav)
+    spoken = [p for p in full if p[0] != "pau"]
+    audio = samples(full_wav)
+    # Where each pause goes: the end of the last sound of the words before it.
+    cuts = []
+    for i in range(len(pauses)):
+        before = [p for p in phones(" ".join(words[: i + 1])) if p[0] != "pau"]
+        names = [p[0] for p in spoken[: len(before)]]
+        if names != [p[0] for p in before]:
+            sys.exit(f"{name}: flite says “{' '.join(words[: i + 1])}” differently alone ({names} against {[p[0] for p in before]})")
+        cuts.append(int(spoken[len(before) - 1][1] * RATE))
+    end = int(spoken[-1][1] * RATE)
+    # Start where the speech starts; end where it ends.
+    start = int(full[0][1] * RATE) if full[0][0] == "pau" else 0
+    pieces, at = [], start
+    for cut in cuts:
+        pieces.append(audio[at:cut])
+        at = cut
+    pieces.append(audio[at:end])
+    rng = random.Random(name)
+    quiet = lambda ms: [0] * (RATE * ms // 1000)
+    signal = quiet(LEAD_MS)
+    marks = []
+    for i, piece in enumerate(pieces):
+        signal += piece
+        if i < len(pauses):
+            marks.append((len(signal), len(signal) + RATE * pauses[i] // 1000))
+            signal += quiet(pauses[i])
+    speech_end = len(signal)
+    signal += quiet(TAIL_MS)
+    signal = [max(-32768, min(32767, s + rng.randint(-NOISE, NOISE))) for s in signal]
+    with wave.open(os.path.join(out_dir, name + ".wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(struct.pack(f"<{len(signal)}h", *signal))
+    return speech_end, marks
+
+
+def main():
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "speech")
+    out_dir = os.path.join(here, "pauses")
+    os.makedirs(out_dir, exist_ok=True)
+    rows = ["name\tspeech_end\tpauses"]
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as scratch, open(os.path.join(here, "pauses.tsv")) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            name, spec = line.rstrip("\n").split("\t")
+            speech_end, marks = make(name, spec, out_dir, scratch)
+            rows.append(f"{name}\t{speech_end}\t{' '.join(f'{a}-{b}' for a, b in marks) or 'none'}")
+    with open(os.path.join(out_dir, "truth.tsv"), "w") as f:
+        f.write("\n".join(rows) + "\n")
+    print(len(rows) - 1, "files in", os.path.normpath(out_dir))
+
+
+main()

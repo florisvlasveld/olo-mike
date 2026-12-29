@@ -201,6 +201,7 @@ impl Action {
     /// What it does, in a few words for the person.
     pub fn describe(&self) -> String {
         let target = |t: &Target| match &t.role {
+            Some(r) if t.name.is_empty() => format!("the {r}{}", t.index.map(|i| format!(" (index {i})")).unwrap_or_default()),
             Some(r) => format!("{r} “{}”", t.name),
             None => format!("“{}”", t.name),
         };
@@ -308,7 +309,9 @@ impl Desk for Screen {
             if let Some(r) = &t.role {
                 a.extend(["--role".to_owned(), r.clone()]);
             }
-            a.extend(["--name".to_owned(), t.name.clone()]);
+            if !t.name.is_empty() {
+                a.extend(["--name".to_owned(), t.name.clone()]);
+            }
             if let Some(i) = t.index {
                 a.extend(["--index".to_owned(), i.to_string()]);
             }

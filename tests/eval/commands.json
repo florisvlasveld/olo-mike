@@ -8,7 +8,7 @@
     {"app": "styled-edit", "said": "Start a numbered list.", "expect": [{"do": "invoke", "command": "list-number"}]},
     {"app": "styled-edit", "said": "Find the word budget.", "expect": [{"do": "invoke", "command": "find"}, {"do": "key", "chords": ["Cmd+F"]}], "steps": 2},
     {"app": "styled-edit", "said": "Open the calculator.", "expect": [{"do": "focus", "window": 3}, {"do": "run", "program": ["olo-deskcalc"]}]},
-    {"app": "styled-edit", "said": "Write hello world and save it.", "expect": [{"do": "type", "text": "~hello world"}], "steps": 2},
+    {"app": "styled-edit", "said": "Write hello world and save it.", "expect": [{"do": "type", "text": "~hello world"}, {"do": "set", "target.role": "TextInput", "text": "~hello world"}, {"do": "click", "target.role": "TextInput"}], "steps": 3},
     {"app": "tracker", "said": "Show me the invoices folder.", "expect": [{"do": "click", "target.name": "Invoices"}]},
     {"app": "tracker", "said": "Make a new folder.", "expect": [{"do": "invoke", "command": "new-folder"}, {"do": "key", "chords": ["Cmd+Shift+N"]}]},
     {"app": "tracker", "said": "Delete the quarterly report.", "expect": [{"do": "click", "target.name": "Quarterly report.txt", "double": false}], "steps": 2},

@@ -16,6 +16,7 @@ pub mod apps;
 pub mod brain;
 pub mod claude;
 pub mod ear;
+pub mod endpoint;
 pub mod eval;
 pub mod fast;
 pub mod guard;

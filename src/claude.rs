@@ -13,8 +13,8 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use anthropic::types::beta::messages::{
-    BetaCacheControlEphemeral, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTextBlockParam, BetaThinkingConfigDisabled,
-    BetaTool, BetaToolChoiceAuto, BetaToolInputSchema, BetaToolUnion, MessageCreateParams,
+    BetaCacheControlEphemeral, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaMessageStreamEvent, BetaOutputConfig, BetaStopReason, BetaTextBlockParam,
+    BetaThinkingConfigDisabled, BetaTool, BetaToolChoiceAuto, BetaToolInputSchema, BetaToolUnion, MessageCreateParams,
 };
 use anthropic::types::models::ModelRetrieveParams;
 use anthropic::{Client, ClientBuilder};
@@ -100,7 +100,7 @@ async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, des
     // Every tool call goes through `Acting`, as the Responses path's do: the
     // same guard, the same yes from the person, the same events.
     let mut acting = Acting::new(desk)?;
-    let mut params = request(brain, thinking_off, said, &acting.ctx, true);
+    let mut params = request(brain, thinking_off, said, &acting.ctx, true, true);
     let asked = Instant::now();
     let mut steps = 0;
     loop {
@@ -108,6 +108,12 @@ async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, des
         let mut reply = ask(client, &params).await?;
         let took = t.elapsed().as_millis() as u64;
         acting.out.ms_model.push(took);
+        let u = &reply.usage;
+        let tokens = acting.out.tokens.get_or_insert_default();
+        tokens.input += u.input_tokens;
+        tokens.output += u.output_tokens;
+        tokens.cache_read += u.cache_read_input_tokens.unwrap_or(0);
+        tokens.cache_write += u.cache_creation_input_tokens.unwrap_or(0);
         events(&format!("model {took} ms"));
         // Blocks before the last fallback came from a model that refused:
         // the API takes them back only without them.
@@ -151,6 +157,17 @@ async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, des
     Ok(outcome)
 }
 
+/// Sends `ctx`'s screen ahead for `brain`'s model, when that helps: Opus
+/// and Sonnet answered about 220 ms sooner with the screen cached, Haiku
+/// no sooner (docs/MEASURED.md). Returns whether it sent it.
+pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<bool, String> {
+    if brain.provider != crate::brain::Provider::Claude || brain.model.starts_with("claude-haiku") {
+        return Ok(false);
+    }
+    session()?.prewarm(brain, thinking_off(&brain.model), ctx)?;
+    Ok(true)
+}
+
 /// Whether the model answers without thinking: Haiku doesn't, unless
 /// `HARK_THINKING=on`, as it was right as often that way and its slowest
 /// answers came sooner. Only Haiku can be asked not to think.
@@ -161,11 +178,18 @@ fn thinking_off(model: &str) -> bool {
 /// The first request for `said` on the screen `ctx`. What stays the same
 /// from call to call comes first (tools, then the instructions), so the
 /// prompt cache holds it.
-fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cache: bool) -> MessageCreateParams {
+fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cache: bool, screen_cache: bool) -> MessageCreateParams {
     let tools: Vec<BetaToolUnion> = brain::tools().into_iter().map(|t| BetaTool::new(t.name, BetaToolInputSchema::from_raw(t.schema)).description(t.description).strict(true).into()).collect();
-    // The screen before the words, so a second command on the same screen
-    // reads all but its last line from the cache.
-    let first = BetaMessageParam::user(brain::user_text(ctx, said));
+    // The screen before the words. With a breakpoint after it, a screen
+    // sent ahead ([`Session::prewarm`]) is read from the cache.
+    let first = if screen_cache {
+        BetaMessageParam::user(vec![
+            BetaTextBlockParam::new(brain::screen_text(ctx)).cache_control(BetaCacheControlEphemeral::new()),
+            BetaTextBlockParam::new(format!("The person said: “{}”", said.trim())),
+        ])
+    } else {
+        BetaMessageParam::user(brain::user_text(ctx, said))
+    };
     let mut params = MessageCreateParams::new(brain.model.as_str(), [first], 8000)
         // A breakpoint on the instructions caches them and the tools before
         // them: the same in every request Hark makes. The one at the top
@@ -205,6 +229,9 @@ pub struct FirstCall {
     pub text: String,
     pub ms: u64,
     pub usage: Usage,
+    /// When the first event came, and the first block of the answer.
+    pub first_event: u64,
+    pub first_block: u64,
 }
 
 /// One client and one connection for many calls, as Hark keeps them while it
@@ -217,23 +244,54 @@ pub struct Session {
 
 impl Session {
     pub fn open() -> Result<Session, String> {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+        // Two threads of its own, so a screen can be sent ahead from one
+        // thread while another waits on the speech model.
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
         let (client, source) = client()?;
         Ok(Session { rt, client, source })
     }
 
-    pub fn first_call(&self, brain: &Brain, thinking_off: bool, said: &str, ctx: &Context) -> Result<FirstCall, String> {
-        // One call only: nothing follows to read the run's cache, and a later
-        // run of the same command would read all of this one's.
-        let params = request(brain, thinking_off, said, ctx, false);
+    /// Sends the screen ahead of the person's words (`max_tokens: 0`: read
+    /// and cached, not answered), so the call that follows reads it from
+    /// the cache. Its time, and the tokens it used.
+    pub fn prewarm(&self, brain: &Brain, thinking_off: bool, ctx: &Context) -> Result<(u64, Usage), String> {
+        let full = request(brain, thinking_off, "", ctx, false, true);
+        // The same request, but for the screen alone and with nothing to
+        // write: the tools, instructions and settings must match the real
+        // one's for its cache to be read.
+        let screen = BetaMessageParam::user(vec![BetaTextBlockParam::new(brain::screen_text(ctx)).cache_control(BetaCacheControlEphemeral::new())]);
+        let params = full.messages([screen]).max_tokens(0);
         self.rt.block_on(async {
             let t = Instant::now();
-            let reply = ask(&self.client, &params).await?;
+            let reply = self.client.beta().messages().create(&params).await.map_err(|e| e.to_string())?;
+            let u = &reply.usage;
+            let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
+            Ok((t.elapsed().as_millis() as u64, usage))
+        })
+    }
+
+    pub fn first_call(&self, brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, screen_cache: bool) -> Result<FirstCall, String> {
+        // One call only: nothing follows to read the run's cache, and a later
+        // run of the same command would read all of this one's.
+        let params = request(brain, thinking_off, said, ctx, false, screen_cache);
+        self.rt.block_on(async {
+            // Streamed, to see when Claude began to answer (the first event,
+            // once the prompt is read) and when its first block began.
+            let t = Instant::now();
+            let mut stream = self.client.beta().messages().create_stream(&params).accumulate().await.map_err(|e| e.to_string())?;
+            let (mut first_event, mut first_block) = (None, None);
+            while let Some(event) = stream.try_next().await.map_err(|e| e.to_string())? {
+                first_event.get_or_insert(t.elapsed().as_millis() as u64);
+                if matches!(event, BetaMessageStreamEvent::ContentBlockStart(_)) {
+                    first_block.get_or_insert(t.elapsed().as_millis() as u64);
+                }
+            }
+            let reply = stream.final_message().await.map_err(|e| e.to_string())?;
             let ms = t.elapsed().as_millis() as u64;
             let u = &reply.usage;
             let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
             let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
-            Ok(FirstCall { call, text: reply.text().trim().to_owned(), ms, usage })
+            Ok(FirstCall { call, text: reply.text().trim().to_owned(), ms, usage, first_event: first_event.unwrap_or(ms), first_block: first_block.unwrap_or(ms) })
         })
     }
 }

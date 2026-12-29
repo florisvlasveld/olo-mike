@@ -36,19 +36,23 @@ fn one() -> u32 {
 pub struct Contender {
     pub model: String,
     pub thinking_off: bool,
+    /// The screen is sent ahead and cached before the call
+    /// ([`Session::prewarm`](crate::claude::Session::prewarm)).
+    pub warm: bool,
 }
 
 impl Contender {
-    /// `claude-haiku-5-5`, or `claude-haiku-5-5/off` for no thinking.
+    /// `claude-haiku-5-5`, with `/off` for no thinking and `/warm` for the
+    /// screen sent ahead: `claude-haiku-5-5/off/warm`.
     pub fn parse(s: &str) -> Contender {
-        match s.strip_suffix("/off") {
-            Some(m) => Contender { model: m.to_owned(), thinking_off: true },
-            None => Contender { model: s.to_owned(), thinking_off: false },
-        }
+        let mut parts = s.split('/');
+        let model = parts.next().unwrap_or("").to_owned();
+        let rest: Vec<&str> = parts.collect();
+        Contender { model, thinking_off: rest.contains(&"off"), warm: rest.contains(&"warm") }
     }
 
     pub fn label(&self) -> String {
-        format!("{}{}", self.model, if self.thinking_off { " (no thinking)" } else { "" })
+        format!("{}{}{}", self.model, if self.thinking_off { " (no thinking)" } else { "" }, if self.warm { " warmed" } else { "" })
     }
 }
 
@@ -83,6 +87,14 @@ pub struct Result1 {
     pub cache_read: i64,
     pub cache_write: i64,
     pub cost: f64,
+    /// How long sending the screen ahead took, when it was.
+    pub warm_ms: u64,
+    /// Any words the reply had beside its tool call.
+    pub text: String,
+    /// When the first event came (Claude began to answer) and the first
+    /// block of its answer.
+    pub first_event: u64,
+    pub first_block: u64,
 }
 
 /// Whether `action` (as JSON) fits one of `expect`'s patterns.
@@ -125,9 +137,20 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                     return Ok(results);
                 }
                 let brain = Brain { model: c.model.clone(), effort: "low".into(), ..Brain::from_env() };
-                let r = match session.first_call(&brain, c.thinking_off, &case.said, &ctx) {
+                // Sent ahead and finished, as while the person still speaks.
+                let warmed = if c.warm { Some(session.prewarm(&brain, c.thinking_off, &ctx)) } else { None };
+                let (warm_ms, warm_cost) = match &warmed {
+                    Some(Ok((ms, usage))) => (*ms, cost(&c.model, usage)),
+                    Some(Err(e)) => {
+                        eprintln!("sending the screen ahead failed: {e}");
+                        (0, 0.0)
+                    }
+                    None => (0, 0.0),
+                };
+                spent += warm_cost;
+                let r = match session.first_call(&brain, c.thinking_off, &case.said, &ctx, c.warm) {
                     Ok(first) => {
-                        let money = cost(&c.model, &first.usage);
+                        let money = cost(&c.model, &first.usage) + warm_cost;
                         spent += money;
                         let (right, got) = match first.call {
                             Some(Ok(ToolCall::Act(action))) => {
@@ -150,6 +173,10 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                             cache_read: first.usage.cache_read,
                             cache_write: first.usage.cache_write,
                             cost: money,
+                            warm_ms,
+                            text: first.text.clone(),
+                            first_event: first.first_event,
+                            first_block: first.first_block,
                         }
                     }
                     Err(e) => Result1 {
@@ -163,7 +190,11 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                         output_tokens: 0,
                         cache_read: 0,
                         cache_write: 0,
-                        cost: 0.0,
+                        cost: warm_cost,
+                        warm_ms,
+                        text: String::new(),
+                        first_event: 0,
+                        first_block: 0,
                     },
                 };
                 report(&r);

@@ -16,7 +16,7 @@ ureq = { version = "3", features = ["json"] }
 # The model path with Claude: Anthropic's official SDK (public beta, async),
 # run on a small Tokio runtime of Hark's own.
 anthropic = "0.5"
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 # Speech to text on this computer: the C++ of transcribe.cpp (ggml),
 # built by its own build script with CMake, as Carbon has it. Metal (its
 # default feature) is for macOS only.

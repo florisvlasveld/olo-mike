@@ -21,6 +21,18 @@ pub struct Entry {
     pub error: Option<String>,
     /// Sound in, speech to text, reading the screen, deciding, acting.
     pub ms: Timings,
+    /// The model path's model, each of its calls' time to an answer, what
+    /// the model said at the end, and the tokens it read and wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub model_ms: Vec<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_said: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<crate::brain::Tokens>,
+    /// Everything, from the end of speech (or the text given) to the end.
+    pub ms_total: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
