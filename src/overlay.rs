@@ -76,6 +76,8 @@ pub enum Update {
     Ask {
         id: u64,
         question: String,
+        /// Yes or no answers it.
+        yes_or_no: bool,
     },
     AskGone,
     /// Where Hark is about to click or type, in the screen's points: an
@@ -110,7 +112,7 @@ impl Update {
             Update::SuggestionGone(id) => Line { suggestion: Some(Suggestion { id: *id, state: Some(Standing::Gone), ..Suggestion::default() }), ..Line::default() },
             Update::Answer(a) => Line { answer: Some(Some(a.clone())), ..Line::default() },
             Update::AnswerGone => Line { answer: Some(None), ..Line::default() },
-            Update::Ask { id, question } => Line { ask: Some(Some(Ask { id: *id, question: question.clone(), state: None })), ..Line::default() },
+            Update::Ask { id, question, yes_or_no } => Line { ask: Some(Some(Ask { id: *id, question: question.clone(), yes_or_no: *yes_or_no, state: None })), ..Line::default() },
             Update::AskGone => Line { ask: Some(None), ..Line::default() },
             Update::Highlight(r) => Line { highlight: Some(*r), ..Line::default() },
             Update::Budget(b) => Line { budget: Some(Some(*b)), ..Line::default() },
@@ -397,7 +399,7 @@ mod tests {
             (Update::SuggestionGone(7), r#"{"suggestion":{"id":7,"state":"gone"}}"#),
             (Update::Answer(Answer { text: "Last week: 1,204 installations.".into(), sources: vec![] }), r#"{"answer":{"text":"Last week: 1,204 installations."}}"#),
             (Update::AnswerGone, r#"{"answer":null}"#),
-            (Update::Ask { id: 9, question: "Which of the two mails?".into() }, r#"{"ask":{"id":9,"question":"Which of the two mails?"}}"#),
+            (Update::Ask { id: 9, question: "Which of the two mails?".into(), yes_or_no: false }, r#"{"ask":{"id":9,"question":"Which of the two mails?"}}"#),
             (Update::AskGone, r#"{"ask":null}"#),
             (Update::Highlight(Rect { x: 120.0, y: 340.0, w: 200.0, h: 28.0 }), r#"{"highlight":{"x":120.0,"y":340.0,"w":200.0,"h":28.0}}"#),
             (Update::Budget(Budget { spent_today: 0.82, day: 1.0 }), r#"{"budget":{"spent_today":0.82,"day":1.0}}"#),

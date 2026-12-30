@@ -270,6 +270,17 @@ Six recordings of synthetic voices only rule out the worst. How often a
 name is heard when nobody said it wasn't tried (“also” or Dutch “al” for
 Alto).
 
+On 30 December 2026, 40 more, recorded and written down the same way:
+
+| Right | Names |
+| --- | --- |
+| 6 of 6 | Abacus, Apollo, Bingo, Bravo, Butler, Domino, Falcon, Jarvis, Marco, Monaco, Pluto, Tempo, Wilco |
+| 5 of 6 | Ariel, Calypso, Ditto, Lingo, Mercury, Oracle, Piccolo, Polo, Radar, Rotor, Solo |
+| 4 of 6 | Banjo, Bolero, Compass, Delphi, Kayak, Motto, Relay, Tandem, Tango, Tremolo |
+| 3 of 6 or fewer | Cello, Valet, Genie, Herald, Sayso, Volo (heard as “Follow”) |
+
+Alto was right in 6 of 6 again and Hark in 4 of 6 (Arc, Park).
+
 ## The name, early
 
 On 30 December 2026: how much of a sentence must Hark hear to know that it

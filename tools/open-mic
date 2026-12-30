@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -270,18 +271,33 @@ class Scene:
                 if not self.came.wait(max(0.0, end - time.monotonic())) and time.monotonic() >= end:
                     return None
 
+    def settle(self, quiet=0.4):
+        """Until the last lines of what went before have come."""
+        while True:
+            with self.came:
+                last = self.lines[-1][0] if self.lines else 0
+            left = last + quiet - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(left)
+
     def check(self, what, ok):
         self.checks.append((what, bool(ok)))
         return ok
 
     def takes(self, what, clip, pattern, within=12):
+        with self.came:
+            before = len(self.lines)
         said = self.play(clip)
         got = self.wait(pattern, within)
-        self.check(what, got)
+        with self.came:
+            instead = [l for _, l in self.lines[before:] if re.match("heard|done|failed|said|\\?", l)]
+        self.check(what + ("" if got else f" (but: {instead})"), got)
         return got and got[0] - said
 
     def ignores(self, what, clip, quiet=1.6):
         """Says a clip that must change nothing."""
+        self.settle()
         with self.came:
             before = len(self.lines)
         self.play(clip)
@@ -518,6 +534,70 @@ def vocabulary(clips, args):
     return s
 
 
+def window(clips, args):
+    """Steered by its window: the key held and tapped, words typed, a job."""
+    # (Not a dry run, which starts no job: it scrolls on the screen.)
+    s = Scene("window", clips, args, "--window", dry=False)
+    path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hark" / f"listen-{args.screen}.sock"
+    to = socket.socket(socket.AF_UNIX)
+
+    def wish(*wishes):
+        to.sendall("".join(json.dumps(w) + "\n" for w in wishes).encode())
+
+    def listening():
+        # Hark leaves out the first 150 ms, in which its tone sounds.
+        heard = s.wait(r'"state":"listening"')
+        time.sleep(0.25)
+        return heard
+
+    def hear():
+        for line in to.makefile():
+            with s.came:
+                s.lines.append((time.monotonic(), "window " + line.strip()))
+                s.came.notify_all()
+
+    did = r'^window .*"did":.*"said":"Scroll down'
+    try:
+        s.until(path.exists, "Hark's socket")
+        to.connect(str(path))
+        threading.Thread(target=hear, daemon=True).start()
+        s.check("a window is told Hark is ready", s.wait(r'"ready":.*"ends_by_itself":true'))
+        wish({"key": True})
+        listening()
+        s.play("scroll")
+        time.sleep(0.2)
+        wish({"key": False})
+        s.check("the key held, “Scroll down.”", s.wait(did))
+        time.sleep(0.5)
+        wish({"key": True}, {"key": False})
+        listening()
+        s.takes("a tap, and it ends by itself", "scroll", did)
+        time.sleep(0.5)
+        subprocess.run([str(args.hark), "press", "--screen", args.screen], check=True)
+        s.check("`hark press` is a tap", s.wait(r'"state":"listening"'))
+        wish("cancel")
+        s.check("Never Mind ends it", s.wait(r'"state":"idle"'))
+        s.ignores("and nothing said then counts", "scroll")
+        wish({"say": "scroll down"})
+        s.check("words typed", s.wait(r'"did":.*"said":"scroll down"'))
+        wish({"say": "find a quote about patience"})
+        job = s.wait(r'"job":.*"id":(\d+)')
+        s.check("a job shows", job)
+        wish({"stop": int(re.search(r'"id":(\d+)', job[1])[1])})
+        s.check("its Stop stops it", s.wait(r'"did":.*Stopped'))
+        wish({"listen_to": "name"})
+        s.check("it listens for its name", s.wait(r'"listens_to":"name"'))
+        time.sleep(1)  # (The microphone is only now being linked.)
+        s.takes("“Hark, scroll down.”", "hark-scroll", r'"did":.*[Ss]croll down')
+        s.ignores("others talking", "park")
+        s.hark.stdin.close()
+        s.check("the window gone, Hark ends", s.hark.wait(10) == 0 and not path.exists())
+    finally:
+        to.close()
+        s.end()
+    return s
+
+
 def cost(clips, args):
     """What listening costs: processor time over 20 s, four Harks side by side."""
     cases = {
@@ -565,7 +645,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Hark misses words, so three.
-SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary}
+SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds hark-overlay, Hark's overlay, inside a checkout of an Olo release
-# with Olo's own toolchain, cargo settings and lock file, as Carbon's
-# tools/build does. (A separate Cargo project would get none of them: Olo's
+# Builds hark-overlay, Hark's overlay, and hark-window, its window, inside
+# a checkout of an Olo release with Olo's own toolchain, cargo settings and
+# lock file, as Carbon's tools/build does. (A separate Cargo project would get none of them: Olo's
 # root Cargo.toml swaps in its own copies of a dozen crates and unifies
 # features across its workspace.)
 #
@@ -23,11 +23,11 @@
 #   3. Runs `cargo build -p hark-overlay --release` (Hark is built and
 #      measured in release only), then the tests with --test and clippy
 #      with --clippy.
-#   4. Links the program beside Hark's own, target/release/hark-overlay,
-#      where Hark looks for it.
+#   4. Links both programs beside Hark's own, in target/release, where
+#      Hark looks for its overlay and the window for Hark.
 #
 # CARGO_BUILD_JOBS says how many compilers run at once (6 unless set).
-# Its last line names the program it built.
+# Its last lines name the programs it built.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -90,9 +90,11 @@ if [ "$CLIPPY" = 1 ]; then
     # that aren't ours to mend.)
     cargo clippy -p hark-overlay --release --no-deps --all-targets -- -D warnings
 fi
-BIN=${CARGO_TARGET_DIR:-$TREE/target}/release/hark-overlay
-# (A hard link: no second copy on a tight disk. Built again, the program
-# is a new file, so the link is made again each time.)
+OUT=${CARGO_TARGET_DIR:-$TREE/target}/release
+# (Hard links: no second copy on a tight disk. Built again, a program is
+# a new file, so the links are made again each time.)
 mkdir -p "$REPO/target/release"
-ln -f "$BIN" "$REPO/target/release/hark-overlay" 2> /dev/null || cp "$BIN" "$REPO/target/release/hark-overlay"
-echo "$BIN"
+for program in hark-overlay hark-window; do
+    ln -f "$OUT/$program" "$REPO/target/release/$program" 2> /dev/null || cp "$OUT/$program" "$REPO/target/release/$program"
+    echo "$OUT/$program"
+done

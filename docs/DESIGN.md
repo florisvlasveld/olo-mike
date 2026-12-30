@@ -336,6 +336,40 @@ written anywhere but the journal.
   question, for at most 8 s. It stays open only when the person chooses
   that ([When Hark listens](#when-hark-listens)).
 
+### The window
+
+Hark is used from a window, `hark-window` (`overlay/src/window/`), with no
+terminal. It is a program of its own, built with Olo's kit beside the
+overlay, and it runs Hark as `hark listen --window` on the Agent Screen,
+which it starts when it isn't running. Hark quits when its input ends, so
+it never outlives the window's program.
+
+- **What it shows:** what Hark listens to (the shortcut, its name,
+  anything), what it hears and does now, its question with Yes and No, its
+  suggestions and jobs, and a list of what was said and what came of it,
+  with the time and the cost. Beside it, from 820 points wide, the Agent
+  Screen, live (Agent Screens' own `ScreenPane`, with Take Control). The
+  list lives in memory only; the journal keeps what `[privacy]` says.
+- **The shortcut:** ⌥Space, because it is free in Olo's Mac keyboard
+  profile and one hand reaches it. The window takes it from app_server
+  (`GrabKeys`), which tells it when the key goes down and comes up. Held
+  for 350 ms or longer, the command ends when it comes up; tapped, it ends
+  by itself, or at the next tap. Another one is recorded in Hark Settings,
+  which turns down one that is taken. In the BeOS profile ⌥Space is the
+  Palette's, and the window says so.
+- **The microphone key** can't be Hark's: app_server mutes the microphone
+  with it before any program sees it. Fn with it is F5, which can.
+- **Closed, it stays,** with an icon in Deskbar, because the shortcut has
+  to work from any app. Quit ends Hark too.
+- **Full screen** shows Hark's screen on the whole of the person's. Both
+  are Olo desktops, so a frame in orange stays round it, and a strip above
+  it says “Hark’s screen, not yours”, what Hark does, and has Talk, Take
+  Control and Exit Full Screen. Escape leaves, unless the person has taken
+  control: then it is the screen's.
+- **New settings** are read when Hark starts, so the window starts it again
+  after a change, once nothing is going on. The shortcut and what it
+  listens to change at once.
+
 ### Longer tasks, stopping and steering
 
 - **Limits:** the operator gets 20 tool calls a command (8 cut off five of
@@ -412,7 +446,7 @@ settings` prints the ones in effect and where each came from.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Hark”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Hark”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
@@ -550,8 +584,40 @@ The overlay writes back, on the same connection:
   falls under the bar, the bar moves to the foot of the screen before
   Hark clicks, and stays there until 3 s after the last such outline.
 
+### The window's protocol
+
+`hark listen --window` listens on `$XDG_RUNTIME_DIR/hark/listen-SCREEN.sock`.
+Any number of windows connect; each gets the overlay's lines, except the
+outlines, and these of its own (`overlay/src/wire.rs`, which Hark includes,
+so both read the same). The first line a window gets says Hark is ready.
+
+```json
+{"ready": {"screen": "hark", "name": "Hark", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
+{"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
+{"notice": "…"}
+```
+
+A window writes what the person wants:
+
+```json
+{"key": true}
+{"key": false}
+{"say": "open Tracker"}
+"cancel"
+{"listen_to": "name"}
+{"accept": 7}
+{"another": 7}
+{"reject": 7}
+{"stop": 3}
+```
+
+`hark press` sends a tap, for a shortcut kept elsewhere.
+
 ## Open questions
 
+- Whether the bar of the overlay should also show on the person's own
+  screen while Hark's window is closed: now only the sounds tell that it
+  heard the shortcut.
 - Whether requests with several steps ("move the report to Invoices and
   open it") need a bigger model than one-step commands, where Haiku 5.5
   without thinking does as well as Opus.

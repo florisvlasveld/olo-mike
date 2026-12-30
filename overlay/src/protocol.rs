@@ -181,6 +181,9 @@ pub struct Ask {
     pub id: u64,
     #[serde(default)]
     pub question: String,
+    /// Yes or no answers it (Hark's window has a button for each).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yes_or_no: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Standing>,
 }

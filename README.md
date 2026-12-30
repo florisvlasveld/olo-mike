@@ -11,7 +11,36 @@ Hark isn't part of Olo, and Olo's authors don't make it.
 [docs/DESIGN.md](docs/DESIGN.md) says how it works and why;
 [docs/MEASURED.md](docs/MEASURED.md) has the timings.
 
-## Try it
+## The window
+
+Build Hark (Rust, CMake and a C++ compiler; the toolchain in
+`rust-toolchain.toml`) and its window, then put it among your applications:
+
+```sh
+cargo build --release
+tools/build-overlay                  # the window and the overlay; checks Olo out in work/
+target/release/hark-window --install
+```
+
+From then on, open Hark from Deskbar or the palette. It starts the Agent
+Screen it acts on and shows it live beside what you said and what came of
+it. Tap ⌥Space (Option and Space) and speak, or hold it while you speak; it
+works from any app, also while the window is closed. You can type a command
+as well. At the top you choose what Hark listens to: the shortcut, its
+name, or anything.
+
+- **Another shortcut:** File ▸ Hark Settings…, Record…, and press it. The
+  microphone key of an Apple keyboard (F5) mutes the microphone in Olo
+  before any app sees it, so Hark can't have it. With Fn it is F5, which
+  Hark can have.
+- **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Hark's screen on
+  the whole of yours, in an orange frame with a strip above it, so you
+  can't take it for your own. Escape goes back. Take Control sends your
+  pointer and keys to it.
+- **Closing the window** leaves Hark running, with an icon in Deskbar that
+  opens it again. Quit (⌘Q) ends it.
+
+## In a terminal
 
 Hark drives an Agent Screen, never your own screen. Start one and watch it
 in Agent Screens:
@@ -20,13 +49,6 @@ in Agent Screens:
 olo-screen start hark
 olo-screen run hark olo-styled-edit
 olo-screen watch hark
-```
-
-Build Hark (Rust, CMake and a C++ compiler; the toolchain in
-`rust-toolchain.toml`):
-
-```sh
-cargo build --release
 ```
 
 Then speak to it. Press Enter, say a command, press Enter again:
@@ -198,7 +220,9 @@ chosen and measured.
 
 Hark reads `~/.config/hark/settings.toml`, or `settings.toml` in
 `$HARK_CONFIG_HOME/hark` or `$XDG_CONFIG_HOME/hark` when one of them is set.
-Every setting has a default, so the file holds only what you change:
+Every setting has a default, so the file holds only what you change. The
+window's settings and `hark settings set NAME VALUE` change one line of it
+and leave the rest, your comments too:
 
 ```toml
 [models]
@@ -207,6 +231,7 @@ worker = "claude-sonnet-5-6"
 worker_effort = "medium"
 
 [listen]
+key = "Alt+Space"  # the window's shortcut; "" for none
 mode = "auto"    # commands end by themselves, as with --auto
 to = "key"       # or "name" or "anything", as with --to
 name = "Hark"    # what it answers to, one to three words
@@ -277,9 +302,10 @@ cargo test --release
 tools/make-speech        # the spoken commands in tests/speech, again
 tools/make-pauses        # the ones with pauses, in tests/speech/pauses
 target/release/hark bench tests/speech/*.wav
-tools/open-mic           # an open microphone, end to end, in a sound system of its own
+tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
+tools/build-overlay --test --clippy  # the overlay and the window
 tools/try-jobs           # jobs, their limits and “undo that”, on an Agent Screen
 ```
 
-The last two put a stand-in in Claude's place, so they cost nothing. Each
+`open-mic` and `try-jobs` put a stand-in in Claude's place, so they cost nothing. Each
 says at its top which Agent Screens it needs.

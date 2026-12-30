@@ -92,6 +92,9 @@ pub struct Listen {
     pub to: ListenTo,
     /// The name Hark answers to.
     pub name: String,
+    /// The shortcut that starts a command from anywhere, as Olo writes one
+    /// (`Alt+Space`, `F5`); empty for none. Hark's window takes it.
+    pub key: String,
     /// `enter`: Enter starts a command and Enter ends it. `auto`: Hark
     /// hears when it has ended, the way `end` says.
     pub mode: ListenMode,
@@ -255,6 +258,7 @@ impl Default for Settings {
             listen: Listen {
                 to: ListenTo::Key,
                 name: "Hark".into(),
+                key: "Alt+Space".into(),
                 mode: ListenMode::Enter,
                 end: "sava:0.5:1200".into(),
                 microphone: "default".into(),
@@ -540,6 +544,13 @@ fn spoken_name(s: &str) -> Result<(), String> {
     }
 }
 
+/// Keys with a `+` between them, or none. Which ones Olo can give is for
+/// Olo to say, when the window asks for them.
+fn shortcut(s: &str) -> Result<(), String> {
+    let keys = s.split('+').all(|k| !k.is_empty() && k.chars().all(char::is_alphanumeric));
+    if s.is_empty() || keys { Ok(()) } else { Err(format!("“{s}” isn't a shortcut, such as Alt+Space or F5")) }
+}
+
 fn model(s: &str) -> Result<(), String> {
     if s.is_empty() || s.contains(char::is_whitespace) { Err(format!("“{s}” isn't a model's name, such as claude-haiku-5-5")) } else { Ok(()) }
 }
@@ -655,6 +666,75 @@ impl Settings {
         s
     }
 
+    /// `text` (the settings file) with setting `name` set to `value`, as an
+    /// environment variable would write it; the rest of the file, its
+    /// comments too, stays as it is. An error when the value isn't one, or
+    /// the file has it in a way only a person can change.
+    pub fn changed(text: &str, name: &str, value: &str) -> Result<String, String> {
+        let mut scratch = Settings::default();
+        let value = {
+            let mut slots = scratch.slots();
+            let (.., slot) = slots.iter_mut().find(|(n, ..)| *n == name).ok_or_else(|| format!("there is no setting {name}{}", suggest(name, Settings::default().slots().iter().map(|(n, ..)| (*n).to_owned()))))?;
+            slot.set_env(value)?;
+            slot.text()
+        };
+        let read = |text: &str| Settings::read(Some(text), Path::new(""), &|_| None);
+        let (group, key) = name.rsplit_once('.').ok_or("a setting is GROUP.NAME")?;
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        let line = format!("{key} = {value}");
+        match read(text).source(name) {
+            Source::File(at) => {
+                let old = &lines[at - 1];
+                // What follows the value on its line, a comment, stays.
+                let comment = old.rfind(" #").filter(|i| !old[*i..].contains('"')).map_or("", |i| old[i..].trim_start());
+                lines[at - 1] = if comment.is_empty() { line } else { format!("{line} {comment}") };
+            }
+            _ => match lines.iter().position(|l| l.trim() == format!("[{group}]")) {
+                Some(header) => lines.insert(header + 1, line),
+                None => {
+                    if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                        lines.push(String::new());
+                    }
+                    lines.extend([format!("[{group}]"), line]);
+                }
+            },
+        }
+        let new = lines.join("\n") + "\n";
+        // Read again, it must say this and nothing else must have moved.
+        let (mut was, mut is) = (read(text), read(&new));
+        let values = |s: &mut Settings| s.slots().into_iter().map(|(n, _, slot)| (n, slot.text())).collect::<Vec<_>>();
+        let changed: Vec<_> = values(&mut was).into_iter().zip(values(&mut is)).filter(|((n, a), (_, b))| a != b || *n == name).map(|(_, b)| b).collect();
+        if changed == [(name, value)] && is.problems.len() <= was.problems.len() { Ok(new) } else { Err(format!("{name} can't be changed for you in this file; change it by hand")) }
+    }
+
+    /// Every setting of the plain groups by its name, as JSON.
+    pub fn json(mut self) -> String {
+        // (What a value is in TOML it is in JSON, for the kinds there are.)
+        let all: Vec<String> = self.slots().into_iter().map(|(name, _, slot)| format!("{}: {}", quote(name), slot.text())).collect();
+        format!("{{{}}}", all.join(", "))
+    }
+
+    /// Sets `name` to `value` in the person's settings file.
+    pub fn set(name: &str, value: &str) -> Result<(), String> {
+        let file = std::fs::canonicalize(file()).unwrap_or_else(|_| file());
+        let told = |e: std::io::Error| format!("{}: {e}", file.display());
+        let text = match std::fs::read_to_string(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            text => text.map_err(told)?,
+        };
+        let new = Settings::changed(&text, name, value)?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(told)?;
+        }
+        // Whole or not at all: written beside it, then put in its place.
+        let beside = file.with_extension(format!("toml.{}", std::process::id()));
+        std::fs::write(&beside, new).map_err(told)?;
+        if let Ok(m) = std::fs::metadata(&file) {
+            let _ = std::fs::set_permissions(&beside, m.permissions());
+        }
+        std::fs::rename(&beside, &file).map_err(told)
+    }
+
     /// Where `name`'s value came from.
     pub fn source(&self, name: &str) -> Source {
         self.from.get(name).copied().unwrap_or(Source::Default)
@@ -667,6 +747,7 @@ impl Settings {
         vec![
             ("listen.to", None, Slot::One(&mut l.to)),
             ("listen.name", None, Slot::Text(&mut l.name, spoken_name)),
+            ("listen.key", None, Slot::Text(&mut l.key, shortcut)),
             ("listen.mode", None, Slot::One(&mut l.mode)),
             ("listen.end", None, Slot::Text(&mut l.end, end_way)),
             ("listen.microphone", None, Slot::Text(&mut l.microphone, not_empty)),
@@ -1149,6 +1230,24 @@ mod tests {
         }
         let s = read("[listen]\nto = \"everyone\"\n");
         assert_eq!((s.listen.to, s.problems.len()), (ListenTo::Key, 1));
+    }
+
+    /// The window changes a setting: the person's comments, their other
+    /// settings and their servers stay as they wrote them.
+    #[test]
+    fn a_setting_changed_leaves_the_rest_of_the_file() {
+        let text = "# Mine.\n[listen]\nname = \"Robin\" # as at home\n\n[mcp.servers.vea]\nurl = \"http://127.0.0.1:1/mcp\"\n";
+        let set = |t: &str, n: &str, v: &str| Settings::changed(t, n, v);
+        assert_eq!(set(text, "listen.name", "Miss Robin").unwrap(), text.replace("\"Robin\"", "\"Miss Robin\""));
+        assert_eq!(set(text, "listen.key", "F5").unwrap(), text.replace("[listen]\n", "[listen]\nkey = \"F5\"\n"));
+        assert_eq!(set(text, "listen.key", "").unwrap(), text.replace("[listen]\n", "[listen]\nkey = \"\"\n"));
+        assert_eq!(set(text, "budget.day", "5").unwrap(), format!("{text}\n[budget]\nday = 5.0\n"));
+        assert_eq!(set("", "feedback.sounds", "off").unwrap(), "[feedback]\nsounds = false\n");
+        for (name, wrong) in [("listen.to", "everyone"), ("listen.mood", "x"), ("budget.day", "lots"), ("listen.key", "Alt + Space")] {
+            assert!(set(text, name, wrong).is_err(), "{name} {wrong}");
+        }
+        // A list over several lines is the person's to change.
+        assert!(set("[listen]\nvocabulary = [\n  \"Olo\",\n]\n", "listen.vocabulary", "Hark").is_err());
     }
 
     /// A person sets the model in the file and later runs Hark with

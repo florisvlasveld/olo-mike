@@ -13,7 +13,17 @@ license.workspace = true
 name = "hark-overlay"
 path = "src/main.rs"
 
+# Hark's window (src/window/): in this package, so that both programs read
+# the same protocol and are built in one go.
+[[bin]]
+name = "hark-window"
+path = "src/window/main.rs"
+
 [dependencies]
+olo-deskbar-item = { path = "../../crates/deskbar-item" }
 olo-kit.workspace = true
+olo-protocol.workspace = true
+olo-screen-pane.workspace = true
+olo-xdg.workspace = true
 serde.workspace = true
 serde_json.workspace = true

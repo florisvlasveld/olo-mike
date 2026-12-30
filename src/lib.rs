@@ -38,4 +38,5 @@ pub mod screen;
 pub mod settings;
 pub mod sound;
 pub mod undo;
+pub mod window;
 pub mod worker;
