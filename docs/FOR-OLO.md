@@ -99,3 +99,31 @@ past the old size (`in_sight`) and `--crop` cuts at the wrong place. Mike
 sets the variable itself and writes the new size in the screen's file. A
 command of Olo's own would be better, such as `olo-screen size NAME WxH
 [--scale N]`.
+
+**No history for an Agent Screen, for who wants none.** Written on 30
+December 2026, to be pasted as an issue of its own:
+
+> **Let people turn an Agent Screen's history off**
+>
+> Olo keeps a history of each Agent Screen: what the agent did, with
+> pictures of what was on the screen. Preferences ▸ AI sets how long (30
+> days unless changed) and how much (512 MB a screen), but a day is the
+> shortest, and there is no way to keep nothing.
+>
+> An agent often has private things open: mail, a bank's page, a chat. An
+> app that an agent is told to stay out of is in the pictures too when it
+> is open there. Someone who wants none of that kept can only clear it by
+> hand afterwards, with `olo-screen stop NAME` and `olo-screen history NAME
+> --clear`.
+>
+> What would help, the first most of all:
+>
+> - **Off** as a choice beside the days in Preferences ▸ AI, under Agent
+>   Screens. Nothing is recorded from then on, and Olo asks whether to
+>   delete what is there.
+> - **For one screen:** `olo-screen start NAME --no-history`, so that a
+>   program that uses a screen of its own can offer the choice in its own
+>   settings. I'd use it in [Mike](https://github.com/florisvlasveld/olo-mike).
+>
+> The window that shows the screen could say “History is off” where the
+> history would be, so that nobody takes it for a fault.

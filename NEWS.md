@@ -1,6 +1,8 @@
 # What changed
 
-## Choose Mike's voice
+## Ten languages, a voice you choose, and a yes before Return sends
+
+### Choose Mike's voice
 
 - Mike has a new voice in English: an American man's, and brisker than before.
 - Choose another in Mike Settings ▸ Speaking. There are thirty in seven
@@ -12,7 +14,7 @@
 - Mike fetches a voice you choose by itself (63 MB). Until it is there, one you
   already have speaks.
 
-## Mike speaks ten languages
+### Mike speaks ten languages
 
 - The commands that need no model now work in German, French, Spanish, Italian,
   Portuguese, Chinese, Japanese and Korean too, besides English and Dutch: “Speichere
@@ -30,7 +32,7 @@
 - “Open another file” no longer makes a new document.
 - “Open meal room” opens Mailroom: two words may sound like one app.
 
-## Mike asks before Return sends, and shows you where things are
+### Mike asks before Return sends, and shows you where things are
 
 - Mike asks before it presses Return where that may send a message or press a
   button such as Pay. It also asks before Share, Comment, Confirm and
