@@ -5,6 +5,10 @@
 - Mike asks before it presses Return where that may send a message or press a
   button such as Pay. It also asks before Share, Comment, Confirm and
   Transfer.
+- What Mike asks about it now also knows in German, French, Spanish, Italian,
+  Portuguese, Chinese, Japanese and Korean: “Papierkorb leeren” and “送信” wait
+  for your yes as Send does. The commands that need no model are still in
+  English and Dutch only.
 - Ask “Where is Export?” and Mike puts a mark round it, and does nothing else.
   The mark leads you through the menus. Say “got it” to take it away.
 - Tell Mike once what it should always keep to, such as “Use Mailroom for

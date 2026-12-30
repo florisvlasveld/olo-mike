@@ -20,75 +20,132 @@ use crate::settings::Guarded;
 
 /// Words that make an action one to confirm, wherever they stand: what it
 /// does can't be undone, or it reaches other people. By what they do, as
-/// `act.ask_before` names it.
+/// `act.ask_before` names it, in the languages Mike knows: an app's labels
+/// are in Olo's language, a page's in its own, so all count at once. How a
+/// word is found in a label depends on its script ([`says`]).
+///
+/// `examples/labels.rs` compares this with Olo's own translations. Where a
+/// language has one word for Delete and for Clear (löschen, borrar), Mike asks
+/// about clearing a filter too. Where Revert is also Undo or Restore (元に戻す,
+/// 되돌리기, ripristina, 还原) it is not here: Olo's own menus are judged by the
+/// command's id as well, which is English in every language.
+#[rustfmt::skip]
 const WORDS: &[(Guarded, &[&str])] = &[
-    (Guarded::Send, &["send", "submit", "publish", "verstuur", "versturen", "verzend", "verzenden", "stuur", "sturen", "publiceer", "publiceren"]),
+    (
+        Guarded::Send,
+        &[
+            "send", "submit", "publish", // English
+            "verstuur", "versturen", "verzend", "verzenden", "stuur", "sturen", "publiceer", "publiceren", "indienen", // Dutch
+            "senden", "absenden", "abschicken", "veröffentlichen", "einreichen", // German
+            "envoyer", "publier", "soumettre", // French
+            "enviar", "publicar", "postar", // Spanish, Portuguese
+            "invia", "inviare", "pubblica", "pubblicare", // Italian
+            "发送", "傳送", "发布", "發佈", "發布", "发表", "發表", "提交", "寄出", "送信", "送出", "投稿する", // Chinese, Japanese
+            "보내기", "전송", "게시", "제출", // Korean
+        ],
+    ),
     (
         Guarded::Delete,
         &[
-            "delete",
-            "remove",
-            "erase",
-            "trash",
-            "discard",
-            "empty",
-            "revert",
-            "uninstall",
-            "overwrite",
-            "forget",
-            "wipe",
-            "destroy",
-            "verwijder",
-            "verwijderen",
-            "wis",
-            "wissen",
-            "prullenbak",
-            "leegmaken",
-            "weggooien",
-            "overschrijven",
-            "formatteren",
-            "vergeet",
-            "vergeten",
+            "delete", "remove", "erase", "trash", "discard", "empty", "revert", "uninstall", "overwrite", "forget", "wipe", "destroy", // English
+            "verwijder", "verwijderen", "wis", "wissen", "prullenbak", "leegmaken", "weggooien", "terugdraaien", "verwerpen", "overschrijven", "formatteren", "vergeet", "vergeten", // Dutch
+            "löschen", "entfernen", "papierkorb", "leeren", "verwerfen", "deinstallieren", "überschreiben", "vergessen", "vernichten", // German
+            "supprimer", "effacer", "retirer", "corbeille", "vider", "abandonner", "désinstaller", "écraser", "oublier", "détruire", // French
+            "eliminar", "borrar", "quitar", "papelera", "vaciar", "descartar", "desinstalar", "sobrescribir", "sobreescribir", "olvidar", "destruir", "revertir", // Spanish
+            "excluir", "apagar", "deletar", "remover", "lixeira", "esvaziar", "sobrescrever", "reverter", "esquecer", // Portuguese
+            "elimina", "eliminare", "rimuovi", "rimuovere", "cancella", "cancellare", "cestino", "svuota", "scarta", "disinstalla", "sovrascrivi", "dimentica", "distruggi", // Italian
+            "删除", "刪除", "移除", "废纸篓", "廢紙簍", "垃圾桶", "回收站", "清空", "清倒", "抹掉", "丢弃", "捨棄", "放弃更改", "卸载", "解除安裝", "覆盖", "覆蓋", "忘记", "忘記", // Chinese
+            "削除", "取り除", "登録を解除", "ゴミ箱", "空にする", "消去", "破棄", "上書き", "アンインストール", // Japanese
+            "삭제", "제거", "휴지통", "비우기", "지우기", "버리기", "덮어쓰기", // Korean
         ],
     ),
-    (Guarded::Pay, &["purchase", "buy", "pay", "checkout", "betaal", "betalen", "koop", "kopen", "bestel", "bestellen", "afrekenen"]),
-    (Guarded::SignOut, &["logout", "signout", "afmelden", "uitloggen"]),
+    (
+        Guarded::Pay,
+        &[
+            "purchase", "buy", "pay", "checkout", // English
+            "betaal", "betalen", "koop", "kopen", "bestel", "bestellen", "afrekenen", // Dutch, German
+            "bezahlen", "zahlen", "kaufen", "überweisen", // German
+            "payer", "acheter", "pagar", "comprar", "paga", "acquista", "acquistare", "compra", // French, Spanish, Portuguese, Italian
+            "支付", "付款", "购买", "購買", "结账", "結帳", "下单", "下單", "转账", "轉帳", "汇款", "匯款", // Chinese
+            "支払う", "支払いをする", "購入する", "注文する", "注文を確定", "振り込む", "送金", // Japanese
+            "결제", "구매", "주문하기", "이체", "송금", // Korean
+        ],
+    ),
+    (
+        Guarded::SignOut,
+        &[
+            "logout", "signout", "afmelden", "uitloggen", "abmelden", "ausloggen", "déconnexion", "disconnettiti", //
+            "退出登录", "退出登入", "登出", "サインアウト", "ログアウト", "로그아웃",
+        ],
+    ),
 ];
 /// Words that do it together.
+#[rustfmt::skip]
 const PHRASES: &[(Guarded, &[&str])] = &[
-    (Guarded::Delete, &["dont save", "do not save", "format disk", "format drive", "niet opslaan", "niet bewaren"]),
-    (Guarded::Pay, &["check out", "place order"]),
-    (Guarded::SignOut, &["sign out", "log out", "log off", "log uit", "meld af"]),
+    (
+        Guarded::Delete,
+        &[
+            "dont save", "do not save", "format disk", "format drive", "niet opslaan", "niet bewaren", "opgeslagen versie terugzetten", //
+            "nicht sichern", "nicht speichern", "ne pas enregistrer", "revenir à la version enregistrée", "rétablir létat", "no guardar", "volver a lo guardado", //
+            "não salvar", "non salvare", "versione salvata", "不保存", "不要儲存", "不儲存", "已保存版本", "已儲存版本", "保存しない", "版に戻す", "저장 안 함", "저장하지 않음", "저장하지 않고", "저장된 버전",
+        ],
+    ),
+    (Guarded::Pay, &["check out", "place order", "realizar pedido", "tramitar pedido", "fazer pedido", "finalizar compra", "effettuare il bonifico", "effectuer le virement", "passer commande", "passer la commande"]),
+    (
+        Guarded::SignOut,
+        &["sign out", "log out", "log off", "log uit", "meld af", "se déconnecter", "cerrar sesión", "sair da conta", "encerrar sessão", "esci dallaccount", "termina sessione"],
+    ),
 ];
 /// Words that do it as the first word, where they are the verb: “Order”
 /// and “Post Reply”, but not “Sort Order” or “Post-processing”.
-const FIRST: &[(Guarded, &[&str])] = &[(Guarded::Pay, &["order"]), (Guarded::Send, &["post"])];
+const FIRST: &[(Guarded, &[&str])] = &[(Guarded::Pay, &["order", "commander"]), (Guarded::Send, &["post"])];
 /// Words that do it as the whole name: DriveSetup's “Format…”, not
 /// “Format Cells…”.
-const ALONE: &[(Guarded, &[&str])] = &[(Guarded::Delete, &["format", "initialize", "initialise"])];
+const ALONE: &[(Guarded, &[&str])] =
+    &[(Guarded::Delete, &["format", "initialize", "initialise", "formatieren", "initialisieren", "formater", "initialiser", "formatear", "inicializar", "formatar", "formatta", "inizializza", "格式化", "初期化", "フォーマット", "포맷"])];
 /// Words that do it as the first word of what is pressed, a button or a
-/// menu command that doesn't ask for more first (“Share…”). They aren't
+/// menu command that doesn't ask for more first (“Share…”), or as the last,
+/// where Dutch and German have the verb (“Beitrag teilen”). They aren't
 /// judged in a field's name: filling in “Comment” or “Confirm password”
-/// does nothing yet.
+/// does nothing yet. (Korean's word for Confirm, 확인, is on every OK, and
+/// French's for Transfer forwards a mail: neither is here.)
 const PRESSED: &[(Guarded, &[&str])] = &[
-    (Guarded::Send, &["share", "deel", "delen", "plaatsen"]),
-    (Guarded::Pay, &["confirm", "transfer", "bevestig", "bevestigen", "overmaken", "overboeken"]),
+    (Guarded::Send, &["share", "deel", "delen", "plaatsen", "teilen", "partager", "compartir", "compartilhar", "condividi", "共享", "分享", "共有", "シェア", "공유"]),
+    (
+        Guarded::Pay,
+        &["confirm", "transfer", "bevestig", "bevestigen", "overmaken", "overboeken", "bestätigen", "confirmer", "confirmar", "confirma", "confirme", "transferir", "conferma", "trasferisci", "确认", "確認"],
+    ),
 ];
 /// The same for a button only: in a menu, “Comment” is an editor's.
-const BUTTON: &[(Guarded, &[&str])] = &[(Guarded::Send, &["comment", "reageer", "reageren"])];
+const BUTTON: &[(Guarded, &[&str])] = &[(Guarded::Send, &["comment", "reageer", "reageren", "kommentieren", "commenter", "comentar", "commenta", "评论", "評論", "留言", "コメント", "コメントする", "댓글"])];
+/// What makes a Chinese or Japanese word above say that it was done, goes on,
+/// or who did it: 已 before it, or one of these after it (送信済み is the
+/// folder of what was sent, 送信者 the sender, 删除线 a line through a word).
+const DONE: &[&str] = &["済", "者", "元", "先", "中", "しました", "されました", "线", "線", "日期", "版本"];
 /// Chat apps, by a word of their windows' app ids in lower case: Return
 /// sends what is typed there.
 const CHATS: &[&str] = &["slack", "telegram", "telegramdesktop", "signal", "discord", "vesktop", "whatsapp", "zapzap", "element", "fractal", "teams", "dino", "gajim", "neochat", "polari", "hexchat", "zulip", "mattermost", "beeper"];
 /// Words in the name of a field whose text goes to someone: “Message
 /// #general”, “Write a reply…”.
-const MESSAGES: &[&str] = &["message", "reply", "comment", "chat", "bericht", "antwoord", "reactie"];
+#[rustfmt::skip]
+const MESSAGES: &[&str] = &[
+    "message", "reply", "comment", "chat", "bericht", "antwoord", "reactie", "nachricht", "antwort", "antworten", "kommentar", "réponse", "répondre", "commentaire", //
+    "mensaje", "respuesta", "responder", "comentario", "mensagem", "resposta", "comentário", "messaggio", "risposta", "rispondi", "commento", //
+    "消息", "讯息", "訊息", "回复", "回覆", "回復", "评论", "評論", "留言", "メッセージ", "返信", "コメント", "메시지", "답장", "댓글",
+];
 /// Words in the name of a field that finds something or goes somewhere.
-const FINDS: &[&str] = &["search", "find", "filter", "url", "zoek", "zoeken", "vind"];
+#[rustfmt::skip]
+const FINDS: &[&str] = &[
+    "search", "find", "filter", "url", "zoek", "zoeken", "vind", "suche", "suchen", "filtern", "recherche", "rechercher", "chercher", "filtrer", "buscar", "búsqueda", "filtrar", //
+    "pesquisa", "pesquisar", "cerca", "cercare", "ricerca", "trova", "filtra", "搜索", "搜尋", "查找", "尋找", "网址", "網址", "検索", "검색", "찾기",
+];
 /// The field that a letter has and a chat doesn't: in the letter's text
 /// Return starts a new line.
-const SUBJECT: &[&str] = &["subject", "onderwerp"];
+const SUBJECT: &[&str] = &["subject", "onderwerp", "betreff", "objet", "asunto", "assunto", "oggetto", "主题", "主題", "主旨", "件名", "제목"];
 /// The button of an alert that leaves things as they are.
-const CANCEL: &[&str] = &["cancel", "annuleer", "annuleren"];
+const CANCEL: &[&str] = &["cancel", "annuleer", "annuleren", "abbrechen", "annuler", "cancelar", "annulla", "取消", "キャンセル", "취소"];
+/// The menu that goes to places, the Trash among them.
+const GO: &[&str] = &["Go", "Ga", "Gehe zu", "Aller", "Ir", "Vai", "跳转", "跳轉", "移動", "이동"];
 /// Widgets that a click only picks or shows (a file in a list, a tab, a
 /// field), whatever they are named.
 const PICKED: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption", "Tab", "MenuBarItem", "TextInput", "SearchInput", "MultilineTextInput", "Label", "Window"];
@@ -287,7 +344,7 @@ fn enters(k: &(u8, String), ctx: &Context) -> Option<(Vec<Guarded>, String)> {
     }
     // Command or Control with it sends from text of many lines too.
     let with_command = mods & 0b1001 != 0;
-    let named = |n: &Node, list: &[&str]| n.named().is_some_and(|name| words(&name).iter().any(|w| list.contains(&w.as_str())));
+    let named = |n: &Node, list: &[&str]| n.named().is_some_and(|name| says_any(&name, list));
     let above = |n: &Node, role: &str| ancestors(tree, n).find(|a| a.role == role);
     if let Some(n) = text {
         if searches(n) || named(n, FINDS) || above(n, "Search").is_some() {
@@ -325,7 +382,7 @@ fn enters(k: &(u8, String), ctx: &Context) -> Option<(Vec<Guarded>, String)> {
     let on_page = on.is_some_and(|n| above(n, "Document").is_some());
     let front_ids: Vec<u64> = tree.widgets().iter().filter(|w| w.front).map(|w| w.node.id).collect();
     let all = buttons(tree, |b| !on_page && (!front || front_ids.contains(&b.id)));
-    let (cancel, others): (Vec<String>, Vec<String>) = all.into_iter().partition(|name| words(name).iter().any(|w| CANCEL.contains(&w.as_str())));
+    let (cancel, others): (Vec<String>, Vec<String>) = all.into_iter().partition(|name| says_any(name, CANCEL));
     let kinds: Vec<Vec<Guarded>> = others.iter().map(|name| pressed(name)).collect();
     (!cancel.is_empty() && !others.is_empty() && kinds.iter().all(|k| !k.is_empty())).then(|| (kinds.concat(), format!("may press “{}”", others[0])))
 }
@@ -430,7 +487,7 @@ fn shell_danger(text: &str) -> Option<&'static str> {
 /// when nothing does. One in the Go menu only goes somewhere: Go ▸ Trash
 /// shows the Trash.
 fn judged(e: &MenuEntry) -> Vec<Guarded> {
-    if e.path.first().is_some_and(|m| m.as_str() == "Go" || m.as_str() == "Ga") || e.command.starts_with("go-") {
+    if e.path.first().is_some_and(|m| GO.contains(&m.as_str())) || e.command.starts_with("go-") {
         return Vec::new();
     }
     let mut kinds: Vec<Guarded> = [e.label.as_str(), e.command.as_str()].into_iter().chain(e.path.iter().skip(1).map(String::as_str)).flat_map(grave).collect();
@@ -445,32 +502,82 @@ fn at_once(label: &str, list: &[(Guarded, &[&str])]) -> Vec<Guarded> {
 }
 
 /// What pressing a button named `name` does that needs a yes.
-fn pressed(name: &str) -> Vec<Guarded> {
+pub fn pressed(name: &str) -> Vec<Guarded> {
     let mut kinds = grave(name);
     kinds.extend(at_once(name, PRESSED));
     kinds.extend(at_once(name, BUTTON));
     kinds
 }
 
-/// What the first word of `text` does, by `list`.
+/// What the first word of `text` does, by `list`, or the last where that is
+/// the verb (“Beitrag teilen”).
 fn first_word(text: &str, list: &[(Guarded, &[&str])]) -> Vec<Guarded> {
-    let first = text.split_whitespace().next().map(|f| f.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase());
-    list.iter().filter(|(_, l)| first.as_deref().is_some_and(|f| l.contains(&f))).map(|(k, _)| *k).collect()
+    let mut all = text.split_whitespace().map(|f| f.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()).filter(|w| !w.is_empty());
+    let (first, last) = (all.next(), all.next_back());
+    let ends = last.as_deref().or(first.as_deref()).unwrap_or_default();
+    let run = words(text).concat();
+    let is = |l: &[&str]| {
+        first.as_deref().is_some_and(|f| l.contains(&f))
+            || l.iter().any(|w| match w.chars().next() {
+                // 내 화면 공유, with an ending or without.
+                Some('\u{ac00}'..='\u{d7a3}') => ends.starts_with(w),
+                // 共享屏幕, 画面を共有; but 共有フォルダ is a shared folder.
+                Some('\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}') => run.ends_with(w) || (run.starts_with(w) && !["共有", "シェア", "コメント"].contains(w)),
+                _ => VERB_LAST.contains(w) && ends == *w,
+            })
+    };
+    list.iter().filter(|(_, l)| is(l)).map(|(k, _)| *k).collect()
 }
+
+/// The words of [`PRESSED`] and [`BUTTON`] that Dutch and German put last.
+const VERB_LAST: &[&str] = &["delen", "plaatsen", "teilen", "bevestigen", "bestätigen", "overmaken", "overboeken", "kommentieren"];
 
 /// What `text` (a label, a command's id, a name) says it does that can't
 /// be undone or reaches other people; empty when nothing.
 fn grave(text: &str) -> Vec<Guarded> {
-    let w = words(text);
-    let line = format!(" {} ", w.join(" "));
-    let says = |lists: &[(Guarded, &[&str])], has: &dyn Fn(&str) -> bool| lists.iter().filter(|(_, l)| l.iter().any(|x| has(x))).map(|(k, _)| *k).collect::<Vec<_>>();
-    let mut kinds = says(WORDS, &|x| w.iter().any(|y| y == x));
-    kinds.extend(says(PHRASES, &|p| line.contains(&format!(" {p} "))));
+    let label = Label::new(text);
+    let by = |lists: &[(Guarded, &[&str])], has: &dyn Fn(&str) -> bool| lists.iter().filter(|(_, l)| l.iter().any(|x| has(x))).map(|(k, _)| *k).collect::<Vec<_>>();
+    let mut kinds = by(WORDS, &|x| label.says(x));
+    kinds.extend(by(PHRASES, &|x| label.says(x)));
     kinds.extend(first_word(text, FIRST));
-    if let [only] = w.as_slice() {
-        kinds.extend(says(ALONE, &|x| only == x));
-    }
+    kinds.extend(by(ALONE, &|x| label.line.trim() == x));
+    kinds.dedup();
     kinds
+}
+
+/// Whether one of `list` is in `text`.
+fn says_any(text: &str, list: &[&str]) -> bool {
+    let label = Label::new(text);
+    list.iter().any(|w| label.says(w))
+}
+
+/// A label, to look for words in.
+struct Label {
+    /// Its words in lower case, a space before and after each.
+    line: String,
+    /// Those without the spaces between.
+    run: String,
+}
+
+impl Label {
+    fn new(text: &str) -> Label {
+        let words = words(text);
+        Label { line: format!(" {} ", words.join(" ")), run: words.concat() }
+    }
+
+    /// Whether `word` (or a few) is in it: as a word of its own; for Korean
+    /// as how a word begins, as its endings differ (휴지통으로, but 내보내기 is
+    /// Export and not Send); for Chinese and Japanese, which leave no space
+    /// between words, anywhere, unless it was done already ([`DONE`]).
+    fn says(&self, word: &str) -> bool {
+        match word.chars().next() {
+            Some('\u{ac00}'..='\u{d7a3}') => self.line.contains(&format!(" {word}")),
+            Some('\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}') => {
+                self.run.match_indices(word).any(|(at, _)| !self.run[..at].ends_with('已') && !DONE.iter().any(|d| self.run[at + word.len()..].starts_with(d)))
+            }
+            _ => self.line.contains(&format!(" {word} ")),
+        }
+    }
 }
 
 /// A chord as olo-screen takes it (“Cmd+Backspace”) or a menu shows it
@@ -699,6 +806,51 @@ mod tests {
         let alert = |other: &str| window("olo.tracker", &[(1, 0, "Button", "Cancel"), (2, 0, "Button", other)], 0);
         assert!(enter(&alert("Empty Trash")).is_some());
         assert_eq!(enter(&alert("Save")), None);
+    }
+
+    /// Each kind of button in every language Mike knows, as Olo and the web
+    /// name it, and what is near one of them and harmless.
+    #[test]
+    fn asks_in_every_language() {
+        use Guarded::{Delete, Pay, Send, SignOut};
+        let asked: &[(Guarded, &[&str])] = &[
+            (Send, &["Verzenden", "Nachricht senden", "Envoyer", "Enviar mensaje", "Enviar", "Invia", "发送", "傳送訊息", "送信", "送信する", "보내기", "메시지 전송", "Beitrag teilen", "Partager", "Compartir", "Compartilhar", "Condividi", "分享", "共享屏幕", "共有", "画面を共有", "공유", "내 화면 공유", "Kommentieren", "发表评论", "댓글 달기"]),
+            (Delete, &["Prullenbak legen", "Verwerpen", "Papierkorb leeren", "In den Papierkorb legen", "Endgültig löschen …", "Nicht sichern", "Vider la corbeille", "Supprimer définitivement…", "Ne pas enregistrer", "Mover a la papelera", "No guardar", "Excluir permanentemente…", "Não salvar", "Sposta nel cestino", "Non salvare", "移到废纸篓", "永久刪除…", "不保存", "ゴミ箱に入れる", "完全に削除…", "保存しない", "휴지통으로 옮기기", "삭제하기", "저장 안 함"]),
+            (Pay, &["Jetzt bezahlen", "Jetzt kaufen", "Payer 20 €", "Acheter", "Pagar ahora", "Finalizar compra", "Acquista ora", "立即支付", "立即購買", "購入する", "결제하기"]),
+            (SignOut, &["Afmelden", "Abmelden", "Se déconnecter", "Cerrar sesión", "Sair da conta", "Esci dall’account", "退出登录", "登出", "サインアウト", "로그아웃"]),
+        ];
+        for (kind, names) in asked {
+            for name in *names {
+                assert!(pressed(name).contains(kind), "{name}: {:?}", pressed(name));
+            }
+        }
+        let harmless = [
+            "Sichern", "Abbrechen", "Exportieren …", "Teilen …", "Enregistrer", "Annuler", "Déconnecter Google Drive", "Guardar", "Cancelar", "Salvar", "Salva", "Annulla", "Esci", "保存", "取消", "导出…", "已发送", "删除线", "清除搜索", "キャンセル",
+            "送信済み", "元に戻す", "共有フォルダ", "내보내기", "취소", "확인", "저장", "In die Ablage legen", "공유…",
+        ];
+        for name in harmless {
+            assert_eq!(pressed(name), [], "{name}");
+        }
+    }
+
+    /// Return in a chat, a search and a letter whose fields are named in
+    /// another language.
+    #[test]
+    fn return_is_judged_in_every_language() {
+        let field = |name: &str| window("google-chrome", &[(1, 0, "Document", "A page"), (2, 1, "TextInput", name)], 2);
+        for name in ["Nachricht an Anna", "Escribe un mensaje", "Scrivi un messaggio", "Mensagem", "输入消息", "輸入訊息", "メッセージを入力", "메시지 입력", "Votre réponse"] {
+            assert!(enter(&field(name)).is_some(), "{name}");
+        }
+        for name in ["Nachrichten suchen", "Suchen", "Rechercher", "Buscar mensajes", "Cerca", "Pesquisar", "搜索消息", "搜尋", "メッセージを検索", "메시지 검색"] {
+            assert_eq!(enter(&field(name)), None, "{name}");
+        }
+        for (subject, message) in [("Betreff", "Nachricht"), ("Objet", "Message"), ("件名", "メッセージ"), ("제목", "메시지"), ("主题", "消息")] {
+            assert_eq!(enter(&window("olo.mail", &[(1, 0, "TextInput", subject), (2, 0, "TextInput", message)], 2)), None, "{subject}");
+        }
+        let alert = |cancel: &str, other: &str| window("olo.tracker", &[(1, 0, "Button", cancel), (2, 0, "Button", other)], 0);
+        for (cancel, other) in [("Abbrechen", "Papierkorb leeren"), ("Annuler", "Supprimer"), ("取消", "删除"), ("キャンセル", "削除"), ("취소", "삭제")] {
+            assert!(enter(&alert(cancel, other)).is_some(), "{other}");
+        }
     }
 
     /// The buttons that share, comment, confirm and transfer; a name that

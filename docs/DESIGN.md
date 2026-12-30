@@ -601,8 +601,15 @@ the prototype; an Olo version would keep it in Olo's secret store.
   such a button, and in an alert whose only other button is Cancel. A newline
   in typed text counts as Return. It doesn't ask in a search field, Chrome's
   address bar, a letter (a window with a Subject field) or text of many lines,
-  unless Command or Control is held. This goes by names in English and Dutch,
-  so a chat that names its field otherwise is missed.
+  unless Command or Control is held. This goes by names, so a chat that names
+  its field otherwise is missed.
+- **The guard knows its words in eleven languages:** Olo's own, without
+  Russian and Hindi. An app's labels are in Olo's language and a page's in its
+  own, whatever the person speaks, so all of them count at once.
+  `examples/labels.rs` compares it with Olo's translations of some 5,700
+  labels: each it asks about in English should be asked about in the others.
+  No native speaker has read the lists yet. Where one word is
+  both Delete and Clear, as in German and Spanish, it asks once too often.
 - **An Agent Screen is no sandbox.** It runs as the person, with their files
   and network; Olo keeps a history of it with pictures, which Mike's own
   privacy settings don't change.
