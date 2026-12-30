@@ -9,12 +9,18 @@ use std::{collections::HashMap, process::Command};
 use olo_kit::{
     ClickEvent, Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled as _, View, WindowOptions, div, metrics as m,
     px,
-    widgets::{Button, CheckBox, LinkButton, MenuField, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, inline_error, text_field},
+    menu::DetailText,
+    widgets::{Button, CheckBox, LinkButton, MenuField, Slider, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, inline_error, text_field},
 };
 
 use olo_system::audio;
 
-use crate::{core, hub::hub, keys};
+use crate::{
+    core,
+    hub::hub,
+    keys,
+    voices::{self, SPEEDS, Trial, Voice},
+};
 
 /// Mike's settings as it reads them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,6 +61,8 @@ pub fn set(name: &str, value: &str) -> Result<(), String> {
 const DIVIDER: f32 = 130.0;
 /// The room a language to choose has: three beside each other.
 const LANGUAGE: f32 = 100.0;
+/// The room the language of a voice has beside the voice.
+const VOICE_LANGUAGE: f32 = 110.0;
 /// The shortcut Mike has unless another is chosen.
 const DEFAULT_KEY: &str = "Alt+Space";
 /// What is said aloud, as the settings write it and as the menu does.
@@ -74,6 +82,16 @@ const LANGUAGES: [(&str, &str); 10] = [
     ("zh", "中文"),
     ("ja", "日本語"),
     ("ko", "한국어"),
+];
+/// The languages Mike has voices for, and the setting that names each one's.
+const VOICES: [(&str, &str); 7] = [
+    ("en", "feedback.voice_en"),
+    ("nl", "feedback.voice_nl"),
+    ("de", "feedback.voice_de"),
+    ("fr", "feedback.voice_fr"),
+    ("es", "feedback.voice_es"),
+    ("it", "feedback.voice_it"),
+    ("pt", "feedback.voice_pt"),
 ];
 /// What Mike can ask about before it does it (`act.ask_before`).
 const ASKS: [(&str, &str); 7] = [
@@ -137,6 +155,14 @@ const SAME: &str = "default";
 pub enum Msg {
     /// The sound devices there are now; none when Olo's sound can't be asked.
     Devices(Option<audio::Devices>),
+    /// The voices there are.
+    Voices(Vec<Voice>),
+    /// Hear the voice that is shown, or stop it.
+    Listen,
+    /// It is here now, or can't be fetched: its name, and why.
+    Fetched(String, Result<(), String>),
+    /// It has said it, or can't: its name, and why.
+    Heard(String, Result<(), String>),
     Record,
     /// The keys pressed, and whether Mike can have them.
     Recorded(Option<(String, bool)>),
@@ -172,6 +198,15 @@ pub struct Dialog {
     there: audio::Devices,
     microphone: String,
     speaker: String,
+    /// The voices there are, the language whose voice is shown, and the
+    /// voices chosen here, by language.
+    voices: Vec<Voice>,
+    voice_of: String,
+    chosen: HashMap<String, String>,
+    speed: f32,
+    trial: Trial,
+    /// The voice being heard, or fetched to be.
+    trying: Option<Voice>,
     overlay: usize,
     sounds: bool,
     keep: bool,
@@ -208,11 +243,18 @@ impl Dialog {
             });
         }
         cx.work(|| audio::devices().ok(), Msg::Devices);
+        cx.work(voices::read, Msg::Voices);
         let device = |name: &str| Some(was.text(name)).filter(|d| !d.is_empty()).unwrap_or_else(|| SAME.into());
         Dialog {
             there: audio::Devices::default(),
             microphone: device("listen.microphone"),
             speaker: device("feedback.speaker"),
+            voices: Vec::new(),
+            voice_of: olo_kit::words::current().code.get(..2).unwrap_or("en").to_owned(),
+            chosen: HashMap::new(),
+            speed: was.text("feedback.speech_rate").parse().unwrap_or(1.0),
+            trial: Trial::default(),
+            trying: None,
             key: was.text("listen.key"),
             recording: false,
             tab: LISTENING,
@@ -255,6 +297,15 @@ impl Dialog {
             ("privacy.keep_audio", self.keep.to_string()),
         ];
         changes.retain(|(name, value)| self.was.text(name) != *value);
+        for (lang, setting) in VOICES {
+            if let Some(name) = self.chosen.get(lang).filter(|n| **n != self.was.text(setting)) {
+                changes.push((setting, name.clone()));
+            }
+        }
+        // (A speed from the file that the slider hasn't is left as it is.)
+        if self.was.text("feedback.speech_rate").parse::<f32>().is_ok_and(|was| (was - self.speed).abs() > 0.01) {
+            changes.push(("feedback.speech_rate", format!("{:.1}", self.speed)));
+        }
         if self.was.words("listen.languages") != self.speaks {
             changes.push(("listen.languages", self.speaks.join(" ")));
         }
@@ -290,6 +341,47 @@ impl Dialog {
     }
 }
 
+impl Dialog {
+    /// The languages whose voice can be chosen: those the person speaks that
+    /// Mike has voices for.
+    fn voiced(&self) -> Vec<&'static str> {
+        VOICES.iter().map(|(lang, _)| *lang).filter(|l| self.speaks.is_empty() || self.speaks.iter().any(|s| s == l)).collect()
+    }
+
+    /// The language whose voice is shown.
+    fn voice_lang(&self) -> Option<&'static str> {
+        let voiced = self.voiced();
+        voiced.iter().find(|l| **l == self.voice_of).or(voiced.first()).copied()
+    }
+
+    /// The voice that is shown.
+    fn voice(&self) -> Option<&Voice> {
+        let lang = self.voice_lang()?;
+        let setting = VOICES.iter().find(|(l, _)| *l == lang)?.1;
+        let was = self.was.text(setting);
+        voices::speaking(&self.voices, lang, self.chosen.get(lang).unwrap_or(&was))
+    }
+
+    /// Has `voice` say something, at the speed and through the speaker that
+    /// are chosen here.
+    fn hear(&self, voice: Voice, cx: &mut Cx<Self>) {
+        let (trial, speed, speaker) = (self.trial.clone(), self.speed, self.speaker.clone());
+        cx.work(move || (voice.name.clone(), trial.hear(&voice, speed, &speaker)), |(name, how)| Msg::Heard(name, how));
+    }
+
+    /// Stops the voice that is being heard.
+    fn hush(&mut self) {
+        self.trying = None;
+        self.trial.stop();
+    }
+}
+
+impl Drop for Dialog {
+    fn drop(&mut self) {
+        self.hush();
+    }
+}
+
 /// An amount as a person writes it: “2.50”, “2”.
 fn money(value: &str) -> String {
     value.parse::<f64>().map_or(value.to_owned(), |v| if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.2}") })
@@ -301,6 +393,35 @@ impl View for Dialog {
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
             Msg::Devices(there) => self.there = there.unwrap_or_default(),
+            Msg::Voices(voices) => self.voices = voices,
+            Msg::Listen if self.trying.is_some() => self.hush(),
+            Msg::Listen => {
+                let Some(voice) = self.voice().cloned() else { return };
+                self.error = None;
+                self.trying = Some(voice.clone());
+                if voice.here {
+                    self.hear(voice, cx);
+                } else {
+                    let trial = self.trial.clone();
+                    cx.work(move || (voice.name.clone(), trial.fetch(&voice)), |(name, how)| Msg::Fetched(name, how));
+                }
+            }
+            Msg::Fetched(name, Ok(())) => {
+                for voice in self.voices.iter_mut().filter(|v| v.name == name) {
+                    voice.here = true;
+                }
+                if let Some(voice) = self.trying.take_if(|v| v.name == name) {
+                    self.trying = Some(Voice { here: true, ..voice.clone() });
+                    self.hear(voice, cx);
+                }
+            }
+            Msg::Fetched(name, how) | Msg::Heard(name, how) => {
+                if self.trying.take_if(|v| v.name == name).is_some()
+                    && let Err(why) = how
+                {
+                    self.error = Some(tr!("This voice can’t be heard: {}", why));
+                }
+            }
             Msg::Record if !self.recording => {
                 self.recording = true;
                 // (Its own keys come back to it while they are recorded.)
@@ -472,6 +593,7 @@ impl Dialog {
                     cx.invalidate();
                 }
             })))
+            .children(self.voicing(cx))
             .child(under().child(CheckBox::new("Play sounds", self.sounds).id("sounds").on_toggle(cx.listener(|v: &mut Dialog, on: &bool, cx| {
                 v.sounds = *on;
                 cx.invalidate();
@@ -481,6 +603,59 @@ impl Dialog {
                 cx.invalidate();
             })))
             .into_element()
+    }
+
+    /// The voice for each language, hearing it, and how fast it speaks.
+    fn voicing(&mut self, cx: &mut Cx<Self>) -> Vec<Element> {
+        let Some(lang) = self.voice_lang() else {
+            return vec![about("Mike has no voice for the languages you speak yet. It shows its answers.")];
+        };
+        let Some(voice) = self.voice().cloned() else { return Vec::new() };
+        let langs = self.voiced();
+        let called = langs.iter().map(|l| SharedString::from(LANGUAGES.iter().find(|(c, _)| c == l).map_or(*l, |(_, itself)| itself).to_owned())).collect::<Vec<_>>();
+        let of: Vec<Voice> = self.voices.iter().filter(|v| v.lang == lang).cloned().collect();
+        let refs: Vec<&Voice> = of.iter().collect();
+        let names = of.iter().map(|v| SharedString::from(v.called.clone())).collect();
+        let details = of.iter().map(|v| Some(DetailText { prefix: v.about().into(), status: None })).collect();
+        let at = of.iter().position(|v| v.name == voice.name).unwrap_or(0);
+        let language = MenuField::new("voice-language", called, langs.iter().position(|l| *l == lang).unwrap_or(0)).name("Voice for").width(VOICE_LANGUAGE).on_change(cx.listener(move |v: &mut Dialog, i: &usize, cx| {
+            v.hush();
+            v.voice_of = langs[*i].to_owned();
+            cx.invalidate();
+        }));
+        let headings = voices::countries(&refs);
+        let menu = MenuField::new("voice", names, at).name("Voice").details(details).headings(headings).on_change(cx.listener(move |v: &mut Dialog, i: &usize, cx| {
+            v.hush();
+            v.chosen.insert(lang.to_owned(), of[*i].name.clone());
+            cx.invalidate();
+        }));
+        let (listen, stop) = (tr!("Listen"), tr!("Stop"));
+        let wide = button_width(listen, false).max(button_width(stop, false));
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(m::SPACING))
+            .child(div().w(px(DIVIDER - m::SPACING)).flex_shrink_0().child(StringView::new("Voice:")))
+            .child(language)
+            .child(div().flex_1().min_w_0().child(menu))
+            .child(Button::new(if self.trying.is_some() { "Stop" } else { "Listen" }).id("listen").min_width(wide).on_click(cx.msg(Msg::Listen)))
+            .into_element();
+        let mut rows = vec![row];
+        if !voice.here {
+            // (Saving is to fetch it, also when it is the usual one: Mike
+            // fetches a voice that the settings name.)
+            self.chosen.entry(lang.to_owned()).or_insert_with(|| voice.name.clone());
+            let words = if self.trying.is_some() { tr!("Fetching {} ({})…", voice.called, voice.size()) } else { tr!("{} is fetched when you listen to it or save ({}).", voice.called, voice.size()) };
+            rows.push(under().child(StringView::new(words).dim(true).wrap(true)).into_element());
+        }
+        let speed = (self.speed * 10.0).round() / 10.0;
+        let reading = if speed == 1.0 { tr!("Normal").to_string() } else { format!("{speed:.1}×") };
+        let slider = Slider::new("speed", self.speed, SPEEDS).name("Speed").step(0.1).value_text(reading).limits("Slower", "Faster").on_change(cx.listener(|v: &mut Dialog, to: &f32, cx| {
+            v.speed = (to * 10.0).round() / 10.0;
+            cx.invalidate();
+        }));
+        rows.push(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("Speed:"))).child(div().flex_1().min_w_0().child(slider)).into_element());
+        rows
     }
 
     /// Where Mike stays out or only looks, what it keeps to, and what it asks

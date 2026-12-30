@@ -79,9 +79,13 @@ impl Piper {
         })
     }
 
-    /// Speaks `speed` times as fast as the voice's own pace.
+    /// Speaks `speed` times as fast as the voice's own pace. The model makes
+    /// each sound last a whole number of steps, rounded up, so only about
+    /// two thirds of a sentence's length follows the scale it is given:
+    /// asked for 1.2 times as fast by the scale alone, it was 1.09 times.
     pub fn set_speed(&mut self, speed: f32) {
-        self.scales[1] = self.pace / speed.clamp(0.5, 2.0);
+        const FIXED: f32 = 0.31;
+        self.scales[1] = self.pace * (1.0 / speed.clamp(0.5, 2.0) - FIXED) / (1.0 - FIXED);
     }
 
     /// Each sentence of `text`, as phonemes.

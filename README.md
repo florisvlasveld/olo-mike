@@ -295,14 +295,21 @@ in the language you spoke, with Piper's voices on this computer. The key you
 speak with stops it talking, and so do Escape in its window (in full screen
 it goes back instead) and a command you type. While the microphone is open,
 its name or “stop” does too, if Olo's voice service takes Mike's own voice
-out of the microphone. Fetch the voices for the languages you speak once
-(63 MB each, checked against their SHA-256):
+out of the microphone.
+
+Choose a voice for each language in Mike Settings ▸ Speaking: thirty in all,
+men's and women's, American and British for English. **Listen** lets you hear
+one, and the slider sets how fast Mike speaks. A voice is 63 MB and is fetched
+when you listen to it or save it, and checked against its SHA-256. For the
+languages you speak, `mike voices fetch` gets the usual ones at once:
 
 ```sh
 mike voices fetch
 ```
 
-`mike voices` lists the voices it knows. It needs espeak-ng's library
+`mike voices` lists the voices it knows and `mike voices try NAME` lets you
+hear one. If you use two languages, each answer comes in the one you just
+spoke, with that language's voice. Mike needs espeak-ng's library
 (`espeak-ng` on Fedora) for the phonemes; without it, or without the
 voices, Mike shows what it would have said. `[feedback]` in the settings
 sets `speech` (always, answers, off), `sounds`, `speech_rate` and a voice for each

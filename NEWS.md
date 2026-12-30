@@ -1,5 +1,17 @@
 # What changed
 
+## Choose Mike's voice
+
+- Mike has a new voice in English: an American man's, and brisker than before.
+- Choose another in Mike Settings ▸ Speaking. There are thirty in seven
+  languages, men's and women's, American and British for English. Each
+  language you speak has its own.
+- Listen lets you hear a voice before you choose it, and a slider sets how fast
+  Mike speaks. The speed in the settings file did less than it said; now it
+  does what it says.
+- Mike fetches a voice you choose by itself (63 MB). Until it is there, one you
+  already have speaks.
+
 ## Mike speaks ten languages
 
 - The commands that need no model now work in German, French, Spanish, Italian,
@@ -11,8 +23,8 @@
 - Choose your languages in Mike Settings ▸ Listening. Olo's own is on by
   itself.
 - Mike speaks German, French, Spanish, Italian and Portuguese once you have
-  fetched their voices (`mike voices fetch`). It has no voice for Chinese,
-  Japanese and Korean yet and shows its answers in those.
+  picked a voice for them in Mike Settings ▸ Speaking. It has no voice for
+  Chinese, Japanese and Korean yet and shows its answers in those.
 - No native speaker has checked the words. If one is wrong or odd, please say so.
 - “Open another file” no longer makes a new document.
 - “Open meal room” opens Mailroom: two words may sound like one app.

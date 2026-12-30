@@ -692,6 +692,24 @@ four Vea calls and 16.5 s, and cost $0.118 (six model calls, 37,211 tokens
 written to the cache). Vea found nothing on Agent Screens, and the answer
 said so, and which sources it hadn't searched.
 
+## Two languages at once
+
+Mike listens for English and Dutch together unless the settings say
+otherwise, and then tells the speech model no language. What that costs, on
+30 December 2026: 16 short commands in each language, said by four of Piper's
+voices for it, and the words the speech model wrote down compared letter by
+letter.
+
+| | No language named | The right one named | The other one named |
+| --- | --- | --- | --- |
+| Dutch, exactly right | 51 of 64 | 56 | 37 |
+| English, exactly right | 60 of 64 | 60 | 40 |
+
+Four of the five that Dutch loses are one word: “Nee” written as “No” or
+“Ne” and “Ja” as “Yeah”. Mike takes “No” and “Yeah” as they were meant. In
+the 13 commands Floris read that day, the same ones were heard right with
+both languages on and with only Dutch.
+
 ## Mike's voice
 
 `crates/mike-voice` speaks with Piper's medium voices (63 MB each) on ONNX

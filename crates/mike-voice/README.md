@@ -18,7 +18,7 @@ speaking.stop(); // or voice.quiet() for everything said so far
   speech and opens a PipeWire stream that stays inactive until something
   plays. `Options` holds the folder, a voice for each language, the
   PipeWire node to play into (`target`, `None` for the default output),
-  threads (4), volume (0.9) and speed (1.0).
+  threads (4), volume (0.9) and speed (1.0, the voice's normal pace).
 - `Voice::say(text, lang) -> Speaking` queues the text after whatever is
   being said. It is split into sentences; the first plays while the next
   is made.
@@ -30,7 +30,9 @@ speaking.stop(); // or voice.quiet() for everything said so far
   `Failed`, each under 150 ms and peaking at a ninth of the speech volume.
 - `Speech` makes the sound without playing it, for files and tests.
 - `fetch(name, &folder(), progress)` fetches a voice from `KNOWN` once;
-  `default_voice(lang)` names the one used unless told otherwise.
+  `default_voice(lang)` names the one used unless told otherwise, and
+  `here(name, &folder)` says whether a voice has been fetched. A fetch that
+  was stopped leaves its part of the file; the next one clears it away.
 
 Fetch the voices for English and Dutch (126 MB) and hear one into a file:
 
@@ -58,7 +60,23 @@ it can't speak.
 Each sentence's sound is cut to 15 ms before its first sound and 50 ms
 after its last (the voices put 70 to 250 ms of silence before a sentence,
 which would add to the wait), brought to the same peak, and followed by a
-250 ms pause when another sentence comes.
+250 ms pause when another sentence comes (shorter when it speaks faster).
+
+Each voice in `KNOWN` has a `pace`: how much faster than its recordings it
+speaks at speed 1. Those recordings are of people reading aloud, which is
+slow for an answer. The Mike voice speaks at 1.2 times that, as Floris chose
+by ear on 30 December 2026, and the other English ones go about as fast
+unless that made their words unclear. The other languages keep their own
+pace until someone who speaks them has listened.
+
+The model rounds the length of every sound up, so a plain change of its
+length setting does less than it says. `set_speed` makes up for that.
+Measured on the Mike voice, over 18 sentences:
+
+| Speed set | 1.2 | 1.4 | 1.5 | 1.6 | 1.8 | 2.0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| As fast as at 1, before | 1.09 | | | | | 1.52 |
+| As fast as at 1, now | 1.17 | 1.41 | 1.51 | 1.58 | 1.74 | 1.86 |
 
 The PipeWire stream asks for 10 ms buffers and fills only what the graph
 asks for, so nothing waits in a queue when speech stops. After four quiet
@@ -116,22 +134,53 @@ Two candidates weren't measured:
   durations the model predicts, and tract stops at node `/Cast_3`
   ("Undetermined symbol in expression: range").
 
-## The voices for other languages
+## The voices to choose from
 
-| Language | Voice | Also known | Licence of its recordings |
-| --- | --- | --- | --- |
-| German | de_DE-thorsten-medium | de_DE-kerstin-medium | CC0 |
-| French | fr_FR-gilles-medium | fr_FR-siwis-medium | CC0; siwis CC BY 4.0 |
-| Spanish | es_ES-davefx-medium | | CC0 |
-| Italian | it_IT-paola-medium | | CC0 |
-| Portuguese (Brazil) | pt_BR-cadu-medium | pt_BR-faber-medium | CC0 |
+Thirty, in seven languages; Mike Settings ▸ Speaking lists them. The first
+of each language is the one Mike uses unless told otherwise. A voice is in
+the list when it has one speaker, is of medium quality and is on Piper's
+list of voices whose whole training chain allows commercial use
+([COMMERCIAL_USE.md](https://github.com/OHF-Voice/piper1-gpl)).
 
-The licences are those the voices' model cards name. All of them take
-espeak-ng's phonemes, as the English and Dutch ones do. The five defaults
-made ten commands and some of Mike's replies on 30 December 2026: Mike's own
-speech to text wrote down nine of the ten well enough to do the right thing,
-and the replies nearly word for word. Nobody who speaks these languages has
-listened to them.
+| Voice | In the settings | Sounds like | Pace | Words heard wrong | Licence of its recordings |
+| --- | --- | --- | --- | --- | --- |
+| **en_US-mike-medium** | Mike | a man, United States | 1.2 | 12 of 480 | CC0 |
+| en_US-kathleen-medium | Kathleen | a woman, United States | 1.45 | 13 | CC0 |
+| en_US-kristin-medium | Kristin | a woman, United States | 1.4 | 11 | public domain |
+| en_US-ljspeech-medium | LJ | a woman, United States | 1.25 | 12 | public domain |
+| en_US-joe-medium | Joe | a man, United States | 1.3 | 20 | CC0 |
+| en_US-john-medium | John | a man, United States | 1.2 | 26 | public domain |
+| en_US-norman-medium | Norman | a man, United States | 1.2 | 29 | public domain |
+| en_US-sam-medium | Sam | neither, United States | 1.25 | 20 | Apache 2.0 |
+| en_GB-alba-medium | Alba | a woman, United Kingdom | 1.2 | 3 | CC BY 4.0 |
+| en_GB-cori-medium | Cori | a woman, United Kingdom | 1.3 | 11 | CC BY 4.0 |
+| en_GB-northern_english_male-medium | Northern English | a man, United Kingdom | 1.1 | 9 | CC BY-SA 4.0 |
+| en_GB-jenny_dioco-medium | Jenny (Dioco) | a woman, Ireland | 1.35 | 9 | its own (below) |
+| **nl_NL-ronnie-medium** | Ronnie | a man, Netherlands | 1 | 5 of 120 | CC0 |
+| nl_NL-pim-medium | Pim | a man, Netherlands | 1 | | CC0 |
+| nl_NL-alex-medium | Alex | a man, Netherlands | 1 | 8 | CC0 |
+| nl_BE-nathalie-medium | Nathalie | a woman, Belgium | 1 | | CC0 |
+| nl_BE-flemishguy-medium | Flemish Guy | a man, Belgium | 1 | 2 | CC0 |
+| nl_BE-rdh-medium | RDH | a man, Belgium | 1 | 0 | CC0 |
+| **de_DE-thorsten-medium** | Thorsten | a man, Germany | 1 | | CC0 |
+| de_DE-kerstin-medium | Kerstin | a woman, Germany | 1 | | CC0 |
+| **fr_FR-gilles-medium** | Gilles | a man, France | 1 | | CC0 |
+| fr_FR-siwis-medium | Siwis | a woman, France | 1 | | CC BY 4.0 |
+| **es_ES-davefx-medium** | Dave | a man, Spain | 1 | 6 of 111 | CC0 |
+| es_ES-carlfm-medium | Carl | a man, Spain | 1 | 7 | public domain |
+| **it_IT-paola-medium** | Paola | a woman, Italy | 1 | 0 of 111 | CC0 |
+| it_IT-serena-medium | Serena | a woman, Italy | 1 | 0 | CC BY 4.0 |
+| **pt_BR-cadu-medium** | Cadu | a man, Brazil | 1 | 15 of 114 | CC0 |
+| pt_BR-faber-medium | Faber | a man, Brazil | 1 | | CC0 |
+| pt_BR-jeff-medium | Jeff | a man, Brazil | 1 | 21 | CC0 |
+| pt_BR-edresson-medium | Edresson | a man, Brazil | 1 | 14 | CC BY 4.0 |
+
+Words heard wrong were counted on 30 December 2026 at the pace in the table,
+as under "Heard back" below: for English 18 sentences, three takes each; for
+the others six short sentences. An empty place wasn't counted that evening.
+The count says how clear a voice is to a speech model, not how nice it is to
+hear. Nobody who grew up with German, French, Spanish, Italian or Portuguese
+has listened to theirs.
 
 There is no voice for Chinese, Japanese or Korean. Piper's Chinese voice
 wants pinyin and its Japanese one a Japanese reading of the text, which this
@@ -143,7 +192,8 @@ Each voice made the sentences, and Mike's own speech to text (Cohere
 Transcribe 2 Nano, Q8_0, through transcribe-cpp 0.6.0 as `src/ear.rs` runs
 it) wrote down what it heard, in the voice's language. Words heard wrong,
 first in six sentences and then in eighteen (names, numbers, an amount,
-loanwords, questions):
+loanwords, questions). This was on 29 December 2026, each voice at the pace
+of its recordings and each sentence once:
 
 | Voice | Median pitch | 6 sentences | 18 sentences |
 | --- | --- | --- | --- |
@@ -155,7 +205,7 @@ loanwords, questions):
 | Kokoro bf_emma | | 1 of 51 | |
 | **nl_NL-ronnie-medium** | 132 Hz | **2 of 48** | **7 of 139** |
 | nl_NL-pim-medium | 130 Hz | 2 of 48 | 10 of 139 |
-| nl_NL-alex-medium (not in `KNOWN`) | 131 Hz | 3 of 48 | 9 of 139 |
+| nl_NL-alex-medium | 131 Hz | 3 of 48 | 9 of 139 |
 | nl_BE-nathalie-medium | 166 Hz | 4 of 48 | 9 of 139 |
 
 Twelve of cori's thirteen are how the words were written, not heard: "one
@@ -166,14 +216,19 @@ voice reads English loanwords by Dutch spelling, because espeak-ng does:
 "Claude" was heard as "clouden" or "cloud", "download" as "Donlow Ad",
 "Tracker" as "Trucker", "getypt" as "getipt".
 
-The defaults are en_GB-cori-medium and nl_NL-ronnie-medium, heard best.
-They differ in pitch (230 Hz against 132 Hz); en_GB-alba-medium,
-nl_NL-pim-medium and nl_BE-nathalie-medium are the alternatives `fetch`
-knows, and people should choose by listening (the `say` example writes
-WAVs). Voices trained on the Lessac data (en_US-lessac and those fine-tuned
-from it) were left out: that data is for research only.
+Cori was the English default until 30 December 2026, when Floris, who
+prefers American English, listened to twelve and chose the Mike voice, faster
+than it was recorded. Dutch has Ronnie, heard best of the four above. People
+should choose by listening: the Listen button in the settings, `mike voices
+try NAME`, or the `say` example, which writes WAVs. Voices trained on the
+Lessac data (en_US-lessac and those fine-tuned from it) were left out: that
+data is for research only.
 
-## The chosen voices
+## How fast it is
+
+With Cori and Ronnie, the defaults that day. The Mike voice is as large and
+makes a 3 to 4 second sentence in the same time (103 ms against Cori's 104),
+and its "Looking it up." is first heard after 66 to 68 ms.
 
 `cargo run --release -p mike-voice --example bench -- 7`, load average 1.6,
 29 December 2026. Playback goes into a silent output of the bench's own
@@ -207,42 +262,26 @@ The ONNX Runtime part of a binary is about 18 MB of code.
 From [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices)
 at revision `b35e8d70c72a6e090b48d2886a80bce91d8a9593` (28 December 2026),
 fetched into `~/.local/share/mike/voices` (or `MIKE_VOICES`) and checked
-against these SHA-256 sums. The `.MODEL_CARD` is the voice's record of its
-data and licence, kept beside it.
+against the sizes and SHA-256 sums in `KNOWN` (`src/fetch.rs`). The
+`.MODEL_CARD` is the voice's record of its data and licence, kept beside it.
 
-| Voice | Data and licence | Trained from |
-| --- | --- | --- |
-| en_GB-cori-medium (default English) | Hi-Fi Multi-Speaker English TTS, reader 92: Cori Samuel's LibriVox recordings, 27.3 hours ([OpenSLR 109](https://www.openslr.org/109/)), CC BY 4.0, NVIDIA | the hifi_tts_92 base, same recordings |
-| nl_NL-ronnie-medium (default Dutch) | [OHF-Voice voice-datasets](https://github.com/OHF-Voice/voice-datasets), CC0 | the rdh base (one Flemish speaker, CC0) |
-| en_GB-alba-medium | [Edinburgh DataShare 10283/3270](https://datashare.ed.ac.uk/handle/10283/3270), CC BY 4.0 | the hifi_tts_92 base (CC BY 4.0) |
-| nl_NL-pim-medium | OHF-Voice voice-datasets, CC0 | the rdh base (CC0) |
-| nl_BE-nathalie-medium | OHF-Voice voice-datasets, CC0 | the hifi_tts_92 base (CC BY 4.0) |
+Most were trained further from one of two voices: rdh (one Flemish speaker,
+CC0) or hifi_tts_92 (Cori Samuel's LibriVox recordings in the Hi-Fi
+Multi-Speaker English TTS dataset, [OpenSLR 109](https://www.openslr.org/109/),
+CC BY 4.0). Kristin, LJ, Norman and Serena were trained from nothing, and
+John from Kristin. Piper grants no licence of its own over voices; the rights
+come from the recordings. What those ask:
 
-All five are on Piper's list of voices whose whole training chain allows
-commercial use (`COMMERCIAL_USE.md` in piper1-gpl): rdh was trained from
-scratch on CC0 recordings, hifi_tts_92 on Hi-Fi TTS (CC BY 4.0). Piper
-grants no licence of its own over voices; the rights come from the data.
-CC BY 4.0 asks for credit where the voice is used: "Hi-Fi Multi-Speaker
-English TTS Dataset, NVIDIA Corporation, CC BY 4.0" for cori, alba and
-nathalie, and for alba the Edinburgh data's own credit as well.
-
-| File | Bytes | SHA-256 |
-| --- | --- | --- |
-| [en/en_GB/cori/medium/](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_GB/cori/medium) en_GB-cori-medium.onnx | 63,221,984 | `2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995` |
-| en_GB-cori-medium.onnx.json | 6,354 | `7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac` |
-| MODEL_CARD | 1,171 | `b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8` |
-| [nl/nl_NL/ronnie/medium/](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/nl/nl_NL/ronnie/medium) nl_NL-ronnie-medium.onnx | 63,221,984 | `c6b69203247c9ff9aaadf59ec51147fffb16bb2c2892eb92d5b75d2f9d096622` |
-| nl_NL-ronnie-medium.onnx.json | 6,291 | `bc75a8810d25fe8e12f44b70f5964913ab7ffbc253cf342d82ed8f112cc527b8` |
-| MODEL_CARD | 423 | `2077f51d464729bea701f602b84dbf364f9ca0b27041b434edd44fddc4e4798e` |
-| [en/en_GB/alba/medium/](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_GB/alba/medium) en_GB-alba-medium.onnx | 63,221,984 | `1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7` |
-| en_GB-alba-medium.onnx.json | 6,295 | `ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b` |
-| MODEL_CARD | 501 | `0190e1016a03c46c23f8e920f395a83fc82705ed1b49ba1ded185d7d8357dd6a` |
-| [nl/nl_NL/pim/medium/](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/nl/nl_NL/pim/medium) nl_NL-pim-medium.onnx | 63,221,984 | `1e1ed370c3b60ca734e525bdcd1f05f71b42bfb0a15693f1e89c012d72052d2a` |
-| nl_NL-pim-medium.onnx.json | 6,288 | `eaf09475a6b62191e2f3045202d63b9eb77d5f9769cf2de2f12d4d3c046bf3ac` |
-| MODEL_CARD | 420 | `3f7439321a995ecd70fdf480d4702147abb06fc9deca6d195fe5b339fb2b6d15` |
-| [nl/nl_BE/nathalie/medium/](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/nl/nl_BE/nathalie/medium) nl_BE-nathalie-medium.onnx | 63,221,984 | `2f12aea027806c24a0e9fb00080d2ee4cb0954604cc74e2fcdfe40b5d1015a09` |
-| nl_BE-nathalie-medium.onnx.json | 6,251 | `eb3acc456a61317d72c34a5ca97a047e60a6e7b8b31a9b9cb9318d5217374034` |
-| MODEL_CARD | 455 | `f3a3d03509b055f587999b26a78813859c926a0a7da67dcc42bf02552ee7b9b4` |
+| Voices | Credit |
+| --- | --- |
+| Cori, Kathleen, Jenny, Alba, Nathalie, Kerstin, Siwis, Paola, Faber | "Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation, CC BY 4.0" |
+| Alba | [Edinburgh DataShare 10283/3270](https://datashare.ed.ac.uk/handle/10283/3270), CC BY 4.0, as well |
+| Siwis | the SIWIS French Speech Synthesis Database, CC BY 4.0, as well |
+| Jenny | [its own licence](https://github.com/dioco-group/jenny-tts-dataset): commercial use is allowed, and the voice must be called "Jenny", "Jenny (Dioco)" where practical |
+| Northern English | [OpenSLR 83](https://www.openslr.org/83/), CC BY-SA 4.0 |
+| Sam | [Sam, the non-binary voice](https://github.com/Sam-Accenture-Non-Binary-Voice/non-binary-voice-files), Apache 2.0 |
+| Serena | [serena-synthetic-it-27h](https://huggingface.co/datasets/committa/serena-synthetic-it-27h), CC BY 4.0 (recordings a computer made) |
+| Edresson | [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus), CC BY 4.0 |
 
 ## What else it needs
 

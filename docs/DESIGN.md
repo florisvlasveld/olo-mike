@@ -378,7 +378,9 @@ written anywhere but the journal.
   in hands-free use. It aims to start within about 200 ms, stops when the
   person speaks (Olo's voice service removes Mike's own voice from the
   microphone), and leaves long text to a card. A setting chooses always,
-  answers only or never.
+  answers only or never. The person picks a voice for each language by
+  listening, and how fast it speaks. A chosen voice that isn't on the
+  computer is fetched; until it is there, another of its language speaks.
 - **When nobody spoke,** Mike says so, and which microphone it listened
   to. A tap ends after 8 s in which the voice detector (Silero) found no
   speech, and such a recording never reaches the speech model, which can

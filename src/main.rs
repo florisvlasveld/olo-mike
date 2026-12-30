@@ -18,7 +18,7 @@
 //!   mike settings [set NAME VALUE | json]    the settings in effect, and where each came from;
 //!                                            changing one in the settings file; all as JSON
 //!   mike mcp [list | sign-in NAME]           the MCP servers' tools and what each may do; a sign-in
-//!   mike voices [fetch [NAME…]]               the voices Mike can speak with; fetching them
+//!   mike voices [fetch [NAME…]|try NAME]      the voices Mike can speak with; fetching or hearing them
 //!   mike cost [today|week|month|all] [--by model|path|day]
 //!                                            what the model calls cost, and the budgets
 //!
@@ -47,7 +47,7 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mike::ask::{self, Answer};
@@ -1709,7 +1709,7 @@ fn job(o: &Options) -> Result<(), String> {
 /// loaded, and in `chat`, `say` and `hear`, Mike is silent.
 #[derive(Clone)]
 struct Out {
-    voice: Arc<OnceLock<mike_voice::Voice>>,
+    voice: Arc<Mutex<Option<Arc<mike_voice::Voice>>>>,
     /// The language the person last spoke, for what Mike says back.
     lang: Arc<Mutex<Option<(&'static str, &'static str)>>>,
     /// The overlay on the screen Mike acts on (`listen` and `chat`).
@@ -1854,33 +1854,68 @@ impl Out {
     }
 
     /// Loads the voices the settings name for the languages the person
-    /// speaks, on a thread of its own (about 1 s each); without one, Mike
-    /// shows what it would have said in that language.
+    /// speaks, on a thread of its own (about 1 s each). While one isn't here
+    /// another for its language speaks; without any, Mike shows what it would
+    /// have said. A voice the person chose, or one for a language that has a
+    /// voice here already, is fetched, and speaks from then on.
     fn load(&self) {
         let f = &mike::settings::get().feedback;
         if f.speech == Speech::Off && !f.sounds {
             return;
         }
         let folder = mike_voice::folder();
-        let (here, missing): (Vec<_>, Vec<_>) = voiced().map(|l| (l, voice_for(l))).partition(|(_, name)| folder.join(format!("{name}.onnx")).is_file());
+        mike_voice::clear_parts(&folder);
+        let wanted: Vec<(Lang, String)> = voiced().map(|l| (l, voice_for(l))).collect();
+        let instead = |l: Lang| mike_voice::KNOWN.iter().find(|k| k.lang == l && k.present(&folder)).map(|k| k.name.to_owned());
+        let now: Vec<(Lang, String)> = wanted.iter().filter_map(|(l, name)| Some((*l, if mike_voice::here(name, &folder) { name.clone() } else { instead(*l)? }))).collect();
+        let has = |l: Lang| now.iter().any(|(n, _)| *n == l);
+        let (fetch, missing): (Vec<_>, Vec<_>) = wanted
+            .iter()
+            .filter(|(_, name)| !mike_voice::here(name, &folder))
+            .map(|(l, name)| (*l, name.clone()))
+            .partition(|(l, name)| f.speech != Speech::Off && mike_voice::known(name).is_some() && (has(*l) || chosen_voice(*l).is_some()));
         // (With no language chosen, only those that were fetched are meant.)
-        if !missing.is_empty() && (here.is_empty() || !mike::settings::get().listen.languages.is_empty()) {
+        if !missing.is_empty() && (now.is_empty() || !mike::settings::get().listen.languages.is_empty()) {
             eprintln!("mike: not here, so nothing is said aloud in that language: {}; `mike voices fetch` gets them", missing.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", "));
         }
-        let options = mike_voice::Options { voices: here, speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
+        let options = move |voices| mike_voice::Options { voices, speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
         let voice = self.voice.clone();
-        std::thread::spawn(move || match mike_voice::Voice::load(&options) {
-            Ok(v) => {
-                let _ = voice.set(v);
+        std::thread::spawn(move || {
+            let load = |voices| match mike_voice::Voice::load(&options(voices)) {
+                Ok(v) => {
+                    // (What is being said is said to its end.)
+                    let before = voice.lock().unwrap().clone();
+                    while before.as_ref().is_some_and(|b| b.is_playing()) {
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    *voice.lock().unwrap() = Some(Arc::new(v));
+                }
+                Err(e) => eprintln!("mike: no voice, so nothing is said aloud ({e})"),
+            };
+            load(now);
+            let mut came = false;
+            for (_, name) in &fetch {
+                eprintln!("mike: fetching the voice {name}");
+                match mike_voice::fetch(name, &folder, |_, _| ()) {
+                    Ok(_) => came = true,
+                    Err(e) => eprintln!("mike: the voice {name} couldn't be fetched ({e})"),
+                }
             }
-            Err(e) => eprintln!("mike: no voice, so nothing is said aloud ({e})"),
+            if came {
+                load(wanted.into_iter().filter_map(|(l, name)| Some((l, if mike_voice::here(&name, &folder) { name } else { mike_voice::KNOWN.iter().find(|k| k.lang == l && k.present(&folder))?.name.to_owned() }))).collect());
+            }
         });
+    }
+
+    /// Mike's voice, once it has been loaded.
+    fn voice(&self) -> Option<Arc<mike_voice::Voice>> {
+        self.voice.lock().unwrap().clone()
     }
 
     /// Plays `tone`; whether it did.
     fn tone(&self, tone: Tone) -> bool {
         if mike::settings::get().feedback.sounds
-            && let Some(v) = self.voice.get()
+            && let Some(v) = self.voice()
             && v.tone(tone)
         {
             *self.toned.lock().unwrap() = Some(Instant::now());
@@ -1891,7 +1926,7 @@ impl Out {
 
     /// Stops whatever Mike is saying: the person is about to speak.
     fn quiet(&self) {
-        if let Some(v) = self.voice.get() {
+        if let Some(v) = self.voice() {
             v.quiet();
         }
     }
@@ -1923,7 +1958,7 @@ impl Out {
         let code = if told == text { mike::tongue::language_of(text) } else { None }.unwrap_or(self.theirs().0);
         let text = &told;
         let lang = Lang::from_code(code);
-        let saying = self.voice.get().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&spoken(text), l));
+        let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&spoken(text), l));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
         }
@@ -1999,8 +2034,8 @@ fn voiced() -> impl Iterator<Item = Lang> {
     Lang::ALL.iter().copied().filter(|l| mike::tongue::speaks(l.code()))
 }
 
-/// The voice the settings give `lang`, by name.
-fn voice_for(lang: Lang) -> String {
+/// The voice the person chose for `lang` in the settings.
+fn chosen_voice(lang: Lang) -> Option<String> {
     let f = &mike::settings::get().feedback;
     let name = match lang {
         Lang::En => &f.voice_en,
@@ -2011,7 +2046,26 @@ fn voice_for(lang: Lang) -> String {
         Lang::It => &f.voice_it,
         Lang::Pt => &f.voice_pt,
     };
-    if name.is_empty() || name == "default" { mike_voice::default_voice(lang).to_owned() } else { name.clone() }
+    Some(name.clone()).filter(|n| !n.is_empty() && n != "default")
+}
+
+/// The voice for `lang`, by name: the person's choice, or Mike's.
+fn voice_for(lang: Lang) -> String {
+    chosen_voice(lang).unwrap_or_else(|| mike_voice::default_voice(lang).to_owned())
+}
+
+/// What a voice says when the person tries it. (Not Mike's name: a
+/// microphone that is open would take it for theirs.)
+fn trial(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Hello. I've saved your file, and you have three new messages. Shall I open the first one?",
+        Lang::Nl => "Hallo. Ik heb je bestand opgeslagen, en je hebt drie nieuwe berichten. Zal ik het eerste openen?",
+        Lang::De => "Hallo. Ich habe Ihre Datei gesichert, und Sie haben drei neue Nachrichten. Soll ich die erste öffnen?",
+        Lang::Fr => "Bonjour. J'ai enregistré votre fichier, et vous avez trois nouveaux messages. Voulez-vous que j'ouvre le premier ?",
+        Lang::Es => "Hola. He guardado su archivo y tiene tres mensajes nuevos. ¿Quiere que abra el primero?",
+        Lang::It => "Ciao. Ho salvato il tuo file e hai tre nuovi messaggi. Vuoi che apra il primo?",
+        Lang::Pt => "Olá. Salvei o seu arquivo, e você tem três mensagens novas. Quer que eu abra a primeira?",
+    }
 }
 
 /// What of `text` is said aloud: the sentences that fit in about 15 seconds.
@@ -2082,20 +2136,50 @@ fn outline(action: &Action, ctx: &Context) -> Option<mike::overlay::Rect> {
     }
 }
 
-/// `mike voices`: the voices Mike knows and which are here; `mike voices
-/// fetch [NAME…]` fetches them (those for the languages the person speaks
-/// unless named), checking each file's SHA-256.
+/// `mike voices`: the voices Mike knows and which are here (`json` for its
+/// window); `mike voices fetch [NAME…]` fetches them (those for the languages
+/// the person speaks unless named), checking each file's SHA-256; `mike voices
+/// try NAME [SPEED [SPEAKER]]` has one say something aloud.
 fn voices(o: &Options) -> Result<(), String> {
     let folder = mike_voice::folder();
     match o.words.first().map(String::as_str) {
         None | Some("list") => {
             println!("Voices in {}:", folder.display());
             for k in mike_voice::KNOWN {
-                let here = folder.join(format!("{}.onnx", k.name)).is_file();
                 let default = mike_voice::default_voice(k.lang) == k.name;
-                println!("  {} {:<24} {:?}{}", if here { "✓" } else { " " }, k.name, k.lang, if default { ", the default" } else { "" });
+                let who = match k.who {
+                    mike_voice::Who::Woman => "a woman's",
+                    mike_voice::Who::Man => "a man's",
+                    mike_voice::Who::Neither => "neither a man's nor a woman's",
+                };
+                println!("  {} {:<34} {} ({who}, {}){}", if k.present(&folder) { "✓" } else { " " }, k.name, k.called, k.country, if default { ", the default" } else { "" });
             }
             Ok(())
+        }
+        Some("json") => {
+            let all = mike_voice::KNOWN.iter().map(|k| {
+                let who = match k.who {
+                    mike_voice::Who::Woman => "woman",
+                    mike_voice::Who::Man => "man",
+                    mike_voice::Who::Neither => "neither",
+                };
+                let default = mike_voice::default_voice(k.lang) == k.name;
+                serde_json::json!({ "name": k.name, "lang": k.lang.code(), "called": k.called, "who": who, "country": k.country, "bytes": k.size(), "here": k.present(&folder), "default": default })
+            });
+            println!("{}", serde_json::Value::from_iter(all));
+            Ok(())
+        }
+        Some("try") => {
+            let name = o.words.get(1).ok_or("mike voices try NAME [SPEED [SPEAKER]]")?;
+            let lang = mike_voice::known(name).map(|k| k.lang).or_else(|| Lang::from_code(name)).ok_or_else(|| format!("no voice called {name}"))?;
+            let f = &mike::settings::get().feedback;
+            let speed = match o.words.get(2) {
+                Some(s) => s.parse::<f32>().ok().filter(|s| (0.5..=2.0).contains(s)).ok_or("the speed is a number from 0.5 to 2")?,
+                None => f.speech_rate as f32,
+            };
+            let speaker = o.words.get(3).unwrap_or(&f.speaker);
+            let target = Some(speaker.clone()).filter(|s| s != "default");
+            mike_voice::Voice::load(&mike_voice::Options { voices: vec![(lang, name.clone())], speed, target, folder, ..Default::default() })?.say(trial(lang), lang).wait()
         }
         Some("fetch") => {
             let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { voiced().map(voice_for).filter(|n| mike_voice::known(n).is_some()).collect() };
@@ -2115,7 +2199,7 @@ fn voices(o: &Options) -> Result<(), String> {
             }
             Ok(())
         }
-        Some(other) => Err(format!("mike voices {other}? It takes list or fetch [NAME…]")),
+        Some(other) => Err(format!("mike voices {other}? It takes list, json, fetch [NAME…] or try NAME [SPEED [SPEAKER]]")),
     }
 }
 

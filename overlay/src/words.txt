@@ -847,6 +847,234 @@ zh-Hant: 保留指令的錄音
 ja: 指示の録音を残す
 ko: 명령 녹음 보관
 
+woman
+nl: vrouw
+de: Frau
+fr: femme
+es: mujer
+it: donna
+pt-BR: mulher
+zh-Hans: 女声
+zh-Hant: 女聲
+ja: 女性
+ko: 여성
+
+man
+nl: man
+de: Mann
+fr: homme
+es: hombre
+it: uomo
+pt-BR: homem
+zh-Hans: 男声
+zh-Hant: 男聲
+ja: 男性
+ko: 남성
+
+neither man nor woman
+nl: man noch vrouw
+de: weder Mann noch Frau
+fr: ni homme ni femme
+es: ni hombre ni mujer
+it: né uomo né donna
+pt-BR: nem homem nem mulher
+zh-Hans: 中性声音
+zh-Hant: 中性聲音
+ja: 男女どちらでもない
+ko: 중성
+
+United States
+nl: Verenigde Staten
+de: USA
+fr: États-Unis
+es: Estados Unidos
+it: Stati Uniti
+pt-BR: Estados Unidos
+zh-Hans: 美国
+zh-Hant: 美國
+ja: アメリカ
+ko: 미국
+
+United Kingdom
+nl: Verenigd Koninkrijk
+de: Vereinigtes Königreich
+fr: Royaume-Uni
+es: Reino Unido
+it: Regno Unito
+pt-BR: Reino Unido
+zh-Hans: 英国
+zh-Hant: 英國
+ja: イギリス
+ko: 영국
+
+Ireland
+nl: Ierland
+de: Irland
+fr: Irlande
+es: Irlanda
+it: Irlanda
+pt-BR: Irlanda
+zh-Hans: 爱尔兰
+zh-Hant: 愛爾蘭
+ja: アイルランド
+ko: 아일랜드
+
+Netherlands
+nl: Nederland
+de: Niederlande
+fr: Pays-Bas
+es: Países Bajos
+it: Paesi Bassi
+pt-BR: Países Baixos
+zh-Hans: 荷兰
+zh-Hant: 荷蘭
+ja: オランダ
+ko: 네덜란드
+
+Belgium
+nl: België
+de: Belgien
+fr: Belgique
+es: Bélgica
+it: Belgio
+pt-BR: Bélgica
+zh-Hans: 比利时
+zh-Hant: 比利時
+ja: ベルギー
+ko: 벨기에
+
+Voice
+nl: Stem
+de: Stimme
+fr: Voix
+es: Voz
+it: Voce
+pt-BR: Voz
+zh-Hans: 语音
+zh-Hant: 語音
+ja: 声
+ko: 음성
+
+Voice for
+nl: Stem voor
+de: Stimme für
+fr: Voix pour
+es: Voz para
+it: Voce per
+pt-BR: Voz para
+zh-Hans: 语音语言
+zh-Hant: 語音語言
+ja: 声の言語
+ko: 음성 언어
+
+Voice:
+nl: Stem:
+de: Stimme:
+fr: Voix :
+es: Voz:
+it: Voce:
+pt-BR: Voz:
+zh-Hans: 语音：
+zh-Hant: 語音：
+ja: 声:
+ko: 음성:
+
+Listen
+nl: Luister
+de: Anhören
+fr: Écouter
+es: Escuchar
+it: Ascolta
+pt-BR: Ouvir
+zh-Hans: 试听
+zh-Hant: 試聽
+ja: 聞く
+ko: 들어 보기
+
+Speed
+nl: Snelheid
+de: Tempo
+fr: Vitesse
+es: Velocidad
+it: Velocità
+pt-BR: Velocidade
+zh-Hans: 语速
+zh-Hant: 語速
+ja: 速さ
+ko: 속도
+
+Speed:
+nl: Snelheid:
+de: Tempo:
+fr: Vitesse :
+es: Velocidad:
+it: Velocità:
+pt-BR: Velocidade:
+zh-Hans: 语速：
+zh-Hant: 語速：
+ja: 速さ:
+ko: 속도:
+
+Normal
+nl: Normaal
+de: Normal
+fr: Normale
+es: Normal
+it: Normale
+pt-BR: Normal
+zh-Hans: 正常
+zh-Hant: 正常
+ja: 標準
+ko: 보통
+
+Fetching {} ({})…
+nl: {} ophalen ({})…
+de: {} wird geladen ({})…
+fr: Récupération de {} ({})…
+es: Obteniendo {} ({})…
+it: Scarico {} ({})…
+pt-BR: Baixando {} ({})…
+zh-Hans: 正在下载 {}（{}）…
+zh-Hant: 正在下載 {}（{}）…
+ja: {} を取得中 ({})…
+ko: {} 가져오는 중({})…
+
+{} is fetched when you listen to it or save ({}).
+nl: {} wordt opgehaald als je ernaar luistert of opslaat ({}).
+de: {} wird geladen, wenn Sie die Stimme anhören oder sichern ({}).
+fr: {} est récupérée quand vous l’écoutez ou enregistrez ({}).
+es: {} se obtiene al escucharla o al guardar ({}).
+it: {} viene scaricata quando la ascolti o salvi ({}).
+pt-BR: {} é baixada quando você a ouve ou salva ({}).
+zh-Hans: 试听或保存时会下载 {}（{}）。
+zh-Hant: 試聽或儲存時會下載 {}（{}）。
+ja: 聞くか保存すると {} を取得します ({})。
+ko: 들어 보거나 저장하면 {}을(를) 가져옵니다({}).
+
+This voice can’t be heard: {}
+nl: Deze stem is niet te horen: {}
+de: Diese Stimme lässt sich nicht anhören: {}
+fr: Impossible d’écouter cette voix : {}
+es: No se puede escuchar esta voz: {}
+it: Non si può ascoltare questa voce: {}
+pt-BR: Não é possível ouvir esta voz: {}
+zh-Hans: 无法试听此语音：{}
+zh-Hant: 無法試聽此語音：{}
+ja: この声を聞けません: {}
+ko: 이 음성을 들을 수 없습니다: {}
+
+Mike has no voice for the languages you speak yet. It shows its answers.
+nl: Mike heeft nog geen stem voor de talen die je spreekt. De antwoorden zijn te lezen.
+de: Mike hat noch keine Stimme für die Sprachen, die Sie sprechen. Die Antworten werden angezeigt.
+fr: Mike n’a pas encore de voix pour les langues que vous parlez. Ses réponses s’affichent.
+es: Mike aún no tiene voz para los idiomas que habla. Muestra sus respuestas.
+it: Mike non ha ancora una voce per le lingue che parli. Mostra le sue risposte.
+pt-BR: Mike ainda não tem voz para os idiomas que você fala. Ele mostra as respostas.
+zh-Hans: Mike 还没有您所用语言的语音，会把回答显示出来。
+zh-Hant: Mike 還沒有您所用語言的語音，會把回答顯示出來。
+ja: お話しになる言語の声はまだありません。答えは画面に表示します。
+ko: 사용하는 언어의 음성이 아직 없습니다. 답은 화면에 표시합니다.
+
 Says aloud:
 nl: Zegt hardop:
 de: Sagt laut:

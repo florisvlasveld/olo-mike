@@ -24,6 +24,7 @@ mod settings;
 mod strip;
 mod update;
 mod view;
+mod voices;
 #[path = "../wire.rs"]
 mod wire;
 #[path = "../words.rs"]

@@ -31,7 +31,7 @@ mod piper;
 mod player;
 mod tone;
 
-pub use fetch::{KNOWN, Known, default_voice, fetch, folder, known};
+pub use fetch::{KNOWN, Known, Who, clear_parts, default_voice, fetch, folder, here, known};
 pub use tone::Tone;
 
 use piper::Piper;
@@ -90,7 +90,8 @@ pub struct Options {
     pub threads: usize,
     /// How loud speech peaks, 0 to 1. Tones peak at a twelfth of it.
     pub volume: f32,
-    /// How fast it speaks: 1 is the voice's own pace, 1.2 a fifth faster.
+    /// How fast it speaks: 1 is the voice's normal pace ([`Known::pace`]),
+    /// 1.2 a fifth faster.
     pub speed: f32,
 }
 
@@ -112,11 +113,17 @@ const LEAD_SECONDS: f32 = 0.015;
 const TAIL_SECONDS: f32 = 0.05;
 const PAUSE_SECONDS: f32 = 0.25;
 
+/// The samples in the pause between two sentences: shorter for faster speech.
+fn pause(rate: u32, speed: f32) -> usize {
+    (PAUSE_SECONDS / speed.clamp(0.5, 2.0) * rate as f32) as usize
+}
+
 /// The voices' models, loaded: text in, sound out, nothing played.
 pub struct Speech {
     voices: Vec<(Lang, Piper)>,
     rate: u32,
     volume: f32,
+    speed: f32,
 }
 
 impl Speech {
@@ -130,14 +137,14 @@ impl Speech {
                 None => options.folder.join(format!("{name}.onnx")),
             };
             let mut voice = Piper::load(&path, options.threads)?;
-            voice.set_speed(options.speed);
+            voice.set_speed(options.speed * known(name).map_or(1.0, |k| k.pace));
             voices.push((*lang, voice));
         }
         let rate = voices.first().map_or(22_050, |(_, v)| v.rate);
         if let Some((_, other)) = voices.iter().find(|(_, v)| v.rate != rate) {
             return Err(format!("the voices have different rates ({rate} and {} Hz)", other.rate));
         }
-        let mut speech = Speech { voices, rate, volume: options.volume.clamp(0.0, 1.0) };
+        let mut speech = Speech { voices, rate, volume: options.volume.clamp(0.0, 1.0), speed: options.speed };
         // The first run sets up the model's buffers: now, not on the first answer.
         for lang in speech.langs() {
             speech.make("Hello.", lang)?;
@@ -177,7 +184,7 @@ impl Speech {
 
     /// All of `text`'s sound, sentence after sentence, at [`Speech::rate`].
     pub fn make(&mut self, text: &str, lang: Lang) -> Result<Vec<f32>, String> {
-        let pause = vec![0.0; (PAUSE_SECONDS * self.rate as f32) as usize];
+        let pause = vec![0.0; pause(self.rate, self.speed)];
         let mut out = Vec::new();
         for (i, s) in self.sentences(text, lang)?.iter().enumerate() {
             if i > 0 {
@@ -306,7 +313,7 @@ fn say(speech: &mut Speech, player: &Player, job: &Arc<Job>, text: &str, lang: L
         return Ok(());
     }
     let sentences = speech.sentences(text, lang)?;
-    let pause = (PAUSE_SECONDS * speech.rate as f32) as usize;
+    let pause = pause(speech.rate, speech.speed);
     for (i, s) in sentences.iter().enumerate() {
         if job.stopped.load(Ordering::Acquire) {
             break;
