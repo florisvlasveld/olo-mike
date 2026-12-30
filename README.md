@@ -20,7 +20,7 @@ or `aarch64` for an Olo you built yourself from that release's tag. Unpack
 it and run its installer:
 
 ```sh
-tar --zstd -xf mike-2026.12.29-1-$(uname -m).tar.zst
+tar --zstd -xf mike-*-$(uname -m).tar.zst
 mike/install.sh
 ```
 
