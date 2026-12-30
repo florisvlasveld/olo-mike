@@ -436,6 +436,9 @@ it never outlives the window's program.
   are a new command or meant for a job. Meant for a job, they are added to
   its conversation (“The person adds: no, the other file”) before its next
   call, so they take effect within one step.
+  While a web search that the model asked for is still open, they wait for
+  the step after it: the API takes nothing beside a tool's result then.
+  Words that come as a job ends keep it going.
 - **Listening during a job:** the next Enter starts new words, and with
   `--auto` the end-of-turn model ends them. When Mike answers to its name
   or to anything, no Enter is needed.

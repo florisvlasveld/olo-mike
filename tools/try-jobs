@@ -26,6 +26,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def use(name, args):
+    return {"type": "tool_use", "id": f"toolu_{time.monotonic_ns()}", "name": name, "input": args}
+
+
+def open_search(messages):
+    """What Claude's API refuses: anything but tool results after a reply
+    whose search has no result yet."""
+    results = {b.get("tool_use_id") for m in messages if m["role"] == "assistant" and isinstance(m["content"], list) for b in m["content"]}
+    for i, m in enumerate(messages[:-1]):
+        if m["role"] != "assistant" or not isinstance(m["content"], list):
+            continue
+        for b in m["content"]:
+            after = messages[i + 1]
+            last_and_only_results = i + 2 == len(messages) and after["role"] == "user" and all(r["type"] == "tool_result" for r in after["content"])
+            if b["type"] == "server_tool_use" and b["id"] not in results and not last_and_only_results:
+                return f"messages.{i}: `{b['name']}` tool use with id `{b['id']}` was found without a corresponding `{b['name']}_tool_result` block"
+    return None
+
+
 class Claude(http.server.BaseHTTPRequestHandler):
     """The operator hands over what has “quote” or “line” in it; the worker
     does what its scenario says, step by step."""
@@ -35,10 +54,10 @@ class Claude(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def reply(self, body):
+    def reply(self, body, status=200):
         data = json.dumps(body).encode()
         try:
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(data)))
             self.end_headers()
@@ -52,24 +71,34 @@ class Claude(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         s = self.server
+        if why := open_search(body["messages"]):
+            self.reply({"type": "error", "error": {"type": "invalid_request_error", "message": why}}, 400)
+            return
+        blocks = None
         if body.get("max_tokens") == 0:
             name, args, used = "done", {"message": ""}, 0
         elif "sonnet" in body["model"]:
             s.worker.append(json.dumps(body["messages"], ensure_ascii=False))
             time.sleep(s.slow)
             step = len(s.worker) - 1
-            name, args = s.steps[step] if step < len(s.steps) else ("done", {"said": "All steps done."})
+            step = s.steps[step] if step < len(s.steps) else ("done", {"said": "All steps done."})
+            if isinstance(step, list):
+                blocks = step
+            else:
+                name, args = step
             used = s.tokens
         else:
             said = json.dumps(body["messages"], ensure_ascii=False).rsplit("The person said: “", 1)[-1].lower()
             kind = "do" if "line" in said else "find"
             hand = {"task": "Find a quote.", "title": "A quote", "kind": kind}
             name, args, used = ("hand_off", hand, 0) if "quote" in said or "line" in said else ("done", {"message": "Hm."}, 0)
+            if "summar" in said:
+                name, args = "steer", {"job": 1, "words": "And summarize."}
+        blocks = blocks or [use(name, args)]
         self.reply(
             {
                 "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
-                "content": [{"type": "tool_use", "id": f"toolu_{time.monotonic_ns()}", "name": name, "input": args}],
-                "stop_reason": "tool_use", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
+                "content": blocks, "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
             }
         )
 
@@ -207,7 +236,33 @@ def undo(args):
     return s
 
 
-SCENARIOS = {"limits": limits, "budget": budget, "undo": undo}
+def added(args):
+    """What the person adds while a job searches, or just as it ends."""
+    search = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "patience"}}, use("plan", {"steps": ["Search"]})]
+    found = [{"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": []}, use("progress", {"now": "reading", "steps_done": 1})]
+    s = Chat("search", args, [search, found], slow=1.0)
+    ending = Chat("ending", args, [("done", {"said": "Without it."}), ("done", {"said": "With it."})], slow=1.0)
+    text = Chat("text", args, [[{"type": "text", "text": "Without it."}], ("done", {"said": "With it."})], slow=1.0)
+    chats = (s, ending, text)
+    try:
+        for c in chats:
+            c.say("Find a quote about patience.")
+        for c in chats:
+            c.wait("job 1: A quote")
+            c.say("And summarize.")
+        s.shows("said while a search is open: the job goes on to its end", "All steps done")
+        told = ["And summarize." in w for w in s.model.worker]
+        s.check(f"and is told once the search has its result ({told})", told == [False, False, True])
+        for c, what in ((ending, "as it calls done"), (text, "as it ends with text")):
+            s.checks += [(f"said {what}: the job goes on with it", bool(c.wait(r"With it\.")))]
+            s.checks += [("and ends once", not any("Without it." in line for line in c.lines) and len(c.model.worker) == 2 and "And summarize." in c.model.worker[-1])]
+    finally:
+        for c in chats:
+            c.end()
+    return s
+
+
+SCENARIOS = {"limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
 def main():

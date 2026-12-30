@@ -165,6 +165,9 @@ struct Job {
     input: UnboundedReceiver<Input>,
     /// Words the person said for the job, not yet given to the model.
     words: Vec<String>,
+    /// What the job may take now, not yet given to the model. (Apart from the
+    /// words: a job that ends doesn't go on for these.)
+    allowed: Option<String>,
     started: Instant,
     calls: u32,
     tokens: Tokens,
@@ -193,6 +196,7 @@ impl Job {
             around,
             input,
             words: Vec::new(),
+            allowed: None,
             started: Instant::now(),
             calls: 0,
             tokens: Tokens::default(),
@@ -260,6 +264,23 @@ impl Job {
                 Some(BetaStopReason::ToolUse) => {}
                 _ => {
                     let text = reply.text().trim().to_owned();
+                    // Said as the job was ending: it goes on with that.
+                    if reply.stop_reason == Some(BetaStopReason::EndTurn) {
+                        if !self.caught_up().await {
+                            return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                        }
+                        if !self.words.is_empty() {
+                            let mut added = self.added();
+                            if !text.is_empty() {
+                                added.push(BetaTextBlockParam::new("They haven't seen your last message.").into());
+                            }
+                            if !reply.content.is_empty() {
+                                params = params.add_message(reply);
+                            }
+                            params = params.add_message(BetaMessageParam::user(added));
+                            continue;
+                        }
+                    }
                     return Ok((How::Done, if text.is_empty() { "Done.".into() } else { text }));
                 }
             }
@@ -271,7 +292,15 @@ impl Job {
                     results.push(call.error_result("Not done: the job had ended.").into());
                     continue;
                 }
-                let (told, ok, next) = self.tool(&call.name, &call.input).await;
+                let (mut told, mut ok, mut next) = self.tool(&call.name, &call.input).await;
+                if matches!(next, Next::End(How::Done, _)) {
+                    if !self.caught_up().await {
+                        return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                    }
+                    if !self.words.is_empty() {
+                        (told, ok, next) = ("Not ended yet: the person has added something, which you get next. They haven't seen what you said here.".into(), false, Next::Go);
+                    }
+                }
                 results.push(if ok { call.result(told).into() } else { call.error_result(told).into() });
                 if let Next::End(how, said) = next {
                     end = Some((how, said));
@@ -280,12 +309,21 @@ impl Job {
             if let Some(end) = end {
                 return Ok(end);
             }
-            // The person's words since the last call go with the results.
-            for w in self.words.drain(..) {
-                results.push(BetaTextBlockParam::new(format!("The person adds: “{w}”")).into());
+            // The person's words since the last call go with the results. But
+            // while a search has no result yet, the API takes results alone (it
+            // runs the search with the next call), and the words wait for the
+            // reply after that.
+            if !open_search(&reply.content) {
+                results.extend(self.added());
             }
             params = params.add_message(reply).add_message(BetaMessageParam::user(results));
         }
+    }
+
+    /// What the person said since the model was last told, for the model.
+    fn added(&mut self) -> Vec<BetaContentBlockParam> {
+        let words: Vec<String> = self.allowed.take().into_iter().chain(self.words.drain(..)).collect();
+        words.into_iter().map(|w| BetaTextBlockParam::new(format!("The person adds: “{w}”")).into()).collect()
     }
 
     fn over_limit(&self) -> Option<String> {
@@ -440,7 +478,7 @@ impl Job {
     /// What the person now lets the job take, which it is told too.
     fn limit(&mut self, limits: Limits) {
         self.spec.limits = limits;
-        self.words.push(format!("You may take {} in all.", crate::limits::told(&limits)));
+        self.allowed = Some(format!("You may take {} in all.", crate::limits::told(&limits)));
     }
 
     /// Waits while paused; false when the person stops the job instead.
@@ -635,6 +673,13 @@ impl Job {
         self.tool_calls.push(ToolUse { tool: name.to_owned(), ms: r.ms, bytes: r.bytes, ok: !r.is_error });
         (r.text, !r.is_error, Next::Go)
     }
+}
+
+/// Whether a reply asks for a search (or another tool of Anthropic's) whose
+/// result isn't in it. That happens when it also calls a tool of Mike's.
+fn open_search(reply: &[BetaContentBlock]) -> bool {
+    let blocks: Vec<Value> = reply.iter().filter_map(|b| serde_json::to_value(b).ok()).collect();
+    blocks.iter().any(|b| b["type"] == "server_tool_use" && !blocks.iter().any(|r| r["tool_use_id"] == b["id"]))
 }
 
 fn sources(args: &Value) -> Vec<Source> {
