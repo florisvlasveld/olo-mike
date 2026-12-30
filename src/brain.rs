@@ -442,7 +442,7 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
             json!({
                 "task": {"type": "string", "description": "The task in a sentence or two, with anything from the screen it needs"},
                 "title": {"type": "string", "description": "Three to six words for the person, in their language: what is being done"},
-                "kind": {"type": "string", "enum": ["find", "do"], "description": "find: look up or write something, or work in a connected service; do: many steps on the screen"}
+                "kind": {"type": "string", "enum": ["find", "do"], "description": "find: look up or write something, also when the text goes in a mail or document that must be opened, or work in a connected service; do: many steps on the screen"}
             }),
         ),
         tool(
@@ -734,6 +734,14 @@ pub fn screen_text(ctx: &Context) -> String {
         },
     }
     s
+}
+
+/// The apps there are and the windows open, for a job that may need the
+/// screen later: what is in the windows will have changed by then.
+pub fn apps_and_windows(ctx: &Context) -> String {
+    let apps: Vec<&str> = ctx.apps.iter().take(MOST_APPS).map(|a| a.name.as_str()).collect();
+    let windows: Vec<String> = ctx.windows.iter().map(window_line).collect();
+    format!("Apps (start_app): {}\n\nWindows (id \"title\" (app)):\n{}", apps.join(", "), if windows.is_empty() { "none".to_owned() } else { windows.join("\n") })
 }
 
 /// The keys of the focused app's commands, for an app with no menus to

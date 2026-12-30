@@ -11,6 +11,11 @@
   email”, in Mike Settings ▸ Permissions.
 - Apps under “Only looks in” are read and scrolled, and nothing else is done
   in them.
+- A job can open an app itself. Ask for a summary in a draft email, and it
+  opens your mail, starts the message and offers the text there. It used to ask
+  you to do that.
+- “Open Mailroom” is done at once while a job waits for your answer, and is no
+  longer taken as the answer.
 - A job uses a service you have connected, such as your tasks or calendar,
   before it clicks through an app.
 - The README says what an Agent Screen doesn't protect you from, and how long

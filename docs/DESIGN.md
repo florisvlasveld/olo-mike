@@ -201,6 +201,13 @@ when Floris says so.
   within the operator's second and can go on giving commands. A job has an
   id, a title, a plan, steps done, time, cost so far and a way to stop it.
   Up to three jobs run at once, one per target window.
+- **Every job has the screen tools.** The operator says whether a job is for
+  finding out or for the screen, from the words alone, and a task can be
+  both: a “find” job that had no hands asked the person to open their mail
+  app (30 December 2026). Now the kind only decides what the job starts with:
+  the whole screen for “do”, the apps and windows for “find”, which reads the
+  rest when it needs it. Its text goes in the window it names, else where the
+  person was, else the window it is in itself.
 - **One line says what a job does now**, in the window and on the overlay,
   cut off where it doesn't fit. Mike writes it itself: what it does on the
   screen (“Choosing File ▸ Save”), what it searches for, which service it
@@ -215,7 +222,8 @@ when Floris says so.
   aren't streamed.
 - **The worker's tools for the person:** `plan` (a short checklist the
   overlay shows and ticks), `progress` (one line of what it does now),
-  `suggest` (text for the place the person meant, with its sources),
+  `suggest` (text for the place the person meant, or a window the job names,
+  with its sources), `read_screen` (the screen as it is now),
   `ask_person` (a question, spoken and shown; the next words answer it),
   `answer` (a short spoken or shown reply) and `done`.
 
@@ -647,7 +655,9 @@ the prototype; an Olo version would keep it in Olo's secret store.
 - A job on the screen uses a connected service's tools for what they can do,
   and the screen for the rest.
 - Words that steer (“stop”, “another one”, “doe maar”) and answers to a
-  job's question go to the job without a model call. A command the fast
+  job's question go to the job without a model call. Only a command to open an
+  app or go to a window, with its verb, is Mike's while a job waits for an
+  answer: the person may need that window to give it. A command the fast
   path doesn't know, said while a suggestion waits, goes to that
   suggestion's job (“a shorter one”).
 - `mike chat` takes each line typed as heard, with jobs running beside it,

@@ -7,8 +7,8 @@ A stand-in on this computer answers for Claude, so nothing is sent anywhere
 and nothing costs money; each Mike has settings and a journal of its own.
 --screen is an Agent Screen with StyledEdit in front, on a saved file whose
 text has changed (`stopped` asks for Revert to Saved, which is never done).
-`undo` types in that document and takes it back again, and so does `line`; the
-others do nothing on the screen.
+`undo` types in that document and takes it back again, and so do `line` and
+`place`, which opens DeskCalc too; the others do nothing on the screen.
 """
 
 import argparse
@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# `undo` and `line` act in the same document: one at a time.
+# `undo`, `line`, `place` and `stopped` need the same screen: one at a time.
 SCREEN = threading.Lock()
 
 
@@ -293,6 +293,59 @@ def undo(args):
     return s
 
 
+def place(args):
+    """A job puts its text in a window it went to itself, and “Open …” while
+    it waits for an answer goes to Mike."""
+
+    def windows():
+        out = subprocess.run(["olo-screen", "windows", args.screen], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+        return json.loads(out)
+
+    def text():
+        out = subprocess.run(["olo-screen", "tree", args.screen, "--window", str(editor), "--json"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+        return next(n.get("value") for t in json.loads(out) for n in t["nodes"] if n["role"] in ("TextInput", "MultilineTextInput") and n.get("value"))
+
+    def olo(*what):
+        subprocess.run(["olo-screen", what[0], args.screen, *what[1:]], capture_output=True, stdin=subprocess.DEVNULL)
+
+    def in_front():
+        return next((w["app_id"] for w in windows() if w["focused"]), "")
+
+    editor = next(w["id"] for w in windows() if w["app_id"] == "olo.styled-edit")
+    before = text()
+    olo("run", "olo-deskcalc")
+    offer = {"text": "Offered by a job of Mike's.", "sources": [], "note": None}
+    s = Chat("place", args, [("read_screen", {}), ("suggest", offer | {"window": 99999}), ("switch_to", {"window": editor}), ("suggest", offer | {"window": editor}), ("ask_person", {"question": "Is it right?"})])
+    try:
+        s.check("DeskCalc is in front", in_front() == "olo.deskcalc")
+        s.say("Find a quote about patience.")
+        s.shows("it offers its text", "Offered by a job")
+        s.check("and reads the screen first", len(s.model.worker) > 1 and "Widgets of the focused window" in s.model.worker[1])
+        s.check("a window that isn't there is told to the job alone", len(s.model.worker) == 4 and "There is no window 99999" in s.model.worker[2])
+        olo("focus", "--window", str(next(w["id"] for w in windows() if w["app_id"] == "olo.deskcalc")))
+        s.say("Put it in.")
+        s.shows("then it asks", "Is it right")
+        s.check("the text is in the window it named", "Offered by a job of Mike's." in text())
+        s.say("Open DeskCalc.")
+        s.shows("“Open DeskCalc” goes to Mike", "^done ")
+        s.check("DeskCalc is in front again", in_front() == "olo.deskcalc")
+        s.check("and the job still waits", len(s.model.worker) == 5)
+        s.say("It is right.")
+        s.shows("the answer goes to the job", "All steps done")
+        s.check("as it was said", "It is right." in s.model.worker[-1])
+    finally:
+        s.end()
+        olo("close", "--window", str(next(w["id"] for w in windows() if w["app_id"] == "olo.deskcalc")))
+        olo("focus", "--window", str(editor))
+        # (A word or a space at a time.)
+        for _ in range(16):
+            if text() == before:
+                break
+            olo("invoke", "undo")
+    s.check("(the document is as it was)", text() == before)
+    return s
+
+
 def added(args):
     """What the person adds while a job searches, or just as it ends."""
     search = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "patience"}}, use("plan", {"steps": ["Search"]})]
@@ -385,11 +438,11 @@ def stopped(args):
     return s
 
 
-SCENARIOS = {"line": line, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+SCENARIOS = {"line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
 def tried(name, args):
-    with SCREEN if name in ("line", "undo") else contextlib.nullcontext():
+    with SCREEN if name in ("line", "place", "stopped", "undo") else contextlib.nullcontext():
         return SCENARIOS[name](args)
 
 

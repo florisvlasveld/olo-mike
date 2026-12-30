@@ -1448,6 +1448,9 @@ fn command(
         }
         yes
     };
+    // “Open Mailroom”, while a job waits for an answer, is said to Mike: the
+    // person may need it to give the answer. The job goes on waiting.
+    let opens = !o.model_only && matches!(live.jobs.waiting(), Some((_, Waiting::Answer))) && control::control(&heard.text).is_none() && fast::opens(&heard.text, &ctx);
     if control::control(&heard.text) == Some(Control::Undo) {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "undo".into();
@@ -1463,7 +1466,7 @@ fn command(
         live.out.tone(if came.starts_with("Undone") { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
         entry.actions.push(came.clone());
-    } else if let Some(what) = live.steer(&heard.text) {
+    } else if let Some(what) = if opens { None } else { live.steer(&heard.text) } {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "steer".into();
         println!("mike   {what}");
@@ -2285,12 +2288,7 @@ impl Live {
     /// limits when the person set them (“take up to twenty minutes”).
     fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<(u64, Option<mike::worker::Limits>), String> {
         let s = mike::settings::get();
-        let place = ctx.focused_window().map(|w| Place {
-            window: w.id,
-            app: w.app_id.clone(),
-            title: w.title.clone(),
-            field: ctx.focused.as_ref().and_then(|t| t.nodes.iter().rev().find(|n| n.focused)).map(|n| format!("{} “{}”", n.role, n.name.clone().unwrap_or_default())),
-        });
+        let place = ctx.focused_window().and_then(|w| Place::of(ctx, w.id));
         let limits = mike::worker::Limits {
             calls: s.limits.job_calls,
             seconds: u64::from(s.limits.job_minutes) * 60,

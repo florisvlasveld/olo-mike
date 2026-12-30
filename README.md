@@ -229,13 +229,16 @@ patience for this mail”, “what do my notes say about the roadmap?”, “mak
 a folder for each month of next year”. The model hands these to a worker,
 Claude Sonnet 5.6, which runs beside Mike while you go on. It can search
 the web, ask the MCP servers in your settings (Vea, say) and act on the
-screen. One line says what it is doing: what it searches for, the menu
+screen. “Summarize the front page of Hacker News in a draft email” needs no
+open mail: the job opens your mail app, starts the message and offers you the
+text there. One line says what it is doing: what it searches for, the menu
 command it chooses (“Choosing File ▸ Save”) or what it is thinking about.
 Beside that are the step of its plan, the time and the cost. Text it writes
 for you is offered, with its sources, and goes in only when you say “put it
 in”; “another one” asks for a different one and “no” leaves it out. “Stop”
 ends a job, “wait” and “go on” pause it, and when it asks you something,
-your next words are the answer. A job ends at 60 model calls, 10 minutes or
+your next words are the answer (“open Mailroom” or “go to Tracker” still does
+that, and the job waits on). A job ends at 60 model calls, 10 minutes or
 $0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
 Say so when one may take more: “… and take up to twenty minutes”, or while
 it runs, “give it another ten minutes” or “you can spend a dollar”.

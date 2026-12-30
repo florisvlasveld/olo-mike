@@ -447,6 +447,16 @@ struct Cand {
     behind: bool,
 }
 
+/// Whether `said` asks, with a verb for it, to open an app or go to a window,
+/// and nothing more. A name alone may be an answer to a job's question.
+pub fn opens(said: &str, ctx: &Context) -> bool {
+    let mut all = words(said);
+    while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
+        all.remove(0);
+    }
+    matches!(split_verb(&strip(&all, true)).0, Some(Verb::Open | Verb::Switch)) && plan(said, ctx).is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })))
+}
+
 /// The action for `said` (a transcript), if the fast path is sure of one.
 pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     let mut all = words(said);
@@ -1870,6 +1880,19 @@ pub(crate) mod tests {
         let files = screen("tracker");
         assert_eq!(words("Where is notes.md?", &files), None);
         assert!(words("Point at notes.md.", &files).is_some());
+    }
+
+    /// What is said to Mike while a job waits for an answer: to open an app or
+    /// go to a window, by a verb. The rest is the answer.
+    #[test]
+    fn opening_an_app_is_no_answer() {
+        let ctx = screen("tracker");
+        for said in ["Open StyledEdit.", "Can you open Mail?", "Go to StyledEdit.", "Start de rekenmachine."] {
+            assert!(opens(said, &ctx), "{said}");
+        }
+        for said in ["StyledEdit", "Mail.", "The second one.", "Ready.", "Open the second one.", "Close StyledEdit."] {
+            assert!(!opens(said, &ctx), "{said}");
+        }
     }
 
     /// The person's standing instructions say which app a word is for.

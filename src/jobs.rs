@@ -9,12 +9,15 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::screen::Context;
+
 /// What kind of work a job is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// Finding out or writing: the web, the person's MCP servers, then a
-    /// suggestion or an answer. It doesn't touch the screen.
+    /// suggestion or an answer. It goes to the screen only when the task
+    /// needs it, as when a text goes in a mail that isn't open yet.
     Find,
     /// Steps on the screen, as the operator takes them, but more of them.
     Do,
@@ -28,6 +31,16 @@ pub struct Place {
     pub title: String,
     /// The focused field, as the screen text names it, if one had the focus.
     pub field: Option<String>,
+}
+
+impl Place {
+    /// Window `window` of the screen, with the field in it that has the
+    /// focus.
+    pub fn of(ctx: &Context, window: u64) -> Option<Place> {
+        let w = ctx.windows.iter().find(|w| w.id == window)?;
+        let field = ctx.focused.as_ref().filter(|t| t.window == window).and_then(|t| t.nodes.iter().rev().find(|n| n.focused));
+        Some(Place { window, app: w.app_id.clone(), title: w.title.clone(), field: field.map(|n| format!("{} “{}”", n.role, n.name.clone().unwrap_or_default())) })
+    }
 }
 
 /// A web page or a record a suggestion or an answer came from.
