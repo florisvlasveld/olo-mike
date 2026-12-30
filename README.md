@@ -6,6 +6,8 @@ what you say on your own computer, matches it against what the screen
 shows, and acts through Olo's interface for agents. A model is asked only
 when the words don't match anything on the screen.
 
+![Mike's window: what was said on the left, and the screen it acts on beside it](docs/pictures/window.png)
+
 Mike isn't part of Olo, and Olo's authors don't make it.
 
 [docs/DESIGN.md](docs/DESIGN.md) says how it works and why;
@@ -254,6 +256,8 @@ $0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
 Say so when one may take more: “… and take up to twenty minutes”, or while
 it runs, “give it another ten minutes” or “you can spend a dollar”.
 
+![A job at work, in dark: what it is doing, the step of its plan, the time and the cost](docs/pictures/job.png)
+
 `mike chat` is a conversation typed rather than spoken: each line is taken
 as heard, with jobs running beside it. `mike job WORDS…` gives the words
 to the worker directly, and asks on the terminal what the job asks
@@ -275,8 +279,14 @@ acts on shows what it hears and does, an outline round each widget just
 before Mike clicks or types there, each job with its plan, time, cost and
 a Stop button, and cards for suggestions (No, Another One, Put It In),
 answers and questions. It takes no keys, and clicks pass through it except
-on its buttons. It is `mike-overlay`, built with Olo's kit at a release
-tag, as Carbon is:
+on its buttons.
+
+| “Where is Export to PDF?” | “Move it to the Trash.” |
+| --- | --- |
+| ![A mark round the File menu, and the answer at the top of the screen](docs/pictures/where.png) | ![Mike asks before it moves a file to the Trash](docs/pictures/asks.png) |
+
+The overlay is `mike-overlay`, built with Olo's kit at a release tag, as
+Carbon is:
 
 ```sh
 tools/build          # checks Olo out in work/ (about 2.6 GB) and builds it
@@ -410,6 +420,10 @@ model|path|day]` adds up what the model calls cost, from the journal. From
 the month is over, a job stops, and commands the fast path matches still
 work.
 
+| What Mike may do | How it speaks |
+| --- | --- |
+| ![The settings, at Permissions: the apps Mike stays out of, and what it asks before](docs/pictures/settings-permissions.png) | ![The settings, at Speaking: a voice for each language, and its speed](docs/pictures/settings-speaking.png) |
+
 ## Looking inside
 
 ```sh
@@ -428,7 +442,8 @@ target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits and “undo that”, on an Agent Screen
+tools/pictures           # the pictures on this page, again
 ```
 
-`open-mic` and `try-jobs` put a stand-in in Claude's place, so they cost nothing. Each
-says at its top which Agent Screens it needs.
+`open-mic`, `try-jobs` and `pictures` put a stand-in in Claude's place, so they cost
+nothing. Each says at its top which Agent Screens it needs.

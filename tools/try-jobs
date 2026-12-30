@@ -143,8 +143,8 @@ class Claude(http.server.BaseHTTPRequestHandler):
         else:
             said = json.dumps(body["messages"], ensure_ascii=False).rsplit("The person said: “", 1)[-1].lower()
             kind = "do" if "line" in said else "find"
-            hand = {"task": "Find a quote.", "title": "A quote", "kind": kind}
-            name, args, used = ("hand_off", hand, 0) if "quote" in said or "line" in said else ("done", {"message": "Hm."}, 0)
+            hand = s.hand or {"task": "Find a quote.", "title": "A quote", "kind": kind}
+            name, args, used = ("hand_off", hand, 0) if s.hand or "quote" in said or "line" in said else ("done", {"message": "Hm."}, 0)
             if "summar" in said:
                 name, args = "steer", {"job": 1, "words": "And summarize."}
         blocks = blocks or [use(name, args)]
@@ -170,7 +170,7 @@ class Chat:
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
-        self.model.asked, self.model.pause, self.model.breaks = [], pause, breaks
+        self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], pause, breaks, None
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         (self.dir / "config/mike").mkdir(parents=True)
         (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)

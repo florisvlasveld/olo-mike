@@ -1,0 +1,292 @@
+#!/usr/bin/python3
+"""The pictures of the README: Mike's window and its screen, with an invented
+trip to Lisbon.
+
+    tools/pictures [SCENE ...] [--out FOLDER] [--mike PROGRAM]
+
+Build Mike first (tools/build). Everything runs on Agent Screens with a home
+folder and a runtime folder of their own, so nothing of the person's is in a
+picture (no files, settings, keys or accounts, nor their name in a path), and
+no microphone or loudspeaker is in reach. What Claude would do is told by a
+stand-in on this computer (tools/try-jobs), so nothing is sent anywhere and
+nothing costs money. Look at each picture before it is committed all the same.
+"""
+
+import argparse
+import http.server
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("try_jobs", str(ROOT / "tools/try-jobs"))
+jobs = importlib.util.module_from_spec(importlib.util.spec_from_loader("try_jobs", loader))
+loader.exec_module(jobs)
+
+PLAN = """Three Days in Lisbon
+
+Friday
+Train to the airport at 7:40. Lunch near the river, then the castle.
+
+Saturday
+Tram 28 early, before the queue. The tile museum in the afternoon. Dinner in the old town with Anna and Tom.
+
+Sunday
+The tower and the monastery in the morning, and pastries still warm.
+
+To bring
+Good shoes. It is all hills.
+"""
+PLAN_NAME = "Three Days in Lisbon.txt"
+FILES = {
+    PLAN_NAME: PLAN,
+    "Packing List.txt": "Passport\nGood shoes\nA thin raincoat\n",
+    "Costs.txt": "Hotel, three nights: 312 euros\n",
+    "Old Plan.txt": "An older plan, with Porto in it.\n",
+}
+
+
+# Mike won't start without PipeWire. This one has no devices: no microphone,
+# no loudspeaker, and it doesn't look for any on the network.
+SILENT = """context.properties = { core.daemon = true core.name = pipewire-0 support.dbus = false }
+context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+context.modules = [
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-metadata }
+  { name = libpipewire-module-spa-node-factory }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-access }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-link-factory }
+]
+"""
+
+
+class Stage:
+    """Two screens: Mike's window is on one, and Mike acts on the other."""
+
+    def __init__(self, scene, args, size, theme="light", hand=None, steps=(), slow=0.4, pointer=(900, 600), settings=""):
+        self.name, self.args, self.pointer = scene, args, pointer
+        self.window, self.screen = "desk", "mike"
+        self.home = Path(tempfile.mkdtemp(prefix=f"mike-pictures-{scene}-", dir="/var/tmp"))
+        self.trip = self.home / "Documents/Lisbon"
+        self.trip.mkdir(parents=True)
+        for name, text in FILES.items():
+            (self.trip / name).write_text(text)
+        config, data = self.home / ".config", self.home / ".local/share"
+        (config / "olo").mkdir(parents=True)
+        (config / "olo/app_server.json").write_text(json.dumps({"appearance": {"theme": theme}, "deskbar": {"folded": True}}))
+        (config / "mike").mkdir()
+        (config / "mike/settings.toml").write_text('[listen]\nmicrophone = "none"\n[feedback]\nspeech = "off"\nsounds = false\n' + settings)
+        # (Only read: the speech models, which Mike wants before it starts.)
+        mine = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        for app in ("mike", "carbon"):
+            (data / app / "models").mkdir(parents=True)
+            for m in (mine / app / "models").glob("*.gguf"):
+                (data / app / "models" / m.name).symlink_to(m)
+        # (The programs too: the window shows the path of what it ran last.)
+        self.program = self.home / ".local/bin/mike"
+        for f, to in ((args.mike, self.program), *((args.mike.with_name(n), self.home / ".local/lib/mike" / n) for n in ("mike-core", "mike-overlay"))):
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, to)
+        run = self.home / "run"
+        run.mkdir(mode=0o700)
+        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), jobs.Claude)
+        self.model.daemon_threads = True
+        self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], list(steps), slow, 900
+        self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], 0.3, 0, hand
+        threading.Thread(target=self.model.serve_forever, daemon=True).start()
+        drop = ("MIKE_", "ANTHROPIC_", "OLO_", "WAYLAND_", "CLAUDE", "DBUS_", "PULSE_", "PIPEWIRE_", "LANG", "LC_")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(drop)} | {
+            "HOME": str(self.home), "XDG_CONFIG_HOME": str(config), "XDG_DATA_HOME": str(data),
+            "XDG_STATE_HOME": str(self.home / ".local/state"), "XDG_CACHE_HOME": str(self.home / ".cache"),
+            "XDG_RUNTIME_DIR": str(run), "LANG": "en_US.UTF-8",
+        }
+        (self.home / "silent.conf").write_text(SILENT)
+        self.sound = subprocess.Popen(["pipewire", "-c", str(self.home / "silent.conf")], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.olo("start", self.window, "--size", "1400x860", "--scale", "2")
+        self.olo("start", self.screen, "--size", size, "--scale", "2")
+
+    def olo(self, *what):
+        return subprocess.run(["olo-screen", *map(str, what)], env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60).stdout
+
+    def mike(self):
+        """Opens Mike's window on its screen."""
+        shown = dict(line.removeprefix("export ").split("=", 1) for line in self.olo("env", self.window).splitlines() if "=" in line)
+        env = self.env | {k: v.strip("'") for k, v in shown.items()} | {
+            "ANTHROPIC_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}",
+            "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", "MIKE_UPDATES_FROM": "http://127.0.0.1:9",
+        }
+        log = open(self.home / "mike.log", "w")
+        self.running = subprocess.Popen([str(self.program), "--screen", self.screen], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        self.sees("Listens to", within=25)
+        time.sleep(1)
+        # (Mike's pointer from the corner to where it is out of the way.)
+        self.olo("move", self.screen, *self.pointer)
+        self.olo("place", self.window, 22, 18)
+        time.sleep(0.5)
+
+    def sees(self, words, within=12, screen=None):
+        end = time.monotonic() + within
+        while time.monotonic() < end:
+            if words in self.olo("tree", screen or self.window):
+                return
+            time.sleep(0.2)
+        raise SystemExit(f"pictures: {self.name}: “{words}” didn't come\n{self.olo('tree', self.window)}")
+
+    def say(self, words, wait=1.6):
+        """What a person says, typed: the window shows both alike."""
+        self.olo("set", self.window, "--role", "TextInput", "--name", "Command", words)
+        self.olo("key", self.window, "Return")
+        time.sleep(wait)
+
+    def open(self, program, what, x, y, size):
+        self.olo("run", self.screen, program, what)
+        time.sleep(1.5)
+        self.olo("place", self.screen, x, y, size)
+        time.sleep(0.4)
+
+    def whole(self):
+        """Mike's window, with some of the desktop round it."""
+        w = next(w for w in json.loads(self.olo("windows", self.window)) if w["title"] == "Mike")
+        x, y, wide, high = (round(w["frame"][n]) for n in ("x", "y", "width", "height"))
+        return "--crop", f"{x - 22},0,{wide + 44},{y + high + 22}"
+
+    def look(self, screen, *how, name=None):
+        out = self.args.out / f"{name or self.name}.png"
+        self.olo("look", screen, out, "--no-pointer", *how)
+        # (256 colors, mixed: a third of the size, and it doesn't show. Not where
+        # something is see-through, as beside a window's tab.)
+        im = Image.open(out)
+        if im.getchannel("A").getextrema()[0] == 255:
+            im = im.convert("RGB")
+            im = im.quantize(palette=im.quantize(256, method=Image.Quantize.MAXCOVERAGE, kmeans=3), dither=Image.Dither.FLOYDSTEINBERG)
+        im.save(out, optimize=True)
+        out.chmod(0o644)
+        print(out)
+
+    def end(self):
+        if hasattr(self, "running"):
+            self.running.terminate()
+            self.running.wait(10)
+        for screen in (self.window, self.screen):
+            self.olo("stop", screen)
+        self.sound.terminate()
+        self.sound.wait(10)
+        self.model.shutdown()
+        if not self.args.keep:
+            shutil.rmtree(self.home, ignore_errors=True)
+
+
+def window(args):
+    """The whole of Mike, after a few commands."""
+    s = Stage("window", args, "1080x720")
+    try:
+        s.open("olo-tracker", s.trip, 20, 40, "480x400")
+        s.open("olo-styled-edit", s.trip / PLAN_NAME, 300, 60, "640x420")
+        s.mike()
+        s.say("Put them side by side.")
+        s.olo("key", s.screen, "Shift+Down")
+        for words in ("Make this bold.", "Align center.", "Where is Export to PDF?"):
+            s.say(words)
+        s.look(s.window, *s.whole())
+    finally:
+        s.end()
+
+
+def where(args):
+    """The mark round what was asked for."""
+    s = Stage("where", args, "860x480")
+    try:
+        s.open("olo-styled-edit", s.trip / PLAN_NAME, 40, 64, "640x340")
+        s.mike()
+        s.say("Where is Export to PDF?")
+        s.look(s.screen)
+    finally:
+        s.end()
+
+
+def asks(args):
+    """The question before a file goes."""
+    s = Stage("asks", args, "860x480")
+    try:
+        s.open("olo-tracker", s.trip, 150, 170, "560x230")
+        s.olo("click", s.screen, "--name", "Old Plan.txt")
+        s.mike()
+        s.say("Move it to the Trash.")
+        s.look(s.screen)
+    finally:
+        s.end()
+
+
+def job(args):
+    """A job at work, in dark."""
+    s = Stage("job", args, "1080x720", "dark", {"task": "Make a packing list for the trip.", "title": "A packing list for the trip", "kind": "do"}, [
+        ("plan", {"steps": ["Read the plan", "Compare it with the packing list", "Offer what is missing"]}),
+        ("progress", {"now": "Comparing it with your packing list", "steps_done": 1}),
+        ("done", {"message": "Sun cream isn't on your list yet."}),
+    ], slow=3, pointer=(300, 600))
+    try:
+        s.open("olo-styled-edit", s.trip / PLAN_NAME, 40, 120, "640x420")
+        s.mike()
+        s.say("Put this window on the left.")
+        s.say("What should I still pack for this trip? Look at my plan.", 0)
+        s.sees("Comparing it", within=20)
+        time.sleep(1.2)
+        s.look(s.window, *s.whole())
+    finally:
+        s.end()
+
+
+def settings(args):
+    """What Mike may do, and how it speaks."""
+    s = Stage("settings", args, "1080x720", settings='[act]\nlook_only = ["Mailroom"]\ninstructions = "Keep what you write short."\n')
+    try:
+        s.mike()
+        s.olo("key", s.window, "Cmd+,")
+        time.sleep(1)
+        dialog = next(w["id"] for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike")
+        for tab in ("Permissions", "Speaking"):
+            s.olo("click", s.window, "--name", tab)
+            if tab == "Speaking":
+                # (As it is unless you change it. Not saved, so no voice is fetched.)
+                for name in ("Nothing", "Answers only", "Play sounds"):
+                    s.olo("click", s.window, "--name", name)
+                    time.sleep(0.4)
+            time.sleep(0.8)
+            s.look(s.window, "--window", dialog, name=f"settings-{tab.lower()}")
+    finally:
+        s.end()
+
+
+SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("scenes", nargs="*", choices=[[], *SCENES])
+    p.add_argument("--out", type=lambda f: Path(f).resolve(), default=ROOT / "docs/pictures")
+    p.add_argument("--mike", type=lambda f: Path(f).resolve(), default=ROOT / "target/release/mike")
+    p.add_argument("--keep", action="store_true", help="leave the home folders, to look into")
+    args = p.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    threads = [threading.Thread(target=SCENES[s], args=(args,)) for s in args.scenes or SCENES]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+if __name__ == "__main__":
+    main()
