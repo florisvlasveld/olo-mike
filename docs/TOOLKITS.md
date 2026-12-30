@@ -74,7 +74,7 @@ screen text went wrong, it now reads:
   poster, the age and the comments), so 150 lines can't hold 21.
 - With a menu open, the window that has it is read, and its menu comes
   first: KWrite's File menu with its items, and GNOME Calculator's main
-  menu (six items without names, an Olo bug below). Before, the screen
+  menu (six items without names, a GTK bug, below). Before, the screen
   text said “No window has the focus.” and listed no widgets.
 
 ## What the fast path chose
@@ -285,11 +285,16 @@ decide how well any agent does with these programs.
    window “gtk3-widget-factory” of 1292 × 732, and `tree_by` matches
    neither title nor size. A program with one window and one frame could
    take it anyway, as only the shadow differs.
-3. **GTK 4's popover menu items have no names over AT-SPI.** Each item's
-   `labelled-by` points at an invalid object. With GNOME Calculator's main
-   menu open, `tree` has `MenuItem`s and `MenuItemRadio`s without names,
-   where the picture shows New Window, Clear History, Automatic, Fixed
-   and the rest.
+3. **GTK 4's popover menu items have no names over AT-SPI.** With GNOME
+   Calculator's main menu open, `tree` has `MenuItem`s and
+   `MenuItemRadio`s without names, where the picture shows New Window,
+   Clear History, Automatic, Fixed and the rest. Corrected on 30 December
+   2026: this is GTK's bug, seen here with GTK 4.22.5 and in a plain GTK 4
+   window too. `labelled-by` points at the item's label, a valid object
+   whose presentation role leaves its name empty. GTK 4.24.2 has the fix
+   (https://gitlab.gnome.org/GNOME/gtk/-/merge_requests/10510), the 4.22
+   branch doesn't. `org.a11y.atspi.Text.GetText` on the label still gives
+   its text.
 4. **No menus for GTK and Qt apps.** `menus` gives none for GNOME
    Calculator or KWrite. Qt's menu items have names once a menu is open
    (KWrite's File menu: New, New Window, Open…, Save All, …, Quit),
@@ -340,8 +345,11 @@ decide how well any agent does with these programs.
     6 of 76 nodes on a scrolled page were wholly above the page's top.
 12. **Quick answers are slow for these programs,** 210 to 380 ms, as the
     focus is read through the whole tree.
-13. `olo-screen key NAME 8` doesn't enter a digit in GNOME Calculator;
-    `type` does.
+13. Withdrawn on 30 December 2026: `olo-screen key NAME 8` was said not
+    to enter a digit in GNOME Calculator where `type` does. With the
+    display focused, `key 8` enters it in all five modes. With a button
+    focused, as after closing the main menu with Esc, neither does, and
+    `type` says that the keys went to a ToggleButton.
 
 ## Fixtures
 

@@ -65,7 +65,14 @@ Filed as four issues and a comment, with Floris, one at a time.
 2. **GTK and Qt programs** (the shadow offset, a window with no tree,
    GTK 4's nameless menu items, no menus for GTK and Qt, a tall Qt menu
    losing items, no focus with a menu open, a digit key in GNOME
-   Calculator): https://github.com/benmyles/olo/issues/320
+   Calculator): https://github.com/benmyles/olo/issues/320. Ben fixed
+   the shadow offset, the missing tree, the tall Qt menu, the focus and
+   the `type --stdin` help (4 below) in 3a0c0426d, not yet tried here.
+   The answer of 30 December 2026,
+   https://github.com/benmyles/olo/issues/320#issuecomment-8211543611,
+   says that the nameless items are GTK's bug and withdraws the digit
+   key. The menus are now an issue of their own,
+   https://github.com/benmyles/olo/issues/328
 3. **Chrome's page tree** (one failed frame loses the page, links without
    their address, `--visible-only` under the toolbar):
    https://github.com/benmyles/olo/issues/321
@@ -75,5 +82,5 @@ Filed as four issues and a comment, with Floris, one at a time.
 5. **`--index` against `--visible-only`, and slow quick answers**:
    https://github.com/benmyles/olo/issues/322
 
-All filed on 29 December 2026; [TOOLKITS.md](TOOLKITS.md) has the
-screens each was met on.
+All filed on 29 December 2026, but for #328 the day after;
+[TOOLKITS.md](TOOLKITS.md) has the screens each was met on.
