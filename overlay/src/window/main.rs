@@ -8,6 +8,7 @@
 mod core;
 mod feed;
 mod hub;
+mod kept;
 mod keys;
 #[path = "../model.rs"]
 #[allow(dead_code)]

@@ -323,7 +323,9 @@ written anywhere but the journal.
   the pointer already; on the person's own screen Hark's pointer would
   look unlike theirs.
 - **Sounds:** short tones Hark makes itself for listening, stopped, done,
-  needs your yes, and failed.
+  needs your yes, and failed. They are soft low taps that die away at once.
+  The first ones were steady sine notes, which Floris found too much like
+  beeps.
 - **Speech:** a voice on this computer, in English and Dutch, made in the
   process (no other program run), for answers, questions and anything said
   in hands-free use. It aims to start within about 200 ms, stops when the
@@ -354,9 +356,17 @@ it never outlives the window's program.
 - **What it shows:** what Hark listens to (the shortcut, its name,
   anything), what it hears and does now, its question with Yes and No, its
   suggestions and jobs, and a list of what was said and what came of it,
-  with the time and the cost. Beside it, from 820 points wide, the Agent
+  with the time and the cost. Beside it, from 790 points wide, the Agent
   Screen, live (Agent Screens' own `ScreenPane`, with Take Control). The
   list lives in memory only; the journal keeps what `[privacy]` says.
+- **The sidebar can go** (the kit's `SidePane`: ⌥⌘S, its edge dragged or
+  clicked twice). What has to stay at hand is then in a bar under the
+  screen: what Hark asks, offers and works on, the last command and what
+  came of it, what Hark listens to, the field, Talk and Take Control. The
+  pane's header and tabs go too while it shows the live screen. With them
+  the picture was no larger than beside the sidebar, because the window's
+  height is what it is short of. The width and whether it is hidden are kept
+  in `~/.local/state/hark/window.json`.
 - **The shortcut:** ⌥Space, because it is free in Olo's Mac keyboard
   profile and one hand reaches it. The window takes it from app_server
   (`GrabKeys`), which tells it when the key goes down and comes up. Held

@@ -293,6 +293,13 @@ And 50 more the same day, most of them short, as Vea, Liz and Sol are:
 Of the names of three letters most fail: the speech model has little to go
 by, and writes “Fay” as “Faye” or “Kit” as “Get”.
 
+Mike, which Floris thought of that day, was right in 4 of 6, and in all four
+English recordings. The Dutch voice reads the word as “Mieke”, and that is
+what was written down, twice. Spelled the way Dutch speakers say it (“Maik”),
+it was written down as Mike in 4 of 4. Sixteen sentences that begin with
+something like it (“Might”, “My”, “Like”, “Microphone”, “Mark”, “Bike”,
+“Mieke”, “Mijn”, “Maak”, “Kijk”), in English and Dutch, were never heard as Mike.
+
 ## The name, early
 
 On 30 December 2026: how much of a sentence must Hark hear to know that it
@@ -625,6 +632,13 @@ figure was taken. In short, on the M1 Pro with 4 threads:
 Played into a silent output of its own: what the real output adds wasn't
 measured, as nothing may play aloud here. A first sentence longer than
 about 6 s of speech starts later than 200 ms.
+
+Hark's tones, changed on 30 December 2026 from steady sine notes to soft taps:
+A-weighted and averaged over 125 ms, computed from the sound itself and not
+heard through a loudspeaker, they went from between -25 and -31 dB to between
+-35 and -40 dB. That is 7 to 12 dB less, or about half as loud. The longest
+lasts 161 ms, and the one for listening 112 ms, within the 150 ms that a
+recording leaves out (`crates/hark-voice/tests/voice.rs`).
 
 ## The overlay
 

@@ -172,7 +172,8 @@ fn stop_silences_within_20_ms() {
     assert!(asleep(&voice, Duration::from_millis(500)), "the stream stayed awake after the stop");
 }
 
-/// Each tone is over within 150 ms, peaks far below speech, and none starts
+/// Each tone is over within 200 ms (the one for listening within the 150 ms
+/// a recording leaves out), peaks far below speech, and none starts
 /// and ends at the pitches of another, so a person can tell them apart.
 #[test]
 fn tones_are_short_quiet_and_told_apart() {
@@ -195,8 +196,8 @@ fn tones_are_short_quiet_and_told_apart() {
         let half = tone_sound.len() / 2;
         let (start, end) = (pitch(&tone_sound[..half]), pitch(&tone_sound[half..]));
         println!("{tone:?}: {:.0} ms, peak {peak:.3}, {start:.0} Hz then {end:.0} Hz", seconds * 1e3);
-        assert!(seconds <= 0.15, "{tone:?} lasts {:.0} ms", seconds * 1e3);
-        assert!(peak <= speech_peak / 6.0, "{tone:?} peaks at {peak}, near speech's {speech_peak}");
+        assert!(seconds <= if tone == Tone::Listening { 0.15 } else { 0.2 }, "{tone:?} lasts {:.0} ms", seconds * 1e3);
+        assert!(peak <= speech_peak / 10.0, "{tone:?} peaks at {peak}, near speech's {speech_peak}");
         for (other, s, e) in &shapes {
             let near = |a: f32, b: f32| (a - b).abs() < 0.08 * a.max(b);
             assert!(!(near(start, *s) && near(end, *e)), "{tone:?} sounds like {other:?}");
@@ -219,7 +220,7 @@ fn asleep(voice: &Voice, within: Duration) -> bool {
 
 /// The pitch of a stretch of sound, from its zero crossings.
 fn pitch(sound: &[f32]) -> f32 {
-    let crossings = sound.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0) && (w[0].abs() + w[1].abs()) > 0.001).count();
+    let crossings = sound.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
     crossings as f32 / 2.0 / (sound.len() as f32 / SINK_RATE as f32)
 }
 

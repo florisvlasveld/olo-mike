@@ -76,7 +76,7 @@ pub struct Options {
     pub target: Option<String>,
     /// Threads that make speech: 4 made it fastest for the CPU they take.
     pub threads: usize,
-    /// How loud speech peaks, 0 to 1. Tones peak at a ninth of it.
+    /// How loud speech peaks, 0 to 1. Tones peak at a twelfth of it.
     pub volume: f32,
     /// How fast it speaks: 1 is the voice's own pace, 1.2 a fifth faster.
     pub speed: f32,
@@ -216,7 +216,7 @@ impl Voice {
         let mut speech = Speech::load(options)?;
         let player = Arc::new(Player::open(speech.rate, options.target.as_deref())?);
         let (jobs, todo) = mpsc::channel::<(Arc<Job>, String, Lang)>();
-        let (langs, rate, tone_peak) = (speech.langs(), speech.rate, speech.volume / 9.0);
+        let (langs, rate, tone_peak) = (speech.langs(), speech.rate, speech.volume / 12.0);
         let worker = std::thread::Builder::new()
             .name("hark-voice".into())
             .spawn({
@@ -249,7 +249,7 @@ impl Voice {
 
     /// Plays `tone` now, over any speech.
     pub fn tone(&self, tone: Tone) {
-        self.player.tone(tone::make(tone, self.rate, self.tone_peak));
+        self.player.tone(tone.sound(self.rate, self.tone_peak));
     }
 
     /// Stops all speech, said and still to say, as when the person speaks.

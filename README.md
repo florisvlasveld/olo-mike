@@ -33,6 +33,11 @@ name, or anything.
   microphone key of an Apple keyboard (F5) mutes the microphone in Olo
   before any app sees it, so Hark can't have it. With Fn it is F5, which
   Hark can have.
+- **Without the sidebar:** View ▸ Hide Sidebar (⌥⌘S) leaves the live
+  screen, larger, with a bar under it that has the buttons, the field and
+  what came of your last command. The arrow in that bar brings the sidebar
+  back. You can also drag its edge to make it wider or put it away. Hark
+  remembers how you left it.
 - **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Hark's screen on
   the whole of yours, in an orange frame with a strip above it, so you
   can't take it for your own. Escape goes back. Take Control sends your
@@ -200,7 +205,7 @@ Hark hears and does) or `off`.
 
 ## Hearing Hark
 
-While it listens, Hark plays short tones (listening, stopped, done, needs
+While it listens, Hark plays short soft taps (listening, stopped, done, needs
 your yes, failed) and says answers, questions and suggestions aloud, in
 the language you spoke, with Piper's voices on this computer. Pressing
 Enter to speak stops it talking. Fetch the two default voices once (126

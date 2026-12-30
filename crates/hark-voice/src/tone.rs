@@ -1,9 +1,10 @@
-//! Hark's tones, made in code: short, quiet, and told apart by their shape
-//! as much as their pitch. Opening and closing the microphone are a glide up
-//! and a glide down; done is two notes rising, a question is three quick
-//! taps, and a failure two low notes falling.
+//! Hark's tones, made in code: soft taps, as of a finger on wood. Each is a
+//! low note that begins gently and dies away at once, so none of them holds
+//! on and beeps. They are told apart by their number and which way they go:
+//! opening the microphone is two taps rising, closing it two falling; done
+//! is one, a question the same tap twice, and a failure two low ones falling.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 /// What a tone says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,55 +21,46 @@ pub enum Tone {
     Failed,
 }
 
+/// How long a tap takes to its loudest, and until it is gone, in seconds.
+const RISE: f32 = 0.008;
+const TAP: f32 = 0.095;
+/// What a tap is made of: how many times its pitch, how loud, and in how
+/// many seconds that falls to a third. The high part, a wooden bar's, is
+/// only there as it begins.
+const PARTS: [(f32, f32, f32); 3] = [(1.0, 1.0, 0.030), (2.0, 0.12, 0.016), (4.0, 0.08, 0.008)];
+
 impl Tone {
     pub const ALL: [Tone; 5] = [Tone::Listening, Tone::Stopped, Tone::Done, Tone::NeedsYes, Tone::Failed];
-}
 
-/// A note: from one pitch to another (the same for a plain note), its
-/// length, and a little of the third harmonic for a duller sound.
-struct Note {
-    from: f32,
-    to: f32,
-    seconds: f32,
-    /// Silence before it, in seconds.
-    gap: f32,
-    dull: f32,
-}
-
-const fn note(from: f32, to: f32, seconds: f32, gap: f32) -> Note {
-    Note { from, to, seconds, gap, dull: 0.0 }
-}
-
-/// The tone's sound at `rate`, peaking at `peak`.
-pub fn make(tone: Tone, rate: u32, peak: f32) -> Vec<f32> {
-    let notes: &[Note] = match tone {
-        Tone::Listening => &[note(587.0, 880.0, 0.09, 0.0)],
-        Tone::Stopped => &[note(880.0, 587.0, 0.09, 0.0)],
-        Tone::Done => &[note(784.0, 784.0, 0.05, 0.0), note(1047.0, 1047.0, 0.07, 0.0)],
-        Tone::NeedsYes => &[note(988.0, 988.0, 0.03, 0.0), note(988.0, 988.0, 0.03, 0.02), note(988.0, 988.0, 0.03, 0.02)],
-        Tone::Failed => &[Note { dull: 0.3, ..note(392.0, 392.0, 0.06, 0.0) }, Note { dull: 0.3, ..note(311.0, 311.0, 0.07, 0.01) }],
-    };
-    let rate = rate as f32;
-    let mut out = Vec::new();
-    for n in notes {
-        out.resize(out.len() + (n.gap * rate) as usize, 0.0);
-        let len = (n.seconds * rate) as usize;
-        // A short rise and a longer fall, both smooth, so nothing clicks.
-        let (rise, fall) = ((0.005 * rate) as usize, (0.025 * rate) as usize);
-        let mut phase = 0.0f32;
-        for i in 0..len {
-            let t = i as f32 / len as f32;
-            phase += TAU * (n.from + (n.to - n.from) * t) / rate;
-            let shape = if i < rise {
-                0.5 - 0.5 * (std::f32::consts::PI * i as f32 / rise as f32).cos()
-            } else if len - i < fall {
-                0.5 - 0.5 * (std::f32::consts::PI * (len - i) as f32 / fall as f32).cos()
-            } else {
-                1.0
-            };
-            let wave = (phase.sin() + n.dull * (3.0 * phase).sin()) / (1.0 + n.dull);
-            out.push(peak * shape * wave);
+    /// Its taps: when each begins, in seconds, and its pitch. The one for
+    /// listening is over within the 150 ms that a recording leaves out.
+    fn taps(self) -> &'static [(f32, f32)] {
+        match self {
+            Tone::Listening => &[(0.0, 392.0), (0.045, 523.0)],
+            Tone::Stopped => &[(0.0, 523.0), (0.045, 392.0)],
+            Tone::Done => &[(0.0, 587.0)],
+            Tone::NeedsYes => &[(0.0, 466.0), (0.095, 466.0)],
+            Tone::Failed => &[(0.0, 294.0), (0.07, 233.0)],
         }
     }
-    out
+
+    /// The tone's sound at `rate`, peaking at `peak`.
+    pub fn sound(self, rate: u32, peak: f32) -> Vec<f32> {
+        let rate = rate as f32;
+        let mut out = Vec::new();
+        for &(at, pitch) in self.taps() {
+            let (from, len) = ((at * rate) as usize, (TAP * rate) as usize);
+            out.resize(out.len().max(from + len), 0.0f32);
+            for (i, sample) in out[from..from + len].iter_mut().enumerate() {
+                let t = i as f32 / rate;
+                // Smooth at both ends, so nothing clicks.
+                let rise = if t < RISE { 0.5 - 0.5 * (PI * t / RISE).cos() } else { 1.0 };
+                let end = (PI * t / TAP).cos() * 0.5 + 0.5;
+                *sample += rise * end * PARTS.iter().map(|(times, loud, falls)| loud * (-t / falls).exp() * (TAU * pitch * times * t).sin()).sum::<f32>();
+            }
+        }
+        let loudest = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        out.iter_mut().for_each(|s| *s *= peak / loudest);
+        out
+    }
 }

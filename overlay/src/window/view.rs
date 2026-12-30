@@ -2,6 +2,8 @@
 //! asks and offers, the jobs it works on, and what was said and done,
 //! newest last, with a field to type a command in. Beside it, where there
 //! is room, the screen Hark acts on, live, which the person can take over.
+//! The person can put all but that screen away: what it holds that has to
+//! stay at hand is in a bar under the screen then.
 //!
 //! That screen can fill the person's own. It is an Olo desktop like theirs,
 //! so a frame in a colour of its own stays round it, and a strip above it
@@ -14,7 +16,7 @@ use std::{
 
 use olo_kit::{
     Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, Menu, MenuBar, ParentElement as _, ScrollHandle, Styled as _, View, WindowHandle, WindowOptions, div, metrics as m, palette::Hue, px, style, theme,
-    widgets::{BBox, Button, LinkButton, ScrollView, SegmentedControl, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, text_field, turning_of},
+    widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, side_divider_within, text_field, turning_of},
     when,
 };
 use olo_screen_pane::{LocalScreenSource, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
@@ -22,6 +24,7 @@ use olo_screen_pane::{LocalScreenSource, ScreenPane, ScreenPaneEvent, ScreenSour
 use crate::{
     feed::{Entry, Kind, ListensTo, Phase, dollars},
     hub::hub,
+    kept::Kept,
     keys,
     model::{Chosen, Job, Suggestion},
     protocol::State,
@@ -29,10 +32,20 @@ use crate::{
     wire::Wish,
 };
 
-/// The column with the conversation, beside the screen.
-const COLUMN: f32 = 360.0;
-/// Narrower than this, the conversation has the window to itself.
-const TWO_PARTS: f32 = 820.0;
+/// The sidebar, with the conversation: as wide as it comes, and at least.
+const SIDEBAR: f32 = 360.0;
+const SIDEBAR_LEAST: f32 = 330.0;
+/// What the screen beside it needs. In a window too narrow for both, one of
+/// them shows.
+const SCREEN_LEAST: f32 = 460.0;
+/// The bar under the screen, the sidebar put away: this wide, all of it is
+/// in one row.
+const ONE_ROW: f32 = 1000.0;
+const BAR_FIELD: f32 = 260.0;
+/// A question, suggestion or job in it, at least.
+const CARD_LEAST: f32 = 280.0;
+/// How long after the sidebar was last sized or put away that is kept.
+const KEEP_AFTER: Duration = Duration::from_millis(400);
 /// A turning ring before a line.
 const RING: f32 = 14.0;
 /// Full screen: the frame that says it isn't the person's own screen, and
@@ -68,6 +81,11 @@ pub enum Msg {
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
     Control,
+    /// The sidebar goes away, or comes back.
+    Sidebar,
+    /// Its divider was dragged, or clicked twice.
+    Sized,
+    Keep,
 }
 
 pub struct Hark {
@@ -78,6 +96,10 @@ pub struct Hark {
     bound: Option<screens::LaunchIdentity>,
     /// The person wants to see the screen.
     screen_shown: bool,
+    side: SidePane,
+    kept: Kept,
+    /// What shows, as the last body found it.
+    shows: Panes,
     /// How many entries were there when it was last drawn.
     entries: usize,
     settings: Option<WindowHandle<settings::Dialog>>,
@@ -110,6 +132,8 @@ impl Hark {
                 }
                 cx.invalidate();
             }
+            // (Which tab it is says whether the picture has all the room.)
+            ScreenPaneEvent::TabChanged(_) => cx.invalidate(),
             // (Hark can do nothing without it: it ends first.)
             ScreenPaneEvent::StopRequested(id) => {
                 let name = id.name.clone();
@@ -128,7 +152,9 @@ impl Hark {
         field.focus(cx);
         cx.send(Msg::Look);
         cx.every(LOOK_EVERY, || Msg::Look);
-        Hark { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, entries: 0, settings: None, full: false, focus: FocusHandle::new() }
+        let kept = Kept::read();
+        let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
+        Hark { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new() }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -155,7 +181,15 @@ impl Hark {
                 .item("Listen to Anything", "to-anything")
                 .checked(to == ListensTo::Anything)
                 .enabled(ready),
-            Menu::new("View").item("Show Its Screen", "screen").checked(self.screen_shown).item(if self.full { "Exit Full Screen" } else { "Enter Full Screen" }, "fullscreen").shift_key("f").enabled(self.bound.is_some()),
+            Menu::new("View")
+                .item(if self.shows == Panes::Rest { "Show Sidebar" } else { "Hide Sidebar" }, "sidebar")
+                .key("s")
+                .item("Show Its Screen", "screen")
+                .checked(self.shows != Panes::Pane)
+                .separator()
+                .item(if self.full { "Exit Full Screen" } else { "Enter Full Screen" }, "fullscreen")
+                .shift_key("f")
+                .enabled(self.bound.is_some()),
         ]
     }
 
@@ -296,12 +330,24 @@ impl Hark {
             .into_element()
     }
 
+    /// What Hark listens to, and Talk.
+    fn controls(&self, cx: &Cx<Self>) -> (SegmentedControl, Button) {
+        let feed = hub().feed();
+        let ready = feed.phase == Phase::Ready;
+        let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
+        let at = ListensTo::ALL.iter().position(|t| *t == feed.listens_to).unwrap_or(0);
+        (
+            SegmentedControl::new("listens-to", ["Shortcut", "Name", "Anything"], at).enabled(ready).on_choose(cx.listener(|_: &mut Hark, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))),
+            Button::new(if listening { "Done" } else { "Talk" }).id("talk").min_width(m::BUTTON_MIN_WIDTH).enabled(ready).on_click(cx.msg(Msg::Talk)),
+        )
+    }
+
     fn top(&self, cx: &Cx<Self>) -> Element {
-        let (ready, listening, to, taken, key) = {
+        let (taken, key) = {
             let feed = hub().feed();
-            (feed.phase == Phase::Ready, feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening), feed.listens_to, feed.key_taken, feed.key.clone())
+            (feed.key_taken, feed.key.clone())
         };
-        let at = ListensTo::ALL.iter().position(|t| *t == to).unwrap_or(0);
+        let (listens_to, talk) = self.controls(cx);
         let mut col = div()
             .flex()
             .flex_col()
@@ -312,8 +358,8 @@ impl Hark {
                     .items_center()
                     .justify_between()
                     .gap(px(m::SPACING))
-                    .child(SegmentedControl::new("listens-to", ["Shortcut", "Name", "Anything"], at).enabled(ready).on_choose(cx.listener(|_: &mut Hark, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))))
-                    .child(Button::new(if listening { "Done" } else { "Talk" }).id("talk").min_width(m::BUTTON_MIN_WIDTH).enabled(ready).on_click(cx.msg(Msg::Talk))),
+                    .child(listens_to)
+                    .child(talk),
             )
             .child(self.standing(cx));
         if taken == Some(false) {
@@ -347,6 +393,78 @@ impl Hark {
         parts
     }
 
+    /// The sidebar: all but the screen.
+    fn sidebar(&self, cx: &mut Cx<Self>) -> Element {
+        let spent = hub().feed().spent.map(|s| format!("Today: {} of {}", dollars(s.today), dollars(s.day)));
+        div()
+            .h_full()
+            .p(px(m::WINDOW_INSET))
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .on_key_down(cx.listener(never_mind))
+            .child(self.top(cx))
+            .children(self.now(cx))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation()))
+            .child(TextControl::new(cx, &self.field))
+            .children(spent.map(|s| StringView::new(s).dim(true).small(true)))
+            .into_element()
+    }
+
+    /// The bar under the screen while the sidebar is away: what Hark asks,
+    /// offers and works on, how it stands or what came last, and what else
+    /// the sidebar has to begin a command with.
+    fn bar(&self, wide: f32, cx: &mut Cx<Self>) -> Element {
+        let (listens_to, talk) = self.controls(cx);
+        let back = ArrowButton::back("Show Sidebar").on_click(cx.msg(Msg::Sidebar));
+        let stands = div().flex_1().min_w_0().child(self.last(cx));
+        let controlling = self.pane.read(cx).controlling();
+        let control = Button::new(if controlling { "Stop Controlling" } else { "Take Control" }).id("bar-control").enabled(self.bound.is_some()).on_click(cx.msg(Msg::Control));
+        let row = || div().flex().items_center().gap(px(m::SPACING));
+        let field = TextControl::new(cx, &self.field);
+        let rows = if wide >= ONE_ROW {
+            vec![row().child(back).child(stands).child(control).child(listens_to).child(div().w(px(BAR_FIELD)).flex_shrink_0().child(field)).child(talk)]
+        } else {
+            vec![row().child(back).child(stands).child(control), row().child(listens_to).child(div().flex_1().min_w_0().child(field)).child(talk)]
+        };
+        let now = self.now(cx);
+        div()
+            .flex_shrink_0()
+            .px(px(m::WINDOW_INSET))
+            .pb(px(m::WINDOW_INSET))
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .on_key_down(cx.listener(never_mind))
+            .children((!now.is_empty()).then(|| div().flex().flex_wrap().items_start().gap(px(m::SPACING)).children(now.into_iter().map(|card| div().flex_1().min_w(px(CARD_LEAST)).child(card)))))
+            .children(rows)
+            .into_element()
+    }
+
+    /// What Hark does, or else the last of the conversation, in two lines.
+    fn last(&self, cx: &Cx<Self>) -> Element {
+        {
+            let feed = hub().feed();
+            let busy = feed.phase != Phase::Ready || feed.now.status.as_ref().is_some_and(|s| !matches!(s.state, State::Done | State::Failed));
+            if let Some(e) = feed.entries.last().filter(|_| !busy) {
+                let came = StringView::new(e.came.clone());
+                let came = if e.kind == Kind::Failed { came.color(style::c(theme::palette().failure)) } else { came };
+                let came = came.wrap(true).lines(if e.said.is_empty() { 2 } else { 1 });
+                return div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came).into_element();
+            }
+        }
+        self.standing(cx)
+    }
+
+    /// The sidebar went away or came back: so it stays in a window made too
+    /// narrow for both, and the next time, once it has been so for a moment.
+    fn keep(&self, cx: &mut Cx<Self>) {
+        if !self.side.alone() {
+            if self.side.collapsed() { self.side.show_rest() } else { self.side.show_pane() }
+        }
+        cx.after(KEEP_AFTER, Msg::Keep);
+    }
+
     fn conversation(&self) -> Element {
         let feed = hub().feed();
         let p = theme::palette();
@@ -358,6 +476,13 @@ impl Hark {
             list = list.child(entry(e, &p));
         }
         ScrollView::new(&self.scroll).background(p.document_background).child(list).into_element()
+    }
+}
+
+/// Escape: what is being said is for nobody.
+fn never_mind(_: &mut Hark, e: &KeyDownEvent, _: &mut Cx<Hark>) {
+    if e.keystroke.key == "escape" {
+        hub().core.wish(Wish::Cancel);
     }
 }
 
@@ -496,6 +621,25 @@ impl View for Hark {
                 return;
             }
             Msg::Control => self.pane.update(cx, |p, cx| if p.controlling() { p.stop_controlling(cx) } else { p.request_control_when_ready(cx) }),
+            Msg::Sidebar => {
+                // (One of the two shows, so the screen comes in its place.)
+                if self.screen_shown {
+                    self.side.toggle();
+                } else {
+                    self.screen_shown = true;
+                    if self.side.alone() { self.side.show_rest() } else { self.side.set_collapsed(true) }
+                }
+                self.keep(cx);
+            }
+            Msg::Sized => self.keep(cx),
+            Msg::Keep => {
+                let kept = Kept { sidebar_width: Some(self.side.width()), sidebar_hidden: self.side.collapsed() };
+                if kept != self.kept && !self.side.dragging() {
+                    self.kept = kept;
+                    cx.work(move || kept.write(), |()| Msg::Keep);
+                }
+                return;
+            }
             Msg::Settings => {
                 olo_kit::open_or_raise(&mut self.settings, settings::options(), settings::Dialog::new);
                 return;
@@ -517,8 +661,15 @@ impl View for Hark {
                 hub().feed().entries.clear();
                 cx.send(Msg::Changed);
             }
+            "sidebar" => cx.send(Msg::Sidebar),
             "screen" => {
-                self.screen_shown = !self.screen_shown;
+                self.screen_shown = self.shows == Panes::Pane;
+                if !self.screen_shown {
+                    self.side.show_pane();
+                } else if self.side.alone() {
+                    self.side.show_rest();
+                }
+                self.keep(cx);
                 cx.invalidate();
             }
             "fullscreen" => cx.send(Msg::FullScreen),
@@ -544,38 +695,28 @@ impl View for Hark {
         if was {
             self.field.focus(cx);
         }
-        let two = self.screen_shown && wide >= TWO_PARTS;
-        self.pane.update(cx, |p, cx| p.set_visible(two, cx));
+        let shows = self.side.panes(wide, SCREEN_LEAST);
+        self.shows = if self.screen_shown { shows } else { Panes::Pane };
+        let two = self.shows.width();
+        // (The sidebar away, the live picture has the room of the pane's
+        // header and tabs too, or it would be no larger for it: a window's
+        // height is what it is short of. Its Take Control is in the bar.)
+        let alone = self.shows == Panes::Rest;
+        self.pane.update(cx, |p, cx| {
+            let picture = alone && self.bound.is_some() && p.tab() == Tab::Live;
+            p.set_visible(self.shows != Panes::Pane, cx);
+            p.set_live_only_when_cramped(picture, cx);
+            p.set_size(wide - two, if picture { 1.0 } else { tall - m::MENU_BAR_HEIGHT }, cx);
+        });
         let bar = MenuBar::of(self, cx, |v, _| v.menus());
-        let spent = hub().feed().spent.map(|s| format!("Today: {} of {}", dollars(s.today), dollars(s.day)));
-        let mut column = div()
-            .h_full()
-            .p(px(m::WINDOW_INSET))
-            .flex()
-            .flex_col()
-            .gap(px(m::SPACING))
-            .on_key_down(cx.listener(|_: &mut Hark, e: &KeyDownEvent, _| {
-                if e.keystroke.key == "escape" {
-                    hub().core.wish(Wish::Cancel);
-                }
-            }))
-            .child(self.top(cx))
-            .children(self.now(cx))
-            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation()))
-            .child(TextControl::new(cx, &self.field));
-        if let Some(spent) = spent {
-            column = column.child(StringView::new(spent).dim(true).small(true));
-        }
-        let content = if two {
-            let pane = wide - COLUMN;
-            self.pane.update(cx, |p, cx| {
-                p.set_live_only_when_cramped(false, cx);
-                p.set_size(pane, tall - m::MENU_BAR_HEIGHT, cx);
-            });
-            div().flex_1().min_h_0().flex().child(div().w(px(COLUMN)).flex_shrink_0().h_full().child(column)).child(div().flex_1().min_w_0().h_full().child(&self.pane))
-        } else {
-            div().flex_1().min_h_0().child(column)
+        let content = div().flex_1().min_h_0().relative();
+        // (The grip at the window's edge brings the sidebar back.)
+        let grip = (self.screen_shown && !self.side.alone()).then(|| side_divider_within(&self.side, two, "Sidebar", cx.msg(Msg::Sized)));
+        let content = match self.shows {
+            Panes::Pane => content.child(self.sidebar(cx)),
+            Panes::Rest => content.flex().flex_col().gap(px(m::SPACING)).child(div().flex_1().min_h_0().child(&self.pane)).child(self.bar(wide, cx)),
+            Panes::Both(w) => content.flex().child(div().w(px(w)).flex_shrink_0().h_full().child(self.sidebar(cx))).child(div().flex_1().min_w_0().h_full().child(&self.pane)),
         };
-        div().w_full().h(px(tall)).flex().flex_col().child(bar).child(content).into_element()
+        div().w_full().h(px(tall)).flex().flex_col().child(bar).child(content.children(grip)).into_element()
     }
 }
