@@ -6,8 +6,10 @@
 //! stay at hand is in a bar under the screen then.
 //!
 //! That screen can fill the person's own. It is an Olo desktop like theirs,
-//! so a frame in a colour of its own stays round it, and a strip above it
-//! says whose screen it is, what Mike does, and how to get back.
+//! so a line in a colour of its own stays round it, and a strip over its top
+//! says whose screen it is, what Mike does, and how to get back. The strip
+//! goes away by itself, and comes back when the pointer moves, or once the
+//! person has taken control, when it is at the top of the display.
 
 use std::{
     sync::Arc,
@@ -15,7 +17,7 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, Menu, MenuBar, ParentElement as _, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, div, metrics as m, palette::Hue, px, style, theme,
+    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, style, theme,
     widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
     when,
 };
@@ -28,7 +30,9 @@ use crate::{
     keys,
     model::{Chosen, Job, Suggestion},
     protocol::State,
-    settings, update,
+    settings,
+    strip::{self, Offer, Says, Strip},
+    update,
     wire::Wish,
 };
 
@@ -48,10 +52,16 @@ const CARD_LEAST: f32 = 280.0;
 const KEEP_AFTER: Duration = Duration::from_millis(400);
 /// A turning ring before a line.
 const RING: f32 = 14.0;
-/// Full screen: the frame that says it isn't the person's own screen, and
-/// the strip above it.
-const FRAME: f32 = 5.0;
-const STRIP: f32 = m::TOOLBAR_HEIGHT;
+/// Full screen: the line round it that says it isn't the person's own
+/// screen, and the room the pane keeps round its picture, which is cut off
+/// there (`PictureWell::paint`).
+const EDGE: f32 = 3.0;
+const PANE_KEEPS: f32 = 2.0 + m::SPACING;
+/// How long the strip stays: as full screen starts, after the pointer last
+/// moved, and after it left the strip while the person controls the screen.
+const STRIP_FIRST: Duration = Duration::from_secs(4);
+const STRIP_AFTER: Duration = Duration::from_millis(2500);
+const STRIP_LEFT: Duration = Duration::from_millis(600);
 /// How often the screen is looked for: it may be started or stopped
 /// elsewhere.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -84,6 +94,10 @@ pub enum Msg {
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
     Control,
+    /// The pointer came over the strip, or left it.
+    OverStrip(bool),
+    /// The strip may have had its time.
+    HideStrip,
     /// The sidebar goes away, or comes back.
     Sidebar,
     /// Its divider was dragged, or clicked twice.
@@ -114,6 +128,16 @@ pub struct Mike {
     /// then: there is no field to have it.
     full: bool,
     focus: FocusHandle,
+    /// The strip while it shows, what it says, and until when it stays; a
+    /// timer for that runs.
+    strip: Option<LocalWindow<Strip>>,
+    says: Says,
+    strip_wide: f32,
+    strip_until: Instant,
+    strip_timed: bool,
+    over_strip: bool,
+    /// Where the pointer was last.
+    pointer: Option<Point<Pixels>>,
     looks: u32,
     /// The window was in front when it was last drawn.
     front: bool,
@@ -137,8 +161,11 @@ impl Mike {
             // (It comes a moment after the button; the strip says whose
             // pointer it is, and Escape is ours again once given back.)
             ScreenPaneEvent::Controlling(_, on) => {
-                if !on && v.full {
-                    v.focus.focus(cx);
+                if v.full {
+                    v.keep_strip(STRIP_AFTER, cx);
+                    if !on {
+                        v.focus.focus(cx);
+                    }
                 }
                 cx.invalidate();
             }
@@ -168,7 +195,7 @@ impl Mike {
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new(), looks: 0, front: false }
+        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -280,61 +307,36 @@ impl Mike {
 
     /// Mike's screen filling the person's own.
     fn full_screen(&mut self, wide: f32, tall: f32, cx: &mut Cx<Self>) -> Element {
-        let p = theme::palette();
-        let colour = p.hue(Hue::Orange);
-        let ink = style::c(olo_kit::palette::readable(p.document_text, colour, 4.5));
-        let controlling = self.pane.read(cx).controlling();
         // (Said to be too low for its header and tabs, the pane is the
         // picture alone, as large as the room it is given.)
-        self.pane.update(cx, |p, cx| {
+        let shape = self.pane.update(cx, |p, cx| {
             p.set_visible(true, cx);
             p.set_live_only_when_cramped(true, cx);
-            p.set_size(wide - 2.0 * FRAME, 1.0, cx);
+            p.set_size(wide, 1.0, cx);
+            p.info().and_then(|i| i.size).filter(|s| s.0 > 0 && s.1 > 0).map(|s| s.0 as f32 / s.1 as f32)
         });
-        let feed = hub().feed();
-        let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
-        let ready = feed.phase == Phase::Ready;
-        let status = feed.now.status.as_ref().map(|s| (s.state, s.text.trim().to_owned()));
-        let says = match (&feed.phase, &feed.now.ask, status) {
-            (Phase::Starting(what), ..) => what.clone(),
-            (Phase::Ended(why), ..) => why.clone(),
-            (_, Some((_, ask)), _) => ask.question.clone(),
-            (.., Some((State::Listening, text))) if text.is_empty() => "Listening…".into(),
-            (.., Some((State::Listening | State::Deciding, text))) => format!("“{text}”"),
-            (.., Some((_, text))) => text,
-            _ if controlling => "Your pointer and keys go to this screen.".into(),
-            _ => feed.now.jobs.first().map_or(String::new(), |j| if j.now.is_empty() { j.name() } else { j.now.clone() }),
-        };
-        let mut buttons: Vec<Button> = Vec::new();
-        if feed.now.ask.as_ref().is_some_and(|(_, a)| a.yes_or_no) {
-            buttons.push(Button::new("No").id("full-no").on_click(cx.msg(Msg::Answer("no"))));
-            buttons.push(Button::new("Yes").id("full-yes").on_click(cx.msg(Msg::Answer("yes"))));
-        } else if let Some(s) = feed.now.suggestions.first().filter(|s| s.chosen.is_none()) {
-            for (label, chosen) in [("No", Chosen::Reject), ("Another One", Chosen::Another), ("Put It In", Chosen::Accept)] {
-                buttons.push(Button::new(label).id(format!("full-{label}")).on_click(cx.msg(Msg::Chose(s.id, chosen))));
-            }
+        let (left, top, w, h) = placed(wide, tall, shape);
+        let orange = style::c(theme::palette().hue(Hue::Orange));
+        // (A display of another shape has room left over, which is black. A
+        // few points from rounding belong to the line.)
+        let left_over = left.max(top) > 3.0 * EDGE;
+        // (Not from here: it is a window of its own.)
+        if self.strip_wants(wide, cx) {
+            cx.after_do(Duration::ZERO, move |v: &mut Mike, cx| v.strip(wide, cx));
         }
-        buttons.push(Button::new(if listening { "Done" } else { "Talk" }).id("full-talk").enabled(ready).on_click(cx.msg(Msg::Talk)));
-        buttons.push(Button::new(if controlling { "Stop Controlling" } else { "Take Control" }).id("full-control").on_click(cx.msg(Msg::Control)));
-        buttons.push(Button::new("Exit Full Screen").id("full-exit").on_click(cx.msg(Msg::FullScreen)));
-        let whose = if controlling { "You control Mike’s screen" } else { "Mike’s screen, not yours" };
-        let strip = div()
-            .h(px(STRIP))
-            .flex_shrink_0()
-            .px(px(m::SPACING))
-            .flex()
-            .items_center()
-            .gap(px(m::SPACING))
-            .child(div().flex_shrink_0().child(StringView::new(whose).bold(true).color(ink)))
-            .child(div().flex_1().min_w_0().children((!says.is_empty()).then(|| StringView::new(says).cut(true).color(ink))))
-            .children(buttons.into_iter().map(|b| b.into_element()));
         div()
             .w_full()
             .h(px(tall))
-            .bg(style::c(colour))
+            .bg(orange)
             .track_focus(&self.focus)
-            .flex()
-            .flex_col()
+            .relative()
+            .hears_motion()
+            .on_drag_move(cx.listener(|v: &mut Mike, e: &MouseMoveEvent, cx| {
+                // (Not while something is dragged there.)
+                if e.pressed_button.is_none() {
+                    v.pointer_moved(e.position, cx);
+                }
+            }))
             .on_key_down(cx.listener(|v: &mut Mike, e: &KeyDownEvent, cx| {
                 // (Taken over, Escape is the screen's.)
                 if e.keystroke.key != "escape" || v.pane.read(cx).controlling() {
@@ -346,9 +348,105 @@ impl Mike {
                     cx.send(Msg::FullScreen);
                 }
             }))
-            .child(strip)
-            .child(div().flex_1().min_h_0().px(px(FRAME)).pb(px(FRAME)).child(div().size_full().bg(style::c(p.panel_background)).child(&self.pane)))
+            .children(left_over.then(|| div().absolute().left(px(EDGE)).top(px(EDGE)).w(px(wide - 2.0 * EDGE)).h(px(tall - 2.0 * EDGE)).bg(black())))
+            .child(
+                div().absolute().left(px(left)).top(px(top)).w(px(w)).h(px(h)).overflow_hidden().child(
+                    div().absolute().left(px(-PANE_KEEPS)).top(px(-PANE_KEEPS)).w(px(w + 2.0 * PANE_KEEPS)).h(px(h + 2.0 * PANE_KEEPS)).child(&self.pane),
+                ),
+            )
             .into_element()
+    }
+
+    /// What the strip says now, and whether Mike waits for the person in it.
+    fn strip_says(&self, cx: &Cx<Self>) -> (Says, bool) {
+        let controlling = self.pane.read(cx).controlling();
+        let feed = hub().feed();
+        let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
+        let ready = feed.phase == Phase::Ready;
+        let status = feed.now.status.as_ref().map(|s| (s.state, s.text.trim().to_owned()));
+        let now = match (&feed.phase, &feed.now.ask, status) {
+            (Phase::Starting(what), ..) => what.clone(),
+            (Phase::Ended(why), ..) => why.clone(),
+            (_, Some((_, ask)), _) => ask.question.clone(),
+            (.., Some((State::Listening, text))) if text.is_empty() => "Listening…".into(),
+            (.., Some((State::Listening | State::Deciding, text))) => format!("“{text}”"),
+            (.., Some((_, text))) => text,
+            _ if controlling => "Your pointer and keys go to this screen.".into(),
+            _ => feed.now.jobs.first().map_or(String::new(), |j| if j.now.is_empty() { j.name() } else { j.now.clone() }),
+        };
+        let offer = |label, does| Offer { label, enabled: true, does };
+        let mut buttons = Vec::new();
+        if feed.now.ask.as_ref().is_some_and(|(_, a)| a.yes_or_no) {
+            buttons.extend([offer("No", Msg::Answer("no")), offer("Yes", Msg::Answer("yes"))]);
+        } else if let Some(s) = feed.now.suggestions.first().filter(|s| s.chosen.is_none()) {
+            buttons.extend([("No", Chosen::Reject), ("Another One", Chosen::Another), ("Put It In", Chosen::Accept)].map(|(label, chosen)| offer(label, Msg::Chose(s.id, chosen))));
+        }
+        let waits = !ready || feed.now.ask.is_some() || !buttons.is_empty();
+        buttons.push(Offer { label: if listening { "Done" } else { "Talk" }, enabled: ready, does: Msg::Talk });
+        buttons.push(offer(if controlling { "Stop Controlling" } else { "Take Control" }, Msg::Control));
+        buttons.push(offer("Exit Full Screen", Msg::FullScreen));
+        (Says { whose: if controlling { "You control Mike’s screen" } else { "Mike’s screen, not yours" }, now, buttons }, waits)
+    }
+
+    /// Whether the strip should show now.
+    fn strip_shows(&self, waits: bool) -> bool {
+        self.full && (waits || self.over_strip || Instant::now() < self.strip_until)
+    }
+
+    /// Whether the strip has to come or go, or has something new to say.
+    fn strip_wants(&self, wide: f32, cx: &Cx<Self>) -> bool {
+        let (says, waits) = self.strip_says(cx);
+        let there = self.strip.as_ref().is_some_and(|s| s.is_open(cx));
+        there != self.strip_shows(waits) || there && (says != self.says || wide != self.strip_wide)
+    }
+
+    /// Shows the strip, tells it what is new, or takes it away.
+    fn strip(&mut self, wide: f32, cx: &mut Cx<Self>) {
+        let (says, waits) = self.strip_says(cx);
+        if !self.strip_shows(waits) || self.strip.as_ref().is_some_and(|s| !s.is_open(cx)) || wide != self.strip_wide {
+            self.end_strip(cx);
+        }
+        if !self.strip_shows(waits) {
+            return;
+        }
+        match &self.strip {
+            Some(strip) => drop(strip.update(cx, |s, cx| s.say(says.clone(), cx))),
+            None => self.strip = strip::open(says.clone(), wide, cx.messenger(), cx),
+        }
+        (self.says, self.strip_wide) = (says, wide);
+    }
+
+    fn end_strip(&mut self, cx: &mut Cx<Self>) {
+        if let Some(strip) = self.strip.take() {
+            strip.close(cx);
+        }
+        self.over_strip = false;
+    }
+
+    /// The strip shows for at least so long from now.
+    fn keep_strip(&mut self, time: Duration, cx: &mut Cx<Self>) {
+        self.strip_until = self.strip_until.max(Instant::now() + time);
+        if self.strip.is_none() {
+            cx.invalidate();
+        }
+        if !std::mem::replace(&mut self.strip_timed, true) {
+            cx.after(time, Msg::HideStrip);
+        }
+    }
+
+    /// Over Mike's screen, filling the display. Watching it, the person has
+    /// no other use for the pointer; controlling it they have, and the strip
+    /// comes only at the display's top edge.
+    fn pointer_moved(&mut self, at: Point<Pixels>, cx: &mut Cx<Self>) {
+        // (The first is where the pointer already was.)
+        if self.pointer.replace(at).is_none_or(|was| was == at) {
+            return;
+        }
+        if !self.pane.read(cx).controlling() {
+            self.keep_strip(STRIP_AFTER, cx);
+        } else if f32::from(at.y) < EDGE {
+            self.keep_strip(STRIP_LEFT, cx);
+        }
     }
 
     /// What Mike listens to, and Talk.
@@ -589,6 +687,18 @@ fn working(j: &Job, cx: &Cx<Mike>) -> Element {
         .into_element()
 }
 
+/// Where Mike's screen, `shape` times as wide as high, lies in a display:
+/// left, top, width and height, as large as fits inside the line.
+fn placed(wide: f32, tall: f32, shape: Option<f32>) -> (f32, f32, f32, f32) {
+    let (w, h) = ((wide - 2.0 * EDGE).max(1.0), (tall - 2.0 * EDGE).max(1.0));
+    let (w, h) = match shape {
+        Some(s) if w > h * s => ((h * s).round(), h),
+        Some(s) => (w, (w / s).round()),
+        None => (w, h),
+    };
+    (((wide - w) / 2.0).round(), ((tall - h) / 2.0).round(), w, h)
+}
+
 impl View for Mike {
     type Message = Msg;
 
@@ -665,6 +775,20 @@ impl View for Mike {
                 }
                 cx.toggle_fullscreen();
                 return;
+            }
+            Msg::OverStrip(on) => {
+                self.over_strip = on && self.strip.is_some();
+                if !on {
+                    self.keep_strip(STRIP_LEFT, cx);
+                }
+                return;
+            }
+            Msg::HideStrip => {
+                self.strip_timed = false;
+                let left = self.strip_until.saturating_duration_since(Instant::now());
+                if self.strip.is_some() && !left.is_zero() {
+                    self.keep_strip(left, cx);
+                }
             }
             Msg::Control => self.pane.update(cx, |p, cx| if p.controlling() { p.stop_controlling(cx) } else { p.request_control_when_ready(cx) }),
             Msg::Sidebar => {
@@ -771,11 +895,15 @@ impl View for Mike {
             olo_kit::menu::offer(self, cx, |v, _| v.menus());
             if !was {
                 self.focus.focus(cx);
+                self.pointer = None;
+                self.keep_strip(STRIP_FIRST, cx);
             }
             self.focus.focus_if_none(cx);
             return self.full_screen(wide, tall, cx);
         }
         if was {
+            self.end_strip(cx);
+            self.strip_until = Instant::now();
             self.field.focus(cx);
         }
         let shows = self.side.panes(wide, SCREEN_LEAST);

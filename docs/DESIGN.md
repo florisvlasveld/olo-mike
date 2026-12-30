@@ -381,10 +381,19 @@ it never outlives the window's program.
 - **Closed, it stays,** with an icon in Deskbar, because the shortcut has
   to work from any app. Quit ends Mike too.
 - **Full screen** shows Mike's screen on the whole of the person's. Both
-  are Olo desktops, so a frame in orange stays round it, and a strip above
-  it says “Mike’s screen, not yours”, what Mike does, and has Talk, Take
-  Control and Exit Full Screen. Escape leaves, unless the person has taken
-  control: then it is the screen's.
+  are Olo desktops, so an orange line of 3 points stays round it. On a
+  display of another shape there is black at two sides.
+- **The strip in full screen** lies over the top of the picture. It says
+  “Mike’s screen, not yours” and what Mike does, and has Talk, Take Control
+  and Exit Full Screen. It shows for 4 s at first, while the pointer moves,
+  and as long as Mike asks something. Once the person has taken control
+  only the display's top edge brings it, because the pointer is the
+  screen's then. Escape leaves, unless they have taken control: then that
+  is the screen's too.
+- **The strip is a tip of the window** (`WindowKind::Tip`, taking the
+  pointer). The compositor puts the live picture over all that the window
+  draws, and over a full screen window it shows no layers, only that
+  window's own menus and tips.
 - **The microphone and the speaker** are Olo's unless others are chosen in
   Mike Settings, from the list that Olo's Sound preferences show. One that
   was chosen and isn't connected is waited for: Mike hears or says nothing

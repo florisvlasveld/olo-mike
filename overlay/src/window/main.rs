@@ -20,6 +20,7 @@ mod model;
 #[allow(dead_code)]
 mod protocol;
 mod settings;
+mod strip;
 mod update;
 mod view;
 #[path = "../wire.rs"]

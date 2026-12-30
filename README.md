@@ -70,9 +70,12 @@ name, or anything.
   back. You can also drag its edge to make it wider or put it away. Mike
   remembers how you left it.
 - **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Mike's screen on
-  the whole of yours, in an orange frame with a strip above it, so you
-  can't take it for your own. Escape goes back. Take Control sends your
-  pointer and keys to it.
+  the whole of yours, with an orange line round it so that you can't take
+  it for your own. A strip over its top says what Mike does and has the
+  buttons. It goes away by itself and comes back when you move the pointer
+  or Mike asks something. Escape goes back. Take Control sends your pointer
+  and keys to Mike's screen, and then you get the strip by moving the
+  pointer to the top edge.
 - **Another microphone or speaker:** Mike uses the ones Olo uses. In
   File ▸ Mike Settings… you can choose others for Mike alone, such as a
   headset. While one you chose isn't connected Mike hears or says nothing,
