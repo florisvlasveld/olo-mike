@@ -174,6 +174,10 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                                 let json = serde_json::json!({"do": "steer", "job": job, "words": words});
                                 (fits(&json, &case.expect), json.to_string())
                             }
+                            Some(Ok(ToolCall::Point(mark, words))) => {
+                                let json = serde_json::json!({"do": "point_at", "message": words, "x": mark.at.x, "y": mark.at.y});
+                                (fits(&json, &case.expect), json.to_string())
+                            }
                             Some(Err(e)) => (false, format!("error: {e}")),
                             None => (false, format!("text: {}", first.text)),
                         };

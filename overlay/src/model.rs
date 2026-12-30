@@ -146,6 +146,8 @@ pub struct Model {
     /// Where Mike acts, and since when: the newest, until the overlay
     /// takes it to light it.
     pub highlight: Option<(protocol::Rect, Instant)>,
+    /// What Mike points at, and the connection whose mark it is.
+    pub mark: Option<(u64, protocol::Rect)>,
 }
 
 impl Model {
@@ -202,6 +204,13 @@ impl Model {
         }
         if let Some(rect) = line.highlight {
             self.highlight = Some((rect, now));
+        }
+        if let Some(mark) = line.mark {
+            match mark {
+                Some(rect) => self.mark = Some((owner, rect)),
+                // (Only the Mike that points takes its mark away.)
+                None => self.mark = self.mark.take().filter(|(o, _)| *o != owner),
+            }
         }
         if let Some(budget) = line.budget {
             self.budget = budget.map(|b| Budget { spent: b.spent_today, day: b.day, until: now + BUDGET_FOR });
@@ -302,10 +311,12 @@ impl Model {
     }
 
     /// Connection `owner` went: what only it could answer goes (its jobs,
-    /// suggestions and question, its status line unless it fades by itself).
+    /// suggestions and question, its mark, its status line unless it fades by
+    /// itself).
     pub fn disconnected(&mut self, owner: u64) {
         self.status = self.status.take().filter(|s| s.owner != owner || s.until.is_some());
         self.microphone = self.microphone.take().filter(|(o, _)| *o != owner);
+        self.mark = self.mark.take().filter(|(o, _)| *o != owner);
         self.jobs.retain(|j| j.owner != owner);
         self.suggestions.retain(|s| s.owner != owner);
         self.ask = self.ask.take().filter(|(o, _)| *o != owner);
@@ -387,6 +398,28 @@ mod tests {
         m.apply(line(r#"{"microphone": "open"}"#), t, 1);
         m.disconnected(1);
         assert_eq!(m.microphone, None);
+    }
+
+    /// A mark stays through what Mike does and says next, until its own Mike
+    /// moves it, takes it away or goes.
+    #[test]
+    fn a_mark_stays_until_its_mike_takes_it_away() {
+        let t = Instant::now();
+        let mut m = Model::default();
+        let at = |m: &Model| m.mark.map(|(_, r)| r.y);
+        m.apply(line(r#"{"mark": {"x": 219, "y": 35, "w": 35, "h": 24}}"#), t, 1);
+        m.apply(line(r#"{"state": "done", "said": "Save is in the File menu."}"#), t, 1);
+        m.expire(t + DONE_FOR + FADE);
+        assert_eq!(at(&m), Some(35.0));
+        m.apply(line(r#"{"mark": {"x": 219, "y": 120, "w": 180, "h": 20}}"#), t, 1);
+        m.apply(line(r#"{"mark": null}"#), t, 2);
+        m.disconnected(2);
+        assert_eq!(at(&m), Some(120.0));
+        m.apply(line(r#"{"mark": null}"#), t, 1);
+        assert_eq!(at(&m), None);
+        m.apply(line(r#"{"mark": {"x": 0, "y": 0, "w": 1, "h": 1}}"#), t, 1);
+        m.disconnected(1);
+        assert_eq!(at(&m), None);
     }
 
     /// A job's line keeps what a later line leaves out, its clock counts

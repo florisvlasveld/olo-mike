@@ -14,6 +14,8 @@
     {"app": "styled-edit", "said": "Search for patience in this document.", "expect": [{"do": "invoke", "command": "~find"}, {"do": "key", "chords": ["Cmd+F"]}, {"do": "click", "name": "Find"}]},
     {"app": "styled-edit", "said": "Type: see you on Monday.", "expect": [{"do": "type", "text": "~see you on Monday"}, {"do": "click", "target.role": "TextInput"}]},
     {"app": "deskcalc", "said": "Open StyledEdit.", "expect": [{"do": "focus"}, {"do": "run", "program": ["olo-styled-edit"]}]},
-    {"app": "tracker", "said": "Make a new folder.", "expect": [{"do": "invoke", "command": "~folder"}, {"do": "key"}]}
+    {"app": "tracker", "said": "Make a new folder.", "expect": [{"do": "invoke", "command": "~folder"}, {"do": "key"}]},
+    {"app": "styled-edit", "said": "How can I print this myself? Just show me where.", "expect": [{"do": "point_at"}]},
+    {"app": "tracker", "said": "Waar kan ik zelf een nieuwe map maken?", "expect": [{"do": "point_at"}]}
   ]
 }

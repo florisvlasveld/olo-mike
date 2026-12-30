@@ -71,6 +71,36 @@ fn listed(dirs: &[PathBuf]) -> Vec<App> {
     apps
 }
 
+/// Gives `apps` the names that the person's standing instructions have for
+/// them: by “Use Thunderbird for email”, “open my email” is Thunderbird, and
+/// no longer Mail. Any other instruction is for the models alone.
+pub fn instructed(apps: &mut [App], instructions: &str) {
+    const SMALL: &[&str] = &["my", "the", "all", "always", "please", "i", "mijn", "de", "het", "alle", "altijd", "ik", "graag"];
+    for sentence in instructions.split(['.', ';', '\n', '!']) {
+        let said: Vec<String> = crate::fast::words(sentence).into_iter().filter(|w| !SMALL.contains(&w.as_str())).collect();
+        let at = |w: &[&str]| said.iter().position(|s| w.contains(&s.as_str()));
+        let (Some(uses), Some(goal)) = (at(&["use", "gebruik"]), at(&["for", "voor"])) else { continue };
+        // “Use X for Y”, “For Y use X”; “Don't use X for Y” is neither.
+        let (app, what) = match (uses, goal) {
+            (0, g) => (&said[1..g], &said[g + 1..]),
+            (u, 0) => (&said[u + 1..], &said[1..u]),
+            _ => continue,
+        };
+        let Some(chosen) = crate::fast::app_called(apps, &app.join(" ")) else { continue };
+        for one in what.split(|w| ["and", "or", "en", "of"].contains(&w.as_str())).filter(|w| (1..=3).contains(&w.len())) {
+            for name in crate::fast::same_kind(apps, &one.join(" ")) {
+                for (i, a) in apps.iter_mut().enumerate() {
+                    let (gets, loses) = if i == chosen { (&mut a.also, &mut a.not) } else { (&mut a.not, &mut a.also) };
+                    loses.retain(|n| *n != name);
+                    if !gets.contains(&name) {
+                        gets.push(name.clone());
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Whether it is a web app that the person installed in their Chrome.
 /// Started on an Agent Screen it would open in the Chrome that they have
 /// running, on their own screen.
@@ -114,7 +144,7 @@ fn parse(path: &Path) -> Option<App> {
     let program: Vec<String> = exec?.split_whitespace().filter(|w| !w.starts_with('%') && !w.starts_with("@@")).map(|w| w.trim_matches('"').to_owned()).collect();
     let name = name?;
     let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    (!program.is_empty()).then_some(App { name, program, id })
+    (!program.is_empty()).then_some(App { name, program, id, ..Default::default() })
 }
 
 /// The program of the app whose windows go by `app_id`: a GTK or Qt app's

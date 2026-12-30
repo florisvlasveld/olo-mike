@@ -105,6 +105,32 @@ pub trait Toolbox: Send + Sync {
     fn call<'a>(&'a self, name: &'a str, args: Value, asked: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>>;
 }
 
+/// What the operator is told of the services a job can use: their names,
+/// and the first sentence of what each says of itself.
+pub fn services(toolbox: &dyn Toolbox) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for t in toolbox.tools().iter().filter(|t| !t.refused) {
+        let name = t.name.split("__").next().unwrap_or(&t.name).to_owned();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let about = toolbox.instructions();
+    let lines: Vec<String> = names
+        .iter()
+        .map(|n| match about.iter().find(|(s, _)| s == n).map(|(_, t)| t.trim().split_inclusive(['.', '\n']).next().unwrap_or("").trim()) {
+            Some(first) if !first.is_empty() => format!("- {n}: {}", short(first, 160)),
+            _ => format!("- {n}"),
+        })
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "The person's connected services, which a job can use. Work in one of them, reading or changing, goes to hand_off rather than through its app or web page, unless they want it done in what is open:\n{}",
+            lines.join("\n")
+        )
+    })
+}
+
 const INSTRUCTIONS: &str = "\
 You work for a person at an Olo desktop who talks to Mike by voice. Mike's quick operator handed you this task because it needs \
 looking things up, writing, or many steps. The person goes on with other things meanwhile: they see your plan and a line of \
@@ -129,6 +155,16 @@ something, don't; mention it to the person instead.
 const DO_INSTRUCTIONS: &str = "\
 - This task is done on the screen, with the screen tools, as the operator does: the screen after each action comes back to you. \
 Steps that send, delete, pay or sign out wait for the person's yes; they are asked for you.";
+
+/// Told a job on the screen when the person has services connected.
+const SERVICES_FIRST: &str = "\
+- The person has services connected. When one of them can do a step (a calendar, tasks, mail, tickets), use its tools for it: \
+look for them with the tool search tool before you go to the screen. A service's tool is surer than clicking through its page. \
+Use the screen for the rest, and for what they want done in the app or page they have open.";
+
+/// The operator's tools a job doesn't get: it ends with its own done, and
+/// what hands work to it, or shows the person something, isn't its to do.
+const NOT_FOR_JOBS: &[&str] = &["done", "hand_off", "steer", "point_at"];
 
 /// How many jobs may run at once: each costs money and a line on the
 /// overlay, and the person has to keep track of them.
@@ -190,6 +226,10 @@ struct Job {
     /// It has asked for a search that has no result yet.
     searching: bool,
     actions: Vec<String>,
+    /// The window whose own field (Chrome's address bar) its last keys put
+    /// the keyboard in: each tool call reads the screen anew, which doesn't
+    /// say so.
+    own_field: Option<u64>,
     tool_calls: Vec<ToolUse>,
     model_calls: Vec<crate::journal::ModelCall>,
 }
@@ -223,6 +263,7 @@ impl Job {
             line: String::new(),
             searching: false,
             actions: Vec::new(),
+            own_field: None,
             tool_calls: Vec::new(),
             model_calls: Vec::new(),
         }
@@ -404,7 +445,7 @@ impl Job {
             worker_tools().into_iter().map(|(name, description, schema)| BetaTool::new(name, BetaToolInputSchema::from_raw(schema)).description(description).strict(true).into()).collect();
         let mut first = String::new();
         if self.spec.kind == Kind::Do {
-            for t in brain::tools().into_iter().filter(|t| t.name != "done") {
+            for t in brain::tools().into_iter().filter(|t| !NOT_FOR_JOBS.contains(&t.name)) {
                 tools.push(BetaTool::new(t.name, BetaToolInputSchema::from_raw(t.schema)).description(t.description).strict(true).into());
             }
             let desk = Screen::new(&self.spec.screen);
@@ -433,6 +474,14 @@ impl Job {
         if self.spec.kind == Kind::Do {
             system.push('\n');
             system.push_str(DO_INSTRUCTIONS);
+            if ext.iter().any(|t| !t.refused) {
+                system.push('\n');
+                system.push_str(SERVICES_FIRST);
+            }
+        }
+        if let Some(text) = brain::standing(&crate::settings::get().act.instructions) {
+            system.push_str("\n\n");
+            system.push_str(&text);
         }
         if let Some(tb) = &self.toolbox {
             for (server, text) in tb.instructions() {
@@ -660,7 +709,7 @@ impl Job {
             "suggest" => self.suggest(text("text"), sources(args), args.get("note").and_then(Value::as_str).map(str::to_owned)).await,
             "done" => ("Done.".into(), true, Next::End(How::Done, text("said"))),
             _ if self.toolbox.as_ref().is_some_and(|t| t.tools().iter().any(|x| x.name == name)) => self.external(name, args).await,
-            _ if self.spec.kind == Kind::Do => self.on_screen(name, args).await,
+            _ if self.spec.kind == Kind::Do && !NOT_FOR_JOBS.contains(&name) => self.on_screen(name, args).await,
             _ => (format!("There is no tool {name}."), false, Next::Go),
         }
     }
@@ -695,9 +744,24 @@ impl Job {
             desk.act(&Action::Focus { window }, Wait::Quick)?;
             // What the field holds already decides what goes between it and
             // the suggestion.
-            let before = desk.context().ok().and_then(|c| c.focused.and_then(|t| t.nodes.into_iter().rev().find(|n| n.focused).and_then(|n| n.value)));
+            let ctx = desk.context().unwrap_or_default();
+            // Return would send it line by line where the person writes a
+            // message: there, a new line is Shift+Enter.
+            let sends = text.contains('\n') && crate::guard::return_sends(&ctx);
+            let before = Some(ctx).and_then(|c| c.focused.and_then(|t| t.nodes.into_iter().rev().find(|n| n.focused).and_then(|n| n.value)));
             let text = format!("{}{text}", joint(before.as_deref().unwrap_or(""), &text));
-            desk.act(&Action::Type { text }, Wait::Settled)?;
+            if sends {
+                for (i, line) in text.lines().enumerate() {
+                    if i > 0 {
+                        desk.act(&Action::Key { chords: vec!["Shift+Enter".into()] }, Wait::Quick)?;
+                    }
+                    if !line.is_empty() {
+                        desk.act(&Action::Type { text: line.to_owned() }, Wait::Settled)?;
+                    }
+                }
+            } else {
+                desk.act(&Action::Type { text }, Wait::Settled)?;
+            }
             let _ = desk.context();
             Ok::<_, String>(())
         })
@@ -728,10 +792,13 @@ impl Job {
             let (screen, name2, args2) = (self.spec.screen.clone(), name.to_owned(), args.clone());
             let (did, of) = (self.around.did.clone(), format!("job {}", self.id));
             let tell = self.teller();
+            let own_field = self.own_field;
             let ran = tokio::task::spawn_blocking(move || {
                 let screen = Screen::new(&screen);
                 let desk = Watched::new(&screen, &did, of, None).telling(tell);
                 let mut acting = Acting::new(&desk)?;
+                let front = |ctx: &crate::screen::Context| ctx.focused_window().map(|w| w.id);
+                acting.ctx.own_field = own_field.is_some() && front(&acting.ctx) == own_field;
                 let mut asked = None;
                 let mut confirm = |a: &Action, why: &str| {
                     if approved {
@@ -743,15 +810,17 @@ impl Job {
                 };
                 let told = acting.call(&name2, &args2, &mut confirm, &mut |_| {});
                 let steps: Vec<String> = acting.out.steps.iter().filter(|(_, r)| r.is_ok()).map(|(a, _)| a.describe()).collect();
-                Ok::<_, String>((told, asked, steps))
+                let own_field = front(&acting.ctx).filter(|_| acting.ctx.own_field);
+                Ok::<_, String>((told, asked, steps, own_field))
             })
             .await;
-            let (told, asked, steps) = match ran {
+            let (told, asked, steps, own_field) = match ran {
                 Ok(Ok(r)) => r,
                 Ok(Err(e)) => return (e, false, Next::Go),
                 Err(e) => return (e.to_string(), false, Next::Go),
             };
             self.actions.extend(steps);
+            self.own_field = own_field;
             match asked {
                 Some(what) if !approved => {
                     self.tell(Event::Confirm { job: self.id, what: what.clone() });
@@ -855,4 +924,41 @@ fn joint(before: &str, text: &str) -> &'static str {
     }
     let block = text.chars().count() > 60 || text.contains('\n') || text.trim_end().ends_with(['.', '!', '?', '”', '"']);
     if block { "\n\n" } else { " " }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Two;
+
+    impl Toolbox for Two {
+        fn tools(&self) -> Vec<ExtTool> {
+            [("todo__add", false), ("todo__list", false), ("ledger__pay", true)].map(|(name, refused)| ExtTool { name: name.into(), description: String::new(), schema: Value::Null, ask_first: false, refused }).into()
+        }
+
+        fn instructions(&self) -> Vec<(String, String)> {
+            vec![("todo".into(), "The person's tasks. Dates are ISO.".into())]
+        }
+
+        fn call<'a>(&'a self, _: &'a str, _: Value, _: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
+            unimplemented!()
+        }
+    }
+
+    /// The operator hears of the services a job can use, each by a sentence;
+    /// one whose tools are all refused isn't there.
+    #[test]
+    fn names_the_services_a_job_can_use() {
+        let told = services(&Two).unwrap();
+        assert!(told.ends_with(":\n- todo: The person's tasks."), "{told}");
+    }
+
+    /// A job's screen tools are the operator's without those that end its
+    /// run: a job that called hand_off was told “Done.” and nothing happened.
+    #[test]
+    fn a_job_gets_no_tool_that_hands_over() {
+        let names: Vec<&str> = brain::tools().iter().map(|t| t.name).collect();
+        assert!(NOT_FOR_JOBS.iter().all(|n| names.contains(n)), "{names:?}");
+    }
 }

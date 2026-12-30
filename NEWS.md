@@ -1,5 +1,21 @@
 # What changed
 
+## Mike asks before Return sends, and shows you where things are
+
+- Mike asks before it presses Return where that may send a message or press a
+  button such as Pay. It also asks before Share, Comment, Confirm and
+  Transfer.
+- Ask “Where is Export?” and Mike puts a mark round it, and does nothing else.
+  The mark leads you through the menus. Say “got it” to take it away.
+- Tell Mike once what it should always keep to, such as “Use Mailroom for
+  email”, in Mike Settings ▸ Permissions.
+- Apps under “Only looks in” are read and scrolled, and nothing else is done
+  in them.
+- A job uses a service you have connected, such as your tasks or calendar,
+  before it clicks through an app.
+- The README says what an Agent Screen doesn't protect you from, and how long
+  Olo keeps its history.
+
 ## See what a job is doing, and more settings in the window
 
 - While Mike works on a job, one line says what it is doing: the menu command

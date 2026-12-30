@@ -83,6 +83,9 @@ pub enum Update {
     /// Where Mike is about to click or type, in the screen's points: an
     /// outline round it for about 600 ms.
     Highlight(Rect),
+    /// What Mike points at, in the screen's points: a mark round it until
+    /// it moves (sent again) or goes (`None`).
+    Mark(Option<Rect>),
     /// Today's spending against the day's budget (at 80% and more).
     Budget(Budget),
     BudgetGone,
@@ -115,6 +118,7 @@ impl Update {
             Update::Ask { id, question, yes_or_no } => Line { ask: Some(Some(Ask { id: *id, question: question.clone(), yes_or_no: *yes_or_no, state: None })), ..Line::default() },
             Update::AskGone => Line { ask: Some(None), ..Line::default() },
             Update::Highlight(r) => Line { highlight: Some(*r), ..Line::default() },
+            Update::Mark(r) => Line { mark: Some(*r), ..Line::default() },
             Update::Budget(b) => Line { budget: Some(Some(*b)), ..Line::default() },
             Update::BudgetGone => Line { budget: Some(None), ..Line::default() },
         };
@@ -435,6 +439,8 @@ mod tests {
             (Update::Ask { id: 9, question: "Which of the two mails?".into(), yes_or_no: false }, r#"{"ask":{"id":9,"question":"Which of the two mails?"}}"#),
             (Update::AskGone, r#"{"ask":null}"#),
             (Update::Highlight(Rect { x: 120.0, y: 340.0, w: 200.0, h: 28.0 }), r#"{"highlight":{"x":120.0,"y":340.0,"w":200.0,"h":28.0}}"#),
+            (Update::Mark(Some(Rect { x: 219.0, y: 35.0, w: 35.0, h: 24.0 })), r#"{"mark":{"x":219.0,"y":35.0,"w":35.0,"h":24.0}}"#),
+            (Update::Mark(None), r#"{"mark":null}"#),
             (Update::Budget(Budget { spent_today: 0.82, day: 1.0 }), r#"{"budget":{"spent_today":0.82,"day":1.0}}"#),
             (Update::BudgetGone, r#"{"budget":null}"#),
         ];

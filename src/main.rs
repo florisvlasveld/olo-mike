@@ -60,7 +60,8 @@ use mike::journal::{self, Entry, Timings};
 use mike::mcp::Servers;
 use mike::open::{self, By, Expect, Meant, Open, Start, Step, Then};
 use mike::overlay::{Microphone, Overlay as Bar, Update};
-use mike::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out};
+use mike::point::Mark;
+use mike::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out, refuses};
 use mike::settings::{ListenMode, ListenTo, Named, Speech};
 use mike::undo::Watched;
 use mike::window::{Did, Ready, Spent, Told, Windows, Wish};
@@ -1418,6 +1419,8 @@ fn command(
     live.out.show(Update::Deciding { words: heard.text.clone() });
     let decide = Instant::now();
     let came: String;
+    // A mark stands at the end of this command.
+    let mut points = false;
     // The guard's question: shown, asked the way `yes` does, and kept with
     // its answer for the journal.
     let mut asked = Vec::new();
@@ -1468,7 +1471,8 @@ fn command(
         entry.actions.push(what.clone());
         came = what;
     } else {
-        let plan = if o.model_only { None } else { fast::plan(&heard.text, &ctx) };
+        let pointed = if o.model_only { None } else { fast::pointed(&heard.text, &ctx) };
+        let plan = if o.model_only || pointed.is_some() { None } else { fast::plan(&heard.text, &ctx) };
         ms.decide = decide.elapsed().as_millis() as u64;
         // In front of an app the person keeps Mike out of, whose window the
         // screen left unread, only going elsewhere is left.
@@ -1478,14 +1482,35 @@ fn command(
             came = keeps_out(app);
             println!("mike   {came}");
             live.out.tone(Tone::Failed);
+        } else if let Some(why) = plan.as_ref().and_then(|p| p.actions().next()).and_then(|a| refuses(a, &ctx.windows)) {
+            // An app it only looks in: told before anything is asked.
+            entry.path = "kept out".into();
+            println!("mike   {why}");
+            live.out.tone(Tone::Failed);
+            live.out.say(&why, true);
+            came = why;
+        } else if let Some(p) = pointed {
+            entry.path = "fast".into();
+            println!("points {} · {} ms", p.words, ms.decide);
+            entry.actions.push(format!("point: {}", p.words));
+            came = p.words;
+            live.out.tone(Tone::Done);
+            live.out.say(&came, true);
+            if let Some(mark) = p.mark {
+                live.out.point(mark, &o.screen, ctx.clone());
+                points = true;
+            }
         } else if let Some(plan) = plan {
             entry.path = "fast".into();
             println!("fast   {} · {:.2} · {} ms", plan.why, plan.score, ms.decide);
             let mut done = Vec::new();
-            // Each action of the plan is judged before it is done.
+            // Each action of the plan is judged before it is done, where the
+            // one before it put the keyboard: Return after the words of a
+            // search is pressed in the search field.
+            let mut at = std::borrow::Cow::Borrowed(&ctx);
             for action in plan.actions() {
                 entry.actions.push(action.describe());
-                let go = match guard::risky(action, &ctx) {
+                let go = match guard::risky(action, &at) {
                     Some(reason) => confirm(action, &reason),
                     None => true,
                 };
@@ -1500,6 +1525,9 @@ fn command(
                             ms.to_first_action = start.elapsed().as_millis() as u64;
                         }
                         println!("done   {} in {} ms{}", action.describe(), acted.ms, if o.dry_run { " (dry run)" } else { "" });
+                        if let Action::Set { target, .. } | Action::Click { target, .. } = action {
+                            at = std::borrow::Cow::Owned(at.focusing(target));
+                        }
                         done.push(action.describe());
                     }
                     Err(e) => {
@@ -1559,6 +1587,10 @@ fn command(
                     entry.tokens = out.tokens;
                     entry.calls = out.calls.clone();
                     let mut said = out.said.clone().unwrap_or_default();
+                    if let Some(mark) = out.point.clone() {
+                        live.out.point(mark, &o.screen, shown.last.lock().unwrap().clone().unwrap_or_default());
+                        points = true;
+                    }
                     if let Some(h) = &out.hand_off {
                         // A job about the wrong person costs money and may
                         // look right: a name that is new is said back first.
@@ -1625,6 +1657,10 @@ fn command(
         false => Update::Done { said: came.clone() },
     });
     live.show_budget();
+    // What it pointed at before was for before.
+    if !overheard && !points {
+        live.out.unpoint();
+    }
     if !overheard {
         live.conversation.lock().unwrap().add(&heard.text, &came);
     }
@@ -1681,6 +1717,9 @@ struct Out {
     /// What it last asked, answered or offered: the next words may be a
     /// reply to that.
     reply: Arc<Mutex<Option<Replied>>>,
+    /// Whether it points at something, and how often it has: a thread that
+    /// follows an older mark lets go of it.
+    pointing: Arc<Mutex<(u64, bool)>>,
 }
 
 /// Something Mike said that the person may reply to.
@@ -1692,9 +1731,13 @@ struct Replied {
 
 impl Default for Out {
     fn default() -> Out {
-        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default() }
+        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default(), pointing: Default::default() }
     }
 }
+
+/// How often the screen is read while a mark stands, so that it goes along
+/// with what it is round.
+const FOLLOW_MARK: Duration = Duration::from_millis(500);
 
 impl Out {
     /// Starts the overlay on `screen`, unless the settings turn it off.
@@ -1720,7 +1763,7 @@ impl Out {
     /// minimal overlay shows only what Mike hears and does, not jobs and
     /// their cards.
     fn show(&self, update: Update) {
-        if let Some(w) = self.windows.as_ref().filter(|_| !matches!(update, Update::Highlight(_))) {
+        if let Some(w) = self.windows.as_ref().filter(|_| !matches!(update, Update::Highlight(_) | Update::Mark(_))) {
             w.show(&update);
         }
         let minimal = mike::settings::get().feedback.overlay == mike::settings::Overlay::Minimal;
@@ -1728,6 +1771,55 @@ impl Out {
         if !(minimal && card) {
             self.bar.send(update);
         }
+    }
+
+    /// Points at `mark` on `screen`, last read as `before`, until the person
+    /// clears it, uses it, or goes on to something else.
+    fn point(&self, mark: Mark, screen: &str, before: Context) {
+        let rect = |m: &Mark| mike::overlay::Rect { x: m.at.x, y: m.at.y, w: m.at.width, h: m.at.height };
+        let n = {
+            let mut now = self.pointing.lock().unwrap();
+            *now = (now.0 + 1, true);
+            self.show(Update::Mark(Some(rect(&mark))));
+            now.0
+        };
+        let (out, screen) = (self.clone(), Screen::new(screen));
+        std::thread::spawn(move || {
+            let (mut mark, mut before) = (mark, before);
+            loop {
+                std::thread::sleep(FOLLOW_MARK);
+                let read = screen.context();
+                // (Held, so that it can't be cleared between here and there.)
+                let mut now = out.pointing.lock().unwrap();
+                if *now != (n, true) {
+                    return;
+                }
+                match read.map(|ctx| (mark.look(&before, &ctx), ctx)) {
+                    Ok((mike::point::Now::There(m), ctx)) => {
+                        if m.at != mark.at {
+                            out.show(Update::Mark(Some(rect(&m))));
+                        }
+                        (mark, before) = (m, ctx);
+                    }
+                    _ => {
+                        now.1 = false;
+                        out.show(Update::Mark(None));
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    /// Takes the mark away; whether there was one.
+    fn unpoint(&self) -> bool {
+        let mut now = self.pointing.lock().unwrap();
+        if now.1 {
+            now.1 = false;
+            self.show(Update::Mark(None));
+            return true;
+        }
+        false
     }
 
     /// Loads the voices the settings name, on a thread of its own (about
@@ -1921,6 +2013,7 @@ impl Desk for Shown<'_> {
             self.out.show(Update::Highlight(r));
         }
         self.out.show(Update::Acting { doing: action.describe() });
+        self.out.unpoint();
         self.desk.act(action, wait)
     }
 }
@@ -2114,6 +2207,7 @@ impl Live {
                 Wish::Cancel => {
                     // At once, also while Mike is busy or waits for the key.
                     out.quiet();
+                    out.unpoint();
                     Typed::Cancel
                 }
                 Wish::ListenTo(to) => {
@@ -2154,10 +2248,15 @@ impl Live {
         self.servers.lock().unwrap().clone().map(|s| s as Arc<dyn mike::worker::Toolbox>)
     }
 
-    /// What the operator is told beside the screen: the conversation so far
-    /// and the jobs running.
+    /// What the operator is told beside the screen: what the person always
+    /// wants, the services connected, the conversation so far and the jobs
+    /// running.
     fn notes(&self) -> String {
         let mut notes = Vec::new();
+        notes.extend(mike::brain::standing(&mike::settings::get().act.instructions));
+        if let Some(services) = self.toolbox().and_then(|t| mike::worker::services(&*t)) {
+            notes.push(services);
+        }
         let earlier = self.conversation.lock().unwrap().text();
         if !earlier.is_empty() {
             notes.push(format!("Earlier in this conversation:\n{earlier}"));
@@ -2268,6 +2367,7 @@ impl Live {
                     self.conversation.lock().unwrap().clear();
                     return Some("Starting over.".into());
                 }
+                (Control::Clear, _) if self.out.unpoint() => return Some("Cleared.".into()),
                 (Control::Listen(to), _) => return Some(self.out.listen_to(to)),
                 (Control::Yes, Some((job, Waiting::Yes))) => {
                     self.answered(job);

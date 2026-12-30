@@ -34,6 +34,7 @@ pub mod mic;
 pub mod names;
 pub mod open;
 pub mod overlay;
+pub mod point;
 pub mod sayings;
 pub mod screen;
 pub mod settings;

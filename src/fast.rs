@@ -12,6 +12,7 @@
 
 use std::collections::HashSet;
 
+use crate::point::Mark;
 use crate::sayings;
 use crate::screen::{Action, App, Context, MenuEntry, Node, TAKES_TEXT, Window};
 
@@ -625,6 +626,90 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     choose(cands, joined.map(String::as_str))
 }
 
+/// What the person wants shown: where it is in words, and a mark round it
+/// when it, or the menu it is in, shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pointed {
+    pub words: String,
+    pub mark: Option<Mark>,
+}
+
+/// Ways to ask where something is: what comes before its name, what may
+/// come after it, and whether it can only mean a thing on the screen. A
+/// bare “where is” may be about anything (“Where is Amsterdam?”, with a
+/// link of that name on the page).
+const WHERE: &[(&str, &str, bool)] = &[
+    ("show me where to find", "", true),
+    ("show me where i find", "", true),
+    ("show me where", "is", true),
+    ("point out", "", true),
+    ("point me to", "", true),
+    ("point at", "", true),
+    ("point to", "", true),
+    ("where can i find", "", false),
+    ("where do i find", "", false),
+    ("where is", "", false),
+    ("where are", "", false),
+    ("wheres", "", false),
+    ("laat me zien waar", "is", true),
+    ("laat me zien waar", "staat", true),
+    ("laat me zien waar", "zit", true),
+    ("laat zien waar", "is", true),
+    ("laat zien waar", "staat", true),
+    ("laat zien waar", "zit", true),
+    ("wijs me", "aan", true),
+    ("wijs", "aan", true),
+    ("waar kan ik", "vinden", false),
+    ("waar vind ik", "", false),
+    ("waar is", "", false),
+    ("waar zijn", "", false),
+    ("waar staat", "", false),
+    ("waar zit", "", false),
+];
+
+/// Where the thing is that `said` asks to be shown (“Where is Save?”, “wijs
+/// de prullenbak aan”), when one thing here is called that: a widget that
+/// shows, else a menu command. How to do something (“Where do I turn on
+/// dark mode?”) names nothing here, and is the model's to answer.
+pub fn pointed(said: &str, ctx: &Context) -> Option<Pointed> {
+    let mut all = words(said);
+    while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
+        all.remove(0);
+    }
+    let u = strip(&all, true);
+    let (name, sure) = WHERE.iter().find_map(|(before, after, sure)| {
+        let (b, a): (Vec<&str>, Vec<&str>) = (before.split(' ').collect(), after.split_whitespace().collect());
+        let rest = u.len().checked_sub(a.len()).and_then(|end| u.get(b.len()..end)).filter(|r| !r.is_empty())?;
+        let fits = b.iter().zip(&u).all(|(x, y)| x == y) && a.iter().zip(&u[u.len() - a.len()..]).all(|(x, y)| x == y);
+        fits.then_some((rest, *sure))
+    })?;
+    let read = readings(name);
+    // What a page or a list holds may be what the question is about, unless
+    // they said that it is a link, a file, an item.
+    let content = |t: &Thing| match &t.action {
+        Action::Click { target, .. } => target.role.as_deref().is_some_and(|r| r == "Link" || ITEMS.contains(&r)) && !name.iter().any(|w| t.kinds.contains(&w.as_str())),
+        _ => false,
+    };
+    let mut cands = Vec::new();
+    find(&read, widget_things(ctx, Pick::Click, Double::No, &[]).into_iter().filter(|t| sure || !content(t)).collect(), &mut cands);
+    if cands.is_empty() {
+        find(&read, commands(ctx), &mut cands);
+    }
+    // What is off can be pointed at as well.
+    cands.iter_mut().for_each(|c| c.enabled = true);
+    match choose(cands, None)?.action {
+        Action::Click { target, .. } => {
+            let mark = Mark::widget(&target, ctx)?;
+            Some(Pointed { words: format!("Here is {}.", crate::screen::clean(&target.name)), mark: Some(mark) })
+        }
+        Action::Invoke { command, .. } => {
+            let e = ctx.menus.entries.iter().find(|e| e.command == command)?;
+            Some(Pointed { words: crate::point::way(e), mark: Mark::command(e, ctx) })
+        }
+        _ => None,
+    }
+}
+
 /// How sure a command is that was said another way than by its name: less
 /// than its own name, and more than a name only like it.
 const SAID: f32 = 0.97;
@@ -659,15 +744,12 @@ fn meant(said: &[String], ctx: &Context) -> Option<Cand> {
 fn to_end(end: bool, ctx: &Context) -> Option<Plan> {
     let tree = ctx.focused.as_ref()?;
     let has = |roles: &[&str]| tree.nodes.iter().any(|n| roles.contains(&n.role.as_str()));
-    // StyledEdit doesn't say that its text has more than one line: it is
-    // high, then.
-    let lines = |n: &Node| n.role == "MultilineTextInput" || (n.role == "TextInput" && n.height >= 100.0);
     let text = match tree.nodes.iter().find(|n| n.focused) {
-        Some(n) if lines(n) => true,
+        Some(n) if many_lines(n) => true,
         Some(n) if TAKES_TEXT.contains(&n.role.as_str()) => return None,
         Some(_) => false,
         // Olo's apps don't all say where their focus is.
-        None => tree.app_id.starts_with("olo.") && tree.nodes.iter().any(lines),
+        None => tree.app_id.starts_with("olo.") && tree.nodes.iter().any(many_lines),
     };
     if crate::guard::in_terminal(ctx) || !(text || !ctx.key_commands().is_empty() || has(&["ListItem", "Row", "TreeItem"])) {
         return None;
@@ -679,6 +761,12 @@ fn to_end(end: bool, ctx: &Context) -> Option<Plan> {
         (false, false) => "Home",
     };
     Some(Plan { action: Action::Key { chords: vec![key.into()] }, then: Vec::new(), score: 1.0, why: format!("key {key}, to the {}", if end { "end" } else { "start" }) })
+}
+
+/// Whether `n` is text of more than one line. StyledEdit doesn't say so:
+/// its text is high, then.
+pub(crate) fn many_lines(n: &Node) -> bool {
+    n.role == "MultilineTextInput" || (n.role == "TextInput" && n.height >= 100.0)
 }
 
 /// The one app whose name sounds like the one word said (“open meal” for
@@ -745,7 +833,7 @@ fn search(said: &str, ctx: &Context) -> Option<Plan> {
 
 /// Whether `n` is a field to search with: a search field, or a field
 /// whose name says it searches.
-fn searches(n: &Node) -> bool {
+pub(crate) fn searches(n: &Node) -> bool {
     n.enabled
         && match n.role.as_str() {
             "SearchInput" => true,
@@ -939,8 +1027,8 @@ type Reading = (String, f32, Option<&'static str>);
 
 /// The ways to read `said` as a name, best first: as said; number words as
 /// digits; without the little words between ("export to PDF"); without a
-/// kind word at either end ("the Refresh button"); and a calculator key's
-/// name.
+/// kind word at either end ("the Refresh button"); without “my” before it;
+/// and a calculator key's name.
 fn readings(said: &[String]) -> Vec<Reading> {
     let mut out = Vec::new();
     push(&mut out, said, 1.0, None);
@@ -948,6 +1036,12 @@ fn readings(said: &[String]) -> Vec<Reading> {
     push(&mut out, &digits, 0.96, None);
     let tight: Vec<String> = digits.iter().filter(|w| !BETWEEN.contains(&w.as_str())).cloned().collect();
     push(&mut out, &tight, 0.96, None);
+    // “Open my email”.
+    if let [my, rest @ ..] = digits.as_slice()
+        && ["my", "mijn"].contains(&my.as_str())
+    {
+        push(&mut out, rest, 0.96, None);
+    }
     if let [first, .., last] = digits.as_slice() {
         if let Some(k) = KINDS.iter().copied().find(|k| *k == last.as_str()) {
             push(&mut out, &digits[..digits.len() - 1], 0.94, Some(k));
@@ -1271,8 +1365,27 @@ fn window_names(w: &Window, apps: &[App]) -> Vec<(String, f32)> {
     names.extend(ALIASES.iter().filter(|(p, _)| *p == bin).flat_map(|(_, a)| a.iter().map(|a| ((*a).to_owned(), 0.94))));
     for a in apps.iter().filter(|a| same_app(w, a, apps)) {
         names.extend(app_names(a, apps));
+        names.retain(|(n, _)| !a.not.contains(n));
     }
     names
+}
+
+/// Which of `apps` is called exactly `name`.
+pub(crate) fn app_called(apps: &[App], name: &str) -> Option<usize> {
+    let name = key(name);
+    apps.iter().position(|a| key(&a.name) == name).or_else(|| apps.iter().position(|a| app_names(a, apps).iter().any(|(n, _)| *n == name)))
+}
+
+/// `name`, and what else people say for the same kind of app: “email” is “e
+/// mail” too, and with an app's own name go the words for what it does.
+pub(crate) fn same_kind(apps: &[App], name: &str) -> Vec<String> {
+    let name = key(name);
+    let own = |bin: &str| apps.iter().any(|a| a.bin() == bin && key(&a.name) == name);
+    let mut all: Vec<String> = ALIASES.iter().filter(|(bin, others)| others.contains(&name.as_str()) || own(bin)).flat_map(|(_, others)| others.iter().map(|o| (*o).to_owned())).collect();
+    if !all.contains(&name) {
+        all.push(name);
+    }
+    all
 }
 
 /// An app by its name, its program's ("olo-deskcalc" is "deskcalc"), its
@@ -1293,6 +1406,8 @@ fn app_names(a: &App, apps: &[App]) -> Vec<(String, f32)> {
     }
     names.extend(ALIASES.iter().filter(|(p, _)| *p == bin).flat_map(|(_, a)| a.iter().map(|a| ((*a).to_owned(), 0.94))));
     names.push((name, 1.0));
+    names.retain(|(n, _)| !a.not.contains(n));
+    names.extend(a.also.iter().map(|n| (n.clone(), 0.97)));
     names
 }
 
@@ -1711,7 +1826,7 @@ pub(crate) mod tests {
     /// starts. On 30 December 2026 “Open Tickbox” started Quick Add.
     #[test]
     fn apps_that_share_a_program() {
-        let app = |name: &str, id: &str, program: &[&str]| App { name: name.into(), id: id.into(), program: program.iter().map(|p| (*p).to_owned()).collect() };
+        let app = |name: &str, id: &str, program: &[&str]| App { name: name.into(), id: id.into(), program: program.iter().map(|p| (*p).to_owned()).collect(), ..Default::default() };
         let apps = vec![
             app("Tickbox Quick Add", "me.Tickbox.QuickAdd", &["/opt/bin/tickbox", "--quick"]),
             app("Tickbox", "me.Tickbox", &["/opt/bin/tickbox"]),
@@ -1735,5 +1850,51 @@ pub(crate) mod tests {
             &[("Open LibreOffice.", start(&["libreoffice"])), ("Open LibreOffice Calc.", start(&["libreoffice", "--calc"])), ("Open Writer.", start(&["libreoffice", "--writer"])), ("Open the calculator.", start(&["olo-deskcalc"]))],
         );
         check_on("Tickbox and Zed open", &on(vec![window(1, "Inbox", "me.Tickbox"), window(2, "main.rs", "dev.zed.Zed")]), &[("Open Tickbox.", focus(1)), ("Open Quick Add.", run(0)), ("Open Zed.", focus(2)), ("Open Length.", run(3))]);
+    }
+
+    /// “Where is …” is answered with where it is, for a widget that shows
+    /// and for a menu command, and without doing it.
+    #[test]
+    fn points_at_what_is_asked_for() {
+        let edit = screen("styled-edit");
+        let words = |said: &str, ctx: &Context| pointed(said, ctx).map(|p| (p.words, p.mark.is_some()));
+        for said in ["Where is Save?", "Where can I find Save?", "Show me where Save is.", "Point at Save.", "Waar is Save?", "Waar vind ik Save?", "Laat me zien waar Save zit.", "Wijs Save aan."] {
+            assert_eq!(words(said, &edit), Some(("Save is in the File menu.".to_owned(), true)), "{said}");
+        }
+        assert_eq!(words("Where is the 7?", &screen("deskcalc")), Some(("Here is 7.".to_owned(), true)));
+        // Not a thing here, or how to do something: the model's to answer.
+        for said in ["Where is Amsterdam?", "Where do I turn on dark mode?", "Save.", "Where is it?"] {
+            assert_eq!(words(said, &edit), None, "{said}");
+        }
+        // What is in a list may be what they ask about, unless they point.
+        let files = screen("tracker");
+        assert_eq!(words("Where is notes.md?", &files), None);
+        assert!(words("Point at notes.md.", &files).is_some());
+    }
+
+    /// The person's standing instructions say which app a word is for.
+    #[test]
+    fn opens_the_app_the_instructions_name() {
+        let with = |instructions: &str| {
+            let mut ctx = screen("tracker");
+            ctx.apps.push(App { name: "Thunderbird".into(), program: vec!["thunderbird".into()], ..Default::default() });
+            crate::apps::instructed(&mut ctx.apps, instructions);
+            ctx
+        };
+        let opens = |said: &str, ctx: &Context| match plan(said, ctx).map(|p| p.actions().cloned().collect::<Vec<_>>()).as_deref() {
+            Some([Action::Run { program }]) => Some(program[0].clone()),
+            _ => None,
+        };
+        assert_eq!(opens("Open email.", &with("")).as_deref(), Some("olo-mail"));
+        for told in ["Use Thunderbird for email.", "For email, use Thunderbird", "Be brief. Always use Thunderbird for my email!", "Gebruik Thunderbird voor email.", "Voor email gebruik ik altijd Thunderbird."] {
+            let ctx = with(told);
+            assert_eq!(opens("Open email.", &ctx).as_deref(), Some("thunderbird"), "{told}");
+            assert_eq!(opens("Open my email.", &ctx).as_deref(), Some("thunderbird"), "{told}");
+            assert_eq!(opens("Open Mail.", &ctx).as_deref(), Some("olo-mail"), "{told}");
+        }
+        assert_eq!(opens("Open Mail.", &with("Use Thunderbird for mail")).as_deref(), Some("thunderbird"));
+        for told in ["Don't use Thunderbird for email.", "Use Dutch for my email.", "Never use Thunderbird for email"] {
+            assert_eq!(opens("Open email.", &with(told)).as_deref(), Some("olo-mail"), "{told}");
+        }
     }
 }

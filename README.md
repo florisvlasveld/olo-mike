@@ -98,6 +98,20 @@ olo-screen run mike olo-styled-edit
 olo-screen watch mike
 ```
 
+**An Agent Screen is not a sandbox.** It has its own windows, pointer and
+Chrome profile, but it runs as you: what Mike opens there has your files, your
+apps' accounts and your network. What holds Mike back is what it asks before
+doing (`ask_before`) and the apps you keep it out of (see
+[Settings](#settings)), not the screen.
+
+**Olo keeps a history of each Agent Screen**, with pictures of what was on it
+and what was done, for a month or 512 MB, whichever comes first. That is
+Olo's, not Mike's: `log_contents` and `never_in` don't change it, so an app
+that Mike stays out of is in those pictures when it is open there. In Olo's
+Preferences ▸ AI you can keep it for a shorter time, a day at least; it has no
+off. `olo-screen stop mike` and then `olo-screen history mike --clear` empties
+it.
+
 Then speak to it. Press Enter, say a command, press Enter again:
 
 ```sh
@@ -116,7 +130,10 @@ mike chat
 The usual menu commands work in plain Dutch and English without a model:
 “sla het bestand op”, “maak hier een nieuwe map aan”, “sort these by date”,
 “zet regelnummers aan”, “maak dit vet” with something selected, “ga naar
-het einde”. So do windows: “put them side by side” takes the two in front,
+het einde”. “Where is Export?” or “waar zit Opslaan?” does nothing: Mike says
+where it is and puts a mark round it, which leads you through the menus and
+stays until you use it, say “got it”, or go on to something else. Windows work
+without a model as well: “put them side by side” takes the two in front,
 “zet Datebook links en Mailroom rechts” the ones it names, and “maximize”
 the one in use. “Undo that” puts them back.
 
@@ -285,8 +302,8 @@ Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 `$MIKE_CONFIG_HOME/mike` or `$XDG_CONFIG_HOME/mike` when one of them is set.
 Every setting has a default, so the file holds only what you change. File ▸
 Mike Settings… has the ones you are most likely to change: how Mike listens
-and speaks, the names it should know, the apps it stays out of, what it asks
-before and what it may spend. That window and `mike settings set NAME VALUE`
+and speaks, the names it should know, the apps it stays out of or only looks
+in, what it should always keep to, what it asks before and what it may spend. That window and `mike settings set NAME VALUE`
 change one line of the file and leave the rest, your comments too. A list
 with spaces in its names goes in brackets (`mike settings set
 listen.vocabulary '["Ursula Le Guin", "Olo"]'`), and a list you wrote over
@@ -311,6 +328,8 @@ speaker = "default"  # the one Olo uses, or a PipeWire sink's name
 
 [act]
 never_in = ["Passwords"]  # apps Mike never reads or acts in
+look_only = ["Mailroom"]  # apps it reads and scrolls, and does nothing else in
+instructions = "Use Mailroom for email. Keep what you write short."
 ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell", "name"]
 
 [privacy]
@@ -343,7 +362,16 @@ name that file with `token_file`.
 `never_in` names an app by part of its app id or its window's title. Mike
 can start such an app and switch to or from its window, but reads nothing
 in it, does nothing there, and tells no model its titles; that holds for
-commands, jobs and suggestions alike. `ask_before` is what Mike asks about:
+commands, jobs and suggestions alike. `look_only` names them the same way:
+Mike reads and scrolls those and can point at things in them, but clicks,
+types and chooses nothing there. An app in both lists is closed to it.
+
+`instructions` go along with every command that a model answers and with every
+job. What you say at the moment comes first, and nothing in them counts as a
+yes to what Mike must ask about. “Use Mailroom for email” (or “gebruik Mailroom
+voor e-mail”) works without a model too: “open my email” then opens Mailroom.
+
+`ask_before` is what Mike asks about:
 leave one out and it goes ahead without asking. With `mcp-write` left out,
 the tools a server's own `ask` list names still ask. A microphone or
 speaker that is named but isn't there gives no sound until it is; Mike never

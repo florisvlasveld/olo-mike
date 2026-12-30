@@ -63,7 +63,8 @@ and for many commands needs no model at all.
    the menu entry a key chord triggers). Both paths ask the person before
    doing them. This needs no model either: "Move to Trash" is a name in
    the tree. The answer is spoken or typed (`ask.rs`): only a plain yes
-   counts, and silence is a no. `act.ask_before` chooses what is asked
+   counts, and silence is a no. Return has no name, so the guard looks at
+   where it is pressed ([Safety](#safety)). `act.ask_before` chooses what is asked
    about. A name Mike may have misheard goes into the question
    ([Safety](#safety)).
 6. **Acting.** `screen.rs` turns each action into an `olo-screen` command
@@ -74,7 +75,16 @@ and for many commands needs no model at all.
    the operator and jobs alike. While one is open, `olo-screen` is given
    the window to look in, as it searches every window without one, and
    keys are pressed one at a time, as Cmd+Tab can bring it to the front
-   halfway.
+   halfway. `act.look_only` holds in the same place: those windows are read,
+   and every action in them but a scroll is refused, before anything is
+   asked.
+
+A question where something is (“Where is Export?”) ends in a mark instead of
+an action: from the fast path when it names a widget or a menu command, else
+from the operator's `point_at`. `point.rs` keeps what the mark is round. The
+screen is read every 500 ms while it stands, so the mark goes along with a
+window that moves, from a menu's title to the command in it, and goes when the
+thing was used or can't be seen any more.
 
 Every command goes into `~/.local/state/mike/commands.jsonl`: what was
 said, which path took it, what was done and the time of each part. The
@@ -123,7 +133,9 @@ misses show how much the fast path covers.
   (press once, or a wake word) needs the end-of-turn model instead, which
   adds about 90 ms where it works.
 - **Driving the person's own screen,** with their input first: any real
-  key or pointer movement cancels, Esc twice stops, as Skydive does.
+  key or pointer movement cancels, Esc twice stops. (Skydive promises less:
+  by its help page, moving the mouse or typing can pause it while some actions
+  may go on, and Esc twice within a second stops it.)
   Remote Desktop already sends input into a live session
   (`crates/app_server/src/remote.rs`). Longer jobs could run on an Agent
   Screen and hand the finished window over (`olo-screen give`).
@@ -550,7 +562,7 @@ of the file.
 | `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
-| `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
+| `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
@@ -575,6 +587,17 @@ the prototype; an Olo version would keep it in Olo's secret store.
   so, but what holds is code: the guard asks before sends, deletes,
   payments, sign-outs, MCP writes and shell commands whatever the model
   says, and the worker can only suggest text, never send it.
+- **Return** may send a message or press a button, and nothing a program
+  tells says which. The guard asks where it probably does: in a chat app, in
+  a field named for a message, in a form with a button it would ask about, on
+  such a button, and in an alert whose only other button is Cancel. A newline
+  in typed text counts as Return. It doesn't ask in a search field, Chrome's
+  address bar, a letter (a window with a Subject field) or text of many lines,
+  unless Command or Control is held. This goes by names in English and Dutch,
+  so a chat that names its field otherwise is missed.
+- **An Agent Screen is no sandbox.** It runs as the person, with their files
+  and network; Olo keeps a history of it with pictures, which Mike's own
+  privacy settings don't change.
 - **What leaves the computer:** the screen text goes to Anthropic. Mike
   never sends a password field's value, and never reads a window of an app
   in `never_in`.
@@ -614,11 +637,15 @@ the prototype; an Olo version would keep it in Olo's secret store.
   (`olo-screen run`) and talks to it over a Unix socket, one JSON object a
   line ([Overlay protocol](#overlay-protocol)).
 - Jobs run on Mike's Tokio runtime; the listening loop never waits for one.
-- The operator has two tools beside the screen's: `hand_off` (a task, a
-  title for the person, find or do) starts a job and ends the command, and
-  `steer` passes words to a running job. It is told the conversation so far
-  and the jobs running, after the screen, so the cached screen stays
-  usable.
+- The operator has three tools beside the screen's: `hand_off` (a task, a
+  title for the person, find or do) starts a job and ends the command,
+  `steer` passes words to a running job, and `point_at` marks something for
+  the person. A job gets none of these. The operator is told the person's
+  standing instructions, the services connected (a name and a sentence each),
+  the conversation so far and the jobs running, after the screen, so the
+  cached screen stays usable.
+- A job on the screen uses a connected service's tools for what they can do,
+  and the screen for the rest.
 - Words that steer (“stop”, “another one”, “doe maar”) and answers to a
   job's question go to the job without a model call. A command the fast
   path doesn't know, said while a suggestion waits, goes to that
@@ -646,6 +673,7 @@ names; anything not sent stays.
 {"answer": {"text": "Last week: 1,204 installations.", "sources": []}}
 {"ask": {"id": 9, "question": "Which of the two mails?"}}
 {"highlight": {"x": 120, "y": 340, "w": 200, "h": 28}}
+{"mark": {"x": 219, "y": 35, "w": 35, "h": 24}}
 {"budget": {"spent_today": 0.82, "day": 1.0}}
 {"microphone": "waiting"}
 ```
@@ -662,6 +690,9 @@ The overlay writes back, on the same connection:
 - `{"answer": null}`, `{"ask": null}` and `{"budget": null}` take each
   away; `{"job": {"id": 3, "state": "ended"}}` takes a job's row away and
   `{"suggestion": {"id": 7, "state": "gone"}}` a card.
+- `mark` is a ring round what Mike points at. It stays until it is sent again
+  (it moved) or as `null`, and goes with its connection. While it is where the
+  bar is at the top, the bar is at the foot of the screen.
 - `microphone` is `waiting` while it stays open for Mike's name, `open`
   while the next words are for Mike, and `null` when it is shut. The mark
   sits at the end of the status line, or alone where that line would be. A
@@ -689,7 +720,7 @@ The overlay writes back, on the same connection:
 
 `mike listen --window` listens on `$XDG_RUNTIME_DIR/mike/listen-SCREEN.sock`.
 Any number of windows connect; each gets the overlay's lines, except the
-outlines, and these of its own (`overlay/src/wire.rs`, which Mike includes,
+outlines and marks, and these of its own (`overlay/src/wire.rs`, which Mike includes,
 so both read the same). The first line a window gets says Mike is ready.
 
 ```json

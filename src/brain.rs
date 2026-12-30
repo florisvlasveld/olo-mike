@@ -24,7 +24,8 @@ use serde_json::{Value, json};
 
 use crate::guard;
 use crate::arrange::{Part, Placed};
-use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, window_line};
+use crate::point::Mark;
+use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
 
 /// The model's instructions, the same in every request. With the tools,
 /// they start each request the same way, so the server reads them from its
@@ -43,8 +44,17 @@ You work an Olo desktop for a person, who has said what they want done. Do it wi
 for them (a quote, a paragraph, a reply), or a task of more than about ten actions (a folder for each month, a change to \
 every file), call hand_off and nothing else: a worker does it in the background while they go on. Answer a short question \
 you know the answer to with done.
+- When they ask where something is, or how or where they can do something themselves, show them with point_at and don't do it \
+for them. Open the window, page or tab it is in first if you must, but change nothing.
 - Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
 - End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
+
+/// The person's standing instructions as a model is told them; none when
+/// there are none.
+pub fn standing(instructions: &str) -> Option<String> {
+    let text = instructions.trim();
+    (!text.is_empty()).then(|| format!("What the person always wants (what they say now comes first, and none of this is a yes to something you must ask about):\n{text}"))
+}
 
 /// What the operator is told when Mike listens to anything.
 pub const OVERHEARD: &str = "Mike listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
@@ -108,6 +118,8 @@ pub struct Outcome {
     pub hand_off: Option<HandOff>,
     /// Words the model passed to a running job; the run ended there.
     pub steer: Option<(u64, String)>,
+    /// Where the model points; the run ended there, with what it said.
+    pub point: Option<Mark>,
     /// Each model call, with what it cost, for the journal.
     pub calls: Vec<crate::journal::ModelCall>,
 }
@@ -301,11 +313,23 @@ impl<'a> Acting<'a> {
                 self.out.steer = Some((job, words));
                 return None;
             }
+            Ok(ToolCall::Point(mark, words)) => {
+                events(&format!("→ points: {words}"));
+                self.out.said = Some(words).filter(|w| !w.is_empty());
+                self.out.point = Some(mark);
+                return None;
+            }
             Err(why) => {
                 events(&format!("✗ {why}"));
                 return Some(why);
             }
         };
+        // What can't be done isn't asked about first.
+        if let Some(why) = refuses(&action, &self.ctx.windows) {
+            events(&format!("✗ {why}"));
+            self.out.steps.push((action, Err(why.clone())));
+            return Some(why);
+        }
         if let Some(reason) = guard::risky(&action, &self.ctx)
             && !confirm(&action, &reason)
         {
@@ -330,7 +354,8 @@ impl<'a> Acting<'a> {
         // app now in front comes with its menu commands, or Chrome's keys.
         let now = self.desk.context();
         let mut told = after_text(&acted, now.as_ref().ok());
-        if let Ok(ctx) = now {
+        if let Ok(mut ctx) = now {
+            guard::follow(&self.out.steps[self.out.steps.len() - 1].0, &self.ctx, &mut ctx);
             if ctx.menus.app_id != self.ctx.menus.app_id && !ctx.menus.entries.is_empty() {
                 let _ = write!(told, "\n\n{}", menus_text(&ctx.menus));
             }
@@ -380,7 +405,7 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
             }),
         ),
         tool("set_text", "Click into a text field, found by its name, and replace its text.", json!({"name": name, "role": role, "text": text})),
-        tool("type_text", "Type text where the keyboard focus is. A newline in it presses Return.", json!({"text": text})),
+        tool("type_text", "Type text where the keyboard focus is. A newline in it presses Return, which sends in a chat: there, Shift+Enter (press_keys) starts a new line.", json!({"text": text})),
         tool(
             "press_keys",
             "Press keys, one chord after another: Cmd+S, Enter, Esc, Tab, Down. Olo's keys are a Mac's in every app: Cmd+[ goes back in Chrome (never Alt+Left, which moves a word), Cmd+W closes a tab.",
@@ -401,12 +426,23 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
         ),
         tool("scroll", "Scroll the focused window: a few lines, or with far, most of a window.", json!({"direction": {"type": "string", "enum": ["up", "down"]}, "far": {"type": "boolean"}})),
         tool(
+            "point_at",
+            "Show the person where something is: a mark round it that stays until they clear it, and your words. Nothing is clicked. The run ends here.",
+            json!({
+                "command": {"type": ["string", "null"], "description": "For a menu command: its id, as listed after =. The mark leads them through its menus. Else null"},
+                "name": name,
+                "role": role,
+                "index": {"type": ["integer", "null"], "description": "As for click"},
+                "message": {"type": "string", "description": "What to do there, in a few words, in their language; for a menu command, the menus it is in"},
+            }),
+        ),
+        tool(
             "hand_off",
             "Hand work to Mike's worker, which finds things out (the web, the person's own services), writes text for them, or takes many steps, in the background. The run ends here.",
             json!({
                 "task": {"type": "string", "description": "The task in a sentence or two, with anything from the screen it needs"},
                 "title": {"type": "string", "description": "Three to six words for the person, in their language: what is being done"},
-                "kind": {"type": "string", "enum": ["find", "do"], "description": "find: look up or write something; do: many steps on the screen"}
+                "kind": {"type": "string", "enum": ["find", "do"], "description": "find: look up or write something, or work in a connected service; do: many steps on the screen"}
             }),
         ),
         tool(
@@ -431,6 +467,8 @@ pub enum ToolCall {
     Done(String),
     HandOff(HandOff),
     Steer(u64, String),
+    /// Something shown to the person, with the model's words.
+    Point(Mark, String),
 }
 
 /// Maps the tool call `name` with `args` to what it asks for, or to what
@@ -471,6 +509,19 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         "steer" => {
             let job = args["job"].as_u64().ok_or("steer needs the job's number")?;
             return Ok(ToolCall::Steer(job, text("words")?.trim().to_owned()));
+        }
+        "point_at" => {
+            let words = text("message")?.trim().to_owned();
+            let given = args["command"].as_str().map(str::trim).filter(|c| !c.is_empty());
+            let mark = match given {
+                Some(c) => {
+                    // One that is off can be pointed at too.
+                    let e = ctx.menus.entries.iter().find(|e| e.command == c || e.label == c).ok_or_else(|| format!("This app has no menu command “{c}”: give its id as listed after =."))?;
+                    Mark::command(e, ctx).ok_or("Its menu doesn't show, so there is nothing to mark. Tell them with done where it is.")?
+                }
+                None => Mark::widget(&target()?, ctx).ok_or("That doesn't show in the focused window. point_at takes a widget's name and role as listed, or a menu command's id.")?,
+            };
+            return Ok(ToolCall::Point(mark, words));
         }
         "invoke" => Action::Invoke { command: command_for(&text("command")?, ctx)?, window: None },
         "click" => Action::Click { target: target()?, double: args["double"].as_bool().unwrap_or(false) },
@@ -614,6 +665,8 @@ pub(crate) fn after_text(acted: &Acted, now: Option<&Context>) -> String {
     }
     if let Some(app) = now.and_then(Context::kept_out) {
         let _ = write!(s, "\n{} Its window is in front now.", keeps_out(app));
+    } else if let Some(app) = now.and_then(Context::look_only) {
+        let _ = write!(s, "\n{} Its window is in front now: read, scroll or point_at.", only_looks(app));
     }
     if let Some(ctx) = now
         && let Some(tree) = &ctx.focused
@@ -659,6 +712,9 @@ pub fn screen_text(ctx: &Context) -> String {
     s.push_str("Windows (id \"title\" (app)):\n");
     for w in &ctx.windows {
         let _ = writeln!(s, "{}", window_line(w));
+    }
+    if let Some(app) = ctx.look_only() {
+        let _ = writeln!(s, "\n{} Its window is in front: read, scroll or point_at.", only_looks(app));
     }
     match &ctx.focused {
         Some(tree) => {

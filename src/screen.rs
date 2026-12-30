@@ -45,6 +45,10 @@ pub struct Window {
     /// that name then, and nothing in it is read ([`KeptOut::hide`]).
     #[serde(skip)]
     pub kept_out: Option<String>,
+    /// The name in `act.look_only` by which Mike reads it and does nothing
+    /// in it.
+    #[serde(skip)]
+    pub look_only: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Default)]
@@ -407,6 +411,11 @@ pub struct App {
     pub name: String,
     pub program: Vec<String>,
     pub id: String,
+    /// What the person's standing instructions call it as well (“email”, by
+    /// “Use Thunderbird for email”), and what they call another app instead
+    /// ([`crate::apps::instructed`]).
+    pub also: Vec<String>,
+    pub not: Vec<String>,
 }
 
 impl App {
@@ -432,9 +441,27 @@ pub struct Context {
     pub focused: Option<WindowTree>,
     pub menus: Menus,
     pub apps: Vec<App>,
+    /// The keyboard is in a field of Chrome's own, its address bar or
+    /// Find, where Mike's last keys put it ([`crate::guard::follow`]).
+    /// `olo-screen` still says that the page's field has it.
+    pub own_field: bool,
 }
 
 impl Context {
+    /// This screen once `target` has the keyboard, as it does after a click
+    /// on it or once it is filled in.
+    pub fn focusing(&self, target: &Target) -> Context {
+        let mut then = Context { own_field: false, ..self.clone() };
+        if let Some(t) = &mut then.focused {
+            let same = |w: &Widget| target.role.as_deref().is_none_or(|r| r.eq_ignore_ascii_case(&w.node.role)) && w.node.name.as_deref().unwrap_or("") == target.name && target.index.unwrap_or(0) == w.index;
+            let id = t.widgets().iter().find(|w| same(w)).map(|w| w.node.id);
+            for n in &mut t.nodes {
+                n.focused = Some(n.id) == id;
+            }
+        }
+        then
+    }
+
     /// The window a person speaks to: the focused one, or, while a GTK or
     /// Qt app's menu is open (`olo-screen` then says no window has the
     /// focus), the one with the menu.
@@ -450,6 +477,12 @@ impl Context {
     /// front, whose widgets and menus weren't read then.
     pub fn kept_out(&self) -> Option<&str> {
         self.focused_window().and_then(|w| w.kept_out.as_deref())
+    }
+
+    /// The name in `act.look_only` by which Mike only reads the window in
+    /// front.
+    pub fn look_only(&self) -> Option<&str> {
+        self.focused_window().and_then(|w| w.look_only.as_deref())
     }
 
     /// The focused app's commands that are keys alone: Chrome's, which has
@@ -487,7 +520,7 @@ impl Context {
                 w.focused = w.id == t.window;
             }
         }
-        Ok(Context { windows, focused, menus, apps })
+        Ok(Context { windows, focused, menus, apps, own_field: false })
     }
 }
 
@@ -596,21 +629,34 @@ pub trait Desk {
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String>;
 }
 
-/// The apps the person keeps Mike out of (`act.never_in`), each named by
-/// part of its app id or its window's title, in any capitals. [`Screen`]
-/// holds to it for everything Mike does, so no path (a command's later
-/// steps, a job, a suggestion put in) can go round it.
+/// The apps the person keeps Mike out of (`act.never_in`) and those it may
+/// only look in (`act.look_only`), each named by part of its app id or its
+/// window's title, in any capitals. [`Screen`] holds to it for everything
+/// Mike does, so no path (a command's later steps, a job, a suggestion put
+/// in) can go round it.
 #[derive(Debug, Clone, Default)]
-pub struct KeptOut(Vec<String>);
+pub struct KeptOut {
+    never: Vec<String>,
+    look: Vec<String>,
+}
 
 impl KeptOut {
-    pub fn new(never_in: &[String]) -> KeptOut {
-        KeptOut(never_in.iter().filter(|n| !n.trim().is_empty()).cloned().collect())
+    pub fn new(never_in: &[String], look_only: &[String]) -> KeptOut {
+        let named = |all: &[String]| all.iter().filter(|n| !n.trim().is_empty()).cloned().collect();
+        KeptOut { never: named(never_in), look: named(look_only) }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.never.is_empty() && self.look.is_empty()
     }
 
     fn of(&self, app_id: &str, title: &str) -> Option<&str> {
+        KeptOut::among(&self.never, app_id, title)
+    }
+
+    fn among<'a>(names: &'a [String], app_id: &str, title: &str) -> Option<&'a str> {
         let (id, title) = (app_id.to_lowercase(), title.to_lowercase());
-        self.0
+        names
             .iter()
             .find(|n| {
                 let n = n.trim().to_lowercase();
@@ -620,34 +666,16 @@ impl KeptOut {
     }
 
     /// Marks the windows Mike is kept out of, and puts the app's name where
-    /// their titles were: a title can say whose password is open.
+    /// their titles were: a title can say whose password is open. Those it
+    /// may only look in are marked too, and keep their titles.
     fn hide(&self, windows: &mut [Window]) {
         for w in windows {
+            w.look_only = KeptOut::among(&self.look, &w.app_id, &w.title).map(str::to_owned);
             if let Some(name) = self.of(&w.app_id, &w.title).map(str::to_owned) {
                 w.title.clone_from(&name);
                 w.kept_out = Some(name);
             }
         }
-    }
-
-    /// Why `action` can't be done with `windows` open, if it would act in a
-    /// window Mike is kept out of. Starting such an app and going to or
-    /// from its window reads nothing in it and does nothing there.
-    fn refuses(&self, action: &Action, windows: &[Window]) -> Option<String> {
-        let named = match action {
-            Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
-            Action::Invoke { window, .. } | Action::Close { window } => *window,
-            Action::Click { target, .. } | Action::Set { target, .. } => target.window,
-            Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
-        };
-        let w = match named {
-            Some(id) => windows.iter().find(|w| w.id == id),
-            // With no window in front, `olo-screen` looks for what to click
-            // in all of them.
-            None if matches!(action, Action::Click { .. } | Action::Set { .. }) => Context::spoken_to(windows).or_else(|| windows.iter().find(|w| w.kept_out.is_some())),
-            None => Context::spoken_to(windows),
-        };
-        w.and_then(|w| w.kept_out.as_deref()).map(keeps_out)
     }
 
     /// What `olo-screen` answers after an action, without what is in a
@@ -669,6 +697,33 @@ impl KeptOut {
         }
         after
     }
+}
+
+/// Why `action` can't be done with `windows` open, if it would act in a
+/// window Mike is kept out of or may only look in. Starting such an app and
+/// going to or from its window reads nothing in it and does nothing there;
+/// one to look in can be scrolled as well.
+pub fn refuses(action: &Action, windows: &[Window]) -> Option<String> {
+    let named = match action {
+        Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
+        Action::Invoke { window, .. } | Action::Close { window } => *window,
+        Action::Click { target, .. } | Action::Set { target, .. } => target.window,
+        Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
+    };
+    let w = match named {
+        Some(id) => windows.iter().find(|w| w.id == id),
+        // With no window in front, `olo-screen` looks for what to click in
+        // all of them.
+        None if matches!(action, Action::Click { .. } | Action::Set { .. }) => Context::spoken_to(windows).or_else(|| windows.iter().find(|w| w.kept_out.is_some() || w.look_only.is_some())),
+        None => Context::spoken_to(windows),
+    }?;
+    let looks = || w.look_only.as_deref().filter(|_| !matches!(action, Action::Scroll { .. })).map(only_looks);
+    w.kept_out.as_deref().map(keeps_out).or_else(looks)
+}
+
+/// What the person and the model are told of an app Mike only looks in.
+pub fn only_looks(app: &str) -> String {
+    format!("Mike only looks in {app} and does nothing there (settings: act.look_only).")
 }
 
 /// What the person and the model are told of an app Mike is kept out of.
@@ -698,7 +753,10 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(name: &str) -> Screen {
-        Screen { name: name.to_owned(), apps: crate::apps::installed(), kept_out: KeptOut::new(&crate::settings::get().act.never_in) }
+        let act = &crate::settings::get().act;
+        let mut apps = crate::apps::installed();
+        crate::apps::instructed(&mut apps, &act.instructions);
+        Screen { name: name.to_owned(), apps, kept_out: KeptOut::new(&act.never_in, &act.look_only) }
     }
 
     /// The windows open, those Mike is kept out of without their titles.
@@ -743,6 +801,23 @@ impl Screen {
         }
     }
 
+    /// Whether `action` clicks a tab of the Chrome in front that can't be
+    /// another window's: none is closed to Mike, and those it may only look
+    /// in have no tab called that.
+    fn only_tab(&self, action: &Action, windows: &[Window]) -> bool {
+        let Action::Click { target, .. } = action else { return false };
+        let chrome = Context::spoken_to(windows).is_some_and(|w| CHROMIUM.contains(&w.app_id.as_str()));
+        if !chrome || target.window.is_some() || target.role.as_deref() != Some("Tab") || windows.iter().any(|w| w.kept_out.is_some()) {
+            return false;
+        }
+        let name = target.name.to_lowercase();
+        let has_it = |w: &Window| {
+            let trees: Option<Vec<WindowTree>> = self.read(&["tree", "--window", &w.id.to_string(), "--json"]).ok().and_then(|t| serde_json::from_str(&t).ok());
+            trees.is_none_or(|t| t.iter().flat_map(|t| &t.nodes).any(|n| n.role == "Tab" && n.name.as_deref().unwrap_or("").to_lowercase().contains(&name)))
+        };
+        !windows.iter().filter(|w| w.look_only.is_some()).any(has_it)
+    }
+
     fn read(&self, args: &[&str]) -> Result<String, String> {
         let mut all = vec![args[0].to_owned(), self.name.clone()];
         all.extend(args[1..].iter().map(|s| s.to_string()));
@@ -754,7 +829,7 @@ impl Desk for Screen {
     fn context(&self) -> Result<Context, String> {
         let mut windows = self.windows()?;
         let Some((id, kept_out)) = Context::spoken_to(&windows).map(|w| (w.id, w.kept_out.is_some())) else {
-            return Ok(Context { windows, focused: None, menus: Menus::default(), apps: self.apps.clone() });
+            return Ok(Context { windows, apps: self.apps.clone(), ..Context::default() });
         };
         // The window with an open menu has the keyboard: for Mike, the
         // focus.
@@ -762,7 +837,7 @@ impl Desk for Screen {
             w.focused = w.id == id;
         }
         if kept_out {
-            return Ok(Context { windows, focused: None, menus: Menus::default(), apps: self.apps.clone() });
+            return Ok(Context { windows, apps: self.apps.clone(), ..Context::default() });
         }
         let window = id.to_string();
         // The whole tree, not only what shows: `olo-screen` counts every
@@ -777,7 +852,7 @@ impl Desk for Screen {
         let trees: Vec<WindowTree> = serde_json::from_str(&tree?).map_err(|e| format!("tree: {e}"))?;
         // An app with no menu bar has none: not an error.
         let menus = menus.ok().and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default();
-        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps.clone() })
+        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps.clone(), own_field: false })
     }
 
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {
@@ -786,15 +861,16 @@ impl Desk for Screen {
         // looked for in the window in front alone, as `olo-screen` looks in
         // every window otherwise, and names what they hold when it finds
         // nothing. (Chrome's tabs, which it finds only without a window,
-        // can't be clicked then.)
+        // can't be clicked then, unless the others may be looked in and have
+        // no tab of that name.)
         let (mut careful, mut front) = (false, None);
-        if !self.kept_out.0.is_empty() {
+        if !self.kept_out.is_empty() {
             let windows = self.windows()?;
-            if let Some(why) = self.kept_out.refuses(action, &windows) {
+            if let Some(why) = refuses(action, &windows) {
                 return Err(why);
             }
-            careful = windows.iter().any(|w| w.kept_out.is_some());
-            front = Context::spoken_to(&windows).map(|w| w.id).filter(|_| careful);
+            careful = windows.iter().any(|w| w.kept_out.is_some() || w.look_only.is_some());
+            front = Context::spoken_to(&windows).map(|w| w.id).filter(|_| careful && !self.only_tab(action, &windows));
         }
         let name = self.name.clone();
         let find = |t: &Target| {
@@ -907,7 +983,7 @@ impl Desk for Screen {
         for (i, (args, stdin)) in runs.iter().enumerate() {
             if careful
                 && i > 0
-                && let Some(why) = self.kept_out.refuses(action, &self.windows()?)
+                && let Some(why) = refuses(action, &self.windows()?)
             {
                 return Err(why);
             }
@@ -916,7 +992,7 @@ impl Desk for Screen {
         let ms = start.elapsed().as_millis() as u64;
         let json: serde_json::Value = serde_json::from_str(&out).unwrap_or(serde_json::Value::Null);
         let mut after = json.get("after").cloned().unwrap_or(json);
-        if !self.kept_out.0.is_empty() {
+        if !self.kept_out.is_empty() {
             let windows = if after.get("windows").is_some() { self.windows()? } else { Vec::new() };
             after = self.kept_out.clean(after, &windows);
         }
@@ -948,37 +1024,55 @@ mod tests {
         assert_eq!(tree.nodes.iter().map(|n| tree.shows(n)).collect::<Vec<_>>(), [true, true, false]);
     }
 
+    /// An app to look in is read, scrolled and left, and nothing is done in
+    /// it; one that is closed as well stays closed.
+    #[test]
+    fn only_looks_in_an_app_it_may_look_in() {
+        let rules = KeptOut::new(&["Passwords".into()], &["mail".into(), "Passwords".into()]);
+        let mut windows = vec![window(1, "olo.mail", "Inbox", true), window(2, "olo.tracker", "Documents", false), window(3, "olo.passwords", "Bank", false)];
+        rules.hide(&mut windows);
+        assert_eq!((windows[0].title.as_str(), windows[0].look_only.as_deref(), windows[0].kept_out.as_deref()), ("Inbox", Some("mail"), None));
+        let click = |window| Action::Click { target: Target { role: None, name: "Send".into(), index: None, window }, double: false };
+        for a in [click(None), click(Some(1)), Action::Type { text: "a".into() }, Action::Key { chords: vec!["Delete".into()] }, Action::Close { window: None }, Action::Invoke { command: "send".into(), window: Some(1) }] {
+            assert!(refuses(&a, &windows).is_some_and(|why| why.contains("only looks in mail")), "{a:?}");
+        }
+        for a in [Action::Scroll { dy: 400 }, Action::Focus { window: 2 }, Action::Run { program: vec!["olo-mail".into()] }, click(Some(2))] {
+            assert_eq!(refuses(&a, &windows), None, "{a:?}");
+        }
+        assert!(refuses(&click(Some(3)), &windows).is_some_and(|why| why.contains("doesn't read")));
+    }
+
     /// Kept out of Passwords, Mike can start it and go to and from its
     /// window, and nothing else: not in it by its id from another window,
     /// not with keys while it is in front.
     #[test]
     fn does_nothing_in_an_app_it_is_kept_out_of() {
-        let kept_out = KeptOut::new(&["Passwords".into()]);
+        let kept_out = KeptOut::new(&["Passwords".into()], &[]);
         let mut windows = vec![window(1, "olo.styled-edit", "notes.md", true), window(2, "olo.passwords", "bank, Ann", false)];
         kept_out.hide(&mut windows);
         assert_eq!((windows[0].title.as_str(), windows[1].title.as_str()), ("notes.md", "Passwords"));
         let click = |window| Action::Click { target: Target { role: None, name: "Copy".into(), index: None, window }, double: false };
         let keys = Action::Key { chords: vec!["Cmd+C".into()] };
         for a in [click(Some(2)), Action::Invoke { command: "copy".into(), window: Some(2) }, Action::Close { window: Some(2) }] {
-            assert!(kept_out.refuses(&a, &windows).is_some_and(|why| why.contains("Passwords")), "{a:?}");
+            assert!(refuses(&a, &windows).is_some_and(|why| why.contains("Passwords")), "{a:?}");
         }
         for a in [click(None), click(Some(1)), keys.clone(), Action::Focus { window: 2 }, Action::Run { program: vec!["olo-passwords".into()] }] {
-            assert_eq!(kept_out.refuses(&a, &windows), None, "{a:?}");
+            assert_eq!(refuses(&a, &windows), None, "{a:?}");
         }
         windows.iter_mut().for_each(|w| w.focused = w.id == 2);
         for a in [click(None), keys, Action::Type { text: "x".into() }, Action::Scroll { dy: 100 }, Action::Close { window: None }] {
-            assert!(kept_out.refuses(&a, &windows).is_some(), "{a:?}");
+            assert!(refuses(&a, &windows).is_some(), "{a:?}");
         }
-        assert_eq!(kept_out.refuses(&Action::Focus { window: 1 }, &windows), None);
+        assert_eq!(refuses(&Action::Focus { window: 1 }, &windows), None);
         windows.iter_mut().for_each(|w| w.focused = false);
-        assert!(kept_out.refuses(&click(None), &windows).is_some());
+        assert!(refuses(&click(None), &windows).is_some());
     }
 
     /// An action that brings such an app to the front answers without its
     /// titles, its widgets or what has its focus.
     #[test]
     fn tells_nothing_of_what_is_in_it() {
-        let kept_out = KeptOut::new(&["passwords".into()]);
+        let kept_out = KeptOut::new(&["passwords".into()], &[]);
         let mut windows = vec![window(2, "olo.passwords", "bank, Ann", true)];
         kept_out.hide(&mut windows);
         let after = serde_json::json!({

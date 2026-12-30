@@ -128,13 +128,16 @@ pub struct Bar {
     through: Option<Instant>,
     /// The panels laid out, by what they show: kept while it doesn't change.
     laid: HashMap<u64, Rc<Panel>>,
-    /// Mike's outline round where it acts, on a layer of its own.
+    /// Mike's outline round where it acts, and its mark round what it points
+    /// at, on a layer of their own.
     highlight: Option<LocalWindow<Highlight>>,
+    /// The mark as that layer has it.
+    marked: Option<Rect>,
 }
 
 impl Bar {
     pub fn new() -> Bar {
-        Bar { model: Model::default(), clicks: HashMap::new(), size: (0.0, 0.0), region: Vec::new(), due: (None, 0), aside: None, through: None, laid: HashMap::new(), highlight: None }
+        Bar { model: Model::default(), clicks: HashMap::new(), size: (0.0, 0.0), region: Vec::new(), due: (None, 0), aside: None, through: None, laid: HashMap::new(), highlight: None, marked: None }
     }
 
     /// What the person chose, to the Mike on connection `owner`.
@@ -174,7 +177,42 @@ impl Bar {
         {
             return;
         }
-        self.highlight = highlight::open(cx, rect, since);
+        self.highlight = highlight::open(cx, move |h, cx| h.light(rect, since, cx));
+    }
+
+    /// Puts the mark where Mike points now, or takes it away, the bar out of
+    /// its way for as long as it stands.
+    fn point(&mut self, cx: &mut Cx<Self>) {
+        let mark = self.model.mark.map(|(_, rect)| rect);
+        if mark == self.marked {
+            return;
+        }
+        self.marked = mark;
+        self.clear_of_mark(cx);
+        if let Some(window) = &self.highlight
+            && window.update(cx, |h, cx| h.mark(mark, cx)).is_some()
+        {
+            return;
+        }
+        if mark.is_some() {
+            self.highlight = highlight::open(cx, move |h, cx| h.mark(mark, cx));
+        }
+    }
+
+    /// Keeps the bar at the foot of the screen while the mark is under where
+    /// it is at the top. Its buttons keep their clicks: a mark stands too
+    /// long to go without them.
+    fn clear_of_mark(&mut self, cx: &mut Cx<Self>) {
+        let Some(rect) = self.marked else { return };
+        let Some(screen) = cx.display_bounds().or_else(|| olo_kit::displays().first().copied()) else { return };
+        if !self.covers(rect, screen.size, false) {
+            return;
+        }
+        if self.aside.is_none() {
+            cx.set_layer_place(FOOT, ZONE);
+        }
+        let until = Instant::now() + ASIDE_FOR;
+        self.aside = Some(self.aside.map_or(until, |a| a.max(until)));
     }
 
     /// Gets out of the way of `rect` (screen points), where Mike is about
@@ -237,10 +275,14 @@ impl View for Bar {
             Msg::Heard(Heard::Line(n, line)) => {
                 self.model.apply(*line, now, n);
                 self.light(cx);
+                self.point(cx);
+                // (What the line put in the bar may reach over the mark.)
+                self.clear_of_mark(cx);
             }
             Msg::Heard(Heard::Gone(n)) => {
                 self.clicks.remove(&n);
                 self.model.disconnected(n);
+                self.point(cx);
             }
             Msg::Chose(owner, id, chosen) => {
                 let event = match chosen {
@@ -261,6 +303,7 @@ impl View for Bar {
                 }
                 self.due.0 = None;
                 self.model.expire(now);
+                self.clear_of_mark(cx);
                 if self.through.is_some_and(|t| t <= now) {
                     self.through = None;
                 }

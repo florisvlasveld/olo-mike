@@ -77,6 +77,10 @@ pub struct Line {
     /// Where Mike is about to click or type, in the screen's points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight: Option<Rect>,
+    /// What Mike points at, in the screen's points: a mark round it that
+    /// stays; `null` takes it away.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Option<Rect>>,
     /// How much of today's budget is spent; `null` takes it away.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub budget: Option<Option<Budget>>,

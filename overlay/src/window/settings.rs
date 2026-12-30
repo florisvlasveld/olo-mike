@@ -147,6 +147,9 @@ pub struct Dialog {
     /// Names to hear right, and apps to stay out of, with commas between.
     vocabulary: Child<TextField>,
     never_in: Child<TextField>,
+    /// Apps it only looks in, and what it should always keep to.
+    look_only: Child<TextField>,
+    instructions: Child<TextField>,
     /// Which of [`ASKS`] it asks about.
     asks: [bool; ASKS.len()],
     /// The amounts of [`BUDGETS`].
@@ -181,9 +184,11 @@ impl Dialog {
         let name = text_field(cx, |f| f.name("Name").max_len(40).no_controls().with_text(was.text("listen.name")));
         let vocabulary = text_field(cx, |f| f.name("Names you say often").max_len(4000).no_controls().with_text(was.words("listen.vocabulary").join(", ")));
         let never_in = text_field(cx, |f| f.name("Apps Mike stays out of").max_len(4000).no_controls().with_text(was.words("act.never_in").join(", ")));
+        let look_only = text_field(cx, |f| f.name("Apps Mike only looks in").max_len(4000).no_controls().with_text(was.words("act.look_only").join(", ")));
+        let instructions = text_field(cx, |f| f.name("What Mike should always do").max_len(4000).no_controls().with_text(was.text("act.instructions").replace('\n', " ")));
         let budgets = BUDGETS.map(|(setting, name, ..)| text_field(cx, |f| f.name(name).max_len(8).no_controls().with_text(money(&was.text(setting)))));
         let ask_before = was.words("act.ask_before");
-        for field in [&name, &vocabulary, &never_in].into_iter().chain(&budgets) {
+        for field in [&name, &vocabulary, &never_in, &look_only, &instructions].into_iter().chain(&budgets) {
             cx.subscribe(field, |_, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     cx.send(Msg::Save);
@@ -203,6 +208,8 @@ impl Dialog {
             speaks: was.words("listen.languages").join(" "),
             vocabulary,
             never_in,
+            look_only,
+            instructions,
             asks: ASKS.map(|(what, _)| ask_before.iter().any(|a| a == what)),
             budgets,
             ends,
@@ -239,13 +246,19 @@ impl Dialog {
         if self.was.words("listen.languages").join(" ") != self.speaks {
             changes.push(("listen.languages", self.speaks.clone()));
         }
-        for (setting, field) in [("listen.vocabulary", &self.vocabulary), ("act.never_in", &self.never_in)] {
+        for (setting, field) in [("listen.vocabulary", &self.vocabulary), ("act.never_in", &self.never_in), ("act.look_only", &self.look_only)] {
             let (now, was) = (names(field.read(cx).text()), self.was.words(setting));
             // (A name with a comma in it, from the file, is left as it is
             // until the field is changed.)
             if now != names(&was.join(", ")) {
                 changes.push((setting, serde_json::json!(now).to_string()));
             }
+        }
+        // (Those written on several lines in the file are shown on one, and
+        // left as they are until the field is changed.)
+        let instructions = self.instructions.read(cx).text().trim().to_owned();
+        if instructions != self.was.text("act.instructions").replace('\n', " ").trim() {
+            changes.push(("act.instructions", instructions));
         }
         let (asks, asked) = (ASKS.iter().zip(self.asks).filter(|(_, on)| *on).map(|((what, _), _)| *what).collect::<Vec<_>>(), self.was.words("act.ask_before"));
         if asks.len() != asked.len() || !asks.iter().all(|a| asked.iter().any(|b| a == b)) {
@@ -455,7 +468,8 @@ impl Dialog {
             .into_element()
     }
 
-    /// Where Mike stays out, and what it asks before it does it.
+    /// Where Mike stays out or only looks, what it keeps to, and what it asks
+    /// before it does it.
     fn permissions(&mut self, cx: &mut Cx<Self>) -> Element {
         let asks = ASKS.iter().zip(self.asks).enumerate().map(|(i, ((what, said), on))| {
             CheckBox::new(*said, on).id(format!("ask-{what}")).on_toggle(cx.listener(move |v: &mut Dialog, on: &bool, cx| {
@@ -467,6 +481,10 @@ impl Dialog {
         page()
             .child(TextControl::new(cx, &self.never_in).label("Stays out of:").divider(DIVIDER))
             .child(about("Apps and windows with one of these in their name, with commas between them. Mike never reads them or acts in them."))
+            .child(TextControl::new(cx, &self.look_only).label("Only looks in:").divider(DIVIDER))
+            .child(about("Mike reads and scrolls these, and does nothing else in them."))
+            .child(TextControl::new(cx, &self.instructions).label("Always:").divider(DIVIDER))
+            .child(about("What Mike should keep to, in your own words, such as “Use Thunderbird for email.”"))
             .child(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("Asks me before:"))).child(asks))
             .into_element()
     }

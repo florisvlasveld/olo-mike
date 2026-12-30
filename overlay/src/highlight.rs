@@ -9,11 +9,15 @@
 //! and a window. It opens when the first outline is wanted and closes a
 //! little while after the last, so that the screen-sized buffer it draws
 //! into is held only while Mike acts.
+//!
+//! The mark round what Mike points at (“Where is Save?”) is drawn on the
+//! same layer, a heavier ring that draws in on its place as it comes and
+//! then stands still, with no frame drawn, until Mike takes it away.
 
 use std::time::{Duration, Instant};
 
 use olo_kit::{
-    BorderStyle, Bounds, Cx, Element, LayerKeyboard, LayerShellLayer, LocalWindow, ParentElement as _, Styled as _, View, WindowCx, WindowOptions, canvas, div, point, px, quad, style, theme,
+    BorderStyle, Bounds, Cx, Element, IntoElement, LayerKeyboard, LayerShellLayer, LocalWindow, ParentElement as _, Styled, View, WindowCx, WindowOptions, canvas, div, point, px, quad, style, theme,
 };
 
 use crate::{model::HIGHLIGHT_FOR, protocol::Rect};
@@ -31,8 +35,15 @@ const GOING: f32 = 0.2;
 /// the next one in a run of actions.
 const LINGER: Duration = Duration::from_secs(3);
 
+/// How the mark comes: from how far out, and in how long. (Something small
+/// on a large screen is found by the ring closing in on it.)
+const FROM: f32 = 40.0;
+const CLOSING_IN: f32 = 0.35;
+
 pub struct Highlight {
     lit: Option<(Rect, Instant)>,
+    /// What Mike points at, and since when.
+    mark: Option<(Rect, Instant)>,
     /// The outline's number: a timer for an older one is dropped.
     n: u64,
 }
@@ -53,6 +64,18 @@ impl Highlight {
         cx.after((since + HIGHLIGHT_FOR).saturating_duration_since(Instant::now()), Msg::Out(self.n));
         cx.invalidate();
     }
+
+    /// Points at `rect` (screen points), or at nothing. One that moves on
+    /// (a page scrolled) goes there without coming in again.
+    pub fn mark(&mut self, rect: Option<Rect>, cx: &mut Cx<Self>) {
+        let since = self.mark.map(|(_, since)| since).unwrap_or_else(Instant::now);
+        self.mark = rect.map(|r| (r, since));
+        if self.mark.is_none() && self.lit.is_none() {
+            self.n += 1;
+            cx.after(LINGER, Msg::Close(self.n));
+        }
+        cx.invalidate();
+    }
 }
 
 impl View for Highlight {
@@ -65,13 +88,18 @@ impl View for Highlight {
                 cx.after(LINGER, Msg::Close(n));
                 cx.invalidate();
             }
-            Msg::Close(n) if n == self.n => cx.close_window(),
+            Msg::Close(n) if n == self.n && self.mark.is_none() => cx.close_window(),
             _ => {}
         }
     }
 
     fn body(&mut self, _: &mut Cx<Self>) -> Element {
-        let Some((rect, since)) = self.lit else { return div().size_full() };
+        let root = div().relative().size_full();
+        let root = match self.mark {
+            Some((rect, since)) => root.child(pointing(rect, since).absolute().left(px(0.0)).top(px(0.0)).size_full()),
+            None => root,
+        };
+        let Some((rect, since)) = self.lit else { return root };
         let ring = canvas(move |g, _| {
             let t = since.elapsed().as_secs_f32();
             let total = HIGHLIGHT_FOR.as_secs_f32();
@@ -101,12 +129,34 @@ impl View for Highlight {
             g.paint_again_within(if held { f64::from(total - GOING - t) } else { 1.0 / 120.0 });
         })
         .paint_key(style::key((since, [rect.x, rect.y, rect.w, rect.h].map(f64::to_bits))));
-        div().size_full().child(ring.size_full())
+        root.child(ring.absolute().left(px(0.0)).top(px(0.0)).size_full())
     }
 }
 
-/// Opens the layer over the whole screen, lighting `rect` from `since`.
-pub fn open(cx: &mut WindowCx, rect: Rect, since: Instant) -> Option<LocalWindow<Highlight>> {
+/// The ring round what Mike points at.
+fn pointing(rect: Rect, since: Instant) -> impl IntoElement + Styled {
+    canvas(move |g, _| {
+        let t = (since.elapsed().as_secs_f32() / CLOSING_IN).min(1.0);
+        // (Fast at first, slow as it arrives.)
+        let left = (1.0 - t).powi(3);
+        let mut ring = style::c(theme::palette().navigation_base);
+        let mut wash = ring;
+        ring.a *= 1.0 - left;
+        wash.a *= 0.18 * (1.0 - left);
+        let (x, y, w, h) = (rect.x as f32, rect.y as f32, rect.w as f32, rect.h as f32);
+        let (out_x, out_y) = (OUT.0 + 1.0 + FROM * left, OUT.1 + 1.0 + FROM * left);
+        let r = style::snap(g, Bounds::from_corners(point(px(x - out_x), px(y - out_y)), point(px(x + w + out_x), px(y + h + out_y))));
+        g.paint_quad(quad(r, px(6.0), wash, style::hairline(g) * 4.0, ring, BorderStyle::Solid));
+        if t < 1.0 {
+            g.paint_again_within(1.0 / 120.0);
+        }
+    })
+    .paint_key(style::key((since, [rect.x, rect.y, rect.w, rect.h].map(f64::to_bits))))
+}
+
+/// Opens the layer over the whole screen, as `begin` has it: lighting
+/// where Mike acts, or pointing at something.
+pub fn open(cx: &mut WindowCx, begin: impl FnOnce(&mut Highlight, &mut Cx<Highlight>) + 'static) -> Option<LocalWindow<Highlight>> {
     // (Over everything, the whole of the screen whatever keeps room along
     // its edges: its points are the screen's, as `olo-screen` gives them.)
     let options = WindowOptions::new("Mike’s highlight", 1.0, 1.0).no_panel().layer("mike-highlight", LayerShellLayer::Overlay, (true, true, true, true)).layer_options(|l| {
@@ -116,8 +166,8 @@ pub fn open(cx: &mut WindowCx, rect: Rect, since: Instant) -> Option<LocalWindow
     olo_kit::open_window_here(cx, options, move |cx| {
         // No input at all: every click goes to what is under it.
         cx.set_input_region(Some(Vec::new()));
-        let mut h = Highlight { lit: None, n: 0 };
-        h.light(rect, since, cx);
+        let mut h = Highlight { lit: None, mark: None, n: 0 };
+        begin(&mut h, cx);
         h
     })
 }

@@ -147,6 +147,11 @@ pub struct Act {
     pub screen: String,
     /// Apps Mike never reads or acts in.
     pub never_in: Vec<String>,
+    /// Apps Mike reads and does nothing in.
+    pub look_only: Vec<String>,
+    /// What the person wants Mike to keep to, in their own words (“Use
+    /// Thunderbird for email”).
+    pub instructions: String,
     /// What Mike asks the person about before doing it.
     pub ask_before: Vec<Guarded>,
 }
@@ -279,7 +284,7 @@ impl Default for Settings {
                 responses_url: "http://127.0.0.1:17891/codex".into(),
             },
             limits: Limits { command_steps: 20, job_calls: 60, job_minutes: 10 },
-            act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
+            act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], look_only: Vec::new(), instructions: String::new(), ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
             feedback: Feedback { overlay: Overlay::Full, sounds: true, speech: Speech::Answers, voice_en: "default".into(), voice_nl: "default".into(), speech_rate: 1.0, speaker: "default".into() },
             mcp: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
@@ -545,6 +550,12 @@ fn any(_: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Standing instructions go along with every command and job: a page at
+/// most.
+fn standing(s: &str) -> Result<(), String> {
+    if s.chars().count() <= 4000 { Ok(()) } else { Err("they can be 4000 characters at most".into()) }
+}
+
 fn not_empty(s: &str) -> Result<(), String> {
     if s.trim().is_empty() { Err("it can't be empty".into()) } else { Ok(()) }
 }
@@ -785,6 +796,8 @@ impl Settings {
             ("act.on", None, Slot::One(&mut a.on)),
             ("act.screen", Some("MIKE_SCREEN"), Slot::Text(&mut a.screen, not_empty)),
             ("act.never_in", None, Slot::Words(&mut a.never_in, not_empty)),
+            ("act.look_only", None, Slot::Words(&mut a.look_only, not_empty)),
+            ("act.instructions", None, Slot::Text(&mut a.instructions, standing)),
             ("act.ask_before", None, Slot::Many(&mut a.ask_before)),
             ("feedback.overlay", None, Slot::One(&mut f.overlay)),
             ("feedback.sounds", None, Slot::Flag(&mut f.sounds)),

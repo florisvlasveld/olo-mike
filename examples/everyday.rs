@@ -33,7 +33,7 @@ fn main() {
             let plan = fast::plan(said, &ctx);
             slowest = slowest.max(start.elapsed().as_micros());
             // What isn't a menu command or the like is the model's to answer.
-            let command = expect.iter().any(|x| x.get("do").is_some_and(|d| d != "done" && d != "hand_off" && d != "steer"));
+            let command = expect.iter().any(|x| x.get("do").is_some_and(|d| d != "done" && d != "hand_off" && d != "steer" && d != "point_at"));
             let action = plan.as_ref().map(|p| serde_json::to_value(&p.action).expect("an action"));
             let i = match &action {
                 None => usize::from(command),

@@ -241,7 +241,7 @@ fn for_good(action: &Action, ctx: &Context) -> Option<&'static str> {
     if kinds.contains(&Guarded::Send) {
         Some("it was sent")
     } else if kinds.contains(&Guarded::Pay) {
-        Some("it was ordered")
+        Some("it went through")
     } else if kinds.contains(&Guarded::SignOut) {
         Some("you're signed out")
     } else if kinds.contains(&Guarded::Shell) || matches!(action, Action::Type { .. } | Action::Key { .. }) && guard::in_terminal(ctx) {
@@ -461,7 +461,7 @@ mod tests {
                     {"path": ["File"], "label": "Send…", "command": "send", "enabled": true},
                 ]}))
                 .unwrap(),
-                apps: Vec::new(),
+                ..Context::default()
             })
         }
 

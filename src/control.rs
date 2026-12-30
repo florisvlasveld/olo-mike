@@ -19,6 +19,9 @@ pub enum Control {
     StartOver,
     /// Take back what Mike did last. (“Undo” alone is the app's own.)
     Undo,
+    /// Take away the mark round what Mike pointed at. (With none there, the
+    /// words are a command like any other: “Clear” is a calculator's key.)
+    Clear,
     /// What Mike listens to from now on.
     Listen(ListenTo),
 }
@@ -73,6 +76,27 @@ const WORDS: &[(Control, &[&str])] = &[
         ],
     ),
     (Control::StartOver, &["start over", "new conversation", "forget that", "begin opnieuw", "opnieuw beginnen", "nieuw gesprek"]),
+    (
+        Control::Clear,
+        &[
+            "clear",
+            "clear it",
+            "clear that",
+            "clear the mark",
+            "remove the mark",
+            "take the mark away",
+            "hide the mark",
+            "got it",
+            "i see it",
+            "found it",
+            "wis de markering",
+            "haal de markering weg",
+            "haal het weg",
+            "weg ermee",
+            "ik zie het",
+            "gevonden",
+        ],
+    ),
     (
         Control::Listen(ListenTo::Name),
         &[
