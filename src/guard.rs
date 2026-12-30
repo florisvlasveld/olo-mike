@@ -10,69 +10,56 @@
 
 use crate::fast::{place, words};
 use crate::screen::{Action, Context, MenuEntry, TAKES_TEXT};
+use crate::settings::Guarded;
 
 /// Words that make an action one to confirm, wherever they stand: what it
-/// does can't be undone, or it reaches other people.
-const WORDS: &[&str] = &[
-    "send",
-    "delete",
-    "remove",
-    "erase",
-    "trash",
-    "discard",
-    "empty",
-    "purchase",
-    "buy",
-    "pay",
-    "checkout",
-    "submit",
-    "publish",
-    "revert",
-    "uninstall",
-    "overwrite",
-    "logout",
-    "signout",
-    "forget",
-    "wipe",
-    "destroy",
-    "verstuur",
-    "versturen",
-    "verzend",
-    "verzenden",
-    "stuur",
-    "sturen",
-    "verwijder",
-    "verwijderen",
-    "wis",
-    "wissen",
-    "prullenbak",
-    "betaal",
-    "betalen",
-    "koop",
-    "kopen",
-    "bestel",
-    "bestellen",
-    "afrekenen",
-    "afmelden",
-    "uitloggen",
-    "publiceer",
-    "publiceren",
-    "leegmaken",
-    "weggooien",
-    "overschrijven",
-    "formatteren",
-    "vergeet",
-    "vergeten",
+/// does can't be undone, or it reaches other people. By what they do, as
+/// `act.ask_before` names it.
+const WORDS: &[(Guarded, &[&str])] = &[
+    (Guarded::Send, &["send", "submit", "publish", "verstuur", "versturen", "verzend", "verzenden", "stuur", "sturen", "publiceer", "publiceren"]),
+    (
+        Guarded::Delete,
+        &[
+            "delete",
+            "remove",
+            "erase",
+            "trash",
+            "discard",
+            "empty",
+            "revert",
+            "uninstall",
+            "overwrite",
+            "forget",
+            "wipe",
+            "destroy",
+            "verwijder",
+            "verwijderen",
+            "wis",
+            "wissen",
+            "prullenbak",
+            "leegmaken",
+            "weggooien",
+            "overschrijven",
+            "formatteren",
+            "vergeet",
+            "vergeten",
+        ],
+    ),
+    (Guarded::Pay, &["purchase", "buy", "pay", "checkout", "betaal", "betalen", "koop", "kopen", "bestel", "bestellen", "afrekenen"]),
+    (Guarded::SignOut, &["logout", "signout", "afmelden", "uitloggen"]),
 ];
 /// Words that do it together.
-const PHRASES: &[&str] =
-    &["sign out", "log out", "log off", "check out", "dont save", "do not save", "place order", "format disk", "format drive", "niet opslaan", "niet bewaren", "log uit", "meld af"];
+const PHRASES: &[(Guarded, &[&str])] = &[
+    (Guarded::Delete, &["dont save", "do not save", "format disk", "format drive", "niet opslaan", "niet bewaren"]),
+    (Guarded::Pay, &["check out", "place order"]),
+    (Guarded::SignOut, &["sign out", "log out", "log off", "log uit", "meld af"]),
+];
 /// Words that do it as the first word, where they are the verb: “Order”
 /// and “Post Reply”, but not “Sort Order” or “Post-processing”.
-const FIRST: &[&str] = &["order", "post"];
+const FIRST: &[(Guarded, &[&str])] = &[(Guarded::Pay, &["order"]), (Guarded::Send, &["post"])];
 /// Words that do it as the whole name: DriveSetup's “Format…”, not
 /// “Format Cells…”.
-const ALONE: &[&str] = &["format", "initialize", "initialise"];
+const ALONE: &[(Guarded, &[&str])] = &[(Guarded::Delete, &["format", "initialize", "initialise"])];
 /// Widgets that a click only picks or shows (a file in a list, a tab, a
 /// field), whatever they are named.
 const PICKED: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption", "Tab", "MenuBarItem", "TextInput", "SearchInput", "MultilineTextInput", "Label", "Window"];
@@ -113,8 +100,28 @@ const SHELL: &[(&str, &str)] = &[
 /// Shells, which run whatever comes down a pipe into them.
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
 
-/// Why `action` needs the person's yes, or None when it can go ahead.
+/// What an action does that needs the person's yes.
+#[derive(Debug, Clone, PartialEq)]
+struct Risk {
+    /// In words, for the person: “chooses File ▸ Move to Trash”.
+    what: String,
+    /// What it does, as `act.ask_before` names it: more than one for “Send
+    /// and Delete”.
+    kinds: Vec<Guarded>,
+}
+
+/// Why `action` needs the person's yes, or None when it can go ahead: what
+/// it does, where the settings (`act.ask_before`) ask about that.
 pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
+    asks(action, ctx, &crate::settings::get().act.ask_before)
+}
+
+fn asks(action: &Action, ctx: &Context, ask_before: &[Guarded]) -> Option<String> {
+    risk(action, ctx).filter(|r| r.kinds.iter().any(|k| ask_before.contains(k))).map(|r| r.what)
+}
+
+fn risk(action: &Action, ctx: &Context) -> Option<Risk> {
+    let risk = |kinds: Vec<Guarded>, what: String| (!kinds.is_empty()).then_some(Risk { what, kinds });
     match action {
         Action::Invoke { command, window } => {
             // What the command is, from the focused app's menus: another
@@ -122,22 +129,33 @@ pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
             let ours = window.is_none_or(|w| ctx.windows.iter().any(|x| x.id == w && x.app_id == ctx.menus.app_id));
             let mut entries = ctx.menus.entries.iter().filter(|e| ours && (e.command == *command || words(&e.label) == words(command))).peekable();
             if entries.peek().is_none() {
-                return grave(command).then(|| format!("chooses “{command}”"));
+                return risk(grave(command), format!("chooses “{command}”"));
             }
-            entries.find(|e| judged(e)).map(|e| format!("chooses {}", place(e)))
+            entries.find_map(|e| risk(judged(e), format!("chooses {}", place(e))))
         }
         Action::Click { target, double } => {
             let picked = target.role.as_deref().is_some_and(|r| PICKED.contains(&r));
-            (!picked && grave(&target.name)).then(|| format!("{} “{}”", if *double { "double-clicks" } else { "clicks" }, target.name))
+            let kinds = if picked { Vec::new() } else { grave(&target.name) };
+            risk(kinds, format!("{} “{}”", if *double { "double-clicks" } else { "clicks" }, target.name))
         }
-        Action::Set { target, .. } => grave(&target.name).then(|| format!("fills in “{}”", target.name)),
-        Action::Key { chords } => chords.iter().find_map(|c| {
-            let k = chord(c)?;
-            if let Some(e) = ctx.menus.entries.iter().find(|e| e.keys.as_deref().and_then(chord).as_ref() == Some(&k) && judged(e)) {
-                return Some(format!("presses {c} ({})", place(e)));
+        Action::Set { target, .. } => risk(grave(&target.name), format!("fills in “{}”", target.name)),
+        Action::Key { chords } => {
+            // All the chords, as one can send and the next delete.
+            let mut all: Option<Risk> = None;
+            for c in chords {
+                let Some(k) = chord(c) else { continue };
+                let shortcut = ctx.menus.entries.iter().filter(|e| e.keys.as_deref().and_then(chord).as_ref() == Some(&k)).find_map(|e| risk(judged(e), format!("presses {c} ({})", place(e))));
+                let Some(r) = shortcut.or_else(|| deletes(&k, ctx).and_then(|(kinds, what)| risk(kinds, format!("presses {c}, which {what}")))) else { continue };
+                match &mut all {
+                    None => all = Some(r),
+                    Some(a) => {
+                        a.what = format!("{} and {}", a.what, r.what);
+                        a.kinds.extend(r.kinds);
+                    }
+                }
             }
-            deletes(&k, ctx).map(|what| format!("presses {c}, which {what}"))
-        }),
+            all
+        }
         // Typed into a terminal, a command runs when Return follows it,
         // as part of the text or pressed after it. What a later Return
         // runs can't be read, so the command is judged as it is typed.
@@ -146,7 +164,8 @@ pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
             if !TERMINALS.contains(&w.app_id.to_lowercase().as_str()) {
                 return None;
             }
-            shell_danger(text).map(|what| format!("types a command that {what} (“{}”)", text.trim()))
+            let what = shell_danger(text)?;
+            risk(vec![Guarded::Shell], format!("types a command that {what} (“{}”)", text.trim()))
         }
         Action::Run { .. } | Action::Focus { .. } | Action::Close { .. } | Action::Scroll { .. } => None,
     }
@@ -156,7 +175,7 @@ pub fn risky(action: &Action, ctx: &Context) -> Option<String> {
 /// the keyboard is: the files selected in a file manager, or what the
 /// app's own deleting command deletes, when its shortcut is one of these
 /// keys. Nothing while a text field has the focus: there they delete text.
-fn deletes(k: &(u8, String), ctx: &Context) -> Option<String> {
+fn deletes(k: &(u8, String), ctx: &Context) -> Option<(Vec<Guarded>, String)> {
     if !matches!(k.1.as_str(), "delete" | "backspace") {
         return None;
     }
@@ -165,12 +184,12 @@ fn deletes(k: &(u8, String), ctx: &Context) -> Option<String> {
         return None;
     }
     let shortcut = |e: &&MenuEntry| e.keys.as_deref().and_then(chord).is_some_and(|(_, key)| key == "delete" || key == "backspace");
-    if let Some(e) = ctx.menus.entries.iter().filter(shortcut).find(|e| e.enabled && judged(e)) {
-        return Some(format!("does {} here", place(e)));
+    if let Some(e) = ctx.menus.entries.iter().filter(shortcut).find(|e| e.enabled && !judged(e).is_empty()) {
+        return Some((judged(e), format!("does {} here", place(e))));
     }
     let manager = ctx.focused_window().is_some_and(|w| FILE_MANAGERS.contains(&w.app_id.to_lowercase().as_str()));
     let selected = tree.is_some_and(|t| t.nodes.iter().any(|n| n.selected == Some(true) && matches!(n.role.as_str(), "ListItem" | "Row" | "Cell" | "TreeItem" | "ListBoxOption" | "Clickable")));
-    (manager && selected).then(|| "moves the files selected to the Trash".to_owned())
+    (manager && selected).then(|| (vec![Guarded::Delete], "moves the files selected to the Trash".to_owned()))
 }
 
 /// What a shell command line in `text` does that can't be undone: it
@@ -231,24 +250,31 @@ fn shell_danger(text: &str) -> Option<&'static str> {
     None
 }
 
-/// Whether a menu command needs a yes, by its label, its id or the submenu
-/// it is in (Terminal's Forget Saved Group ▸ a group's name). One in the Go
-/// menu only goes somewhere: Go ▸ Trash shows the Trash.
-fn judged(e: &MenuEntry) -> bool {
-    let goes = e.path.first().is_some_and(|m| m.as_str() == "Go" || m.as_str() == "Ga") || e.command.starts_with("go-");
-    !goes && (grave(&e.label) || grave(&e.command) || e.path.iter().skip(1).any(|m| grave(m)))
+/// What a menu command does that needs a yes, by its label, its id and the
+/// submenu it is in (Terminal's Forget Saved Group ▸ a group's name); empty
+/// when nothing does. One in the Go menu only goes somewhere: Go ▸ Trash
+/// shows the Trash.
+fn judged(e: &MenuEntry) -> Vec<Guarded> {
+    if e.path.first().is_some_and(|m| m.as_str() == "Go" || m.as_str() == "Ga") || e.command.starts_with("go-") {
+        return Vec::new();
+    }
+    [e.label.as_str(), e.command.as_str()].into_iter().chain(e.path.iter().skip(1).map(String::as_str)).flat_map(grave).collect()
 }
 
-/// Whether `text` (a label, a command's id, a name) says that what it does
-/// can't be undone or reaches other people.
-fn grave(text: &str) -> bool {
+/// What `text` (a label, a command's id, a name) says it does that can't
+/// be undone or reaches other people; empty when nothing.
+fn grave(text: &str) -> Vec<Guarded> {
     let w = words(text);
     let line = format!(" {} ", w.join(" "));
     let first = text.split_whitespace().next().map(|f| f.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase());
-    w.iter().any(|x| WORDS.contains(&x.as_str()))
-        || PHRASES.iter().any(|p| line.contains(&format!(" {p} ")))
-        || first.is_some_and(|f| FIRST.contains(&f.as_str()))
-        || matches!(w.as_slice(), [x] if ALONE.contains(&x.as_str()))
+    let says = |lists: &[(Guarded, &[&str])], has: &dyn Fn(&str) -> bool| lists.iter().filter(|(_, l)| l.iter().any(|x| has(x))).map(|(k, _)| *k).collect::<Vec<_>>();
+    let mut kinds = says(WORDS, &|x| w.iter().any(|y| y == x));
+    kinds.extend(says(PHRASES, &|p| line.contains(&format!(" {p} "))));
+    kinds.extend(says(FIRST, &|x| first.as_deref() == Some(x)));
+    if let [only] = w.as_slice() {
+        kinds.extend(says(ALONE, &|x| only == x));
+    }
+    kinds
 }
 
 /// A chord as olo-screen takes it (“Cmd+Backspace”) or a menu shows it
@@ -318,6 +344,27 @@ mod tests {
     use super::*;
     use crate::fast::tests::screen;
     use crate::screen::Target;
+    use crate::settings::Named;
+
+    /// Asking about everything, as the settings do unless they are changed.
+    fn risky(action: &Action, ctx: &Context) -> Option<String> {
+        asks(action, ctx, &Guarded::ALL.iter().map(|(_, g)| *g).collect::<Vec<_>>())
+    }
+
+    /// `act.ask_before` chooses what Hark asks about: without `delete` a
+    /// deletion goes ahead, a send still asks, and a button that does both
+    /// asks as long as either is there.
+    #[test]
+    fn asks_only_before_what_the_settings_name() {
+        let ctx = screen("tracker");
+        let all_but_delete = [Guarded::Send, Guarded::Pay, Guarded::SignOut, Guarded::Shell];
+        assert_eq!(asks(&button("Delete"), &ctx, &all_but_delete), None);
+        assert!(asks(&button("Send"), &ctx, &all_but_delete).is_some());
+        assert!(asks(&button("Send and Delete"), &ctx, &all_but_delete).is_some());
+        assert!(asks(&button("Send and Delete"), &ctx, &[Guarded::Delete]).is_some());
+        assert_eq!(asks(&button("Sign Out"), &ctx, &[Guarded::Send]), None);
+        assert!(asks(&button("Sign Out"), &ctx, &[Guarded::SignOut]).is_some());
+    }
 
     fn button(name: &str) -> Action {
         Action::Click { target: Target { role: Some("Button".into()), name: name.into(), index: None, window: None }, double: false }

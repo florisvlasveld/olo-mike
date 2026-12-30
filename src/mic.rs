@@ -1,6 +1,7 @@
-//! The microphone, through PipeWire: a capture stream from the default
-//! source (Olo's voice service's processed one when it runs: echo
-//! cancelled, noise suppressed, level evened out), asking for 16 kHz mono
+//! The microphone, through PipeWire: a capture stream from the source
+//! `listen.microphone` names, or the default one (Olo's voice service's
+//! processed one when it runs: echo cancelled, noise suppressed, level
+//! evened out), asking for 16 kHz mono
 //! f32, which PipeWire converts to. The stream is inactive except while
 //! recording, so a waiting Hark wakes for nothing.
 
@@ -34,7 +35,10 @@ pub struct Mic {
 }
 
 impl Mic {
-    pub fn open() -> Result<Mic, String> {
+    /// Opens the source named `source` (a PipeWire node's name), or the
+    /// default one with `None`. A source named that isn't there gives no
+    /// sound: Hark never listens to another microphone instead.
+    pub fn open(source: Option<&str>) -> Result<Mic, String> {
         let (tx, rx) = pw::channel::channel::<Msg>();
         let recording = Arc::new(AtomicBool::new(false));
         let heard = Arc::new(Mutex::new(Vec::new()));
@@ -45,8 +49,9 @@ impl Mic {
             .name("hark-mic".into())
             .spawn({
                 let (recording, heard, came, first) = (recording.clone(), heard.clone(), came.clone(), first.clone());
+                let source = source.map(str::to_owned);
                 move || {
-                    if let Err(e) = run(rx, recording, heard, came, first, &ready_tx) {
+                    if let Err(e) = run(source, rx, recording, heard, came, first, &ready_tx) {
                         let _ = ready_tx.send(Err(e));
                     }
                 }
@@ -93,7 +98,9 @@ impl Drop for Mic {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
+    source: Option<String>,
     rx: pw::channel::Receiver<Msg>,
     recording: Arc<AtomicBool>,
     heard: Arc<Mutex<Vec<f32>>>,
@@ -105,7 +112,7 @@ fn run(
     let mainloop = pw::main_loop::MainLoopRc::new(None).map_err(|e| e.to_string())?;
     let context = pw::context::ContextRc::new(&mainloop, None).map_err(|e| e.to_string())?;
     let core = context.connect_rc(None).map_err(|e| format!("can't reach PipeWire: {e}"))?;
-    let props = properties! {
+    let mut props = properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Capture",
         *pw::keys::MEDIA_ROLE => "Communication",
@@ -114,6 +121,12 @@ fn run(
         // 20 ms a buffer: the end of a command comes soon after the key.
         *pw::keys::NODE_LATENCY => "320/16000",
     };
+    if let Some(source) = &source {
+        props.insert(*pw::keys::TARGET_OBJECT, source.as_str());
+        props.insert("node.dont-fallback", "true");
+        props.insert("node.dont-reconnect", "true");
+        props.insert("node.dont-move", "true");
+    }
     let stream = pw::stream::StreamRc::new(core.clone(), "Hark", props).map_err(|e| e.to_string())?;
     let _listener = stream
         .add_local_listener_with_user_data(())
@@ -132,6 +145,11 @@ fn run(
                 first.lock().unwrap().get_or_insert_with(Instant::now);
                 heard.lock().unwrap().extend_from_slice(samples);
                 came.notify_all();
+            }
+        })
+        .state_changed(move |_, _, _, new| {
+            if let pw::stream::StreamState::Error(why) = new {
+                eprintln!("hark: no sound from the microphone{}: {why}", source.as_deref().map(|s| format!(" “{s}” (listen.microphone)")).unwrap_or_default());
             }
         })
         .register()

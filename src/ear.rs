@@ -78,10 +78,11 @@ impl Ear {
 
     /// Names on the screen (menu labels, buttons, apps) as hints, for a
     /// model that takes them (Parakeet Ultra). Others would only log a
-    /// warning, so they aren't given any.
+    /// warning, so they aren't given any. The person's own
+    /// (`listen.vocabulary`) come first.
     pub fn vocabulary(&mut self, words: Vec<String>) {
         if self.takes_words {
-            self.options.vocabulary = words;
+            self.options.vocabulary = crate::settings::get().listen.vocabulary.iter().cloned().chain(words).collect();
         }
     }
 

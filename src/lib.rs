@@ -13,6 +13,7 @@
 //! 6. [`screen`] does it, through `olo-screen`.
 
 pub mod apps;
+pub mod ask;
 pub mod brain;
 pub mod claude;
 pub mod control;

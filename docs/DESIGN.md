@@ -56,10 +56,18 @@ and for many commands needs no model at all.
    send, delete, pay or sign out (by the menu label, the button's name, or
    the menu entry a key chord triggers). Both paths ask the person before
    doing them. This needs no model either: "Move to Trash" is a name in
-   the tree.
+   the tree. The answer is spoken or typed (`ask.rs`): only a plain yes
+   counts, and silence is a no. `act.ask_before` chooses what is asked
+   about.
 6. **Acting.** `screen.rs` turns each action into an `olo-screen` command
    (`invoke`, `click --name`, `set`, `type`, `key`, `run`, `focus`,
-   `close`, `scroll`).
+   `close`, `scroll`). It is also where `act.never_in` holds: the windows
+   of those apps are left unread, their titles replaced by the app's name,
+   and every action that would land in one is refused, for the fast path,
+   the operator and jobs alike. While one is open, `olo-screen` is given
+   the window to look in, as it searches every window without one, and
+   keys are pressed one at a time, as Cmd+Tab can bring it to the front
+   halfway.
 
 Every command goes into `~/.local/state/hark/commands.jsonl`: what was
 said, which path took it, what was done and the time of each part. The
@@ -250,7 +258,9 @@ written anywhere but the journal.
   microphone), and leaves long text to a card. A setting chooses always,
   answers only or never.
 - **The microphone mark shows whenever the microphone is open,** and
-  nowhere else does Hark listen. There is no wake word: it would keep the
+  nowhere else does Hark listen. When commands end by themselves
+  (`--auto`), it also opens by itself for a yes or a no, after the
+  question, for at most 8 s. There is no wake word: it would keep the
   microphone open, and Olo's rule is that idle costs nothing.
 
 ### Longer tasks, stopping and steering
@@ -325,7 +335,7 @@ settings` prints the ones in effect and where each came from.
 | `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads` |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
-| `act` | `on` (agent-screen, take-and-give), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
+| `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |

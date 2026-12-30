@@ -49,6 +49,10 @@ static SETTINGS: OnceLock<Settings> = OnceLock::new();
 /// tells the person on stderr what was wrong with them.
 pub fn get() -> &'static Settings {
     SETTINGS.get_or_init(|| {
+        // Tests go by the defaults, whatever the person's own file says.
+        if cfg!(test) {
+            return Settings::default();
+        }
         let s = Settings::load();
         for p in &s.problems {
             eprintln!("hark: {p}");
@@ -617,6 +621,16 @@ impl Settings {
             s.problems.sort_by_key(|p| p.line);
         }
         s.read_env(env);
+        if s.act.on == ActOn::TakeAndGive {
+            let line = match s.source("act.on") {
+                Source::File(line) => Some(line),
+                _ => None,
+            };
+            s.act.on = ActOn::AgentScreen;
+            s.from.remove("act.on");
+            s.problems.push(Problem { line, var: None, setting: "act.on".into(), message: "take-and-give isn't built yet; it stays \"agent-screen\"".into() });
+            s.problems.sort_by_key(|p| p.line);
+        }
         s
     }
 

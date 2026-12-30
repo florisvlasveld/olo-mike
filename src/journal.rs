@@ -67,6 +67,10 @@ pub struct Entry {
     /// What the guard asked the person, and the answers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub asked: Vec<Asked>,
+    /// The recording kept of it (`--keep`, `privacy.keep_audio`): the
+    /// file's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recording: Option<String>,
     /// Stops, pauses and words added while it ran.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub steering: Vec<Steer>,
@@ -295,10 +299,48 @@ pub fn add(entry: Entry) {
     let _ = JOURNAL.get_or_init(Journal::open).add(entry);
 }
 
+/// Where recordings go with `privacy.keep_audio`: `sound`, beside the
+/// journal.
+pub fn recordings() -> PathBuf {
+    path().with_file_name("sound")
+}
+
+/// A name for the recording of the `n`th command of this run, begun `now`.
+pub fn recording_name(now: u64, n: usize) -> String {
+    format!("{now}-{n:03}.wav")
+}
+
+/// When [`recording_name`] named `file`; none for a file it didn't name.
+fn recorded_at(file: &str) -> Option<u64> {
+    let (at, n) = file.strip_suffix(".wav")?.split_once('-')?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(n) && digits(at)).then(|| at.parse().ok()).flatten()
+}
+
+/// Deletes the recordings in `folder` older than `keep_days` days before
+/// `now`, and returns how many went. Only files Hark named go.
+pub fn prune_recordings(folder: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
+    let cutoff = now.saturating_sub(u64::from(keep_days) * 86_400);
+    let files = match fs::read_dir(folder) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        f => f?,
+    };
+    let mut gone = 0;
+    for f in files {
+        let f = f?;
+        if f.file_name().to_str().and_then(recorded_at).is_some_and(|at| at < cutoff) && f.file_type()?.is_file() {
+            fs::remove_file(f.path())?;
+            gone += 1;
+        }
+    }
+    Ok(gone)
+}
+
 /// Drops the lines of the person's journal older than
-/// `privacy.keep_days`, as [`prune_file`] does. Hark calls it when it
-/// starts.
+/// `privacy.keep_days`, as [`prune_file`] does, and the recordings kept
+/// beside it that are as old. Hark calls it when it starts.
 pub fn prune() -> io::Result<usize> {
+    prune_recordings(&recordings(), crate::settings::get().privacy.keep_days, now())?;
     prune_file(&path(), crate::settings::get().privacy.keep_days, now())
 }
 
@@ -454,6 +496,28 @@ pub(crate) mod tests {
         assert!(report.contains("$0.0011") && report.contains("$0.0230") && report.contains("| All "), "{report}");
         assert!(report.contains("| (no model)        |        1 |"), "{report}");
         assert!(!report.contains("couldn't be read"), "{report}");
+    }
+
+    /// `privacy.keep_days` holds for recordings too, by the time in their
+    /// names. A file Hark didn't name stays, whatever its age.
+    #[test]
+    fn old_recordings_go_and_nothing_else_does() {
+        let scratch = Scratch::new("recordings");
+        let dir = scratch.0.join("sound");
+        fs::create_dir_all(&dir).unwrap();
+        let day = 86_400;
+        let (old, recent) = (recording_name(100 * day, 1), recording_name(129 * day, 2));
+        for f in [old.as_str(), recent.as_str(), "my-interview.wav", "100-notes.wav", "1.wav"] {
+            fs::write(dir.join(f), "x").unwrap();
+        }
+        assert_eq!(prune_recordings(&dir, 30, 131 * day).unwrap(), 1);
+        let mut left: Vec<String> = fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        let mut kept = vec![recent, "my-interview.wav".into(), "100-notes.wav".into(), "1.wav".into()];
+        kept.sort();
+        assert_eq!(left, kept);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(prune_recordings(&dir, 30, 131 * day).unwrap(), 0);
     }
 
     /// Pruning drops what is older than `keep_days`, copies the recent

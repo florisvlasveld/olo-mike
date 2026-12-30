@@ -32,6 +32,10 @@ pub struct Window {
     /// menu is open, `olo-screen` says no window has the focus.
     #[serde(default)]
     pub popups: Vec<Rect>,
+    /// The name in `act.never_in` that keeps Hark out of it: its title is
+    /// that name then, and nothing in it is read ([`KeptOut::hide`]).
+    #[serde(skip)]
+    pub kept_out: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Default)]
@@ -421,6 +425,12 @@ impl Context {
         Context::spoken_to(&self.windows)
     }
 
+    /// The name in `act.never_in` that keeps Hark out of the window in
+    /// front, whose widgets and menus weren't read then.
+    pub fn kept_out(&self) -> Option<&str> {
+        self.focused_window().and_then(|w| w.kept_out.as_deref())
+    }
+
     /// The focused app's commands that are keys alone: Chrome's, which has
     /// no menus to read.
     pub fn key_commands(&self) -> &'static [KeyCommand] {
@@ -560,15 +570,116 @@ pub trait Desk {
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String>;
 }
 
+/// The apps the person keeps Hark out of (`act.never_in`), each named by
+/// part of its app id or its window's title, in any capitals. [`Screen`]
+/// holds to it for everything Hark does, so no path (a command's later
+/// steps, a job, a suggestion put in) can go round it.
+#[derive(Debug, Clone, Default)]
+pub struct KeptOut(Vec<String>);
+
+impl KeptOut {
+    pub fn new(never_in: &[String]) -> KeptOut {
+        KeptOut(never_in.iter().filter(|n| !n.trim().is_empty()).cloned().collect())
+    }
+
+    fn of(&self, app_id: &str, title: &str) -> Option<&str> {
+        let (id, title) = (app_id.to_lowercase(), title.to_lowercase());
+        self.0
+            .iter()
+            .find(|n| {
+                let n = n.trim().to_lowercase();
+                id.contains(&n) || title.contains(&n)
+            })
+            .map(String::as_str)
+    }
+
+    /// Marks the windows Hark is kept out of, and puts the app's name where
+    /// their titles were: a title can say whose password is open.
+    fn hide(&self, windows: &mut [Window]) {
+        for w in windows {
+            if let Some(name) = self.of(&w.app_id, &w.title).map(str::to_owned) {
+                w.title.clone_from(&name);
+                w.kept_out = Some(name);
+            }
+        }
+    }
+
+    /// Why `action` can't be done with `windows` open, if it would act in a
+    /// window Hark is kept out of. Starting such an app and going to or
+    /// from its window reads nothing in it and does nothing there.
+    fn refuses(&self, action: &Action, windows: &[Window]) -> Option<String> {
+        let named = match action {
+            Action::Run { .. } | Action::Focus { .. } => return None,
+            Action::Invoke { window, .. } | Action::Close { window } => *window,
+            Action::Click { target, .. } | Action::Set { target, .. } => target.window,
+            Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
+        };
+        let w = match named {
+            Some(id) => windows.iter().find(|w| w.id == id),
+            // With no window in front, `olo-screen` looks for what to click
+            // in all of them.
+            None if matches!(action, Action::Click { .. } | Action::Set { .. }) => Context::spoken_to(windows).or_else(|| windows.iter().find(|w| w.kept_out.is_some())),
+            None => Context::spoken_to(windows),
+        };
+        w.and_then(|w| w.kept_out.as_deref()).map(keeps_out)
+    }
+
+    /// What `olo-screen` answers after an action, without what is in a
+    /// window Hark is kept out of.
+    fn clean(&self, mut after: serde_json::Value, windows: &[Window]) -> serde_json::Value {
+        let Some(o) = after.as_object_mut() else { return after };
+        let front = o.get("window").and_then(|w| self.of(w["app_id"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or("")));
+        if let Some(name) = front.map(str::to_owned) {
+            for k in ["focused", "tree", "picture"] {
+                o.remove(k);
+            }
+            if let Some(w) = o.get_mut("window") {
+                w["title"] = name.into();
+            }
+        }
+        // `olo-screen` writes each window as a line of text, its title in it.
+        if o.contains_key("windows") {
+            o.insert("windows".into(), windows.iter().map(window_line).collect());
+        }
+        after
+    }
+}
+
+/// What the person and the model are told of an app Hark is kept out of.
+pub fn keeps_out(app: &str) -> String {
+    format!("Hark doesn't read or act in {app} (settings: act.never_in).")
+}
+
+/// A window on one line, as `olo-screen` writes it: its id, title and app,
+/// and whether it has the focus or is minimized.
+pub fn window_line(w: &Window) -> String {
+    let mut l = format!("{} {:?} ({})", w.id, w.title, w.app_id);
+    for (on, word) in [(w.focused, "focused"), (w.minimized, "minimized")] {
+        if on {
+            l.push(' ');
+            l.push_str(word);
+        }
+    }
+    l
+}
+
 /// An Olo screen, by name: an Agent Screen (`olo-screen start NAME`).
 pub struct Screen {
     pub name: String,
     apps: Vec<App>,
+    kept_out: KeptOut,
 }
 
 impl Screen {
     pub fn new(name: &str) -> Screen {
-        Screen { name: name.to_owned(), apps: crate::apps::installed() }
+        Screen { name: name.to_owned(), apps: crate::apps::installed(), kept_out: KeptOut::new(&crate::settings::get().act.never_in) }
+    }
+
+    /// The windows open, those Hark is kept out of without their titles.
+    fn windows(&self) -> Result<Vec<Window>, String> {
+        let mut windows: Vec<Window> = serde_json::from_str(&self.read(&["windows"])?).map_err(|e| format!("windows: {e}"))?;
+        self.kept_out.hide(&mut windows);
+        Ok(windows)
     }
 
     fn olo_screen(&self, args: &[String], stdin: Option<&str>, wait: Wait) -> Result<String, String> {
@@ -603,14 +714,17 @@ impl Screen {
 
 impl Desk for Screen {
     fn context(&self) -> Result<Context, String> {
-        let mut windows: Vec<Window> = serde_json::from_str(&self.read(&["windows"])?).map_err(|e| format!("windows: {e}"))?;
-        let Some(id) = Context::spoken_to(&windows).map(|w| w.id) else {
+        let mut windows = self.windows()?;
+        let Some((id, kept_out)) = Context::spoken_to(&windows).map(|w| (w.id, w.kept_out.is_some())) else {
             return Ok(Context { windows, focused: None, menus: Menus::default(), apps: self.apps.clone() });
         };
         // The window with an open menu has the keyboard: for Hark, the
         // focus.
         for w in &mut windows {
             w.focused = w.id == id;
+        }
+        if kept_out {
+            return Ok(Context { windows, focused: None, menus: Menus::default(), apps: self.apps.clone() });
         }
         let window = id.to_string();
         // The whole tree, not only what shows: `olo-screen` counts every
@@ -629,6 +743,21 @@ impl Desk for Screen {
     }
 
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {
+        // With such an app open, what is in front is looked at before each
+        // key too: Cmd+Tab can bring it there halfway. And what to click is
+        // looked for in the window in front alone, as `olo-screen` looks in
+        // every window otherwise, and names what they hold when it finds
+        // nothing. (Chrome's tabs, which it finds only without a window,
+        // can't be clicked then.)
+        let (mut careful, mut front) = (false, None);
+        if !self.kept_out.0.is_empty() {
+            let windows = self.windows()?;
+            if let Some(why) = self.kept_out.refuses(action, &windows) {
+                return Err(why);
+            }
+            careful = windows.iter().any(|w| w.kept_out.is_some());
+            front = Context::spoken_to(&windows).map(|w| w.id).filter(|_| careful);
+        }
         let name = self.name.clone();
         let find = |t: &Target| {
             let mut a = Vec::new();
@@ -641,7 +770,7 @@ impl Desk for Screen {
             if let Some(i) = t.index {
                 a.extend(["--index".to_owned(), i.to_string()]);
             }
-            if let Some(w) = t.window {
+            if let Some(w) = t.window.or(front) {
                 a.extend(["--window".to_owned(), w.to_string()]);
             }
             a
@@ -683,6 +812,7 @@ impl Desk for Screen {
                     }
                 }
             }
+            Action::Key { chords } if careful => runs.extend(chords.iter().map(|c| (vec!["key".into(), name.clone(), c.clone()], None))),
             Action::Key { chords } => {
                 let mut a = vec!["key".into(), name];
                 a.extend(chords.iter().cloned());
@@ -708,7 +838,7 @@ impl Desk for Screen {
             Action::Scroll { dy } => {
                 let mut a = vec!["scroll".into(), name, "0".into(), dy.to_string()];
                 // Over the focused window's middle, wherever the pointer is.
-                let windows: Vec<Window> = serde_json::from_str(&self.read(&["windows"])?).map_err(|e| format!("windows: {e}"))?;
+                let windows = self.windows()?;
                 if let Some(c) = Context::spoken_to(&windows).and_then(|w| w.content) {
                     a.extend(["--at".into(), format!("{},{}", (c.x + c.width / 2.0).round(), (c.y + c.height / 2.0).round())]);
                 }
@@ -719,10 +849,74 @@ impl Desk for Screen {
         let mut out = String::new();
         let last = runs.len().saturating_sub(1);
         for (i, (args, stdin)) in runs.iter().enumerate() {
+            if careful
+                && i > 0
+                && let Some(why) = self.kept_out.refuses(action, &self.windows()?)
+            {
+                return Err(why);
+            }
             out = self.olo_screen(args, *stdin, if i == last { wait } else { Wait::Quick })?;
         }
         let ms = start.elapsed().as_millis() as u64;
         let json: serde_json::Value = serde_json::from_str(&out).unwrap_or(serde_json::Value::Null);
-        Ok(Acted { ms, after: json.get("after").cloned().unwrap_or(json) })
+        let mut after = json.get("after").cloned().unwrap_or(json);
+        if !self.kept_out.0.is_empty() {
+            let windows = if after.get("windows").is_some() { self.windows()? } else { Vec::new() };
+            after = self.kept_out.clean(after, &windows);
+        }
+        Ok(Acted { ms, after })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window(id: u64, app_id: &str, title: &str, focused: bool) -> Window {
+        serde_json::from_value(serde_json::json!({"id": id, "app_id": app_id, "title": title, "focused": focused})).unwrap()
+    }
+
+    /// Kept out of Passwords, Hark can start it and go to and from its
+    /// window, and nothing else: not in it by its id from another window,
+    /// not with keys while it is in front.
+    #[test]
+    fn does_nothing_in_an_app_it_is_kept_out_of() {
+        let kept_out = KeptOut::new(&["Passwords".into()]);
+        let mut windows = vec![window(1, "olo.styled-edit", "notes.md", true), window(2, "olo.passwords", "bank, Ann", false)];
+        kept_out.hide(&mut windows);
+        assert_eq!((windows[0].title.as_str(), windows[1].title.as_str()), ("notes.md", "Passwords"));
+        let click = |window| Action::Click { target: Target { role: None, name: "Copy".into(), index: None, window }, double: false };
+        let keys = Action::Key { chords: vec!["Cmd+C".into()] };
+        for a in [click(Some(2)), Action::Invoke { command: "copy".into(), window: Some(2) }, Action::Close { window: Some(2) }] {
+            assert!(kept_out.refuses(&a, &windows).is_some_and(|why| why.contains("Passwords")), "{a:?}");
+        }
+        for a in [click(None), click(Some(1)), keys.clone(), Action::Focus { window: 2 }, Action::Run { program: vec!["olo-passwords".into()] }] {
+            assert_eq!(kept_out.refuses(&a, &windows), None, "{a:?}");
+        }
+        windows.iter_mut().for_each(|w| w.focused = w.id == 2);
+        for a in [click(None), keys, Action::Type { text: "x".into() }, Action::Scroll { dy: 100 }, Action::Close { window: None }] {
+            assert!(kept_out.refuses(&a, &windows).is_some(), "{a:?}");
+        }
+        assert_eq!(kept_out.refuses(&Action::Focus { window: 1 }, &windows), None);
+        windows.iter_mut().for_each(|w| w.focused = false);
+        assert!(kept_out.refuses(&click(None), &windows).is_some());
+    }
+
+    /// An action that brings such an app to the front answers without its
+    /// titles, its widgets or what has its focus.
+    #[test]
+    fn tells_nothing_of_what_is_in_it() {
+        let kept_out = KeptOut::new(&["passwords".into()]);
+        let mut windows = vec![window(2, "olo.passwords", "bank, Ann", true)];
+        kept_out.hide(&mut windows);
+        let after = serde_json::json!({
+            "window": {"id": 2, "app_id": "olo.passwords", "title": "bank, Ann"},
+            "focused": {"role": "TextInput", "name": "Password", "value": "hunter2"},
+            "windows": ["2 \"bank, Ann\" (olo.passwords) focused"],
+            "tree": ["TextInput \"Password\" value=\"hunter2\""],
+            "picture": "/x.png",
+        });
+        let told = kept_out.clean(after, &windows).to_string();
+        assert!(!told.contains("Ann") && !told.contains("hunter2") && !told.contains("x.png") && told.contains("focused"), "{told}");
     }
 }

@@ -24,20 +24,25 @@
 //! --model-only (skip the fast path), --keep DIR (listen: keep each
 //! recording as a WAV there), --auto (listen: each command ends by itself,
 //! told by SAVA) or --end WAY (the same, told another way: see `endpoint`),
-//! --accept (say, hear, job: put each suggestion in without asking).
+//! --accept (say, hear, job: put each suggestion in without asking),
+//! --answer FILE.wav (hear: what the person says when the guard asks).
+//! Without --auto, --end or --keep, `listen.mode`, `listen.end` and
+//! `privacy.keep_audio` in the settings decide.
 //!
 //! The screen is an Agent Screen (`olo-screen start NAME`), `hark` unless
-//! `--screen` or `HARK_SCREEN` says. Hark never drives the person's own
+//! `--screen`, `HARK_SCREEN` or `act.screen` in the settings says. Hark never drives the person's own
 //! screen. The speech model is `HARK_STT_MODEL`, else the first found of
 //! the ones `ear.rs` lists (Carbon's folder included). The model path uses
 //! `HARK_MODEL_BASE`, `HARK_MODEL`, `HARK_EFFORT` (see `brain.rs`).
 
 use std::io::{BufRead, IsTerminal, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use hark::ask::{self, Answer};
 use hark::brain::{Brain, HandOff};
 use hark::control::{self, Control};
 use hark::conversation::Conversation;
@@ -46,8 +51,8 @@ use hark::jobs::{Event, Input, Jobs, Place, Waiting};
 use hark::journal::{self, Entry, Timings};
 use hark::mcp::Servers;
 use hark::overlay::{Overlay as Bar, Update};
-use hark::screen::{Acted, Action, Context, Desk, Screen, Wait};
-use hark::settings::{Named, Speech};
+use hark::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out};
+use hark::settings::{ListenMode, Named, Speech};
 use hark::{fast, guard, mic, sound};
 use hark_voice::{Lang, Tone};
 
@@ -65,6 +70,8 @@ struct Options {
     budget: f64,
     /// say, hear, job: put each suggestion in without asking.
     accept: bool,
+    /// hear: the recording heard when the guard asks.
+    answer: Option<PathBuf>,
     /// job: steps on the screen rather than finding out.
     do_job: bool,
     words: Vec<String>,
@@ -77,7 +84,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let mut o = Options {
-        screen: std::env::var("HARK_SCREEN").unwrap_or_else(|_| "hark".into()),
+        screen: String::new(),
         dry_run: false,
         fast_only: false,
         model_only: false,
@@ -88,6 +95,7 @@ fn main() -> ExitCode {
         runs: 2,
         budget: 2.0,
         accept: false,
+        answer: None,
         do_job: false,
         words: Vec::new(),
     };
@@ -100,14 +108,19 @@ fn main() -> ExitCode {
             "--keep" => o.keep = args.next().map(PathBuf::from),
             "--models" => o.models = args.next(),
             "--ways" => o.ways = args.next(),
-            "--auto" => o.auto = o.auto.take().or_else(|| Some(AUTO.to_owned())),
+            "--auto" => o.auto = o.auto.take().or_else(|| Some(hark::settings::get().listen.end.clone())),
             "--end" => o.auto = args.next(),
             "--accept" => o.accept = true,
+            "--answer" => o.answer = args.next().map(PathBuf::from),
             "--do" => o.do_job = true,
             "--runs" => o.runs = args.next().and_then(|n| n.parse().ok()).unwrap_or(2),
             "--budget" => o.budget = args.next().and_then(|n| n.parse().ok()).unwrap_or(2.0),
             _ => o.words.push(a),
         }
+    }
+    // `hark settings` reads them for itself, to show what is wrong in them.
+    if o.screen.is_empty() && verb != "settings" {
+        o.screen.clone_from(&hark::settings::get().act.screen);
     }
     let result = match verb.as_str() {
         "say" => say(&o),
@@ -306,14 +319,15 @@ fn say(o: &Options) -> Result<(), String> {
     let read = start.elapsed().as_millis() as u64;
     let heard = Heard { text: said, language: None, ms: 0 };
     let (live, rx) = Live::new(true);
-    command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
+    command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut on_terminal, None);
     follow(&live, &rx, o.accept);
     Ok(())
 }
 
 /// `hark chat`: what `listen` does, with each line typed taken as heard, so
 /// a conversation (jobs, their questions, “put it in”, “stop”) can be had
-/// and tested without a microphone. An empty line or end of input quits.
+/// and tested without a microphone. When the guard asks, the next line is
+/// the answer. An empty line or end of input quits.
 fn chat(o: &Options) -> Result<(), String> {
     let screen = Screen::new(&o.screen);
     let (mut live, rx) = Live::new(false);
@@ -321,8 +335,8 @@ fn chat(o: &Options) -> Result<(), String> {
     live.follow_bar();
     let (conversation, spend, out) = (live.conversation.clone(), live.spend.clone(), live.out.clone());
     let presenter = std::thread::spawn(move || present(rx, conversation, spend, out));
-    for line in std::io::stdin().lock().lines() {
-        let Ok(said) = line else { break };
+    let mut lines = std::io::stdin().lock().lines();
+    while let Some(Ok(said)) = lines.next() {
         if said.trim().is_empty() {
             break;
         }
@@ -330,7 +344,17 @@ fn chat(o: &Options) -> Result<(), String> {
         let ctx = screen.context()?;
         let read = start.elapsed().as_millis() as u64;
         let heard = Heard { text: said.trim().to_owned(), language: None, ms: 0 };
-        command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None);
+        // The loop holds the terminal's input, so the answer is read here:
+        // reading it anywhere else would wait for ever.
+        let mut yes = |q: &str| {
+            println!("  {q}");
+            ask::settle(|_| {
+                print!("  yes or no › ");
+                let _ = std::io::stdout().flush();
+                lines.next().transpose().map_err(|e| e.to_string())
+            })
+        };
+        command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut yes, None);
     }
     // Jobs still running are stopped, and what they say on the way out
     // shown: the presenter ends when the last job lets go of its events.
@@ -366,16 +390,125 @@ fn hear(o: &Options) -> Result<(), String> {
         });
         let (ctx, read) = ctx?;
         let heard = heard?;
-        command(o, &live, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None);
+        let mut spoken = |q: &str| {
+            println!("  {q}");
+            ask::settle(|_| {
+                let said = ear.hear(&sound::read(o.answer.as_deref().expect("--answer"))?)?;
+                println!("  heard “{}” in {} ms", said.text, said.ms);
+                Ok(Some(said.text).filter(|t| !t.is_empty()))
+            })
+        };
+        let yes: &mut dyn FnMut(&str) -> Answer = if o.answer.is_some() { &mut spoken } else { &mut on_terminal };
+        command(o, &live, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None, yes, None);
         follow(&live, &rx, o.accept);
     }
     Ok(())
 }
 
-/// How `--auto` tells that a command has ended: SAVA, or 1.2 s of silence.
-/// On synthetic speech it ended about 90 ms after the words in 7 of 10 and
-/// waited through pauses of up to 1.2 s (docs/MEASURED.md).
-const AUTO: &str = "sava:0.5:1200";
+/// The terminal's lines, held by the loop that reads commands from them.
+type Lines = std::io::Lines<std::io::StdinLock<'static>>;
+
+/// What the microphone heard.
+struct Taken {
+    /// None: nobody began to speak in time.
+    sound: Option<Vec<f32>>,
+    /// How long the stream took to bring its first sound.
+    first: Option<u64>,
+    /// When the person had finished.
+    ended: Instant,
+}
+
+/// Opens the microphone, with a tone and the overlay's mark, until the
+/// person has finished: at the next Enter, or by itself (`auto`). With
+/// `begin`, by itself also ends when nobody has begun to speak by then.
+/// `meanwhile` is started once the microphone is open.
+fn record(mic: &mut mic::Mic, out: &Out, lines: &mut Lines, auto: Option<(hark::endpoint::Way, &hark::endpoint::Models)>, begin: Option<Duration>, meanwhile: impl FnOnce()) -> Result<Taken, String> {
+    // Hark stops speaking when the person is about to. The microphone
+    // hears the tone that says so (90 ms, and the output's delay), so
+    // the start of the recording is left out when one played.
+    out.quiet();
+    // Made before the microphone opens, so a model that fails leaves it shut.
+    let ender = auto.map(|(way, models)| hark::endpoint::Ender::new(models, way)).transpose()?;
+    let skip = if out.tone(Tone::Listening) { sound::RATE as usize * 15 / 100 } else { 0 };
+    out.show(Update::Listening { words: String::new() });
+    mic.start();
+    meanwhile();
+    let (mut spoke, mut failed) = (true, None);
+    match ender {
+        Some(mut ender) => {
+            print!("● listening ");
+            let _ = std::io::stdout().flush();
+            let (mut fed, began) = (skip, Instant::now());
+            // Longer than this is ended anyway.
+            while began.elapsed() < Duration::from_secs(15) {
+                let more = mic.next(fed, Duration::from_millis(200));
+                fed += more.len();
+                match ender.feed(&more) {
+                    Ok(false) => {}
+                    Ok(true) => break,
+                    Err(e) => {
+                        failed = Some(e);
+                        break;
+                    }
+                }
+                if begin.is_some_and(|b| began.elapsed() >= b) && !ender.began() {
+                    break;
+                }
+            }
+            spoke = begin.is_none() || ender.began();
+            println!("(ended)");
+        }
+        None => {
+            print!("● listening, Enter to stop ");
+            let _ = std::io::stdout().flush();
+            let _ = lines.next();
+        }
+    }
+    let ended = Instant::now();
+    let (mut sound, first) = mic.stop();
+    if let Some(e) = failed {
+        return Err(e);
+    }
+    sound.drain(..skip.min(sound.len()));
+    out.tone(Tone::Stopped);
+    Ok(Taken { sound: Some(sound).filter(|_| spoke), first, ended })
+}
+
+/// Shorter than this is a slip of the key, not a word.
+const LEAST: usize = sound::RATE as usize / 4;
+
+/// The guard's question while Hark listens, answered by voice. When
+/// commands end by themselves, the microphone opens by itself for the
+/// answer, once the question has been said, for at most 8 s; else it opens
+/// at Enter, as for a command. `y` or `n` typed answers too.
+fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, lines: &mut Lines, auto: Option<(hark::endpoint::Way, &hark::endpoint::Models)>) -> Answer {
+    ask::settle(|again| {
+        let asked = if again { "Yes or no?" } else { question };
+        println!("  {asked}");
+        out.tone(Tone::NeedsYes);
+        let saying = out.say(&asked.replace(" ▸ ", ", "), true);
+        if auto.is_some() {
+            // Hark's own voice would be heard as the answer.
+            if let Some(s) = saying {
+                s.wait_for(Duration::from_secs(20));
+            }
+        } else {
+            print!("  y or n, or Enter and say it › ");
+            let _ = std::io::stdout().flush();
+            match lines.next() {
+                None => return Ok(None),
+                Some(Err(e)) => return Err(e.to_string()),
+                Some(Ok(l)) if !l.trim().is_empty() => return Ok(Some(l)),
+                Some(Ok(_)) => {}
+            }
+        }
+        let taken = record(mic, out, lines, auto, Some(Duration::from_secs(8)), || {})?;
+        let Some(sound) = taken.sound.filter(|s| s.len() >= LEAST) else { return Ok(None) };
+        let heard = ear.hear(&sound)?;
+        println!("  heard “{}” in {} ms", heard.text, heard.ms);
+        Ok(Some(heard.text).filter(|t| !t.is_empty()))
+    })
+}
 
 fn listen(o: &Options) -> Result<(), String> {
     let screen = Screen::new(&o.screen);
@@ -406,16 +539,28 @@ fn listen(o: &Options) -> Result<(), String> {
             eprintln!("hark: the journal couldn't be pruned: {e}");
         }
     });
-    let way = o.auto.as_deref().map(hark::endpoint::Way::parse).transpose()?;
+    let settings = hark::settings::get();
+    let by_itself = o.auto.as_deref().or_else(|| (settings.listen.mode == ListenMode::Auto).then_some(settings.listen.end.as_str()));
+    let way = by_itself.map(hark::endpoint::Way::parse).transpose()?;
     let enders = way.map(|_| hark::endpoint::Models::load()).transpose()?;
-    let mut mic = mic::Mic::open()?;
+    let auto = way.zip(enders.as_ref());
+    // `--keep` names a folder of the person's; Hark's own is only theirs to
+    // read, and its old recordings go with the journal's old lines.
+    let keep = o.keep.clone().or_else(|| settings.privacy.keep_audio.then(journal::recordings));
+    if let Some(dir) = &keep {
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        println!("Each recording is kept in {}.", dir.display());
+    }
+    let mut mic = mic::Mic::open(Some(settings.listen.microphone.as_str()).filter(|m| *m != "default"))?;
     match way {
         Some(w) => println!("Hark listens for screen “{}”. Press Enter and speak; it hears when you've finished ({}). q and Enter quits.", o.screen, w.label()),
         None => println!("Hark listens for screen “{}”. Press Enter, speak, press Enter. q and Enter quits.", o.screen),
     }
     let mut ear = ear.join().map_err(|_| "loading the speech model panicked".to_owned())??;
-    let stdin = std::io::stdin();
-    let mut lines = stdin.lock().lines();
+    if !ear.takes_words && !settings.listen.vocabulary.is_empty() {
+        eprintln!("hark: this speech model takes no words to listen for, so listen.vocabulary does nothing with it");
+    }
+    let mut lines = std::io::stdin().lock().lines();
     let mut n = 0;
     loop {
         print!("› ");
@@ -425,19 +570,13 @@ fn listen(o: &Options) -> Result<(), String> {
             Some(Ok(_)) => {}
             _ => break,
         }
-        // Hark stops speaking when the person is about to. The microphone
-        // hears the tone that says so (90 ms, and the output's delay), so
-        // the start of the recording is left out when one played.
-        live.out.quiet();
-        let skip = if live.out.tone(Tone::Listening) { sound::RATE as usize * 15 / 100 } else { 0 };
-        live.out.show(Update::Listening { words: String::new() });
-        mic.start();
         // What's on screen is read while the person speaks, and sent ahead to
         // the model where that helps; only the model path waits for it.
         let (warm_tx, warm_rx) = std::sync::mpsc::channel();
-        let ctx = std::thread::spawn({
+        let mut reading = None;
+        let taken = record(&mut mic, &live.out, &mut lines, auto, None, || {
             let (name, brain) = (o.screen.clone(), brain.clone());
-            move || {
+            reading = Some(std::thread::spawn(move || {
                 let t = Instant::now();
                 let read = Screen::new(&name).context().map(|c| (c, t.elapsed().as_millis() as u64));
                 if model_path && let Ok((c, _)) = &read {
@@ -449,48 +588,27 @@ fn listen(o: &Options) -> Result<(), String> {
                     }));
                 }
                 read
-            }
-        });
-        match (way, &enders) {
-            (Some(w), Some(models)) => {
-                print!("● listening ");
-                let _ = std::io::stdout().flush();
-                let mut ender = hark::endpoint::Ender::new(models, w)?;
-                let (mut fed, began) = (skip, Instant::now());
-                // A command longer than this is ended anyway.
-                while began.elapsed() < std::time::Duration::from_secs(15) {
-                    let more = mic.next(fed, std::time::Duration::from_millis(200));
-                    fed += more.len();
-                    if !more.is_empty() && ender.feed(&more)? {
-                        break;
-                    }
-                }
-                println!("(ended)");
-            }
-            _ => {
-                print!("● listening, Enter to stop ");
-                let _ = std::io::stdout().flush();
-                let _ = lines.next();
-            }
-        }
-        let start = Instant::now();
-        let (mut sound, first) = mic.stop();
-        sound.drain(..skip.min(sound.len()));
-        live.out.tone(Tone::Stopped);
-        let (ctx, read) = ctx.join().map_err(|_| "reading the screen panicked")??;
+            }));
+        })?;
+        let start = taken.ended;
+        let sound = taken.sound.unwrap_or_default();
+        let (ctx, read) = reading.expect("started by record").join().map_err(|_| "reading the screen panicked")??;
         let warming = warm_rx.try_recv().ok();
         n += 1;
-        if let Some(dir) = &o.keep {
-            let _ = std::fs::create_dir_all(dir);
-            let _ = sound::write(&dir.join(format!("{n:03}.wav")), &sound);
-        }
-        if sound.len() < sound::RATE as usize / 4 {
+        if sound.len() < LEAST {
             println!("(too short to hear)");
+            live.out.show(Update::Idle);
             continue;
         }
+        let kept = keep.as_ref().and_then(|dir| {
+            let name = journal::recording_name(journal::now(), n);
+            sound::write(&dir.join(&name), &sound).map_err(|e| eprintln!("hark: the recording couldn't be kept: {e}")).ok().map(|()| name)
+        });
         ear.vocabulary(words_on(&ctx));
         let heard = ear.hear(&sound)?;
-        command(o, &live, &screen, &heard, ctx, Timings { sound: first.unwrap_or(0), hear: heard.ms, read, ..Default::default() }, start, warming);
+        let timings = Timings { sound: taken.first.unwrap_or(0), hear: heard.ms, read, ..Default::default() };
+        let mut yes = |q: &str| yes_aloud(q, &mut mic, &mut ear, &live.out, &mut lines, auto);
+        command(o, &live, &screen, &heard, ctx, timings, start, warming, &mut yes, kept);
     }
     Ok(())
 }
@@ -558,29 +676,43 @@ fn words_on(ctx: &Context) -> Vec<String> {
     words
 }
 
-/// Asks the person on the terminal; with no terminal, the answer is no.
-fn confirm(action: &Action, reason: &str) -> bool {
+/// The guard's question on the terminal, for a single command; with no
+/// terminal, the answer is no.
+fn on_terminal(question: &str) -> Answer {
     if !std::io::stdin().is_terminal() {
-        println!("  held back: it {reason}, and there's no one at a terminal to say yes");
-        return false;
+        return Answer::no("no one at a terminal");
     }
-    print!("  this {reason} ({}). Go ahead? [y/N] ", action.describe());
-    let _ = std::io::stdout().flush();
-    let mut answer = String::new();
-    let _ = std::io::stdin().read_line(&mut answer);
-    matches!(answer.trim(), "y" | "Y" | "yes" | "ja" | "j")
+    println!("  {question}");
+    ask::settle(|_| {
+        print!("  yes or no › ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let n = std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+        Ok((n > 0).then_some(line))
+    })
 }
 
 /// What was heard, done: words for Hark or a job, else the fast path, else
 /// the operator, which may hand work to the worker or pass words to a job.
 #[allow(clippy::too_many_arguments)]
-fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Context, mut ms: Timings, start: Instant, warming: Option<std::thread::JoinHandle<()>>) {
+fn command(
+    o: &Options,
+    live: &Live,
+    screen: &Screen,
+    heard: &Heard,
+    ctx: Context,
+    mut ms: Timings,
+    start: Instant,
+    warming: Option<std::thread::JoinHandle<()>>,
+    yes: &mut dyn FnMut(&str) -> Answer,
+    recording: Option<String>,
+) {
     let dry = Dry(screen);
     let plain: &dyn Desk = if o.dry_run { &dry } else { screen };
     let shown = Shown { desk: plain, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
     let desk: &dyn Desk = &shown;
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
-    let mut entry = Entry { said: heard.text.clone(), language: heard.language.clone(), ..Default::default() };
+    let mut entry = Entry { said: heard.text.clone(), language: heard.language.clone(), recording, ..Default::default() };
     if heard.text.is_empty() {
         println!("  (nothing)");
         return;
@@ -589,13 +721,24 @@ fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Contex
     live.out.show(Update::Deciding { words: heard.text.clone() });
     let decide = Instant::now();
     let came: String;
-    // Apps the person keeps Hark out of are neither read nor acted in.
-    let kept_out = ctx.focused_window().and_then(|w| {
-        hark::settings::get().act.never_in.iter().find(|n| {
-            let n = n.to_lowercase();
-            w.app_id.to_lowercase().contains(&n) || w.title.to_lowercase().contains(&n)
-        })
-    });
+    // The guard's question: shown, asked the way `yes` does, and kept with
+    // its answer for the journal.
+    let mut asked = Vec::new();
+    let mut confirm = |action: &Action, reason: &str| {
+        // “chooses File ▸ Move to Trash…” ends its sentence already.
+        let what = reason.trim_end_matches('…');
+        let question = format!("This {what}. Go ahead?");
+        live.out.show(Update::Ask { id: 0, question: format!("This {what}. Say yes or no.") });
+        let answer = yes(&question);
+        live.out.show(Update::AskGone);
+        match &answer {
+            Answer { yes: true, .. } => println!("  yes"),
+            Answer { note: None, .. } => println!("  no"),
+            Answer { note: Some(why), .. } => println!("  held back: {why}"),
+        }
+        asked.push(journal::Asked { question: format!("{}: it {reason}", action.describe()), yes: answer.yes, note: answer.note });
+        answer.yes
+    };
     if let Some(what) = live.steer(&heard.text) {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "steer".into();
@@ -603,15 +746,18 @@ fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Contex
         live.out.say(&what, false);
         entry.actions.push(what.clone());
         came = what;
-    } else if let Some(app) = kept_out {
-        entry.path = "kept out".into();
-        came = format!("Hark doesn't read or act in {app} (settings: act.never_in).");
-        println!("hark   {came}");
-        live.out.tone(Tone::Failed);
     } else {
         let plan = if o.model_only { None } else { fast::plan(&heard.text, &ctx) };
         ms.decide = decide.elapsed().as_millis() as u64;
-        if let Some(plan) = plan {
+        // In front of an app the person keeps Hark out of, whose window the
+        // screen left unread, only going elsewhere is left.
+        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })));
+        if let Some(app) = ctx.kept_out().filter(|_| !leaves) {
+            entry.path = "kept out".into();
+            came = keeps_out(app);
+            println!("hark   {came}");
+            live.out.tone(Tone::Failed);
+        } else if let Some(plan) = plan {
             entry.path = "fast".into();
             println!("fast   {} · {:.2} · {} ms", plan.why, plan.score, ms.decide);
             let mut done = Vec::new();
@@ -673,7 +819,7 @@ fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Contex
             }
             let decide = Instant::now();
             let before = decide.duration_since(start).as_millis() as u64;
-            let outcome = brain.run(&heard.text, desk, &mut |a, r| confirm(a, r), &mut |line| println!("  {line}"));
+            let outcome = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
             entry.model = Some(brain.model.clone());
             ms.decide = outcome.as_ref().ok().and_then(|o| o.ms_first_call).unwrap_or_else(|| decide.elapsed().as_millis() as u64);
             match outcome {
@@ -733,6 +879,7 @@ fn command(o: &Options, live: &Live, screen: &Screen, heard: &Heard, ctx: Contex
     live.conversation.lock().unwrap().add(&heard.text, &came);
     let total = start.elapsed().as_millis();
     println!("time   read {} · hear {} · decide {} · act {} · end of speech to action {} ms (all {total} ms)", ms.read, ms.hear, ms.decide, ms.act, ms.to_first_action);
+    entry.asked = asked;
     entry.ms = ms;
     entry.ms_total = total as u64;
     journal::add(entry);
@@ -835,16 +982,17 @@ impl Out {
 
     /// Says `text` aloud: an answer or a question (`answer`) unless speech is
     /// off, anything else only when it is always on. Long text is cut after
-    /// its first sentences; the rest stays on the screen.
-    fn say(&self, text: &str, answer: bool) {
+    /// its first sentences; the rest stays on the screen. What it says, to
+    /// wait for, when it says something.
+    fn say(&self, text: &str, answer: bool) -> Option<hark_voice::Speaking> {
         let go = match hark::settings::get().feedback.speech {
             Speech::Off => false,
             Speech::Answers => answer,
             Speech::Always => true,
         };
-        let Some(v) = self.voice.get().filter(|_| go && !text.trim().is_empty()) else { return };
+        let v = self.voice.get().filter(|_| go && !text.trim().is_empty())?;
         let lang = language_of(text).or(*self.lang.lock().unwrap()).unwrap_or(Lang::En);
-        v.say(&spoken(text), lang);
+        Some(v.say(&spoken(text), lang))
     }
 }
 
@@ -852,12 +1000,13 @@ impl Out {
 /// `None` when it can't tell (a name, a number).
 fn language_of(text: &str) -> Option<Lang> {
     const NL: &[&str] = &[
-        "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij", "nog", "wat", "hoe",
-        "dit", "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar", "wanneer", "graag", "dank", "ja", "nee",
+        "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij",
+        "nog", "wat", "hoe", "dit", "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar",
+        "wanneer", "graag", "dank", "ja", "nee",
     ];
     const EN: &[&str] = &[
-        "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be", "was", "can",
-        "will", "put", "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes",
+        "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be",
+        "was", "can", "will", "put", "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes",
     ];
     let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
     let nl = words.iter().filter(|w| NL.contains(&w.as_str())).count();
@@ -1352,7 +1501,9 @@ fn show_event_on_bar(out: &Out, cards: &mut std::collections::HashMap<u64, Vec<u
 /// and a tone when it needs a yes or ends.
 fn say_event(out: &Out, e: &Event) {
     match e {
-        Event::Answer { text, .. } => out.say(text, true),
+        Event::Answer { text, .. } => {
+            out.say(text, true);
+        }
         Event::Ask { question, .. } => {
             out.tone(Tone::NeedsYes);
             out.say(question, true);
@@ -1361,7 +1512,9 @@ fn say_event(out: &Out, e: &Event) {
             out.tone(Tone::NeedsYes);
             out.say(&format!("{what}?"), true);
         }
-        Event::Suggest(s) => out.say(&s.text, true),
+        Event::Suggest(s) => {
+            out.say(&s.text, true);
+        }
         Event::Ended { end, .. } => match end.how {
             hark::jobs::How::Done => {
                 out.tone(Tone::Done);

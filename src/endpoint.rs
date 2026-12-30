@@ -120,6 +120,11 @@ impl Ender {
         Ok(Ender { way, vad, turn, frame, heard: Vec::new(), speech: false, quiet: 0, asked: false, turn_p: 0.0, compute: Duration::ZERO })
     }
 
+    /// Whether any speech has been heard.
+    pub fn began(&self) -> bool {
+        self.speech
+    }
+
     /// Takes the next sound (16 kHz mono); true once the command has ended.
     pub fn feed(&mut self, pcm: &[f32]) -> Result<bool, String> {
         let t = Instant::now();

@@ -209,6 +209,29 @@ This is synthetic speech: flite's pauses and endings aren't a person's.
 silence, so it can be tried with a real voice; that will say more than
 this.
 
+## A yes by voice
+
+On 29 December 2026, on an Agent Screen of its own with StyledEdit's
+“Revert to the last saved version?” alert open. The sound was flite's
+(`tests/speech/click-revert.wav`, `yes.wav`, `no.wav`).
+
+| How | “Click revert.” heard | Answer heard | End of the command to the click |
+| --- | --- | --- | --- |
+| `hark hear click-revert.wav --answer yes.wav --fast-only` | 70 ms | 60 ms | 206 ms |
+| `hark listen --fast-only`, `mode = "auto"` | 77 ms | 64 ms | 1.4 s, with the time it took to say yes |
+
+`listen` heard them through a virtual PipeWire source of the test's own,
+named in `listen.microphone`, with Hark's voice and tones off, so the time
+to say the question isn't in it. A spoken no left the alert open. With
+nothing said, the microphone closed after 8.0 s and the answer was no.
+
+What a model is sent with an app in `act.never_in` was checked with a
+stand-in server that asked for six steps: a click on a button of StyledEdit
+from behind another window, switching to it, a key, a click, switching
+away, and Cmd+Tab with a key after it. With StyledEdit in the setting, none
+of its text, title or button names were in the 7 requests of a command or
+the 7 of a job; without it, they were in both.
+
 ## Tasks with several steps
 
 `tools/run-tasks` on `tests/tasks/tasks.json`: 12 tasks in Tracker,

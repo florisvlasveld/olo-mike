@@ -8,6 +8,7 @@ use std::sync::Arc;
 use hark_mcp::{Consent, Mcp, Policy, ServerConfig};
 use serde_json::Value;
 
+use crate::settings::Guarded;
 use crate::worker::{ExtResult, ExtTool, Toolbox};
 
 pub struct Servers {
@@ -22,10 +23,20 @@ impl Servers {
         let mut problems: Vec<String> =
             mcp.failures().iter().map(|f| if f.needs_sign_in { format!("{}: needs a sign-in (hark mcp sign-in {})", f.server, f.server) } else { format!("{}: {}", f.server, f.reason) }).collect();
         problems.extend(mcp.warnings().iter().cloned());
+        // Without `mcp-write` in `act.ask_before`, only the tools a server's
+        // own `ask` list names wait for a yes.
+        let writes_ask = crate::settings::get().act.ask_before.contains(&Guarded::McpWrite);
+        let listed = |server: &str, tool: &str| servers.iter().any(|(name, c)| name == server && c.ask.iter().any(|a| a == tool));
         let tools = mcp
             .tools()
             .iter()
-            .map(|t| ExtTool { name: t.qualified.clone(), description: t.description.clone(), schema: t.input_schema.clone(), ask_first: t.policy == Policy::Ask, refused: t.policy == Policy::Refuse })
+            .map(|t| ExtTool {
+                name: t.qualified.clone(),
+                description: t.description.clone(),
+                schema: t.input_schema.clone(),
+                ask_first: t.policy == Policy::Ask && (writes_ask || listed(&t.server, &t.name)),
+                refused: t.policy == Policy::Refuse,
+            })
             .collect();
         (Arc::new(Servers { mcp, tools }), problems)
     }
@@ -47,7 +58,9 @@ impl Toolbox for Servers {
 
     fn call<'a>(&'a self, name: &'a str, args: Value, asked: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
         Box::pin(async move {
-            let consent = if asked { Consent::Given } else { Consent::NotAsked };
+            // A tool the settings don't ask about has the person's yes in them.
+            let settled = self.tools.iter().any(|t| t.name == name && !t.ask_first && !t.refused);
+            let consent = if asked || settled { Consent::Given } else { Consent::NotAsked };
             match self.mcp.call(name, args, consent, None).await {
                 Ok(o) => ExtResult { text: o.text, is_error: o.is_error, sensitive: o.sensitivity.is_sensitive(), ms: o.elapsed.as_millis() as u64, bytes: o.chars },
                 Err(e) => ExtResult { text: e.to_string(), is_error: true, sensitive: false, ms: e.elapsed.as_millis() as u64, bytes: 0 },

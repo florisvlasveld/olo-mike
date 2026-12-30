@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::guard;
-use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, Window, WindowTree, clean};
+use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, window_line};
 
 /// The model's instructions, the same in every request. With the tools,
 /// they start each request the same way, so the server reads them from its
@@ -586,6 +586,9 @@ pub(crate) fn after_text(acted: &Acted, now: Option<&Context>) -> String {
     if !windows.is_empty() {
         let _ = write!(s, "\nWindows:\n{}", windows.join("\n"));
     }
+    if let Some(app) = now.and_then(Context::kept_out) {
+        let _ = write!(s, "\n{} Its window is in front now.", keeps_out(app));
+    }
     if let Some(ctx) = now
         && let Some(tree) = &ctx.focused
     {
@@ -641,7 +644,12 @@ pub fn screen_text(ctx: &Context) -> String {
                 let _ = write!(s, "\nThe page's widgets can't be read now: its document has no size.{reload}");
             }
         }
-        None => s.push_str("\nNo window has the focus."),
+        None => match ctx.kept_out() {
+            Some(app) => {
+                let _ = write!(s, "\n{} Its window is in front, so its widgets aren't listed.", keeps_out(app));
+            }
+            None => s.push_str("\nNo window has the focus."),
+        },
     }
     s
 }
@@ -748,19 +756,6 @@ fn widgets(tree: &WindowTree, menus_known: bool) -> Vec<String> {
     }
     front.extend(rest);
     front
-}
-
-/// A window as `olo-screen` lists one after an action:
-/// `5 "demo" (olo.tracker) focused`.
-fn window_line(w: &Window) -> String {
-    let mut l = format!("{} {:?} ({})", w.id, w.title, w.app_id);
-    for (on, word) in [(w.focused, "focused"), (w.minimized, "minimized")] {
-        if on {
-            l.push(' ');
-            l.push_str(word);
-        }
-    }
-    l
 }
 
 /// A widget as `olo-screen tree` writes one (`TextInput "To" value="Ann"`),

@@ -49,6 +49,14 @@ speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
 picks another way, see `hark endpoint`). It needs
 `silero-vad-v6.2-F32.gguf` and `sava-Q8_0.gguf` in either model folder.
 
+Before Hark sends, deletes, pays, signs out or runs a shell command that
+can't be undone, it asks. While it listens, say “yes” or “no”: with
+`--auto` the microphone opens by itself once the question has been said,
+for at most 8 seconds; otherwise press Enter, say it, press Enter, or type
+`y` or `n`. Silence is a no, and so is anything but a plain yes, asked
+twice. In `hark chat` the next line is the answer, and `hark hear FILE
+--answer yes.wav` takes it from a sound file.
+
 `--dry-run` decides without acting, `--fast-only` never asks a model,
 `--screen NAME` picks another screen. Each command prints what was heard,
 which path decided, what was done and how long each part took, and is
@@ -168,6 +176,17 @@ operator = "claude-haiku-5-5"
 worker = "claude-sonnet-5-6"
 worker_effort = "medium"
 
+[listen]
+mode = "auto"    # commands end by themselves, as with --auto
+microphone = "default"  # or a PipeWire source's name (wpctl status -n)
+
+[act]
+never_in = ["Passwords"]  # apps Hark never reads or acts in
+ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell"]
+
+[privacy]
+keep_audio = true  # recordings, in ~/.local/state/hark/sound for keep_days
+
 [budget]
 day = 2.0        # dollars a day, local time
 month = 20.0
@@ -191,6 +210,16 @@ The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`,
 names the line and the setting, keeps that setting's default and reads the
 rest. Keep tokens out of the file: put each in a file only you can read and
 name that file with `token_file`.
+
+`never_in` names an app by part of its app id or its window's title. Hark
+can start such an app and switch to or from its window, but reads nothing
+in it, does nothing there, and tells no model its titles; that holds for
+commands, jobs and suggestions alike. `ask_before` is what Hark asks about:
+leave one out and it goes ahead without asking. With `mcp-write` left out,
+the tools a server's own `ask` list names still ask. A microphone that is
+named but isn't there gives no sound; Hark never takes another instead.
+`vocabulary` works only with a speech model that takes words to listen for
+(Parakeet Ultra, not Cohere Transcribe).
 
 `hark settings` prints every setting in effect and where it came from, and
 never a key or a token. `hark cost [today|week|month|all] [--by
