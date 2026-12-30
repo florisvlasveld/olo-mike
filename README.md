@@ -57,8 +57,8 @@ Open Mike from Deskbar or the palette. It starts the Agent
 Screen it acts on and shows it live beside what you said and what came of
 it. Tap ⌥Space (Option and Space) and speak, or hold it while you speak; it
 works from any app, also while the window is closed. You can type a command
-as well. At the top you choose what Mike listens to: the shortcut, its
-name, or anything.
+as well. In the menu at the top you choose what Mike listens to: the
+shortcut, its name, or anything.
 
 - **Another shortcut:** File ▸ Mike Settings…, Record…, and press it. The
   microphone key of an Apple keyboard (F5) mutes the microphone in Olo

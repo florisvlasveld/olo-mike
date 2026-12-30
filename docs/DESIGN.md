@@ -355,8 +355,8 @@ the Agent Screen, which it starts when it isn't running. `mike listen` and
 the other commands for a terminal become `mike-core`. Mike quits when its input ends, so
 it never outlives the window's program.
 
-- **What it shows:** what Mike listens to (the shortcut, its name,
-  anything), what it hears and does now, its question with Yes and No, its
+- **What it shows:** what Mike listens to, in a menu (“Listens to ⌥ Space”,
+  “Listens for “Mike””, “Listens to anything”), what it hears and does now, its question with Yes and No, its
   suggestions and jobs, and a list of what was said and what came of it,
   with the time and the cost. Beside it, from 790 points wide, the Agent
   Screen, live (Agent Screens' own `ScreenPane`, with Take Control). The

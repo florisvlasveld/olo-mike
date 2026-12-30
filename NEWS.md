@@ -7,6 +7,7 @@
   stick out are moved in.
 - A screen that is already running keeps its size until you stop and start
   it once, in the Screen menu above it.
+- What Mike listens to is chosen in one menu, in place of three buttons.
 
 ## The first Mike
 

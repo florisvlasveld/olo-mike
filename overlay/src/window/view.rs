@@ -18,7 +18,7 @@ use std::{
 
 use olo_kit::{
     Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, scale_factor, style, theme,
-    widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
+    widgets::{ArrowButton, BBox, Button, Front, LinkButton, MenuField, Panes, ScrollView, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
     when,
 };
 use olo_screen_pane::{LocalScreenSource, ScreenInfo, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
@@ -474,13 +474,19 @@ impl Mike {
     }
 
     /// What Mike listens to, and Talk.
-    fn controls(&self, cx: &Cx<Self>) -> (SegmentedControl, Button) {
+    fn controls(&self, cx: &Cx<Self>) -> (MenuField, Button) {
         let feed = hub().feed();
         let ready = feed.phase == Phase::Ready;
         let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
         let at = ListensTo::ALL.iter().position(|t| *t == feed.listens_to).unwrap_or(0);
+        let begins = ListensTo::ALL.map(|to| match to {
+            ListensTo::Key if feed.key.is_empty() || feed.key_taken == Some(false) => "Listens after Talk".into(),
+            ListensTo::Key => format!("Listens to {}", keys::label(&feed.key)).into(),
+            ListensTo::Name => format!("Listens for “{}”", feed.name()).into(),
+            ListensTo::Anything => "Listens to anything".into(),
+        });
         (
-            SegmentedControl::new("listens-to", ["Shortcut", "Name", "Anything"], at).enabled(ready).on_choose(cx.listener(|_: &mut Mike, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))),
+            MenuField::new("listens-to", begins.to_vec(), at).name("What Mike listens to").opens_below().enabled(ready).on_change(cx.listener(|_: &mut Mike, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))),
             Button::new(if listening { "Done" } else { "Talk" }).id("talk").min_width(m::BUTTON_MIN_WIDTH).enabled(ready).on_click(cx.msg(Msg::Talk)),
         )
     }
