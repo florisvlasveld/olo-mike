@@ -996,7 +996,7 @@ impl Listener<'_> {
         let (ctx, read, warming) = match ahead.expect("started by record").done() {
             Ok(read) => read,
             Err(e) => {
-                self.unread(&e);
+                self.unread("", &e);
                 return Ok(true);
             }
         };
@@ -1018,12 +1018,14 @@ impl Listener<'_> {
         self.live.out.notice(&format!("I heard nobody speak.{through}"));
     }
 
-    /// The screen can't be read, so nothing can be done on it. It may come
-    /// back: Mike goes on.
-    fn unread(&self, e: &str) {
+    /// The screen can't be read, so nothing can be done on it, with what was
+    /// `said` where that is known. It may come back: Mike goes on.
+    fn unread(&self, said: &str, e: &str) {
         println!("failed the screen can't be read: {e}");
+        let came = "The screen can't be read.".to_owned();
         self.live.out.tone(Tone::Failed);
-        self.live.out.show(Update::Failed { said: "The screen can't be read.".into() });
+        self.live.out.show(Update::Failed { said: came.clone() });
+        self.live.out.tell(Told { did: Some(Did { said: said.to_owned(), came, failed: true, path: String::new(), ms: None, cost: None }), ..Told::default() });
     }
 
     /// Does what was typed, as if heard.
@@ -1031,7 +1033,7 @@ impl Listener<'_> {
         let start = Instant::now();
         match Ahead::start(&self.o.screen, self.model_path.then_some(&self.brain)).done() {
             Ok((ctx, read, warming)) => self.act(&[], &Heard { text: words, language: None, ms: 0 }, ctx, Timings { read, ..Default::default() }, start, warming, None),
-            Err(e) => self.unread(&e),
+            Err(e) => self.unread(&words, &e),
         }
     }
 
@@ -1235,7 +1237,7 @@ impl Listener<'_> {
                                 self.act(&sound, &heard, ctx, timings, ended, warming, Some(by));
                             }
                             // The microphone stays open: the screen may come back.
-                            Err(e) => self.unread(&e),
+                            Err(e) => self.unread(&heard.text, &e),
                         }
                         self.listen_again(&mut open);
                     }

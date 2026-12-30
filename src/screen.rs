@@ -138,12 +138,6 @@ pub const TAKES_TEXT: &[&str] = &["TextInput", "MultilineTextInput", "SearchInpu
 /// What a person sees in front of the rest of a window, and acts on first.
 const IN_FRONT: &[&str] = &["Dialog", "AlertDialog", "Menu", "PopupMenu"];
 
-/// An open menu's or dropdown's place, in a window's tree.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Popup {
-    pub frame: Rect,
-}
-
 /// A window's widgets: all of them, shown or not, as `olo-screen tree
 /// --json` gives them without `--visible-only`.
 #[derive(Debug, Clone, Deserialize)]
@@ -156,8 +150,9 @@ pub struct WindowTree {
     /// Where its content is on the screen.
     #[serde(default)]
     pub content: Option<Rect>,
+    /// Where its open menus and dropdowns are (their items are nodes of it).
     #[serde(default)]
-    pub popups: Vec<Popup>,
+    pub popups: Vec<Rect>,
     pub nodes: Vec<Node>,
 }
 
@@ -208,7 +203,7 @@ impl WindowTree {
             return false;
         }
         let within = |c: &Rect| n.x < c.x + c.width && n.y < c.y + c.height && n.x + n.width > c.x && n.y + n.height > c.y;
-        let inside = self.content.as_ref().is_none_or(within) || self.popups.iter().any(|p| within(&p.frame));
+        let inside = self.content.as_ref().is_none_or(within) || self.popups.iter().any(within);
         (n.width > 0.0 && n.height > 0.0 && inside) || n.command.is_some()
     }
 
@@ -935,6 +930,22 @@ mod tests {
 
     fn window(id: u64, app_id: &str, title: &str, focused: bool) -> Window {
         serde_json::from_value(serde_json::json!({"id": id, "app_id": app_id, "title": title, "focused": focused})).unwrap()
+    }
+
+    /// A window with a menu open is read, and the menu's items show where
+    /// they hang outside it. (As `olo-screen` wrote it with StyledEdit's
+    /// Edit menu open, 30 December 2026: no command could be done then.)
+    #[test]
+    fn a_window_with_a_menu_open_is_read() {
+        let item = |id: u64, name: &str, y: f64| serde_json::json!({"id": id, "parent": 1, "role": "MenuItem", "name": name, "x": 343.0, "y": y, "width": 254.0, "height": 20.0, "enabled": true, "clickable": true});
+        let tree: WindowTree = serde_json::from_value(serde_json::json!({
+            "window": 1, "app_id": "olo.styled-edit", "title": "notes.md", "focused": true,
+            "content": {"x": 299, "y": 34, "width": 842, "height": 300},
+            "nodes": [item(2, "Undo Typing", 60.0), item(3, "Check Spelling While Typing", 415.0), item(4, "Elsewhere", 700.0)],
+            "popups": [{"x": 342, "y": 59, "width": 256, "height": 382}]
+        }))
+        .unwrap();
+        assert_eq!(tree.nodes.iter().map(|n| tree.shows(n)).collect::<Vec<_>>(), [true, true, false]);
     }
 
     /// Kept out of Passwords, Mike can start it and go to and from its
