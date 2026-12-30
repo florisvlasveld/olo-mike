@@ -706,7 +706,8 @@ letter.
 | English, exactly right | 60 of 64 | 60 | 40 |
 
 Four of the five that Dutch loses are one word: “Nee” written as “No” or
-“Ne” and “Ja” as “Yeah”. Mike takes “No” and “Yeah” as they were meant. In
+“Ne” and “Ja” as “Yeah”. Mike takes “No” and “Yeah” as they were meant, and
+goes on in the language it was speaking. In
 the 13 commands Floris read that day, the same ones were heard right with
 both languages on and with only Dutch.
 

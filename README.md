@@ -186,7 +186,7 @@ Commands work in the languages chosen under “I speak” in Mike Settings (the
 setting `listen.languages`; `MIKE_LANGUAGE=en,de` for one run): English, Dutch
 and Olo's own language unless you choose others. “Stop” and “no” count in all
 of them. Mike's window is in the language Olo is in, and what Mike says itself
-in the one you last spoke. Nobody who grew up with them has checked the eight
+in the one you last spoke; a yes or a no alone doesn't change that. Nobody who grew up with them has checked the eight
 newer languages or the Dutch texts yet: a wrong or odd word is a line to mend
 in [data/speech](data/speech) (what you say),
 [data/replies.txt](data/replies.txt) (what Mike says) or

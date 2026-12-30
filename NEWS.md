@@ -19,7 +19,8 @@
   das unter einem anderen Namen”, “ファイルを保存して”. So do yes, no, stop, undo and
   the other words that steer Mike.
 - Mike's window, its settings and what it says itself are in Olo's
-  language or in the one you speak.
+  language or in the one you speak. A yes or a no alone doesn't change the
+  language it answers in.
 - Choose your languages in Mike Settings ▸ Listening. Olo's own is on by
   itself.
 - Mike speaks German, French, Spanish, Italian and Portuguese once you have

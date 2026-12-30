@@ -1933,9 +1933,10 @@ impl Out {
 
     /// The person spoke `said`: what Mike says next is in that language,
     /// unless its own words are plainly in another. (The speech model
-    /// names no language, so it is told from the words.)
+    /// names no language, so it is told from the words.) A yes or a no alone
+    /// leaves it as it was.
     fn heard(&self, said: &str) {
-        if let Some(l) = mike::tongue::language_of(said) {
+        if let Some(l) = mike::tongue::goes_on_in(said) {
             *self.lang.lock().unwrap() = Some((l, mike::retell::code(l, said)));
         }
     }

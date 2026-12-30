@@ -170,6 +170,20 @@ pub fn language_of(text: &str) -> Option<&'static str> {
     (counts[0].1 > counts[1].1).then_some(counts[0].0)
 }
 
+/// The language the person goes on in after saying `said`. None leaves it as
+/// it was: when it can't be told, and for a yes or a no alone, since the
+/// speech model may write “Nee” as “No” and “Ja” as “Yeah”.
+pub fn goes_on_in(said: &str) -> Option<&'static str> {
+    let language = language_of(said)?;
+    // (Their script tells these, however short.)
+    if matches!(language, "zh" | "ja" | "ko") {
+        return Some(language);
+    }
+    let words = said.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty() && !w.eq_ignore_ascii_case("mike")).count();
+    let alone = words == 1 && matches!(crate::control::control(said), Some(Control::Yes | Control::No));
+    (!alone).then_some(language)
+}
+
 const NL: &[&str] = &[
     "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij", "nog", "wat", "hoe", "dit",
     "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar", "wanneer", "graag", "dank", "ja", "nee",
@@ -938,6 +952,18 @@ mod tests {
             ("42", None),
         ] {
             assert_eq!(language_of(text), code, "{text}");
+        }
+    }
+
+    /// “Nee” that was heard as “No” doesn't turn Mike's Dutch into English;
+    /// more words than that do.
+    #[test]
+    fn a_yes_or_a_no_alone_changes_no_language() {
+        for said in ["No.", "Yes.", "Yeah.", "Nee.", "Ja!", "Mike, no.", "Nein.", "Oui.", "Sí."] {
+            assert_eq!(goes_on_in(said), None, "{said}");
+        }
+        for (said, code) in [("No, the other one.", "en"), ("Nee, die andere.", "nl"), ("Zoek het rapport.", "nl"), ("はい", "ja")] {
+            assert_eq!(goes_on_in(said), Some(code), "{said}");
         }
     }
 }
