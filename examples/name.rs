@@ -1,4 +1,4 @@
-//! Is Hark's name written down right? For docs/MEASURED.md, “The name,
+//! Is Mike's name written down right? For docs/MEASURED.md, “The name,
 //! early” and “The name, alone”.
 //!
 //!     name early FILE…    each recording cut 0.8, 1.0, 1.2 and 1.5 s after
@@ -7,13 +7,13 @@
 //!                         round its speech
 //!
 //! A * marks what counts as the name. The files are called LABEL-VOICE.wav,
-//! and the counts at the end are by LABEL. `HARK_NAME` is the name, “Hark”
+//! and the counts at the end are by LABEL. `MIKE_NAME` is the name, “Mike”
 //! if it isn't set.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use hark::{ear::Ear, endpoint, open, sound};
+use mike::{ear::Ear, endpoint, open, sound};
 use transcribe_cpp::{Model, VadSessionOptions};
 
 const MS: usize = 16;
@@ -27,7 +27,7 @@ fn main() -> Result<(), String> {
     };
     let mut files: Vec<PathBuf> = args.map(PathBuf::from).collect();
     files.sort();
-    let name = std::env::var("HARK_NAME").unwrap_or_else(|_| "Hark".into());
+    let name = std::env::var("MIKE_NAME").unwrap_or_else(|_| "Mike".into());
     let mut ear = Ear::load(&Ear::find_model()?)?;
     let vad = Model::load(&endpoint::find(endpoint::VAD).ok_or("no Silero VAD")?).map_err(|e| e.to_string())?;
     let frame = vad.vad_info().map_err(|e| e.to_string())?.frame_samples as usize;

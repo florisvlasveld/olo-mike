@@ -1,11 +1,11 @@
-//! Hark's settings, in `settings.toml` in Hark's config folder
-//! (`HARK_CONFIG_HOME`, else `XDG_CONFIG_HOME`, else `~/.config`, then
-//! `hark/`). Every setting has a default, the file can change any of them,
-//! and the environment variables Hark read before there was a file
-//! (`HARK_MODEL` and the others named in [`Settings::slots`]) win over it.
+//! Mike's settings, in `settings.toml` in Mike's config folder
+//! (`MIKE_CONFIG_HOME`, else `XDG_CONFIG_HOME`, else `~/.config`, then
+//! `mike/`). Every setting has a default, the file can change any of them,
+//! and the environment variables Mike read before there was a file
+//! (`MIKE_MODEL` and the others named in [`Settings::slots`]) win over it.
 //!
 //! A mistake in the file is named by its line and its setting; that setting
-//! keeps its default and the rest of the file still counts. `hark settings`
+//! keeps its default and the rest of the file still counts. `mike settings`
 //! prints the settings in effect and where each came from, and never a
 //! secret: a token file is shown as its path, and a token written into the
 //! file as “[hidden]”.
@@ -26,12 +26,12 @@ use toml::de::{DeTable, DeValue, ValueDeserializer};
 
 use crate::cost::Prices;
 
-/// Hark's config folder: `HARK_CONFIG_HOME` (so `tools/run-tasks` can send
+/// Mike's config folder: `MIKE_CONFIG_HOME` (so `tools/run-tasks` can send
 /// the apps it starts elsewhere), else `XDG_CONFIG_HOME`, else `~/.config`,
-/// then `hark`.
+/// then `mike`.
 pub fn dir() -> PathBuf {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
-    var("HARK_CONFIG_HOME").or_else(|| var("XDG_CONFIG_HOME")).map(PathBuf::from).unwrap_or_else(|| home().join(".config")).join("hark")
+    var("MIKE_CONFIG_HOME").or_else(|| var("XDG_CONFIG_HOME")).map(PathBuf::from).unwrap_or_else(|| home().join(".config")).join("mike")
 }
 
 /// The settings file.
@@ -55,13 +55,13 @@ pub fn get() -> &'static Settings {
         }
         let s = Settings::load();
         for p in &s.problems {
-            eprintln!("hark: {p}");
+            eprintln!("mike: {p}");
         }
         s
     })
 }
 
-/// Everything Hark can be told, and where each value came from.
+/// Everything Mike can be told, and where each value came from.
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub listen: Listen,
@@ -70,7 +70,7 @@ pub struct Settings {
     pub act: Act,
     pub feedback: Feedback,
     /// The person's MCP servers, by the name in `[mcp.servers.NAME]`.
-    pub mcp: BTreeMap<String, hark_mcp::ServerConfig>,
+    pub mcp: BTreeMap<String, mike_mcp::ServerConfig>,
     pub web: Web,
     pub privacy: Privacy,
     pub budget: Budget,
@@ -87,28 +87,28 @@ pub struct Settings {
 
 #[derive(Debug, Clone)]
 pub struct Listen {
-    /// What begins a command: the key, Hark's name, or anything said. With
+    /// What begins a command: the key, Mike's name, or anything said. With
     /// the last two the microphone stays open.
     pub to: ListenTo,
-    /// The name Hark answers to.
+    /// The name Mike answers to.
     pub name: String,
     /// The shortcut that starts a command from anywhere, as Olo writes one
-    /// (`Alt+Space`, `F5`); empty for none. Hark's window takes it.
+    /// (`Alt+Space`, `F5`); empty for none. Mike's window takes it.
     pub key: String,
-    /// `enter`: Enter starts a command and Enter ends it. `auto`: Hark
+    /// `enter`: Enter starts a command and Enter ends it. `auto`: Mike
     /// hears when it has ended, the way `end` says.
     pub mode: ListenMode,
-    /// How a command ends by itself (`sava:0.5:1200`; `hark endpoint`
+    /// How a command ends by itself (`sava:0.5:1200`; `mike endpoint`
     /// compares the ways).
     pub end: String,
     /// The PipeWire source to record from; `default` is the system's.
     pub microphone: String,
-    /// The languages the person speaks to Hark. With one, speech to text is
+    /// The languages the person speaks to Mike. With one, speech to text is
     /// told it; with more, it tells them apart itself.
     pub languages: Vec<String>,
     /// Names and words to hear right, besides those on the screen.
     pub vocabulary: Vec<String>,
-    /// A speech model file; none: the first of Hark's and Carbon's found.
+    /// A speech model file; none: the first of Mike's and Carbon's found.
     pub speech_model: Option<PathBuf>,
     /// Threads for speech to text; 0: the fast cores.
     pub threads: u32,
@@ -124,7 +124,7 @@ pub struct Models {
     /// The worker: jobs of several steps.
     pub worker: String,
     pub worker_effort: Effort,
-    /// The Responses API asked when Hark has no way to reach Claude.
+    /// The Responses API asked when Mike has no way to reach Claude.
     pub responses_url: String,
 }
 
@@ -140,14 +140,14 @@ pub struct Limits {
 
 #[derive(Debug, Clone)]
 pub struct Act {
-    /// Where Hark acts: its Agent Screen, or the person's window taken
+    /// Where Mike acts: its Agent Screen, or the person's window taken
     /// there and given back.
     pub on: ActOn,
     /// The Agent Screen's name.
     pub screen: String,
-    /// Apps Hark never reads or acts in.
+    /// Apps Mike never reads or acts in.
     pub never_in: Vec<String>,
-    /// What Hark asks the person about before doing it.
+    /// What Mike asks the person about before doing it.
     pub ask_before: Vec<Guarded>,
 }
 
@@ -156,7 +156,7 @@ pub struct Feedback {
     pub overlay: Overlay,
     pub sounds: bool,
     pub speech: Speech,
-    /// The voices for English and Dutch; `default` is Hark's choice.
+    /// The voices for English and Dutch; `default` is Mike's choice.
     pub voice_en: String,
     pub voice_nl: String,
     /// 1 is the voice's own pace.
@@ -176,11 +176,11 @@ pub struct Privacy {
     pub keep_days: u32,
     /// Whether the journal keeps what tools were asked and answered.
     pub log_contents: bool,
-    /// Whether Hark keeps each recording.
+    /// Whether Mike keeps each recording.
     pub keep_audio: bool,
 }
 
-/// Dollars Hark may spend on models: a day, a month (both local time) and
+/// Dollars Mike may spend on models: a day, a month (both local time) and
 /// one job. 0 allows nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Budget {
@@ -257,7 +257,7 @@ impl Default for Settings {
         Settings {
             listen: Listen {
                 to: ListenTo::Key,
-                name: "Hark".into(),
+                name: "Mike".into(),
                 key: "Alt+Space".into(),
                 mode: ListenMode::Enter,
                 end: "sava:0.5:1200".into(),
@@ -276,7 +276,7 @@ impl Default for Settings {
                 responses_url: "http://127.0.0.1:17891/codex".into(),
             },
             limits: Limits { command_steps: 20, job_calls: 60, job_minutes: 10 },
-            act: Act { on: ActOn::AgentScreen, screen: "hark".into(), never_in: vec!["Passwords".into()], ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
+            act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
             feedback: Feedback { overlay: Overlay::Full, sounds: true, speech: Speech::Answers, voice_en: "default".into(), voice_nl: "default".into(), speech_rate: 1.0 },
             mcp: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
@@ -290,7 +290,7 @@ impl Default for Settings {
     }
 }
 
-/// One setting, as the file, the environment and `hark settings` see it.
+/// One setting, as the file, the environment and `mike settings` see it.
 enum Slot<'a> {
     Text(&'a mut String, fn(&str) -> Result<(), String>),
     Path(&'a mut Option<PathBuf>),
@@ -531,14 +531,14 @@ fn not_empty(s: &str) -> Result<(), String> {
     if s.trim().is_empty() { Err("it can't be empty".into()) } else { Ok(()) }
 }
 
-/// A name to answer to: a word or a few, that isn't already something Hark
+/// A name to answer to: a word or a few, that isn't already something Mike
 /// is told (“Stop”) or said before a name (“Hey”).
 fn spoken_name(s: &str) -> Result<(), String> {
     let letters = s.split_whitespace().all(|w| w.chars().all(char::is_alphanumeric));
     if s.trim().is_empty() || !letters || s.split_whitespace().count() > 3 {
         Err(format!("“{s}” isn't a name of one to three words"))
     } else if crate::control::control(s).is_some() || crate::open::called(s, s).is_none() {
-        Err(format!("“{s}” already means something to Hark"))
+        Err(format!("“{s}” already means something to Mike"))
     } else {
         Ok(())
     }
@@ -639,7 +639,7 @@ impl Settings {
         };
         let mut s = Settings::read(text.as_deref(), &file, &|k| std::env::var(k).ok());
         if let Some(message) = problem {
-            s.problems.insert(0, Problem { line: None, var: None, setting: file.display().to_string(), message: format!("{message}; Hark goes on without the file") });
+            s.problems.insert(0, Problem { line: None, var: None, setting: file.display().to_string(), message: format!("{message}; Mike goes on without the file") });
         }
         s
     }
@@ -751,21 +751,21 @@ impl Settings {
             ("listen.mode", None, Slot::One(&mut l.mode)),
             ("listen.end", None, Slot::Text(&mut l.end, end_way)),
             ("listen.microphone", None, Slot::Text(&mut l.microphone, not_empty)),
-            ("listen.languages", Some("HARK_LANGUAGE"), Slot::Words(&mut l.languages, language)),
+            ("listen.languages", Some("MIKE_LANGUAGE"), Slot::Words(&mut l.languages, language)),
             ("listen.vocabulary", None, Slot::Words(&mut l.vocabulary, any)),
-            ("listen.speech_model", Some("HARK_STT_MODEL"), Slot::Path(&mut l.speech_model)),
-            ("listen.threads", Some("HARK_THREADS"), Slot::Count(&mut l.threads, 0, 64)),
-            ("models.operator", Some("HARK_MODEL"), Slot::Text(&mut m.operator, model)),
-            ("models.operator_effort", Some("HARK_EFFORT"), Slot::One(&mut m.operator_effort)),
-            ("models.operator_thinking", Some("HARK_THINKING"), Slot::Flag(&mut m.operator_thinking)),
-            ("models.worker", Some("HARK_WORKER"), Slot::Text(&mut m.worker, model)),
-            ("models.worker_effort", Some("HARK_WORKER_EFFORT"), Slot::One(&mut m.worker_effort)),
-            ("models.responses_url", Some("HARK_MODEL_BASE"), Slot::Text(&mut m.responses_url, url)),
-            ("limits.command_steps", Some("HARK_MAX_STEPS"), Slot::Count(&mut n.command_steps, 1, 200)),
+            ("listen.speech_model", Some("MIKE_STT_MODEL"), Slot::Path(&mut l.speech_model)),
+            ("listen.threads", Some("MIKE_THREADS"), Slot::Count(&mut l.threads, 0, 64)),
+            ("models.operator", Some("MIKE_MODEL"), Slot::Text(&mut m.operator, model)),
+            ("models.operator_effort", Some("MIKE_EFFORT"), Slot::One(&mut m.operator_effort)),
+            ("models.operator_thinking", Some("MIKE_THINKING"), Slot::Flag(&mut m.operator_thinking)),
+            ("models.worker", Some("MIKE_WORKER"), Slot::Text(&mut m.worker, model)),
+            ("models.worker_effort", Some("MIKE_WORKER_EFFORT"), Slot::One(&mut m.worker_effort)),
+            ("models.responses_url", Some("MIKE_MODEL_BASE"), Slot::Text(&mut m.responses_url, url)),
+            ("limits.command_steps", Some("MIKE_MAX_STEPS"), Slot::Count(&mut n.command_steps, 1, 200)),
             ("limits.job_calls", None, Slot::Count(&mut n.job_calls, 1, 1000)),
             ("limits.job_minutes", None, Slot::Count(&mut n.job_minutes, 1, 24 * 60)),
             ("act.on", None, Slot::One(&mut a.on)),
-            ("act.screen", Some("HARK_SCREEN"), Slot::Text(&mut a.screen, not_empty)),
+            ("act.screen", Some("MIKE_SCREEN"), Slot::Text(&mut a.screen, not_empty)),
             ("act.never_in", None, Slot::Words(&mut a.never_in, not_empty)),
             ("act.ask_before", None, Slot::Many(&mut a.ask_before)),
             ("feedback.overlay", None, Slot::One(&mut f.overlay)),
@@ -887,12 +887,12 @@ impl Settings {
         }
     }
 
-    /// The MCP servers, as `hark_mcp::Mcp::connect` takes them.
-    pub fn mcp_servers(&self) -> Vec<(String, hark_mcp::ServerConfig)> {
+    /// The MCP servers, as `mike_mcp::Mcp::connect` takes them.
+    pub fn mcp_servers(&self) -> Vec<(String, mike_mcp::ServerConfig)> {
         self.mcp.iter().map(|(name, config)| (name.clone(), config.clone())).collect()
     }
 
-    /// `[mcp.servers.NAME]`, each read as hark-mcp's `ServerConfig`. A
+    /// `[mcp.servers.NAME]`, each read as mike-mcp's `ServerConfig`. A
     /// server with a mistake in its table is left out, so a misspelled
     /// `refuse` can't let a tool run without asking.
     fn read_mcp(&mut self, v: &Spanned<DeValue>, lines: &Lines, whole: &dyn Fn(std::ops::Range<usize>) -> bool) {
@@ -916,7 +916,7 @@ impl Settings {
                     self.problem(line, setting, "a server is a table: [mcp.servers.NAME], then url or command");
                     continue;
                 };
-                let config = match hark_mcp::ServerConfig::deserialize(ValueDeserializer::from(server.clone())) {
+                let config = match mike_mcp::ServerConfig::deserialize(ValueDeserializer::from(server.clone())) {
                     Ok(c) => c,
                     Err(e) => {
                         let at = e.span().map_or(line, |s| lines.of(s.start));
@@ -924,12 +924,12 @@ impl Settings {
                             Some((field, expected)) => (format!("{setting}.{field}"), format!("no such setting{}", suggest(&field, expected.into_iter()))),
                             None => (if at == line { setting } else { lines.setting(at) }, e.message().replace('\n', "; ")),
                         };
-                        self.problem(at, key, format!("{message}, so Hark leaves the server out"));
+                        self.problem(at, key, format!("{message}, so Mike leaves the server out"));
                         continue;
                     }
                 };
                 if config.url.is_some() == config.command.is_some() {
-                    self.problem(line, setting, "a server needs a url (streamable HTTP) or a command (stdio), and not both, so Hark leaves it out");
+                    self.problem(line, setting, "a server needs a url (streamable HTTP) or a command (stdio), and not both, so Mike leaves it out");
                     continue;
                 }
                 for (k, v) in table {
@@ -941,7 +941,7 @@ impl Settings {
         }
     }
 
-    /// `[prices]`: `web_search`, and a table for each model. A model Hark
+    /// `[prices]`: `web_search`, and a table for each model. A model Mike
     /// knows can change any of its prices; a new one needs all four.
     fn read_prices(&mut self, v: &Spanned<DeValue>, lines: &Lines, whole: &dyn Fn(std::ops::Range<usize>) -> bool) {
         let Some(prices) = v.get_ref().as_table() else {
@@ -1001,7 +1001,7 @@ impl Settings {
             if known.is_none() && given.len() < 4 {
                 let missing: Vec<&str> = ["input", "output", "cache_read", "cache_write"].into_iter().filter(|f| !given.iter().any(|(g, _)| g == f)).collect();
                 let dearest = self.prices.of(key).0.to_owned();
-                self.problem(line, setting, format!("a model Hark has no price for needs all four prices; without {}, it is counted at {dearest}'s", and_list(&missing)));
+                self.problem(line, setting, format!("a model Mike has no price for needs all four prices; without {}, it is counted at {dearest}'s", and_list(&missing)));
                 continue;
             }
             self.prices.models.insert(key.to_owned(), price);
@@ -1016,7 +1016,7 @@ impl Settings {
     pub fn show(&self, env: &dyn Fn(&str) -> Option<String>) -> String {
         let mut out = String::new();
         let there = if self.file.is_file() { "" } else { ", which isn't there yet" };
-        let _ = writeln!(out, "# Hark's settings in effect: the defaults, then {}{there}, then\n# the environment. Each says where it came from.", self.file.display());
+        let _ = writeln!(out, "# Mike's settings in effect: the defaults, then {}{there}, then\n# the environment. Each says where it came from.", self.file.display());
         if !self.problems.is_empty() {
             let _ = writeln!(out, "#\n# Problems, each setting left as it was:");
             for p in &self.problems {
@@ -1052,7 +1052,7 @@ impl Settings {
         }
         for (name, config) in &self.mcp {
             let _ = writeln!(out, "\n[mcp.servers.{}]", key_text(name));
-            // As hark-mcp shows it: the values of `env` and an address's
+            // As mike-mcp shows it: the values of `env` and an address's
             // query hidden.
             let table = match toml::Value::try_from(config) {
                 Ok(toml::Value::Table(t)) => t,
@@ -1075,15 +1075,15 @@ impl Settings {
             out,
             "\n# Credentials, never shown:\n#   Claude: {}\n#   Responses API: {}",
             self.claude_credential(env),
-            match env("HARK_MODEL_KEY") {
-                Some(k) if !k.trim().is_empty() => "HARK_MODEL_KEY in the environment",
-                _ => "none of Hark's own (Olo's Token Manager adds one)",
+            match env("MIKE_MODEL_KEY") {
+                Some(k) if !k.trim().is_empty() => "MIKE_MODEL_KEY in the environment",
+                _ => "none of Mike's own (Olo's Token Manager adds one)",
             }
         );
         out
     }
 
-    /// Where Hark's way to reach Claude comes from, as `claude.rs` looks for
+    /// Where Mike's way to reach Claude comes from, as `claude.rs` looks for
     /// it: never the credential itself.
     fn claude_credential(&self, env: &dyn Fn(&str) -> Option<String>) -> String {
         if let Some(k) = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].into_iter().find(|k| env(k).is_some_and(|v| !v.is_empty())) {
@@ -1098,9 +1098,9 @@ impl Settings {
     }
 }
 
-/// A value of an MCP server's table as `hark settings` shows it: secrets,
+/// A value of an MCP server's table as `mike settings` shows it: secrets,
 /// by their name or their look, hidden, as are the values of `env` and an
-/// address's query, as hark-mcp hides them.
+/// address's query, as mike-mcp hides them.
 fn shown(key: &str, v: &toml::Value) -> String {
     match v {
         toml::Value::String(s) if secret_name(key) || key == "env" || hide(s, &[]) != s.as_str() => quote(HIDDEN),
@@ -1123,7 +1123,7 @@ fn shown(key: &str, v: &toml::Value) -> String {
     }
 }
 
-/// What a hidden secret is written as, as hark-mcp writes it.
+/// What a hidden secret is written as, as mike-mcp writes it.
 pub const HIDDEN: &str = "[hidden]";
 
 /// Whether a setting's name says it holds a secret. A file's name, a path
@@ -1136,11 +1136,11 @@ pub fn secret_name(name: &str) -> bool {
     ["token", "key", "secret", "password", "passwd", "auth", "bearer", "cookie", "credential"].iter().any(|w| n.contains(w))
 }
 
-/// How keys and tokens begin, for those Hark doesn't hold itself.
+/// How keys and tokens begin, for those Mike doesn't hold itself.
 const SECRET_STARTS: [&str; 17] = ["sk-", "sk_", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xoxb-", "xoxp-", "xapp-", "AKIA", "ASIA", "AIza", "ya29.", "eyJ", "hf_"];
 
 /// `text` with every key and token in it replaced by “[hidden]”: the
-/// secrets Hark holds ([`held_secrets`]), anything after `Bearer ` or
+/// secrets Mike holds ([`held_secrets`]), anything after `Bearer ` or
 /// `Basic `, a password in an address, and anything that begins as keys
 /// and tokens do (`sk-ant-…`, `ghp_…`, a JWT) and is long enough to be one.
 pub fn hide_secrets(text: &str) -> Cow<'_, str> {
@@ -1182,13 +1182,13 @@ pub fn hide<'a>(text: &'a str, held: &[String]) -> Cow<'a, str> {
     if changed { Cow::Owned(kept) } else { out }
 }
 
-/// The secrets Hark holds, read once: its keys in the environment, the
+/// The secrets Mike holds, read once: its keys in the environment, the
 /// Anthropic key file, the MCP servers' token files and the variables the
 /// settings give their programs.
 pub fn held_secrets() -> &'static [String] {
     static HELD: OnceLock<Vec<String>> = OnceLock::new();
     HELD.get_or_init(|| {
-        let mut held: Vec<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "HARK_MODEL_KEY"].iter().filter_map(|k| std::env::var(k).ok()).map(|v| v.trim().to_owned()).collect();
+        let mut held: Vec<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MIKE_MODEL_KEY"].iter().filter_map(|k| std::env::var(k).ok()).map(|v| v.trim().to_owned()).collect();
         let mut files = vec![dir().join("anthropic-key")];
         let servers = &get().mcp;
         files.extend(servers.values().filter_map(|c| path(&c.token_file.as_ref()?.to_string_lossy())));
@@ -1215,18 +1215,18 @@ mod tests {
         move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
     }
 
-    /// Hark waits for the key unless told otherwise, and a name it couldn't
+    /// Mike waits for the key unless told otherwise, and a name it couldn't
     /// tell from something else it is told isn't taken.
     #[test]
-    fn when_hark_listens() {
+    fn when_mike_listens() {
         let read = |text: &str| Settings::read(Some(text), Path::new("/x/settings.toml"), &env(&[]));
         let s = read("");
-        assert_eq!((s.listen.to, s.listen.name.as_str()), (ListenTo::Key, "Hark"));
+        assert_eq!((s.listen.to, s.listen.name.as_str()), (ListenTo::Key, "Mike"));
         let s = read("[listen]\nto = \"name\"\nname = \"Miss Robin\"\n");
         assert_eq!((s.listen.to, s.listen.name.as_str(), s.problems.len()), (ListenTo::Name, "Miss Robin", 0));
-        for wrong in ["", "Hey", "Stop", "Hark!", "one two three four"] {
+        for wrong in ["", "Hey", "Stop", "Mike!", "one two three four"] {
             let s = read(&format!("[listen]\nname = \"{wrong}\"\n"));
-            assert_eq!((s.listen.name.as_str(), s.problems.len()), ("Hark", 1), "{wrong}");
+            assert_eq!((s.listen.name.as_str(), s.problems.len()), ("Mike", 1), "{wrong}");
         }
         let s = read("[listen]\nto = \"everyone\"\n");
         assert_eq!((s.listen.to, s.problems.len()), (ListenTo::Key, 1));
@@ -1247,24 +1247,24 @@ mod tests {
             assert!(set(text, name, wrong).is_err(), "{name} {wrong}");
         }
         // A list over several lines is the person's to change.
-        assert!(set("[listen]\nvocabulary = [\n  \"Olo\",\n]\n", "listen.vocabulary", "Hark").is_err());
+        assert!(set("[listen]\nvocabulary = [\n  \"Olo\",\n]\n", "listen.vocabulary", "Mike").is_err());
     }
 
-    /// A person sets the model in the file and later runs Hark with
-    /// HARK_MODEL for one session: the variable wins, and `hark settings`
+    /// A person sets the model in the file and later runs Mike with
+    /// MIKE_MODEL for one session: the variable wins, and `mike settings`
     /// says so, while the file's other settings still count.
     #[test]
     fn an_environment_variable_beats_the_file() {
         let text = "[models]\noperator = \"claude-opus-5-6\"\noperator_effort = \"high\"\n";
-        let s = Settings::read(Some(text), Path::new("/x/settings.toml"), &env(&[("HARK_MODEL", "claude-sonnet-5-6"), ("HARK_MAX_STEPS", "lots")]));
+        let s = Settings::read(Some(text), Path::new("/x/settings.toml"), &env(&[("MIKE_MODEL", "claude-sonnet-5-6"), ("MIKE_MAX_STEPS", "lots")]));
         assert_eq!(s.models.operator, "claude-sonnet-5-6");
-        assert_eq!(s.source("models.operator"), Source::Env("HARK_MODEL"));
+        assert_eq!(s.source("models.operator"), Source::Env("MIKE_MODEL"));
         assert_eq!((s.models.operator_effort, s.source("models.operator_effort")), (Effort::High, Source::File(3)));
-        // A variable Hark can't read is named, and the setting stays.
+        // A variable Mike can't read is named, and the setting stays.
         assert_eq!(s.limits.command_steps, 20);
-        assert!(s.problems.iter().any(|p| p.var == Some("HARK_MAX_STEPS") && p.to_string().contains("“lots”")), "{:?}", s.problems);
+        assert!(s.problems.iter().any(|p| p.var == Some("MIKE_MAX_STEPS") && p.to_string().contains("“lots”")), "{:?}", s.problems);
         let shown = s.show(&env(&[]));
-        assert!(shown.lines().any(|l| l.starts_with("operator = \"claude-sonnet-5-6\"") && l.ends_with("# HARK_MODEL")), "{shown}");
+        assert!(shown.lines().any(|l| l.starts_with("operator = \"claude-sonnet-5-6\"") && l.ends_with("# MIKE_MODEL")), "{shown}");
     }
 
     /// A typo, a word where a number goes and a line TOML can't read: each
@@ -1313,16 +1313,16 @@ command = \"notes-mcp\"
         assert_eq!(s.mcp_servers().into_iter().map(|(name, _)| name).collect::<Vec<_>>(), ["notes"]);
     }
 
-    /// `hark settings` may be pasted into an issue or shown on a shared
+    /// `mike settings` may be pasted into an issue or shown on a shared
     /// screen: a token written into the file, a key in the environment and a
-    /// key that reaches any text Hark writes are hidden; a token file shows
+    /// key that reaches any text Mike writes are hidden; a token file shows
     /// as its path.
     #[test]
     fn a_secret_never_prints() {
         let text = "\
 [mcp.servers.vea]
 url = \"http://127.0.0.1:8787/mcp?key=vea-0123456789abcdef\"
-token_file = \"/home/someone/.config/hark/vea-token\"
+token_file = \"/home/someone/.config/mike/vea-token\"
 
 [mcp.servers.notes]
 command = \"notes-mcp\"
@@ -1333,14 +1333,14 @@ env = { NOTES_HOME = \"zzz-9876543210-zzz\" }
 url = \"https://example.com/mcp\"
 token = \"fab-SECRET-0123456789\"
 ";
-        let vars = env(&[("ANTHROPIC_API_KEY", "sk-ant-api03-ENV-0123456789abcdef"), ("HARK_MODEL_KEY", "codex-key-0123456789")]);
+        let vars = env(&[("ANTHROPIC_API_KEY", "sk-ant-api03-ENV-0123456789abcdef"), ("MIKE_MODEL_KEY", "codex-key-0123456789")]);
         let s = Settings::read(Some(text), Path::new("/x/settings.toml"), &vars);
         let shown = s.show(&vars);
         for secret in ["vea-0123456789abcdef", "notes-0123456789", "zzz-9876543210-zzz", "fab-SECRET-0123456789", "sk-ant-api03-ENV", "codex-key-0123456789"] {
             assert!(!shown.contains(secret), "{secret} printed:\n{shown}");
         }
-        assert!(shown.contains("token_file = \"/home/someone/.config/hark/vea-token\""), "{shown}");
-        assert!(shown.contains("ANTHROPIC_API_KEY in the environment") && shown.contains("HARK_MODEL_KEY in the environment"), "{shown}");
+        assert!(shown.contains("token_file = \"/home/someone/.config/mike/vea-token\""), "{shown}");
+        assert!(shown.contains("ANTHROPIC_API_KEY in the environment") && shown.contains("MIKE_MODEL_KEY in the environment"), "{shown}");
         assert!(shown.contains("[mcp.servers.notes]") && shown.contains("NOTES_HOME = \"[hidden]\""), "{shown}");
         // A token written into a server's table is named, with the setting
         // it belongs in, and its server is left out.

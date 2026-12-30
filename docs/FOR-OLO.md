@@ -1,6 +1,6 @@
 # For Olo's authors
 
-Drafts of what Hark's work could tell Olo's authors. Nothing here is
+Drafts of what the work on Mike (Hark until 30 December 2026) could tell Olo's authors. Nothing here is
 posted until Floris says so; each is written to be pasted as it is.
 
 ## A comment on #154, Voice Assist

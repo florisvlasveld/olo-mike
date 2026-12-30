@@ -1,4 +1,4 @@
-//! What Hark's model calls cost, and the budgets that stop them.
+//! What Mike's model calls cost, and the budgets that stop them.
 //!
 //! - [`Prices`]: dollars per million tokens for each model (Anthropic's
 //!   own, [`PRICES`], unless `[prices.MODEL]` in the settings says
@@ -7,7 +7,7 @@
 //!   well, from 80% the person is told, and at 100% the model path refuses
 //!   (a job stops) while the fast path goes on working.
 //! - [`Ledger`]: today's and this month's spending, from the journal.
-//! - [`command`]: `hark cost`, a table of the spending.
+//! - [`command`]: `mike cost`, a table of the spending.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -27,7 +27,7 @@ pub struct Price {
     pub input: f64,
     pub output: f64,
     pub cache_read: f64,
-    /// Writing to the 5-minute cache, the only one Hark uses.
+    /// Writing to the 5-minute cache, the only one Mike uses.
     pub cache_write: f64,
 }
 
@@ -189,8 +189,8 @@ impl fmt::Display for Check {
                 }
             }
             Check::Refuse(o) => match o.budget {
-                Which::Day => write!(f, "Today's budget of ${:.2} is spent, so Hark asks no model until tomorrow. What it matches by itself still works.", o.cap),
-                Which::Month => write!(f, "This month's budget of ${:.2} is spent, so Hark asks no model until next month. What it matches by itself still works.", o.cap),
+                Which::Day => write!(f, "Today's budget of ${:.2} is spent, so Mike asks no model until tomorrow. What it matches by itself still works.", o.cap),
+                Which::Month => write!(f, "This month's budget of ${:.2} is spent, so Mike asks no model until next month. What it matches by itself still works.", o.cap),
                 Which::Job => write!(f, "This job's budget of ${:.2} is spent, so it stops here.", o.cap),
             },
         }
@@ -264,7 +264,7 @@ struct Priced {
 }
 
 /// An entry's model calls, priced. A call keeps the cost it had when it
-/// was made; one recorded without a cost, and a line from before Hark kept
+/// was made; one recorded without a cost, and a line from before Mike kept
 /// each call (its run's model and tokens), is priced at `prices`.
 fn priced(e: &Entry, prices: &Prices) -> Vec<Priced> {
     if !e.calls.is_empty() {
@@ -327,7 +327,7 @@ fn long_date(at: u64) -> String {
     format!("{} {} {}", tm.tm_mday, MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_year + 1900)
 }
 
-/// What `hark cost` adds up.
+/// What `mike cost` adds up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
     Today,
@@ -336,7 +336,7 @@ pub enum Period {
     All,
 }
 
-/// How `hark cost` splits it.
+/// How `mike cost` splits it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
     Model,
@@ -344,7 +344,7 @@ pub enum By {
     Day,
 }
 
-/// `hark cost [today|week|month|all] [--by model|path|day]`: the spending
+/// `mike cost [today|week|month|all] [--by model|path|day]`: the spending
 /// in the person's journal, today and by model unless the words say.
 pub fn command(words: &[String], settings: &Settings) -> Result<String, String> {
     let (mut period, mut by) = (Period::Today, By::Model);
@@ -363,13 +363,13 @@ pub fn command(words: &[String], settings: &Settings) -> Result<String, String> 
                     other => return Err(format!("--by takes model, path or day, not {}", other.unwrap_or("nothing"))),
                 }
             }
-            other => return Err(format!("{other}? It's hark cost [today|week|month|all] [--by model|path|day]")),
+            other => return Err(format!("{other}? It's mike cost [today|week|month|all] [--by model|path|day]")),
         }
     }
     report(&crate::journal::path(), settings, period, by, crate::journal::now())
 }
 
-/// A row of `hark cost`'s table.
+/// A row of `mike cost`'s table.
 #[derive(Default)]
 struct Row {
     commands: u64,
@@ -466,7 +466,7 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
         By::Path => "path",
         By::Day => "day",
     };
-    let _ = writeln!(out, "Hark's spending {what}, by {split}\n");
+    let _ = writeln!(out, "Mike's spending {what}, by {split}\n");
     if all.commands == 0 {
         let _ = writeln!(out, "Nothing in the journal for this time.");
     } else {

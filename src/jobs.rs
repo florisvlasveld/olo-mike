@@ -1,5 +1,5 @@
 //! Jobs: work the operator hands to the worker ([`crate::worker`]), which
-//! runs in the background while Hark goes on listening. What a job tells
+//! runs in the background while Mike goes on listening. What a job tells
 //! the person comes out as [`Event`]s; what the person says to a job goes in
 //! as [`Input`]s. See docs/DESIGN.md, "Two layers".
 
@@ -49,7 +49,7 @@ pub struct Suggestion {
     pub place: Option<Place>,
 }
 
-/// What a job tells Hark, for the overlay, the voice and the journal.
+/// What a job tells Mike, for the overlay, the voice and the journal.
 #[derive(Debug, Clone)]
 pub enum Event {
     Started {
@@ -150,7 +150,7 @@ pub enum Input {
     Limits(crate::worker::Limits),
 }
 
-/// A job Hark knows of: its title, how to reach it, and what it waits for.
+/// A job Mike knows of: its title, how to reach it, and what it waits for.
 pub struct Handle {
     pub title: String,
     pub input: UnboundedSender<Input>,

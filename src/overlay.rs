@@ -1,14 +1,14 @@
-//! Hark's overlay: what Hark hears and does, shown at the top of the
+//! Mike's overlay: what Mike hears and does, shown at the top of the
 //! screen it acts on, and the person's clicks on its buttons
 //! (docs/DESIGN.md, "Telling the person" and "Overlay protocol").
 //!
-//! The overlay is `hark-overlay`, a program of its own built with Olo's
-//! kit (`overlay/`, `tools/build-overlay`). [`Overlay::start`] runs it on
+//! The overlay is `mike-overlay`, a program of its own built with Olo's
+//! kit (`overlay/`, `tools/build`). [`Overlay::start`] runs it on
 //! the screen (`olo-screen run`) unless one already listens there, and
-//! talks to it over `$XDG_RUNTIME_DIR/hark/overlay-SCREEN.sock`. All of
+//! talks to it over `$XDG_RUNTIME_DIR/mike/overlay-SCREEN.sock`. All of
 //! that happens on a thread of the overlay's own: [`Overlay::send`] only
 //! queues a line, so an overlay that is slow, missing or gone never holds
-//! Hark up, and Hark goes on without one.
+//! Mike up, and Mike goes on without one.
 //!
 //! The protocol is the overlay's own file (`overlay/src/protocol.rs`),
 //! included here, so both ends read and write the same lines.
@@ -16,7 +16,7 @@
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
+    os::{fd::AsRawFd as _, unix::net::UnixStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, Mutex, mpsc},
@@ -31,7 +31,7 @@ mod protocol;
 pub use protocol::{Answer, Budget, Event, Job, JobState, Microphone, Rect, Source, Suggestion, socket_path};
 use protocol::{Ask, Line, Standing, State};
 
-/// What Hark tells the overlay. Each replaces what it names on the
+/// What Mike tells the overlay. Each replaces what it names on the
 /// overlay; the rest stays as it is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Update {
@@ -41,11 +41,11 @@ pub enum Update {
     Listening {
         words: String,
     },
-    /// The words heard, while Hark decides what they mean.
+    /// The words heard, while Mike decides what they mean.
     Deciding {
         words: String,
     },
-    /// What Hark does now (“Click Send in Mailroom”).
+    /// What Mike does now (“Click Send in Mailroom”).
     Acting {
         doing: String,
     },
@@ -80,7 +80,7 @@ pub enum Update {
         yes_or_no: bool,
     },
     AskGone,
-    /// Where Hark is about to click or type, in the screen's points: an
+    /// Where Mike is about to click or type, in the screen's points: an
     /// outline round it for about 600 ms.
     Highlight(Rect),
     /// Today's spending against the day's budget (at 80% and more).
@@ -133,9 +133,9 @@ const RESTART: Duration = Duration::from_secs(60);
 
 type Listeners = Arc<Mutex<Vec<mpsc::Sender<Event>>>>;
 
-/// Hark's end of the overlay. Cloned handles share one connection. When
+/// Mike's end of the overlay. Cloned handles share one connection. When
 /// the last handle goes, the connection ends, and the overlay takes away
-/// this Hark's jobs, suggestions, question and status line; what fades by
+/// this Mike's jobs, suggestions, question and status line; what fades by
 /// itself (a done line, an answer, the budget's warning) fades as it would.
 #[derive(Clone)]
 pub struct Overlay {
@@ -145,10 +145,10 @@ pub struct Overlay {
 
 impl Overlay {
     /// The overlay on screen `screen` (an Agent Screen's name): connects to
-    /// the one listening there, or runs `hark-overlay` on it first. Returns
+    /// the one listening there, or runs `mike-overlay` on it first. Returns
     /// at once; starting goes on in the background. The program is
-    /// `$HARK_OVERLAY`, else `hark-overlay` beside Hark's own program
-    /// (where `tools/build-overlay` puts it), else on the `PATH`.
+    /// `$MIKE_OVERLAY`, else `mike-overlay` beside Mike's own program
+    /// (where `tools/build` puts it), else on the `PATH`.
     pub fn start(screen: &str) -> Overlay {
         Overlay::run(socket_path(screen), Some(screen.to_owned()))
     }
@@ -169,9 +169,9 @@ impl Overlay {
         let (lines, waiting) = mpsc::channel();
         let listeners = Listeners::default();
         let heard = listeners.clone();
-        let spawned = thread::Builder::new().name("hark-overlay".into()).spawn(move || Link { path, screen, heard, stream: None, next_try: Instant::now(), started_at: None }.serve(waiting));
+        let spawned = thread::Builder::new().name("mike-overlay".into()).spawn(move || Link { path, screen, heard, stream: None, next_try: Instant::now(), started_at: None }.serve(waiting));
         if let Err(e) = spawned {
-            eprintln!("hark: no overlay ({e})");
+            eprintln!("mike: no overlay ({e})");
         }
         Overlay { lines, listeners }
     }
@@ -204,11 +204,11 @@ struct Link {
 }
 
 impl Link {
-    /// Sends Hark's lines as they come, connecting when it can, until
+    /// Sends Mike's lines as they come, connecting when it can, until
     /// every `Overlay` handle has gone.
     fn serve(mut self, lines: mpsc::Receiver<String>) {
         let mut waiting: VecDeque<String> = VecDeque::new();
-        // (Up before Hark has anything to say.)
+        // (Up before Mike has anything to say.)
         self.reach();
         while let Ok(line) = lines.recv() {
             waiting.push_back(line);
@@ -231,7 +231,7 @@ impl Link {
                 waiting.pop_front();
             }
         }
-        // (Hark is done with it: the overlay takes away what this Hark
+        // (Mike is done with it: the overlay takes away what this Mike
         // showed that waits for it.)
         self.hang_up();
     }
@@ -249,8 +249,15 @@ impl Link {
     fn reach(&mut self) {
         self.next_try = Instant::now() + RECONNECT;
         if let Ok(stream) = UnixStream::connect(&self.path) {
-            self.connected(stream);
-            return;
+            // (One that Mike started stays when Mike ends, so it can be
+            // of the version before an update.)
+            let old = self.screen.as_ref().and_then(|_| listener(&stream)).filter(|pid| other_program(*pid));
+            let Some(old) = old else {
+                self.connected(stream);
+                return;
+            };
+            drop(stream);
+            end(old, &self.path);
         }
         let Some(screen) = self.screen.clone() else { return };
         if self.started_at.is_some_and(|at| at.elapsed() < RESTART) {
@@ -258,7 +265,7 @@ impl Link {
         }
         self.started_at = Some(Instant::now());
         if let Err(e) = start(&screen, &self.path) {
-            eprintln!("hark: going on without the overlay on {screen}: {e}");
+            eprintln!("mike: going on without the overlay on {screen}: {e}");
             return;
         }
         let deadline = Instant::now() + LISTENING;
@@ -269,7 +276,7 @@ impl Link {
             }
             thread::sleep(Duration::from_millis(50));
         }
-        eprintln!("hark: the overlay on {screen} didn't listen on {}", self.path.display());
+        eprintln!("mike: the overlay on {screen} didn't listen on {}", self.path.display());
     }
 
     /// Takes the overlay's clicks from `stream`, on a thread of their own.
@@ -279,7 +286,7 @@ impl Link {
         let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
         if let Ok(from) = stream.try_clone() {
             let heard = self.heard.clone();
-            let _ = thread::Builder::new().name("hark-overlay-clicks".into()).spawn(move || {
+            let _ = thread::Builder::new().name("mike-overlay-clicks".into()).spawn(move || {
                 for line in BufReader::new(from).lines() {
                     let Ok(line) = line else { break };
                     let Ok(event) = serde_json::from_str::<Event>(&line) else { continue };
@@ -293,9 +300,35 @@ impl Link {
     }
 }
 
-/// Runs `hark-overlay` on `screen`, listening at `path`.
+/// The process that listens at the other end of `stream`.
+fn listener(stream: &UnixStream) -> Option<libc::pid_t> {
+    let mut who = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `who` and `size` are ours, and as large as is said.
+    let got = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut who).cast(), &raw mut size) };
+    (got == 0 && who.pid > 0).then_some(who.pid)
+}
+
+/// Whether process `pid` runs another file than the overlay Mike would
+/// start: an older one that was replaced, or one from elsewhere.
+fn other_program(pid: libc::pid_t) -> bool {
+    let (Ok(runs), Some(program)) = (std::fs::read_link(format!("/proc/{pid}/exe")), program()) else { return false };
+    std::fs::canonicalize(program).is_ok_and(|program| program != runs)
+}
+
+/// Ends the overlay `pid`, and waits until nothing listens at `path`.
+fn end(pid: libc::pid_t, path: &Path) {
+    // SAFETY: a signal to a process of the person's own.
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+    let deadline = Instant::now() + LISTENING;
+    while Instant::now() < deadline && UnixStream::connect(path).is_ok() {
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Runs `mike-overlay` on `screen`, listening at `path`.
 fn start(screen: &str, path: &Path) -> Result<(), String> {
-    let program = program().ok_or("no hark-overlay program (tools/build-overlay builds it)")?;
+    let program = program().ok_or("no mike-overlay program (tools/build builds it)")?;
     let mut run = Command::new("olo-screen")
         .args(["run", screen, "--quick", "--"])
         .arg(&program)
@@ -328,17 +361,17 @@ fn start(screen: &str, path: &Path) -> Result<(), String> {
     }
 }
 
-/// Where `hark-overlay` is, as a whole path (`olo-screen run` starts it
-/// in the screen's session, not in Hark's folder).
+/// Where `mike-overlay` is, as a whole path (`olo-screen run` starts it
+/// in the screen's session, not in Mike's folder).
 fn program() -> Option<PathBuf> {
-    if let Some(named) = std::env::var_os("HARK_OVERLAY") {
+    if let Some(named) = std::env::var_os("MIKE_OVERLAY") {
         return std::path::absolute(named).ok();
     }
-    let beside = std::env::current_exe().ok()?.with_file_name("hark-overlay");
+    let beside = std::env::current_exe().ok()?.with_file_name("mike-overlay");
     if beside.is_file() {
         return Some(beside);
     }
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join("hark-overlay")).find(|p| p.is_file())
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join("mike-overlay")).find(|p| p.is_file())
 }
 
 #[cfg(test)]
@@ -352,7 +385,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            let dir = PathBuf::from("/var/tmp").join(format!("hark-test-{}-overlay-{name}", std::process::id()));
+            let dir = PathBuf::from("/var/tmp").join(format!("mike-test-{}-overlay-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -365,7 +398,7 @@ mod tests {
         }
     }
 
-    /// Hark's updates are the lines docs/DESIGN.md gives, which the overlay
+    /// Mike's updates are the lines docs/DESIGN.md gives, which the overlay
     /// reads: a field named differently would leave the overlay blank.
     #[test]
     fn updates_are_the_designs_lines() {
@@ -410,11 +443,11 @@ mod tests {
         }
     }
 
-    /// An overlay listening: Hark's lines reach it in order, its clicks
-    /// come back to every listener, and the connection ends when Hark lets
+    /// An overlay listening: Mike's lines reach it in order, its clicks
+    /// come back to every listener, and the connection ends when Mike lets
     /// the overlay go (else what it showed would wait there for ever).
     #[test]
-    fn the_overlay_gets_harks_lines_and_its_clicks_come_back() {
+    fn the_overlay_gets_mikes_lines_and_its_clicks_come_back() {
         let scratch = Scratch::new("clicks");
         let path = scratch.0.join("overlay.sock");
         let listener = UnixListener::bind(&path).unwrap();
@@ -441,16 +474,16 @@ mod tests {
         assert_eq!(read.read_line(&mut rest).unwrap(), 0);
     }
 
-    /// Hark runs the overlay on an Agent Screen and it listens there. Needs
-    /// a screen of your own and the overlay built (tools/build-overlay):
-    /// `HARK_OVERLAY=target/release/hark-overlay HARK_TEST_SCREEN=NAME
+    /// Mike runs the overlay on an Agent Screen and it listens there. Needs
+    /// a screen of your own and the overlay built (tools/build):
+    /// `MIKE_OVERLAY=target/release/mike-overlay MIKE_TEST_SCREEN=NAME
     /// cargo test --release --lib overlay -- --ignored`.
     #[test]
-    #[ignore = "needs an Agent Screen of your own, named in HARK_TEST_SCREEN"]
+    #[ignore = "needs an Agent Screen of your own, named in MIKE_TEST_SCREEN"]
     fn starts_the_overlay_on_an_agent_screen() {
-        let screen = std::env::var("HARK_TEST_SCREEN").expect("HARK_TEST_SCREEN names an Agent Screen of your own");
+        let screen = std::env::var("MIKE_TEST_SCREEN").expect("MIKE_TEST_SCREEN names an Agent Screen of your own");
         let overlay = Overlay::start(&screen);
-        overlay.send(Update::Done { said: "Hark’s overlay is here".into() });
+        overlay.send(Update::Done { said: "Mike’s overlay is here".into() });
         let deadline = Instant::now() + Duration::from_secs(15);
         while UnixStream::connect(socket_path(&screen)).is_err() {
             assert!(Instant::now() < deadline, "no overlay listens on {screen}");
@@ -460,7 +493,7 @@ mod tests {
 
     /// With no overlay there, sending costs nothing and waits for nothing.
     #[test]
-    fn without_an_overlay_hark_goes_on() {
+    fn without_an_overlay_mike_goes_on() {
         let scratch = Scratch::new("none");
         let overlay = Overlay::connect(scratch.0.join("nobody.sock"));
         let events = overlay.events();

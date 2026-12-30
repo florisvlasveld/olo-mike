@@ -1,14 +1,14 @@
-# Hark on web pages, GTK and Qt
+# Mike on web pages, GTK and Qt
 
-Hark was tried on Olo's Chrome and on GTK and Qt apps on 29 December 2026,
-on an Agent Screen of its own (`hark-web`, 1440 × 900 at 1×), on the
+Mike was tried on Olo's Chrome and on GTK and Qt apps on 29 December 2026,
+on an Agent Screen of its own (`mike-web`, 1440 × 900 at 1×), on the
 MacBook Pro (M1 Pro) under Fedora Asahi. The first run, from 19:47 to
 20:10, used the build of commit b4c7f6f. The second, from 20:45 to 21:05,
-used the changes described below. Every `hark say` ran with `--fast-only
+used the changes described below. Every `mike say` ran with `--fast-only
 --dry-run` and `XDG_STATE_HOME` in a scratch folder, so no model was
-asked, Hark did nothing on the screen, and the person's journal got none
+asked, Mike did nothing on the screen, and the person's journal got none
 of these commands. Choices that looked right were then done with
-`olo-screen` itself, with the arguments Hark gives it.
+`olo-screen` itself, with the arguments Mike gives it.
 
 Pages, in the screen's own Chrome (`olo-chrome`): Wikipedia's BeOS article
 (at the top, scrolled down, and with its Languages dialog open),
@@ -20,12 +20,12 @@ drafts, and file managers because they show the person's home.
 
 ## The screens
 
-Measured in the first run, when `hark screen` read the focused window's
+Measured in the first run, when `mike screen` read the focused window's
 `tree --json --visible-only` and its `menus` side by side. “Cut” counts the
 widget lines past the limit of 150. Tree times are the middle of 7 runs of
-`olo-screen tree hark-web --window N --json --visible-only`.
+`olo-screen tree mike-web --window N --json --visible-only`.
 
-| Page or app | Toolkit | Screen text (characters) | About tokens | Widgets | Cut | `hark screen` read | Tree read |
+| Page or app | Toolkit | Screen text (characters) | About tokens | Widgets | Cut | `mike screen` read | Tree read |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Wikipedia, BeOS, top | Chrome | 3,931 | 982 | 107 | 0 | 53 ms | 32 ms (64 right after loading) |
 | the same, Languages dialog open | Chrome | 5,622 | 1,405 | 207 | 54 | 46 to 115 ms | |
@@ -49,7 +49,7 @@ widget lines past the limit of 150. Tree times are the middle of 7 runs of
   So the model has no menu command to invoke on the web or in GTK and Qt
   apps.
 - Reading takes 8 to 190 ms on the web and 25 to 235 ms over AT-SPI,
-  against 2 ms for Olo's own apps. In `hark hear` the read runs beside
+  against 2 ms for Olo's own apps. In `mike hear` the read runs beside
   speech to text (50 to 90 ms), so on these programs the read is usually
   the longer of the two.
 - Acting is slower too. With `OLO_SCREEN_QUICK=1` a click by name took 255
@@ -59,7 +59,7 @@ widget lines past the limit of 150. Tree times are the middle of 7 runs of
   to 0.55 s on these programs (added up from the parts, not timed whole),
   against 0.1 to 0.35 s measured on Olo's apps.
 
-In the second run Hark reads the focused window's whole tree (4 below),
+In the second run Mike reads the focused window's whole tree (4 below),
 which takes about as long: on Wikipedia, 244 KB in 30 to 80 ms (middle 40)
 against 28 KB in 30 to 50 ms (middle 40) with `--visible-only`. Where the
 screen text went wrong, it now reads:
@@ -108,7 +108,7 @@ state. Verdicts:
   Source tab left Info selected.
 - The four misses: in KWrite, “Click the text field.” (a field named after
   its document, said by its kind alone), and “Select all.” and “Quit.”
-  (Qt apps give `menus` nothing, and Hark has keys for Chrome only); in
+  (Qt apps give `menus` nothing, and Mike has keys for Chrome only); in
   the GTK 3 demo, “Source tab.” (a tab's name and kind without a verb).
 - Left to the model: two links of the name in view (“Click Be Inc.”,
   “Nederlands”, “Open BeBox”: Chrome's links carry no address, so nothing
@@ -121,7 +121,7 @@ state. Verdicts:
   two Español links showed and “Click Español.” was left to the model; on
   the first run's saved screen it clicks the one link (test
   `web_dialog_and_tabs`). Hacker News showed one “4 hours ago”, which
-  Hark clicked, and “Click 5 hours ago.”, with five in view, was left.
+  Mike clicked, and “Click 5 hours ago.”, with five in view, was left.
   KWrite's Undo was on, and “Undo.” clicked it.
 - New in the second run: with KWrite's File menu reaching below its window
   (a document open, a menu 589 points tall in a window 480 tall), Close
@@ -129,7 +129,7 @@ state. Verdicts:
   `olo-screen` refuses to click them (Olo, below). On the welcome page the
   menu fits and “Quit.” works.
 
-## What changed in Hark
+## What changed in Mike
 
 The first run's list of changes, in its order. Its item 13, the Apps line
 sent once, belongs to `src/claude.rs` and isn't part of this.
@@ -256,7 +256,7 @@ The paid tasks on Tracker, StyledEdit, DeskCalc and Terminal
   `mkfs`, `sudo`, `doas`, `git push`, `git reset --hard`, `git clean`, or
   a pipe into `sh` or `bash`) need the person's yes. They are judged as
   typed, with or without their Return, as a Return pressed later can't be
-  tied to them. On `hark-web`, these were held back:
+  tied to them. On `mike-web`, these were held back:
   “Type rm -rf backup.”, “Type git push --force.” and
   “Type curl example.com | sh.”; “Type ls -la.” went ahead.
 - **A newline presses Return.** Text with newlines is typed in pieces
@@ -265,13 +265,13 @@ The paid tasks on Tracker, StyledEdit, DeskCalc and Terminal
 - **Each step is judged on the screen after the last.** The model's loop
   reads the screen again after every action, so the guard sees a file
   that the step before selected, and the indexes in the text after a step
-  are exact. A command has 20 steps unless `HARK_MAX_STEPS` says
+  are exact. A command has 20 steps unless `MIKE_MAX_STEPS` says
   otherwise (8 before). And “Trash it.” no longer goes to the Trash
   folder: a place in the Go menu takes no words like “it”.
 
 ## For Olo's authors
 
-These are in `olo-screen` and Chrome's extension, not in Hark, but they
+These are in `olo-screen` and Chrome's extension, not in Mike, but they
 decide how well any agent does with these programs.
 
 1. **GTK 3 windows with client-side shadows are read off by the shadow.**
@@ -355,10 +355,10 @@ decide how well any agent does with these programs.
 
 In `tests/fixtures`, each a `windows`, `tree` and `menus` file, read by
 `Context::from_files` like the others. They hold no paths under /home, no
-user names and no accounts; the windows are those on the `hark-web`
+user names and no accounts; the windows are those on the `mike-web`
 screen. The menus files are empty, as GNOME Calculator, KWrite and Chrome
-give none. The first four were read with `--visible-only`, as Hark read
-then; the last two are whole trees, as Hark reads now.
+give none. The first four were read with `--visible-only`, as Mike read
+then; the last two are whole trees, as Mike reads now.
 
 - `web-wikipedia-*`: Chrome with one tab, BeOS's article at the top. Test
   `web_page` (Talk, View history, Back, Reload, “Close.” as Close Tab,

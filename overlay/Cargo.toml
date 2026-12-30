@@ -1,25 +1,26 @@
 [package]
-name = "hark-overlay"
-description = "Hark's overlay: what Hark hears and does, at the top of the screen it acts on"
+name = "mike-overlay"
+description = "Mike's overlay: what Mike hears and does, at the top of the screen it acts on"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# Built inside a checkout of an Olo release (tools/build-overlay), with
+# Built inside a checkout of an Olo release (tools/build), with
 # Olo's toolchain, cargo settings and lock file: the paths and versions
 # below are that workspace's.
 
 [[bin]]
-name = "hark-overlay"
+name = "mike-overlay"
 path = "src/main.rs"
 
-# Hark's window (src/window/): in this package, so that both programs read
+# Mike's window (src/window/): in this package, so that both programs read
 # the same protocol and are built in one go.
 [[bin]]
-name = "hark-window"
+name = "mike"
 path = "src/window/main.rs"
 
 [dependencies]
+olo-app-update = { path = "../olo-app-update" }
 olo-deskbar-item = { path = "../../crates/deskbar-item" }
 olo-kit.workspace = true
 olo-protocol.workspace = true

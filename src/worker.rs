@@ -34,7 +34,7 @@ pub struct Spec {
     /// A few words for the overlay.
     pub title: String,
     pub kind: Kind,
-    /// The screen Hark acts on.
+    /// The screen Mike acts on.
     pub screen: String,
     pub place: Option<Place>,
     /// The conversation so far ([`crate::conversation`]), as text.
@@ -87,7 +87,7 @@ pub struct ExtResult {
 #[derive(Clone)]
 pub struct Around {
     pub toolbox: Option<Arc<dyn Toolbox>>,
-    /// What Hark does on the screen, for “undo that”.
+    /// What Mike does on the screen, for “undo that”.
     pub did: undo::Log,
     /// Given a job and what it has spent so far, what the person is told
     /// when the day's or the month's budget is spent; None while there is
@@ -105,7 +105,7 @@ pub trait Toolbox: Send + Sync {
 }
 
 const INSTRUCTIONS: &str = "\
-You work for a person at an Olo desktop who talks to Hark by voice. Hark's quick operator handed you this task because it needs \
+You work for a person at an Olo desktop who talks to Mike by voice. Mike's quick operator handed you this task because it needs \
 looking things up, writing, or many steps. The person goes on with other things meanwhile: they see your plan and a line of \
 progress on screen, and hear or see what you tell them.
 - First call plan with two to five short steps (a few words each). Call progress when you start something that takes a while, \
@@ -318,8 +318,8 @@ impl Job {
             // The search without the code that filters its results answered
             // in about 5.5 s with one search, where the newer one took 13 to
             // 17 s and three to five (docs/MEASURED.md, “Searching the
-            // web”). `HARK_WEB_SEARCH=filtered` takes the newer one.
-            if std::env::var("HARK_WEB_SEARCH").as_deref() == Ok("filtered") {
+            // web”). `MIKE_WEB_SEARCH=filtered` takes the newer one.
+            if std::env::var("MIKE_WEB_SEARCH").as_deref() == Ok("filtered") {
                 tools.push(BetaWebSearchTool20260318::new().max_uses(self.spec.limits.searches).into());
             } else {
                 tools.push(anthropic::types::beta::messages::BetaWebSearchTool20250305::new().max_uses(self.spec.limits.searches).into());
@@ -689,7 +689,7 @@ fn worker_tools() -> Vec<(&'static str, &'static str, Value)> {
 /// blank line before a sentence or more, a space before a few words,
 /// nothing when the field is empty or already ends in a space or a new line.
 /// (The caret is taken to be at the end, where Focus leaves it in a field
-/// Hark typed into.)
+/// Mike typed into.)
 fn joint(before: &str, text: &str) -> &'static str {
     let ends_open = before.is_empty() || before.ends_with(char::is_whitespace);
     if ends_open || text.starts_with(char::is_whitespace) {

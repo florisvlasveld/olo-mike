@@ -1,22 +1,22 @@
-//! Hark's overlay protocol (docs/DESIGN.md, "Overlay protocol"): one JSON
-//! object a line over a Unix socket. Hark writes [`Line`]s; each replaces
+//! Mike's overlay protocol (docs/DESIGN.md, "Overlay protocol"): one JSON
+//! object a line over a Unix socket. Mike writes [`Line`]s; each replaces
 //! what it names and leaves the rest as it is. The overlay writes back
 //! [`Event`]s, the person's clicks.
 //!
-//! The overlay builds this file in Olo's workspace and Hark includes it
+//! The overlay builds this file in Olo's workspace and Mike includes it
 //! (`src/overlay.rs`), so both read and write the same lines. What comes
 //! in is read leniently: a field left out keeps what the overlay shows,
 //! a state it doesn't know is shown as running.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// The overlay's socket for screen `screen`: `$XDG_RUNTIME_DIR/hark/overlay-SCREEN.sock`.
+/// The overlay's socket for screen `screen`: `$XDG_RUNTIME_DIR/mike/overlay-SCREEN.sock`.
 pub fn socket_path(screen: &str) -> std::path::PathBuf {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    runtime.join("hark").join(format!("overlay-{screen}.sock"))
+    runtime.join("mike").join(format!("overlay-{screen}.sock"))
 }
 
-/// What Hark does now, for the overlay's status line.
+/// What Mike does now, for the overlay's status line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
@@ -24,9 +24,9 @@ pub enum State {
     Idle,
     /// The microphone is open (`words`: what is written down so far).
     Listening,
-    /// The words are heard and Hark decides what they mean (`words`).
+    /// The words are heard and Mike decides what they mean (`words`).
     Deciding,
-    /// Hark does something (`doing`).
+    /// Mike does something (`doing`).
     Acting,
     /// It went well (`said`); the line fades after a few seconds.
     Done,
@@ -38,15 +38,15 @@ pub enum State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Microphone {
-    /// Hark waits for its name, or for someone to speak.
+    /// Mike waits for its name, or for someone to speak.
     Waiting,
-    /// The next words are for Hark. (So is anything this overlay doesn't
+    /// The next words are for Mike. (So is anything this overlay doesn't
     /// know: an open microphone is never shown as less.)
     #[serde(other)]
     Open,
 }
 
-/// One line from Hark. Every field is optional: a line names what it
+/// One line from Mike. Every field is optional: a line names what it
 /// changes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Line {
@@ -55,7 +55,7 @@ pub struct Line {
     /// What was heard (listening, deciding).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
-    /// What Hark does (acting).
+    /// What Mike does (acting).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<String>,
     /// What came of it (done, failed).
@@ -74,7 +74,7 @@ pub struct Line {
     /// A question for the person; `null` takes it away.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub ask: Option<Option<Ask>>,
-    /// Where Hark is about to click or type, in the screen's points.
+    /// Where Mike is about to click or type, in the screen's points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight: Option<Rect>,
     /// How much of today's budget is spent; `null` takes it away.
@@ -181,7 +181,7 @@ pub struct Ask {
     pub id: u64,
     #[serde(default)]
     pub question: String,
-    /// Yes or no answers it (Hark's window has a button for each).
+    /// Yes or no answers it (Mike's window has a button for each).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub yes_or_no: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

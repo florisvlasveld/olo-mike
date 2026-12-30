@@ -7,9 +7,9 @@
 
 use std::path::Path;
 
-use hark::apps::OLO_APPS;
-use hark::screen::{App, Context};
-use hark::{eval, fast};
+use mike::apps::OLO_APPS;
+use mike::screen::{App, Context};
+use mike::{eval, fast};
 use serde_json::Value;
 
 fn main() {

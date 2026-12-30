@@ -1,15 +1,15 @@
 //! Listening with the microphone open (`listen.to` is `name` or
 //! `anything`): one utterance after another is told from the silence
-//! between them, and what is said decides whether it is for Hark. See
-//! docs/DESIGN.md, "When Hark listens".
+//! between them, and what is said decides whether it is for Mike. See
+//! docs/DESIGN.md, "When Mike listens".
 //!
 //! - [`Open`] hears utterances. While nobody speaks only Silero VAD runs;
 //!   the end-of-turn model hears an utterance from its start, as it does
 //!   after the key.
-//! - [`judge`] says what an utterance's words are: a command, Hark called
-//!   by its name alone, or nothing for Hark.
+//! - [`judge`] says what an utterance's words are: a command, Mike called
+//!   by its name alone, or nothing for Mike.
 //!
-//! What isn't for Hark is dropped here: nothing of it is shown, kept,
+//! What isn't for Mike is dropped here: nothing of it is shown, kept,
 //! written down or sent.
 
 use std::collections::VecDeque;
@@ -37,7 +37,7 @@ const MOST: usize = RATE * 15;
 const FALSE_START: usize = RATE / 2;
 /// Less speech than this in an utterance is no word.
 const LEAST_SPEECH: usize = RATE / 10;
-/// This much quiet after words that weren't for Hark, and the next ones
+/// This much quiet after words that weren't for Mike, and the next ones
 /// are heard afresh.
 const GAP: usize = RATE * 3 / 10;
 /// The silence left round a word said alone, one after another, to hear
@@ -81,7 +81,7 @@ enum Hearing {
         fed: usize,
         looked: bool,
     },
-    /// Speech that isn't for Hark, until this much quiet has passed.
+    /// Speech that isn't for Mike, until this much quiet has passed.
     Dropped {
         quiet: usize,
     },
@@ -107,7 +107,7 @@ impl<'m> Open<'m> {
         Duration::from_micros(self.waiting.len() as u64 * 1_000_000 / RATE as u64)
     }
 
-    /// Whether someone is speaking who may be speaking to Hark.
+    /// Whether someone is speaking who may be speaking to Mike.
     pub fn speaking(&self) -> bool {
         matches!(self.now, Hearing::Speech { .. })
     }
@@ -133,7 +133,7 @@ impl<'m> Open<'m> {
         Ok(CLOSER.iter().map(|m| sound[on.saturating_sub(*m)..(off + m).min(sound.len())].to_vec()).collect())
     }
 
-    /// The utterance isn't for Hark: its sound goes now, and what follows it
+    /// The utterance isn't for Mike: its sound goes now, and what follows it
     /// isn't heard until there has been a little quiet.
     pub fn drop_it(&mut self) {
         self.vad.stream_reset();
@@ -201,15 +201,15 @@ impl<'m> Open<'m> {
 /// How words came to count as a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
-    /// They began with Hark's name, or it was called by its name just before.
+    /// They began with Mike's name, or it was called by its name just before.
     Name,
     /// The person pressed the key.
     Key,
-    /// Hark had just asked, answered or offered something.
+    /// Mike had just asked, answered or offered something.
     Reply,
     /// “Stop”, while a job ran.
     Stop,
-    /// Hark listens to anything.
+    /// Mike listens to anything.
     Anything,
 }
 
@@ -226,11 +226,11 @@ impl By {
     }
 }
 
-/// How long the next words need no name, after Hark was called by its name
-/// alone, after the key, and after Hark has replied.
+/// How long the next words need no name, after Mike was called by its name
+/// alone, after the key, and after Mike has replied.
 pub const EXPECTS: Duration = Duration::from_secs(8);
 
-/// Words Hark expects: those begun between `from` and `until` need no name.
+/// Words Mike expects: those begun between `from` and `until` need no name.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Expect {
     pub by: By,
@@ -255,30 +255,30 @@ pub struct Then {
     /// Its start had the name ([`begins`]), whatever the whole was written
     /// down as.
     pub named: bool,
-    /// Hark expected words, and why.
+    /// Mike expected words, and why.
     pub expected: Option<By>,
-    /// Hark was speaking: what the microphone heard may be its own voice.
-    pub over_hark: bool,
+    /// Mike was speaking: what the microphone heard may be its own voice.
+    pub over_mike: bool,
     /// A job runs, so “stop” means it.
     pub job_runs: bool,
     /// A job waits for a yes before something that can't be undone.
     pub wants_yes: bool,
 }
 
-/// What an utterance is to Hark.
+/// What an utterance is to Mike.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Meant {
     /// A command, its words without the name, and why it counts.
     Command(String, By),
     /// Its name and nothing else: the next words are for it.
     Called,
-    /// A yes that needs Hark's name to count.
+    /// A yes that needs Mike's name to count.
     YesWithoutName,
-    /// Not for Hark.
+    /// Not for Mike.
     Nothing,
 }
 
-/// What `text`, the whole of an utterance, is to Hark.
+/// What `text`, the whole of an utterance, is to Mike.
 pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
     if let Some(rest) = called(text, name).or_else(|| then.named.then(|| without_name(text, name))) {
         return if has_words(rest) { Meant::Command(rest.to_owned(), By::Name) } else { Meant::Called };
@@ -290,7 +290,7 @@ pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
     match then.expected {
         Some(by @ (By::Name | By::Key)) => command(by),
         _ if then.job_runs && matches!(control::control(text), Some(Control::Stop | Control::StopAll)) => command(By::Stop),
-        _ if then.over_hark => Meant::Nothing,
+        _ if then.over_mike => Meant::Nothing,
         // A yes may come from a call or a video.
         _ if then.to == ListenTo::Anything && then.wants_yes && ask::answer(text) == Some(true) => Meant::YesWithoutName,
         Some(by) => command(by),
@@ -300,19 +300,19 @@ pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
 }
 
 /// Whether what has been written down of an utterance's start leaves open
-/// that it is for Hark.
+/// that it is for Mike.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start {
     /// It begins with the name.
     Named,
     /// It can't be told yet, or it may become “stop” for a job.
     Perhaps,
-    /// It isn't for Hark.
+    /// It isn't for Mike.
     No,
 }
 
-/// What `text`, the start of an utterance that Hark didn't expect, says of
-/// the rest, when Hark listens to its name.
+/// What `text`, the start of an utterance that Mike didn't expect, says of
+/// the rest, when Mike listens to its name.
 pub fn begins(text: &str, name: &str, job_runs: bool) -> Start {
     if called(text, name).is_some() {
         return Start::Named;
@@ -334,7 +334,7 @@ pub fn next_word(text: &str, name: &str) -> Option<String> {
 
 /// `text`, the whole of an utterance whose start had the name and then the
 /// word `next`, with the name put back if the speech model left it out of
-/// the whole (“Hark. Open…”, then “Open Mail.”): the word in its place would
+/// the whole (“Mike. Open…”, then “Open Mail.”): the word in its place would
 /// be taken for the name otherwise.
 pub fn with_name(text: &str, name: &str, next: Option<&str>) -> String {
     let left_out = called(text, name).is_none() && next.is_some() && words(text).next().map(|(_, w)| w).as_deref() == next;
@@ -359,7 +359,7 @@ fn has_words(text: &str) -> bool {
 }
 
 /// What follows `name` in `text`, when it begins with it, with or without
-/// “hey”: “Hey Hark, open Mail.” leaves “open Mail.”.
+/// “hey”: “Hey Mike, open Mail.” leaves “open Mail.”.
 pub fn called<'t>(text: &'t str, name: &str) -> Option<&'t str> {
     let mut said = words(text).skip_while(|(_, w)| GREETINGS.contains(&w.as_str()));
     let mut end = None;
@@ -374,7 +374,7 @@ pub fn called<'t>(text: &'t str, name: &str) -> Option<&'t str> {
 }
 
 /// The same, for an utterance whose start had the name but whose whole was
-/// written down with another word there (“Hey Hork, scroll down.”).
+/// written down with another word there (“Hey Mark, scroll down.”).
 fn without_name<'t>(text: &'t str, name: &str) -> &'t str {
     let mut said = words(text).skip_while(|(_, w)| GREETINGS.contains(&w.as_str()));
     words(name).filter_map(|_| said.next()).last().map_or(text, |(at, _)| after(text, at))
@@ -389,7 +389,7 @@ mod tests {
     use super::*;
 
     fn then(to: ListenTo) -> Then {
-        Then { to, named: false, expected: None, over_hark: false, job_runs: false, wants_yes: false }
+        Then { to, named: false, expected: None, over_mike: false, job_runs: false, wants_yes: false }
     }
 
     fn command(words: &str, by: By) -> Meant {
@@ -399,62 +399,62 @@ mod tests {
     /// Only a word or two in the name's place are heard a second time.
     #[test]
     fn a_word_alone_may_be_the_name() {
-        for (text, may) in [("Hog.", true), ("Hey, Hawk!", true), ("Hey.", false), ("", false), ("Park the car.", false)] {
-            assert_eq!(as_short_as(text, "Hark"), may, "{text}");
+        for (text, may) in [("Might.", true), ("Hey, Mark!", true), ("Hey.", false), ("", false), ("Bike to work.", false)] {
+            assert_eq!(as_short_as(text, "Mike"), may, "{text}");
         }
         assert!(as_short_as("Hey miss Robbins.", "Miss Robin"));
         // Heard as the name the second time, it is no command.
-        assert_eq!(judge("Hog.", "Hark", &Then { named: true, ..then(ListenTo::Name) }), Meant::Called);
+        assert_eq!(judge("Might.", "Mike", &Then { named: true, ..then(ListenTo::Name) }), Meant::Called);
     }
 
     /// A name the whole was written down without takes no word with it.
     #[test]
     fn a_name_left_out_later_takes_no_word_with_it() {
         let named = Then { named: true, ..then(ListenTo::Name) };
-        let next = next_word("Hark. Open menu.", "Hark");
-        for whole in ["Open mail.", "Hard. Open mail.", "Hark, open mail."] {
-            let Meant::Command(left, By::Name) = judge(&with_name(whole, "Hark", next.as_deref()), "Hark", &named) else { panic!("{whole}") };
+        let next = next_word("Mike. Open menu.", "Mike");
+        for whole in ["Open mail.", "Might. Open mail.", "Mike, open mail."] {
+            let Meant::Command(left, By::Name) = judge(&with_name(whole, "Mike", next.as_deref()), "Mike", &named) else { panic!("{whole}") };
             assert_eq!(left.to_lowercase(), "open mail.", "{whole}");
         }
-        assert_eq!((next_word("Hark!", "Hark"), next_word("Hard. Open.", "Hark")), (None, None));
+        assert_eq!((next_word("Mike!", "Mike"), next_word("Might. Open.", "Mike")), (None, None));
     }
 
     /// The name counts only at the start, as a word of its own; what is
     /// left is the command as it was said.
     #[test]
-    fn only_words_that_start_with_the_name_are_for_hark() {
+    fn only_words_that_start_with_the_name_are_for_mike() {
         for (said, left) in [
-            ("Hark, open Mail.", "open Mail."),
-            ("Hey Hark! What is on my screen?", "What is on my screen?"),
-            ("Hé Hark, open de agenda.", "open de agenda."),
-            ("Okay. Hark open mail", "open mail"),
-            ("Hark, “patience” in bold", "“patience” in bold"),
+            ("Mike, open Mail.", "open Mail."),
+            ("Hey Mike! What is on my screen?", "What is on my screen?"),
+            ("Hé Mike, open de agenda.", "open de agenda."),
+            ("Okay. Mike open mail", "open mail"),
+            ("Mike, “patience” in bold", "“patience” in bold"),
         ] {
-            assert_eq!(judge(said, "Hark", &then(ListenTo::Name)), command(left, By::Name), "{said}");
+            assert_eq!(judge(said, "Mike", &then(ListenTo::Name)), command(left, By::Name), "{said}");
         }
-        for said in ["Hark.", "Hey, Hark!"] {
-            assert_eq!(judge(said, "Hark", &then(ListenTo::Name)), Meant::Called, "{said}");
+        for said in ["Mike.", "Hey, Mike!"] {
+            assert_eq!(judge(said, "Mike", &then(ListenTo::Name)), Meant::Called, "{said}");
         }
-        for other in ["Harken to this.", "It was hard to open the mail.", "I told Hark to open the mail.", "Mark, open the door.", "Hey.", "", "…", "Stop.", "Yes."] {
-            assert_eq!(judge(other, "Hark", &then(ListenTo::Name)), Meant::Nothing, "{other}");
+        for other in ["Mikes are off.", "It might be hard to open the mail.", "I told Mike to open the mail.", "Mark, open the door.", "Hey.", "", "…", "Stop.", "Yes."] {
+            assert_eq!(judge(other, "Mike", &then(ListenTo::Name)), Meant::Nothing, "{other}");
         }
         assert_eq!(judge("Hey Miss Moneypenny, save it.", "Miss Moneypenny", &then(ListenTo::Name)), command("save it.", By::Name));
         assert_eq!(judge("Miss Jones, save it.", "Miss Moneypenny", &then(ListenTo::Name)), Meant::Nothing);
     }
 
     /// Without the name: “stop” only while a job runs, anything only when
-    /// Hark expects words, and over Hark's own voice only its name or “stop”.
+    /// Mike expects words, and over Mike's own voice only its name or “stop”.
     #[test]
     fn what_needs_no_name() {
         let name = then(ListenTo::Name);
-        assert_eq!(judge("Stop.", "Hark", &Then { job_runs: true, ..name }), command("Stop.", By::Stop));
-        assert_eq!(judge("Stop the car.", "Hark", &Then { job_runs: true, ..name }), Meant::Nothing);
-        assert_eq!(judge("No, by someone else.", "Hark", &Then { expected: Some(By::Reply), ..name }), command("No, by someone else.", By::Reply));
+        assert_eq!(judge("Stop.", "Mike", &Then { job_runs: true, ..name }), command("Stop.", By::Stop));
+        assert_eq!(judge("Stop the car.", "Mike", &Then { job_runs: true, ..name }), Meant::Nothing);
+        assert_eq!(judge("No, by someone else.", "Mike", &Then { expected: Some(By::Reply), ..name }), command("No, by someone else.", By::Reply));
         for to in [ListenTo::Name, ListenTo::Anything] {
-            let over = Then { over_hark: true, job_runs: true, ..then(to) };
-            assert_eq!(judge("Patience is a virtue.", "Hark", &over), Meant::Nothing);
-            assert_eq!(judge("Stop.", "Hark", &over), command("Stop.", By::Stop));
-            assert_eq!(judge("Hark, another one.", "Hark", &over), command("another one.", By::Name));
+            let over = Then { over_mike: true, job_runs: true, ..then(to) };
+            assert_eq!(judge("Patience is a virtue.", "Mike", &over), Meant::Nothing);
+            assert_eq!(judge("Stop.", "Mike", &over), command("Stop.", By::Stop));
+            assert_eq!(judge("Mike, another one.", "Mike", &over), command("another one.", By::Name));
         }
     }
 
@@ -465,32 +465,32 @@ mod tests {
     fn a_yes_from_anyone_doesnt_count() {
         let asked = Then { wants_yes: true, job_runs: true, ..then(ListenTo::Anything) };
         for said in ["Yes.", "Ja, doe maar.", "Okay."] {
-            assert_eq!(judge(said, "Hark", &asked), Meant::YesWithoutName, "{said}");
-            assert_eq!(judge(said, "Hark", &Then { expected: Some(By::Reply), ..asked }), Meant::YesWithoutName, "{said}");
+            assert_eq!(judge(said, "Mike", &asked), Meant::YesWithoutName, "{said}");
+            assert_eq!(judge(said, "Mike", &Then { expected: Some(By::Reply), ..asked }), Meant::YesWithoutName, "{said}");
         }
-        assert_eq!(judge("Hark, yes.", "Hark", &asked), command("yes.", By::Name));
-        assert_eq!(judge("Yes.", "Hark", &Then { expected: Some(By::Key), ..asked }), command("Yes.", By::Key));
-        assert_eq!(judge("No.", "Hark", &asked), command("No.", By::Anything));
-        assert_eq!(judge("Scroll down.", "Hark", &then(ListenTo::Anything)), command("Scroll down.", By::Anything));
+        assert_eq!(judge("Mike, yes.", "Mike", &asked), command("yes.", By::Name));
+        assert_eq!(judge("Yes.", "Mike", &Then { expected: Some(By::Key), ..asked }), command("Yes.", By::Key));
+        assert_eq!(judge("No.", "Mike", &asked), command("No.", By::Anything));
+        assert_eq!(judge("Scroll down.", "Mike", &then(ListenTo::Anything)), command("Scroll down.", By::Anything));
     }
 
-    /// The first second of an utterance drops what isn't for Hark, but
+    /// The first second of an utterance drops what isn't for Mike, but
     /// waits when it may still be: only “hey” so far, or a “stop” for a job.
     #[test]
     fn the_start_tells_early() {
-        assert_eq!(begins("Hey Hark, what is-", "Hark", false), Start::Named);
-        assert_eq!(begins("Hey,", "Hark", false), Start::Perhaps);
-        assert_eq!(begins("", "Hark", false), Start::Perhaps);
-        assert_eq!(begins("Stop every", "Hark", true), Start::Perhaps);
-        assert_eq!(begins("Stop every", "Hark", false), Start::No);
-        assert_eq!(begins("So I told them", "Hark", true), Start::No);
+        assert_eq!(begins("Hey Mike, what is-", "Mike", false), Start::Named);
+        assert_eq!(begins("Hey,", "Mike", false), Start::Perhaps);
+        assert_eq!(begins("", "Mike", false), Start::Perhaps);
+        assert_eq!(begins("Stop every", "Mike", true), Start::Perhaps);
+        assert_eq!(begins("Stop every", "Mike", false), Start::No);
+        assert_eq!(begins("So I told them", "Mike", true), Start::No);
         // Heard right at first and then not: the name still goes.
         let named = Then { named: true, ..then(ListenTo::Name) };
-        assert_eq!(judge("Hey Hork, scroll down.", "Hark", &named), command("scroll down.", By::Name));
-        assert_eq!(judge("Hey Hark, scroll down.", "Hark", &named), command("scroll down.", By::Name));
+        assert_eq!(judge("Hey Mark, scroll down.", "Mike", &named), command("scroll down.", By::Name));
+        assert_eq!(judge("Hey Mike, scroll down.", "Mike", &named), command("scroll down.", By::Name));
     }
 
-    /// Words begun before Hark had replied, or long after, aren't an answer.
+    /// Words begun before Mike had replied, or long after, aren't an answer.
     #[test]
     fn expects_words_for_a_while() {
         let t = Instant::now() + Duration::from_secs(60);

@@ -1,10 +1,10 @@
-//! The journal, `$XDG_STATE_HOME/hark/commands.jsonl` (else
-//! `~/.local/state/hark/`), which only the person may read: one JSON line
+//! The journal, `$XDG_STATE_HOME/mike/commands.jsonl` (else
+//! `~/.local/state/mike/`), which only the person may read: one JSON line
 //! per command and per job. A line says what was said, which path took it,
 //! what was done and how long each part took; each model call with its
 //! tokens and cost; each MCP tool call; what the guard asked and the
 //! answers; stops and steering; and what failed. The misses tell how much
-//! the fast path covers, and `hark cost` adds up the spending.
+//! the fast path covers, and `mike cost` adds up the spending.
 //!
 //! Never written: a key or a token (one that reaches a line is hidden, see
 //! [`crate::settings::hide_secrets`]); what MCP tools were asked and
@@ -61,7 +61,7 @@ pub struct Entry {
     pub tokens: Option<crate::brain::Tokens>,
     /// Everything, from the end of speech (or the text given) to the end.
     pub ms_total: u64,
-    /// Each call to a model, with what it used and cost. `hark cost` and
+    /// Each call to a model, with what it used and cost. `mike cost` and
     /// the budgets count these.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub calls: Vec<ModelCall>,
@@ -91,7 +91,7 @@ pub enum Kind {
     #[default]
     Command,
     Job,
-    /// A kind a later Hark wrote.
+    /// A kind a later Mike wrote.
     #[serde(other)]
     Other,
 }
@@ -201,7 +201,7 @@ pub enum SteerKind {
     Steer,
     /// The person took control of the Agent Screen.
     TookControl,
-    /// A kind a later Hark wrote.
+    /// A kind a later Mike wrote.
     #[serde(other)]
     Other,
 }
@@ -220,7 +220,7 @@ fn tokens<'de, D: Deserializer<'de>>(d: D) -> Result<Option<crate::brain::Tokens
 }
 
 impl Entry {
-    /// The entry with only what the budgets and `hark cost` count: no
+    /// The entry with only what the budgets and `mike cost` count: no
     /// words, actions or contents.
     pub fn numbers_only(&self) -> Entry {
         Entry {
@@ -245,12 +245,12 @@ impl Entry {
     }
 }
 
-/// The journal file: `$XDG_STATE_HOME/hark/commands.jsonl`, else
-/// `~/.local/state/hark/commands.jsonl`.
+/// The journal file: `$XDG_STATE_HOME/mike/commands.jsonl`, else
+/// `~/.local/state/mike/commands.jsonl`.
 pub fn path() -> PathBuf {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     let state = var("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(var("HOME").unwrap_or_default()).join(".local/state"));
-    state.join("hark/commands.jsonl")
+    state.join("mike/commands.jsonl")
 }
 
 /// Seconds since 1970.
@@ -291,7 +291,7 @@ impl Journal {
         let line = serde_json::to_string(&entry).map_err(io::Error::other)?;
         let mut line = crate::settings::hide(&line, &self.secrets).into_owned();
         line.push('\n');
-        // One write, so lines from two Harks never interleave.
+        // One write, so lines from two Mikes never interleave.
         (&locked(&self.file, true)?).write_all(line.as_bytes())
     }
 }
@@ -322,7 +322,7 @@ fn recorded_at(file: &str) -> Option<u64> {
 }
 
 /// Deletes the recordings in `folder` older than `keep_days` days before
-/// `now`, and returns how many went. Only files Hark named go.
+/// `now`, and returns how many went. Only files Mike named go.
 pub fn prune_recordings(folder: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
     let cutoff = now.saturating_sub(u64::from(keep_days) * 86_400);
     let files = match fs::read_dir(folder) {
@@ -342,7 +342,7 @@ pub fn prune_recordings(folder: &Path, keep_days: u32, now: u64) -> io::Result<u
 
 /// Drops the lines of the person's journal older than
 /// `privacy.keep_days`, as [`prune_file`] does, and the recordings kept
-/// beside it that are as old. Hark calls it when it starts.
+/// beside it that are as old. Mike calls it when it starts.
 pub fn prune() -> io::Result<usize> {
     prune_recordings(&recordings(), crate::settings::get().privacy.keep_days, now())?;
     prune_file(&path(), crate::settings::get().privacy.keep_days, now())
@@ -354,7 +354,7 @@ pub fn prune() -> io::Result<usize> {
 /// can't be read, and so can't be dated, stays.
 ///
 /// The lines kept go to a new file beside it, which then takes the
-/// journal's place: if Hark is killed halfway, the journal is as it was.
+/// journal's place: if Mike is killed halfway, the journal is as it was.
 /// Lines are added in time order, so when the oldest are recent there is
 /// nothing to do, and only they are read.
 pub fn prune_file(file: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
@@ -421,7 +421,7 @@ pub fn prune_file(file: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
 }
 
 /// `file`, opened to add to it (`append`, made if need be) or to read it,
-/// and locked against other Hark processes. A prune may put a new journal
+/// and locked against other Mike processes. A prune may put a new journal
 /// in its place while this waits, so it opens the file again until the one
 /// it holds is the one at the path. It is made readable by the person
 /// alone.
@@ -458,7 +458,7 @@ pub(crate) mod tests {
 
     impl Scratch {
         pub(crate) fn new(name: &str) -> Scratch {
-            let dir = PathBuf::from("/var/tmp").join(format!("hark-test-{}-{name}", std::process::id()));
+            let dir = PathBuf::from("/var/tmp").join(format!("mike-test-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -474,10 +474,10 @@ pub(crate) mod tests {
     // 29 December 2026 at noon UTC.
     const NOW: u64 = 1_798_545_600;
 
-    /// The journal Hark wrote before this change: a line as the first Hark
+    /// The journal Mike wrote before this change: a line as the first Mike
     /// wrote it (no `ms_total`), and one from the model path with its
     /// run's tokens and no record of each call. Both still read, and
-    /// `hark cost` counts what the second cost, with a line written now.
+    /// `mike cost` counts what the second cost, with a line written now.
     #[test]
     fn an_old_journal_line_still_reads() {
         let scratch = Scratch::new("old-lines");
@@ -489,7 +489,7 @@ pub(crate) mod tests {
         assert_eq!((e.said.as_str(), e.path.as_str(), e.kind, e.ms.hear, e.ms_total), ("klik op vernieuwen", "none", Kind::Command, 74, 0));
         let e: Entry = serde_json::from_str(model).unwrap();
         assert_eq!(e.tokens.map(|t| (t.input, t.output)), Some((10_000, 200)));
-        // A line as Hark writes it now, with its calls, reads back too.
+        // A line as Mike writes it now, with its calls, reads back too.
         let journal = Journal { file: file.clone(), log_contents: false, secrets: Vec::new() };
         let call = ModelCall::new("claude-sonnet-5-6", 1200, Usage { input: 1000, output: 100, web_searches: 2, ..Usage::default() }, &Prices::default());
         journal.add(Entry { at: NOW - 60, kind: Kind::Job, job: Some(3), said: "find a quote".into(), calls: vec![call], ..Entry::default() }).unwrap();
@@ -503,7 +503,7 @@ pub(crate) mod tests {
     }
 
     /// `privacy.keep_days` holds for recordings too, by the time in their
-    /// names. A file Hark didn't name stays, whatever its age.
+    /// names. A file Mike didn't name stays, whatever its age.
     #[test]
     fn old_recordings_go_and_nothing_else_does() {
         let scratch = Scratch::new("recordings");
@@ -527,7 +527,7 @@ pub(crate) mod tests {
     /// Pruning drops what is older than `keep_days`, copies the recent
     /// lines as they were, keeps the money spent this month for its
     /// budget, and leaves the journal whole when the new file can't be
-    /// written, as when Hark is killed halfway. The journal ends up
+    /// written, as when Mike is killed halfway. The journal ends up
     /// readable by the person alone.
     #[test]
     fn pruning_keeps_recent_lines_and_never_loses_the_file() {
@@ -541,9 +541,9 @@ pub(crate) mod tests {
         let last_month = line(month - 86_400, "last month's words", 1.0);
         let this_month = line(NOW - 3 * 86_400, "this month's words", 0.25);
         let free = line(NOW - 3 * 86_400, "a free command", 0.0);
-        // A recent line is copied as it is, with a field this Hark doesn't know.
+        // A recent line is copied as it is, with a field this Mike doesn't know.
         let recent = r#"{"at":1798545000,"said":"save",  "path":"fast","later":true}"#;
-        let journal = format!("{last_month}\n{this_month}\n{free}\nnot a line Hark wrote\n{recent}\n");
+        let journal = format!("{last_month}\n{this_month}\n{free}\nnot a line Mike wrote\n{recent}\n");
         fs::write(&file, &journal).unwrap();
         fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
 
@@ -562,7 +562,7 @@ pub(crate) mod tests {
         assert_eq!(lines.len(), 3, "{pruned}");
         assert!(!pruned.contains("words") && !pruned.contains("a free command"), "{pruned}");
         assert!(lines[0].contains(r#""pruned":true"#) && lines[0].contains(r#""cost":0.25"#), "{pruned}");
-        assert_eq!(&lines[1..], ["not a line Hark wrote", recent]);
+        assert_eq!(&lines[1..], ["not a line Mike wrote", recent]);
         assert!(!new.exists());
         assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         // This month's budget still counts what the pruned line cost.

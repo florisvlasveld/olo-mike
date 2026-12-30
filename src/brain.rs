@@ -46,8 +46,8 @@ you know the answer to with done.
 - Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
 - End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
 
-/// What the operator is told when Hark listens to anything.
-pub const OVERHEARD: &str = "Hark listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
+/// What the operator is told when Mike listens to anything.
+pub const OVERHEARD: &str = "Mike listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
 
 /// How many apps, menu commands and widgets the model is told about when
 /// the person has spoken, and how many widgets after an action. Every line
@@ -76,7 +76,7 @@ pub enum Provider {
 pub struct Brain {
     pub provider: Provider,
     /// The Responses API's base: Olo's Token Manager gateway
-    /// (`http://127.0.0.1:17891/codex`) unless `HARK_MODEL_BASE` says.
+    /// (`http://127.0.0.1:17891/codex`) unless `MIKE_MODEL_BASE` says.
     /// Claude's requests go where [`crate::claude`] sends them.
     pub base: String,
     pub model: String,
@@ -130,8 +130,8 @@ pub struct Tokens {
 }
 
 impl Brain {
-    /// Reads the model from `HARK_MODEL`. A name starting with `claude-`
-    /// goes to Claude. With no model named, Hark uses Claude Haiku 5.5 when
+    /// Reads the model from `MIKE_MODEL`. A name starting with `claude-`
+    /// goes to Claude. With no model named, Mike uses Claude Haiku 5.5 when
     /// it has a way to reach Claude ([`crate::claude::has_credential`]): on
     /// one-step commands it chose as well as Sonnet and Opus, as fast, for a
     /// 35th of Opus's price (docs/MEASURED.md). Otherwise it uses OpenAI's
@@ -166,7 +166,7 @@ impl Brain {
         let mut acting = Acting::new(desk)?;
         let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said, &self.notes)}]})];
         let (http, tools) = (agent(&self.base), function_tools());
-        let key = std::env::var("HARK_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
+        let key = std::env::var("MIKE_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
         let first = Instant::now();
         let mut calls = 0;
         loop {
@@ -245,7 +245,7 @@ impl Brain {
             "stream": true,
             // Requests with the same key go where their shared start is
             // cached.
-            "prompt_cache_key": "hark",
+            "prompt_cache_key": "mike",
         });
         let url = format!("{}/v1/responses", self.base.trim_end_matches('/'));
         let mut request = http.post(url.as_str()).header("content-type", "application/json").header("accept", "text/event-stream");
@@ -402,7 +402,7 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
         tool("scroll", "Scroll the focused window: a few lines, or with far, most of a window.", json!({"direction": {"type": "string", "enum": ["up", "down"]}, "far": {"type": "boolean"}})),
         tool(
             "hand_off",
-            "Hand work to Hark's worker, which finds things out (the web, the person's own services), writes text for them, or takes many steps, in the background. The run ends here.",
+            "Hand work to Mike's worker, which finds things out (the web, the person's own services), writes text for them, or takes many steps, in the background. The run ends here.",
             json!({
                 "task": {"type": "string", "description": "The task in a sentence or two, with anything from the screen it needs"},
                 "title": {"type": "string", "description": "Three to six words for the person, in their language: what is being done"},
@@ -588,7 +588,7 @@ fn command_for(given: &str, ctx: &Context) -> Result<String, String> {
 
 /// What the model is told after an action, from `olo-screen`'s `after`:
 /// the focus, whether the screen had settled, the windows and the focused
-/// window's widgets, listed from the screen as Hark read it again (`now`)
+/// window's widgets, listed from the screen as Mike read it again (`now`)
 /// as the first screen was, else as `olo-screen` gave them.
 pub(crate) fn after_text(acted: &Acted, now: Option<&Context>) -> String {
     let after = &acted.after;
@@ -934,7 +934,7 @@ fn agent(base: &str) -> ureq::Agent {
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(2)))
         .timeout_global(Some(Duration::from_secs(60)))
-        .user_agent(concat!("hark/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("mike/", env!("CARGO_PKG_VERSION")))
         // Uncompressed: a compressed stream can hold an event back until
         // more comes, and each tool call is acted on the moment it is in.
         .accept_encoding("");
@@ -1185,7 +1185,7 @@ mod tests {
     }
 
     /// StyledEdit's text field has no name, and models call it by its role:
-    /// Hark finds it by its role alone, as olo-screen can.
+    /// Mike finds it by its role alone, as olo-screen can.
     #[test]
     fn windows_go_where_the_model_says() {
         let window = |id: u64, title: &str| crate::screen::Window { id, title: title.into(), ..Default::default() };

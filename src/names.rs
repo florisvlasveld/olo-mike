@@ -1,4 +1,4 @@
-//! Names Hark may have heard wrong. The speech model writes a name it
+//! Names Mike may have heard wrong. The speech model writes a name it
 //! doesn't know as the nearest thing it does (“Kalska” for Kowalska,
 //! docs/MEASURED.md, "Names in a command"), but nearly always with its
 //! capital. So before a job, and in the question before an action that
@@ -18,7 +18,7 @@ const NO_NAMES: &[&str] = &[
 /// Small words inside a name.
 const INSIDE: &[&str] = &["de", "den", "der", "van", "von", "la", "le", "da", "di", "du", "ter", "ten", "te", "het", "'t", "el", "al", "bin", "of"];
 
-/// The words Hark can take as heard right, and names a misheard one may be.
+/// The words Mike can take as heard right, and names a misheard one may be.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
     words: HashSet<String>,
@@ -29,7 +29,7 @@ pub struct Known {
 }
 
 impl Known {
-    /// Those on the screen, and `more`: the vocabulary, Hark's own name,
+    /// Those on the screen, and `more`: the vocabulary, Mike's own name,
     /// the names the person has said yes to.
     pub fn new<'a>(ctx: &Context, more: impl IntoIterator<Item = &'a str>) -> Known {
         let mut k = Known::default();
@@ -80,7 +80,7 @@ impl Known {
     }
 }
 
-/// A name Hark may have heard wrong.
+/// A name Mike may have heard wrong.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unsure {
     /// As it was written down: “Anna Kalska”.
@@ -90,7 +90,7 @@ pub struct Unsure {
     pub meant: Option<String>,
 }
 
-/// The names in `said` that hold a word Hark doesn't know. A sentence's
+/// The names in `said` that hold a word Mike doesn't know. A sentence's
 /// first word has its capital anyway, so it counts as none.
 pub fn unsure(said: &str, known: &Known) -> Vec<Unsure> {
     let mut found: Vec<Unsure> = Vec::new();

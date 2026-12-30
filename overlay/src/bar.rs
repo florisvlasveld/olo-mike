@@ -1,4 +1,4 @@
-//! The bar: what Hark does, at the top of the screen it acts on. Panels
+//! The bar: what Mike does, at the top of the screen it acts on. Panels
 //! one under another, each a BeOS panel floating over everything (as the
 //! command palette's): a question, suggestions, an answer, the jobs, the
 //! budget's warning, and last the status line, so that the line which
@@ -9,11 +9,11 @@
 //! anywhere else a click goes to the window under it (its input region).
 //! With nothing to show it shows nothing, a point square and clear.
 //!
-//! It never stands between Hark and what Hark acts on. A highlight under
+//! It never stands between Mike and what Mike acts on. A highlight under
 //! it moves it to the foot of the screen at once (its panels the other
 //! way up there), until 3 s after the last highlight under it; one under
 //! it there too lets clicks through its buttons for that time. Both are
-//! done as Hark's line is read, before the outline is drawn: Hark clicks
+//! done as Mike's line is read, before the outline is drawn: Mike clicks
 //! within about 50 ms of its highlight, and the next frame may be later.
 
 use std::{
@@ -71,18 +71,18 @@ const BELOW: f32 = 10.0;
 /// last panel's shadow keeps it `BELOW` off the edge.)
 pub const MARGIN: i32 = 4;
 /// Where the bar sits (the edges it's anchored to: top, bottom, left,
-/// right): at the top of the screen, or at its foot while Hark acts
+/// right): at the top of the screen, or at its foot while Mike acts
 /// under the top.
 pub const TOP: (bool, bool, bool, bool) = (true, false, false, false);
 const FOOT: (bool, bool, bool, bool) = (false, true, false, false);
 /// Placed against the screen's own edges, over whatever another layer
 /// keeps along them (Deskbar as a row): where the bar is must be known
-/// exactly to get out of Hark's way.
+/// exactly to get out of Mike's way.
 pub const ZONE: i32 = -1;
 /// How long the bar stays out of the way after the last highlight
 /// under it.
 const ASIDE_FOR: Duration = Duration::from_secs(3);
-/// The mark of a microphone that stays open while Hark waits, and the
+/// The mark of a microphone that stays open while Mike waits, and the
 /// room round it in its own panel.
 const SMALL_MARK: f32 = 12.0;
 const SMALL_PAD: f32 = 4.0;
@@ -117,14 +117,14 @@ pub struct Bar {
     region: Vec<[f32; 4]>,
     /// The timer for the next of those: when, and its number.
     due: (Option<Instant>, u64),
-    /// At the foot of the screen until then: Hark acted under the top.
+    /// At the foot of the screen until then: Mike acted under the top.
     aside: Option<Instant>,
-    /// Clicks go through its buttons until then: Hark acted under the
+    /// Clicks go through its buttons until then: Mike acted under the
     /// bar at the foot too.
     through: Option<Instant>,
     /// The panels laid out, by what they show: kept while it doesn't change.
     laid: HashMap<u64, Rc<Panel>>,
-    /// Hark's outline round where it acts, on a layer of its own.
+    /// Mike's outline round where it acts, on a layer of its own.
     highlight: Option<LocalWindow<Highlight>>,
 }
 
@@ -133,7 +133,7 @@ impl Bar {
         Bar { model: Model::default(), clicks: HashMap::new(), size: (0.0, 0.0), region: Vec::new(), due: (None, 0), aside: None, through: None, laid: HashMap::new(), highlight: None }
     }
 
-    /// What the person chose, to the Hark on connection `owner`.
+    /// What the person chose, to the Mike on connection `owner`.
     fn tell(&mut self, owner: u64, event: Event) {
         if let Some(to) = self.clicks.get(&owner)
             && to.send(event).is_err()
@@ -159,7 +159,7 @@ impl Bar {
         }
     }
 
-    /// Lights where Hark acts, on the highlight's own layer (opened when
+    /// Lights where Mike acts, on the highlight's own layer (opened when
     /// it's first wanted, and again once it has closed itself), the bar
     /// out of the way first.
     fn light(&mut self, cx: &mut Cx<Self>) {
@@ -173,7 +173,7 @@ impl Bar {
         self.highlight = highlight::open(cx, rect, since);
     }
 
-    /// Gets out of the way of `rect` (screen points), where Hark is about
+    /// Gets out of the way of `rect` (screen points), where Mike is about
     /// to click or type: under the bar at the top, the bar moves to the
     /// foot and stays there until `ASIDE_FOR` after the last highlight
     /// under it; under it there too, its buttons let clicks through for
@@ -273,7 +273,7 @@ impl View for Bar {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let plan = plan(&self.model, &mut self.laid, self.aside.is_some());
         // The surface as big as its panels; clicks taken by its buttons
-        // alone (none: every click goes through), and by none while Hark
+        // alone (none: every click goes through), and by none while Mike
         // acts under them.
         if plan.size != self.size {
             self.size = plan.size;
@@ -333,7 +333,7 @@ impl View for Bar {
 /// A panel, laid out: what it shows and where its parts go, relative to
 /// its top left.
 enum Panel {
-    /// What Hark does now; at its end a small mark while the microphone
+    /// What Mike does now; at its end a small mark while the microphone
     /// stays open (a listening line has its own).
     Status { state: State, words: String, until: Option<Instant>, open: bool },
     /// The microphone stays open and there's no line to say so.
@@ -460,7 +460,7 @@ fn even(v: f32) -> f32 {
     (v / 2.0).ceil() * 2.0
 }
 
-/// What Hark heard, in quotes, cut at its start (the newest words are
+/// What Mike heard, in quotes, cut at its start (the newest words are
 /// what matters) to fit `room`.
 fn heard(words: &str, room: f32) -> String {
     let whole = format!("“{}”", words.trim());
@@ -795,7 +795,7 @@ fn mark_at(g: &olo_kit::Painter, r: Bounds<Pixels>, mid: Pixels) -> Bounds<Pixel
     style::snap_centred(g, point(r.left() + px(PAD + MARK / 2.0), mid), MARK, MARK)
 }
 
-/// The mark of a microphone that stays open: small and quiet while Hark
+/// The mark of a microphone that stays open: small and quiet while Mike
 /// waits, as a listening line's while the next words are for it.
 fn paint_microphone(g: &mut olo_kit::Painter, r: Bounds<Pixels>, mark: Microphone, p: &Palette) {
     let (side, ink, value) = match mark {

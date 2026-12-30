@@ -1,4 +1,4 @@
-//! The shortcut that talks to Hark from anywhere: taken from Olo for as
+//! The shortcut that talks to Mike from anywhere: taken from Olo for as
 //! long as the window's program runs (app_server's `GrabKeys`, which tells
 //! both when it goes down and when it comes up), and chosen by pressing it
 //! (`RecordShortcut`, as Preferences records its own).
@@ -42,7 +42,7 @@ impl Shortcut {
     pub fn new(tell: impl Fn(Pressed) + Send + 'static) -> Shortcut {
         let me = Shortcut(Default::default());
         let held = me.clone();
-        let _ = std::thread::Builder::new().name("hark-shortcut".into()).spawn(move || held.hold(tell));
+        let _ = std::thread::Builder::new().name("mike-shortcut".into()).spawn(move || held.hold(tell));
         me
     }
 
@@ -143,7 +143,7 @@ fn free(keys: &str) -> bool {
     !matches!(asked, Ok(Reply::KeysGrabbed { refused }) if !refused.is_empty())
 }
 
-/// [`record`], and whether Hark can have what was pressed.
+/// [`record`], and whether Mike can have what was pressed.
 pub fn record_free() -> Option<(String, bool)> {
     let keys = record()?;
     let free = keys.is_empty() || free(&keys);

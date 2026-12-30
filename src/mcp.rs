@@ -1,11 +1,11 @@
-//! The person's MCP servers, as the worker uses them: `hark-mcp`'s client
-//! behind [`Toolbox`]. Hark connects once, in the background, while the
+//! The person's MCP servers, as the worker uses them: `mike-mcp`'s client
+//! behind [`Toolbox`]. Mike connects once, in the background, while the
 //! person gets ready; a server that fails is reported and left out.
 
 use std::pin::Pin;
 use std::sync::Arc;
 
-use hark_mcp::{Consent, Mcp, Policy, ServerConfig};
+use mike_mcp::{Consent, Mcp, Policy, ServerConfig};
 use serde_json::Value;
 
 use crate::settings::Guarded;
@@ -21,7 +21,7 @@ impl Servers {
     pub async fn connect(servers: &[(String, ServerConfig)]) -> (Arc<Servers>, Vec<String>) {
         let mcp = Mcp::connect(servers).await;
         let mut problems: Vec<String> =
-            mcp.failures().iter().map(|f| if f.needs_sign_in { format!("{}: needs a sign-in (hark mcp sign-in {})", f.server, f.server) } else { format!("{}: {}", f.server, f.reason) }).collect();
+            mcp.failures().iter().map(|f| if f.needs_sign_in { format!("{}: needs a sign-in (mike mcp sign-in {})", f.server, f.server) } else { format!("{}: {}", f.server, f.reason) }).collect();
         problems.extend(mcp.warnings().iter().cloned());
         // Without `mcp-write` in `act.ask_before`, only the tools a server's
         // own `ask` list names wait for a yes.

@@ -25,8 +25,8 @@ pub fn answer(said: &str) -> Option<bool> {
     })
 }
 
-/// The same when Hark listens to anything, where a yes may come from a call
-/// or a video: a yes counts only with Hark's `name` before it, a no as it is.
+/// The same when Mike listens to anything, where a yes may come from a call
+/// or a video: a yes counts only with Mike's `name` before it, a no as it is.
 pub fn answer_by_name(said: &str, name: &str) -> Option<bool> {
     match crate::open::called(said, name) {
         Some(rest) => answer(rest),
@@ -91,11 +91,11 @@ mod tests {
         }
     }
 
-    /// With a video on, only a yes that names Hark lets a deletion through.
+    /// With a video on, only a yes that names Mike lets a deletion through.
     #[test]
     fn a_yes_may_need_the_name() {
-        for (said, means) in [("Yes.", None), ("Ja, doe maar.", None), ("Hark, yes.", Some(true)), ("Hey Hark, go ahead.", Some(true)), ("No.", Some(false)), ("Hark, no.", Some(false)), ("Hark.", None)] {
-            assert_eq!(answer_by_name(said, "Hark"), means, "{said}");
+        for (said, means) in [("Yes.", None), ("Ja, doe maar.", None), ("Mike, yes.", Some(true)), ("Hey Mike, go ahead.", Some(true)), ("No.", Some(false)), ("Mike, no.", Some(false)), ("Mike.", None)] {
+            assert_eq!(answer_by_name(said, "Mike"), means, "{said}");
         }
     }
 

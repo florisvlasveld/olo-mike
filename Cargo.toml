@@ -1,19 +1,28 @@
 [package]
-name = "hark"
+name = "mike"
 description = "Say what to do, and an Olo desktop does it: a prototype of fast computer use by voice"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
 
+[lib]
+name = "mike"
+
+# Mike itself, which listens and acts. What a person starts is `mike`, the
+# window (overlay/src/window), which runs this one and passes commands on.
+[[bin]]
+name = "mike-core"
+path = "src/main.rs"
+
 [workspace]
-members = [".", "crates/hark-voice", "crates/hark-mcp"]
-# The overlay is built with Olo's kit, in a checkout of Olo (tools/build-overlay).
+members = [".", "crates/mike-voice", "crates/mike-mcp"]
+# The overlay is built with Olo's kit, in a checkout of Olo (tools/build).
 exclude = ["overlay", "work"]
 
 [dependencies]
-hark-mcp = { path = "crates/hark-mcp" }
-hark-voice = { path = "crates/hark-voice" }
+mike-mcp = { path = "crates/mike-mcp" }
+mike-voice = { path = "crates/mike-voice" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Fuzzy matching of what was said against names on screen.
@@ -21,7 +30,7 @@ strsim = "0.11"
 # The model path: Responses API over HTTP, streamed.
 ureq = { version = "3", features = ["json"] }
 # The model path with Claude: Anthropic's official SDK (public beta, async),
-# run on a small Tokio runtime of Hark's own.
+# run on a small Tokio runtime of Mike's own.
 anthropic = "0.5"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
 # Speech to text on this computer: the C++ of transcribe.cpp (ggml),
@@ -39,7 +48,7 @@ toml = { version = "1", default-features = false, features = ["std", "parse", "s
 libc = "0.2"
 
 [profile.release]
-# Hark is always built and measured in release: one build tree on a tight
+# Mike is always built and measured in release: one build tree on a tight
 # disk, and the numbers that count.
 debug = false
 incremental = true

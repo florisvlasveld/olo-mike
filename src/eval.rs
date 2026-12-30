@@ -15,7 +15,7 @@ use crate::screen::{App, Context};
 
 #[derive(Debug, Deserialize)]
 struct Cases {
-    /// The words may have been said to someone else, as when Hark listens to
+    /// The words may have been said to someone else, as when Mike listens to
     /// anything.
     #[serde(default)]
     overheard: bool,

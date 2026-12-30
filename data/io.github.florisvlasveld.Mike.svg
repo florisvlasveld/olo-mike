@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- Mike: a microphone on its stand. -->
+<style>.o{paint-order:stroke;stroke:#1b1b1f;stroke-width:2.2;stroke-linejoin:round}</style>
+<defs>
+<radialGradient id="shadow" cx="32" cy="60" r="21" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 52.2) scale(1 .13)"><stop offset="0" stop-opacity=".32"/><stop offset="1" stop-opacity="0"/></radialGradient>
+<linearGradient id="body" x1="20" y1="0" x2="44" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb257"/><stop offset=".45" stop-color="#f58a12"/><stop offset="1" stop-color="#bf5a00"/></linearGradient>
+<linearGradient id="mesh" x1="20" y1="0" x2="44" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#dfe3ec"/><stop offset="1" stop-color="#9aa1b2"/></linearGradient>
+<linearGradient id="steel" x1="12" y1="0" x2="52" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d9dde8"/><stop offset=".5" stop-color="#a4a9b8"/><stop offset="1" stop-color="#737b90"/></linearGradient>
+<linearGradient id="foot" x1="16" y1="0" x2="48" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#eef0f5"/><stop offset=".5" stop-color="#b9bfcd"/><stop offset="1" stop-color="#7e8494"/></linearGradient>
+</defs>
+<ellipse cx="32" cy="60" rx="21" ry="3.2" fill="url(#shadow)"/>
+<path class="o" fill="url(#steel)" d="M29.6 47H34.4V55H29.6Z"/>
+<path class="o" fill="url(#foot)" d="M18 56.4Q18 53 24 53H40Q46 53 46 56.4V57.2Q46 59.4 43.6 59.4H20.4Q18 59.4 18 57.2Z"/>
+<path fill="none" stroke="#1b1b1f" stroke-width="6.6" stroke-linecap="round" d="M14.6 25V30.4A17.4 17.4 0 0 0 49.4 30.4V25"/>
+<path fill="none" stroke="url(#steel)" stroke-width="4.4" stroke-linecap="round" d="M14.6 25V30.4A17.4 17.4 0 0 0 49.4 30.4V25"/>
+<path class="o" fill="url(#mesh)" d="M20.6 15.4A11.4 11.4 0 0 1 43.4 15.4V30A11.4 11.4 0 0 1 20.6 30Z"/>
+<path fill="url(#body)" d="M20.6 23.2H43.4V30A11.4 11.4 0 0 1 20.6 30Z"/>
+<path stroke="#737b90" stroke-width="2.2" stroke-linecap="round" d="M26.6 9.6H37.4M24.6 14.2H39.4M24.6 18.8H39.4"/>
+<path stroke="#1b1b1f" stroke-width="1.8" d="M20.6 23.2H43.4"/>
+<path fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round" d="M24.4 27V30A7.6 7.6 0 0 0 26 34.6"/>
+</svg>

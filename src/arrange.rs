@@ -1,6 +1,6 @@
 //! Windows put on a part of the screen: “put them side by side”, “zet Mail
 //! links”. Olo's own tiling answers to shortcuts, which differ from one
-//! keyboard profile to another, so Hark places the windows itself, with the
+//! keyboard profile to another, so Mike places the windows itself, with the
 //! margin a zoomed window has.
 
 use serde::{Deserialize, Serialize};

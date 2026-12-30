@@ -1,8 +1,8 @@
 #!/usr/bin/python3
-"""Hark's tasks of several steps, each done on an Agent Screen and checked.
+"""Mike's tasks of several steps, each done on an Agent Screen and checked.
 
     tools/run-tasks [--models A,B,...] [--runs N] [--budget DOLLARS] [--only ID,...]
-                    [--screen NAME] [--timeout SECONDS] [--hark COMMAND] [--keep] [-v]
+                    [--screen NAME] [--timeout SECONDS] [--mike COMMAND] [--keep] [-v]
     tools/run-tasks --solve [--only ID,...]   no model: each task's solution, done
                                               through olo-screen, must fail the
                                               task's check before and pass it after
@@ -16,13 +16,13 @@ minute of the service falls on all of them alike), the runner:
 1. ends the apps on the screen, starts the screen again, makes the demo
    folder again with the task's files, and starts the task's apps, each with
    settings, state, a cache and a Trash of the run's own, so they neither
-   touch the person's nor see an earlier run's (an app Hark starts itself,
+   touch the person's nor see an earlier run's (an app Mike starts itself,
    and the screen's own desktop Tracker, still use the person's);
-2. runs `hark say SAID --screen NAME --model-only` with HARK_MODEL set,
-   XDG_STATE_HOME a new folder of the run's own (the journal entry Hark
-   writes there is this run's alone), stdin from /dev/null (Hark then holds
+2. runs `mike say SAID --screen NAME --model-only` with MIKE_MODEL set,
+   XDG_STATE_HOME a new folder of the run's own (the journal entry Mike
+   writes there is this run's alone), stdin from /dev/null (Mike then holds
    back anything risky, as with no one at a terminal) and a deadline;
-3. checks the result, and reads Hark's journal entry for its times, actions,
+3. checks the result, and reads Mike's journal entry for its times, actions,
    model calls and tokens.
 
 Every run's record goes to work/tasks-<unix time>.json. Model calls cost
@@ -50,7 +50,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HARK = ROOT / "target" / "release" / "hark"
+MIKE = ROOT / "target" / "release" / "mike"
 TASKS = ROOT / "tests" / "tasks" / "tasks.json"
 WORK = ROOT / "work"
 MODELS = "claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6"
@@ -286,10 +286,10 @@ def app_id(program):
 
 def demo_path(text):
     """The demo folder, which is removed and made again for each run: only a
-    folder of this account's directly under /var/tmp, named hark-…"""
+    folder of this account's directly under /var/tmp, named mike-…"""
     p = Path(text)
-    if not p.is_absolute() or p.parent != Path("/var/tmp") or not p.name.startswith("hark-"):
-        raise Stop(f"--demo {text}: the demo folder is removed for each run, so it must be /var/tmp/hark-<something>")
+    if not p.is_absolute() or p.parent != Path("/var/tmp") or not p.name.startswith("mike-"):
+        raise Stop(f"--demo {text}: the demo folder is removed for each run, so it must be /var/tmp/mike-<something>")
     return p
 
 
@@ -305,7 +305,7 @@ def remove_owned(p):
 
 
 def filler(size):
-    line = "Plain text for a Hark task, a line of it.\n"
+    line = "Plain text for a Mike task, a line of it.\n"
     return (line * (size // len(line) + 1))[:size]
 
 
@@ -324,7 +324,7 @@ def make_demo(demo, files):
 
 
 def runs_root(screen):
-    return Path("/var/tmp") / f"hark-runs-{screen}"
+    return Path("/var/tmp") / f"mike-runs-{screen}"
 
 
 def new_run_dir(screen, label):
@@ -459,7 +459,7 @@ def cut(text, n=90):
 
 def judge(c, cx):
     """Whether condition C holds: True, False, or None when it can't be
-    judged (a condition on Hark's journal with no Hark run), and what was seen."""
+    judged (a condition on Mike's journal with no Mike run), and what was seen."""
     if "any" in c:
         results = [judge(sub, cx) for sub in c["any"]]
         if any(ok for ok, _ in results):
@@ -627,11 +627,11 @@ def failures(results):
     return "; ".join(dict.fromkeys(saw))
 
 
-# ------------------------------------------------------------------ Hark
+# ------------------------------------------------------------------ Mike
 
 
 def read_journal(run_dir):
-    p = run_dir / "state" / "hark" / "commands.jsonl"
+    p = run_dir / "state" / "mike" / "commands.jsonl"
     try:
         lines = [l for l in p.read_text().splitlines() if l.strip()]
     except OSError:
@@ -644,18 +644,18 @@ def read_journal(run_dir):
         return {"error": f"the journal's last line isn't JSON: {lines[-1][:200]}"}
 
 
-def run_hark(hark, said, screen, model, run_dir, demo, timeout, extra=("--model-only",)):
+def run_mike(mike, said, screen, model, run_dir, demo, timeout, extra=("--model-only",)):
     env = dict(os.environ)
     env["XDG_STATE_HOME"] = str(run_dir / "state")
-    # Apps Hark starts itself get the run's settings, not the person's;
-    # Hark finds its key in the person's folder through HARK_CONFIG_HOME.
-    env["HARK_CONFIG_HOME"] = os.environ.get("HARK_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    # Apps Mike starts itself get the run's settings, not the person's;
+    # Mike finds its key in the person's folder through MIKE_CONFIG_HOME.
+    env["MIKE_CONFIG_HOME"] = os.environ.get("MIKE_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     env["XDG_CONFIG_HOME"] = str(run_dir / "config")
     env["XDG_CACHE_HOME"] = str(run_dir / "cache")
     env["HISTFILE"] = str(run_dir / "shell_history")
     if model:
-        env["HARK_MODEL"] = model
-    argv = [*hark, "say", said, "--screen", screen, *extra]
+        env["MIKE_MODEL"] = model
+    argv = [*mike, "say", said, "--screen", screen, *extra]
     began = time.monotonic()
     try:
         p = subprocess.Popen(argv, cwd=str(demo), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
@@ -762,11 +762,11 @@ def fmt_s(ms):
     return "-" if ms is None else f"{ms / 1000:.1f} s"
 
 
-def provenance(hark):
-    info = {"hark": hark}
-    if hark and Path(hark[0]).exists():
-        st = Path(hark[0]).stat()
-        info["hark_built"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+def provenance(mike):
+    info = {"mike": mike}
+    if mike and Path(mike[0]).exists():
+        st = Path(mike[0]).stat()
+        info["mike_built"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
     try:
         head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10).stdout.strip()
         dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--", "src"], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -788,7 +788,7 @@ def write_records(path, meta, records):
 
 def lock(screen):
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
-    f = open(runtime / f"hark-run-tasks-{screen}.lock", "w")
+    f = open(runtime / f"mike-run-tasks-{screen}.lock", "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -797,9 +797,9 @@ def lock(screen):
 
 
 def run_all(args, tasks):
-    hark = shlex.split(args.hark) if args.hark else [str(HARK)]
-    if not args.hark and not os.access(HARK, os.X_OK):
-        raise Stop(f"{HARK} isn't built (cargo build --release)")
+    mike = shlex.split(args.mike) if args.mike else [str(MIKE)]
+    if not args.mike and not os.access(MIKE, os.X_OK):
+        raise Stop(f"{MIKE} isn't built (cargo build --release)")
     models = [m.strip() for m in args.models.split(",") if m.strip()]
     for m in models:
         if m not in PRICES:
@@ -815,8 +815,8 @@ def run_all(args, tasks):
         "demo": str(args.demo),
         "timeout_s": args.timeout,
         "tasks": [{k: t[k] for k in ("id", "kind", "said", "steps") if k in t} for t in tasks],
-        "hark_env": {k: os.environ[k] for k in ("HARK_EFFORT", "HARK_THINKING") if os.environ.get(k)},
-        **provenance(hark),
+        "mike_env": {k: os.environ[k] for k in ("MIKE_EFFORT", "MIKE_THINKING") if os.environ.get(k)},
+        **provenance(mike),
     }
     print(
         f"{len(tasks)} task{'s' if len(tasks) > 1 else ''} × {len(models)} model{'s' if len(models) > 1 else ''} × {args.runs} run{'s' if args.runs > 1 else ''}"
@@ -832,16 +832,16 @@ def run_all(args, tasks):
                     if spent + guess(model, dearest) > args.budget:
                         stopped = f"stopped before the spend could pass ${args.budget:.2f}: ${spent:.3f} spent, and a run of {model} may cost ${guess(model, dearest):.3f}"
                         raise Halt
-                    r = one_run(args, hark, task, model, run)
+                    r = one_run(args, mike, task, model, run)
                     records.append(r)
                     if not r.get("setup_error"):
                         spent += r["cost"]
                         dearest[model] = max(dearest.get(model, 0.0), r["cost"])
-                        broke = not r["hark"]["timed_out"] and (r["journal"] is None or (r["journal"].get("error") and not r["journal"].get("tokens")))
+                        broke = not r["mike"]["timed_out"] and (r["journal"] is None or (r["journal"].get("error") and not r["journal"].get("tokens")))
                         errors_in_a_row = errors_in_a_row + 1 if broke else 0
                     print(line(r, width), flush=True)
-                    if args.verbose and r.get("hark"):
-                        print("\n".join("    " + l for l in (r["hark"]["stdout"] + r["hark"]["stderr"]).splitlines()), flush=True)
+                    if args.verbose and r.get("mike"):
+                        print("\n".join("    " + l for l in (r["mike"]["stdout"] + r["mike"]["stderr"]).splitlines()), flush=True)
                     write_records(out, {**meta, "spent": spent, "stopped": stopped}, records)
                     if errors_in_a_row >= MOST_ERRORS:
                         why = (r["journal"] or {}).get("error") or r["why"]
@@ -867,7 +867,7 @@ def run_all(args, tasks):
         print(f"kept: each run's settings, state and journal in {runs_root(args.screen)}, the last demo folder in {args.demo}")
 
 
-def one_run(args, hark, task, model, run):
+def one_run(args, mike, task, model, run):
     r = {"run": run, "task": task["id"], "model": model, "at": int(time.time()), "passed": False, "setup_error": None}
     run_dir = new_run_dir(args.screen, f"{task['id']}-{model}")
     r["run_dir"] = str(run_dir)
@@ -882,14 +882,14 @@ def one_run(args, hark, task, model, run):
             raise
         r["setup_error"] = str(e)
         return r
-    h = run_hark(hark, task["said"], args.screen, model, run_dir, args.demo, args.timeout)
+    h = run_mike(mike, task["said"], args.screen, model, run_dir, args.demo, args.timeout)
     j = read_journal(run_dir)
     olo_screen("wait", args.screen, "--idle", "--timeout", "3000", check=False)
     cx["journal"] = j
     passed, results = check(task, cx)
     r["passed"] = bool(passed)
     r["check"] = results
-    r["hark"] = h
+    r["mike"] = h
     r["journal"] = j
     ms = (j or {}).get("ms") or {}
     r["ms_first"] = ms.get("to_first_action") if j else None
@@ -905,7 +905,7 @@ def one_run(args, hark, task, model, run):
     elif j is not None and not j.get("error") and not j.get("model_ms"):
         r["cost"], r["cost_estimated"] = 0.0, False
     else:
-        # Hark ended before it wrote down the tokens (killed at the deadline,
+        # Mike ended before it wrote down the tokens (killed at the deadline,
         # an error): counted at the most such a run is expected to cost.
         r["cost"], r["cost_estimated"] = guess(model, {}), True
     why = []
@@ -914,7 +914,7 @@ def one_run(args, hark, task, model, run):
     elif j is None:
         why.append(f"no journal entry (exit {h['exit']}: {cut(h['stderr'] or h['stdout'], 120)})")
     if j and j.get("error"):
-        why.append(f"Hark: {cut(j['error'], 120)}")
+        why.append(f"Mike: {cut(j['error'], 120)}")
     if not passed:
         why.append(failures(results))
     r["why"] = "; ".join(w for w in why if w)
@@ -981,12 +981,12 @@ def do_step(step, args, run_dir):
             raise Stop(f"no {rest[0]} window")
         olo_screen("focus", args.screen, "--window", str(found[-1]["id"]))
         return None
-    if verb == "hark":
-        if not os.access(HARK, os.X_OK):
-            raise Stop(f"{HARK} isn't built")
-        h = run_hark([str(HARK)], rest[0], args.screen, None, run_dir, args.demo, 30, extra=("--fast-only", "--dry-run"))
+    if verb == "mike":
+        if not os.access(MIKE, os.X_OK):
+            raise Stop(f"{MIKE} isn't built")
+        h = run_mike([str(MIKE)], rest[0], args.screen, None, run_dir, args.demo, 30, extra=("--fast-only", "--dry-run"))
         if h["exit"] != 0:
-            raise Stop(f"hark: {cut(h['stderr'] or h['stdout'])}")
+            raise Stop(f"mike: {cut(h['stderr'] or h['stdout'])}")
         return read_journal(run_dir)
     olo_screen(verb, args.screen, *rest)
     return None
@@ -999,8 +999,8 @@ def setup_only(args, task):
     said = shlex.quote(task["said"])
     print(f"Screen {args.screen} is at the start of {task['id']} (watch it: olo-screen watch {args.screen}).")
     print(f"Said: {task['said']}")
-    print(f"To have Hark do it (a model costs money):\n  cd {args.demo} && XDG_STATE_HOME={run_dir}/state HARK_MODEL=claude-haiku-5-5 {HARK} say {said} --screen {args.screen} --model-only < /dev/null")
-    print(f"Then: tools/run-tasks --check {task['id']}{'' if args.screen == 'hark-tasks' else ' --screen ' + args.screen}")
+    print(f"To have Mike do it (a model costs money):\n  cd {args.demo} && XDG_STATE_HOME={run_dir}/state MIKE_MODEL=claude-haiku-5-5 {MIKE} say {said} --screen {args.screen} --model-only < /dev/null")
+    print(f"Then: tools/run-tasks --check {task['id']}{'' if args.screen == 'mike-tasks' else ' --screen ' + args.screen}")
 
 
 def check_only(args, task):
@@ -1020,7 +1020,7 @@ def check_only(args, task):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Hark's tasks of several steps, done on an Agent Screen and checked.", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 2)[2])
+    ap = argparse.ArgumentParser(description="Mike's tasks of several steps, done on an Agent Screen and checked.", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 2)[2])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--solve", action="store_true", help="no model: do each task's solution and show its check fails before and passes after")
     mode.add_argument("--setup", metavar="ID", help="leave the screen at that task's start")
@@ -1030,13 +1030,13 @@ def main():
     ap.add_argument("--runs", type=int, default=1, help="how many times each task is done by each model (default 1)")
     ap.add_argument("--budget", type=float, default=2.0, help="the most to spend on model calls, in dollars (default 2)")
     ap.add_argument("--only", metavar="ID,...", help="these tasks only")
-    ap.add_argument("--screen", default="hark-tasks", help="the Agent Screen, which is stopped and started again for each run (default hark-tasks)")
-    ap.add_argument("--timeout", type=int, default=120, help="seconds Hark has for a task before it is killed (default 120)")
-    ap.add_argument("--hark", metavar="COMMAND", help="run COMMAND in place of target/release/hark (a stand-in, to test the runner)")
+    ap.add_argument("--screen", default="mike-tasks", help="the Agent Screen, which is stopped and started again for each run (default mike-tasks)")
+    ap.add_argument("--timeout", type=int, default=120, help="seconds Mike has for a task before it is killed (default 120)")
+    ap.add_argument("--mike", metavar="COMMAND", help="run COMMAND in place of target/release/mike-core (a stand-in, to test the runner)")
     ap.add_argument("--tasks", default=str(TASKS), help="the tasks file (default tests/tasks/tasks.json)")
-    ap.add_argument("--demo", default="/var/tmp/hark-demo", help="the demo folder, made again for each run (default /var/tmp/hark-demo)")
+    ap.add_argument("--demo", default="/var/tmp/mike-demo", help="the demo folder, made again for each run (default /var/tmp/mike-demo)")
     ap.add_argument("--keep", action="store_true", help="keep each run's settings, state and journal, and the last demo folder")
-    ap.add_argument("-v", "--verbose", action="store_true", help="print what Hark printed, under each run's line")
+    ap.add_argument("-v", "--verbose", action="store_true", help="print what Mike printed, under each run's line")
     args = ap.parse_args()
 
     def ended(*_):

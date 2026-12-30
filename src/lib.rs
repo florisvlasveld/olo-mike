@@ -1,10 +1,10 @@
-//! Hark: say what to do, and an Olo desktop does it.
+//! Mike: say what to do, and an Olo desktop does it.
 //!
 //! The way from a voice to an action:
 //!
 //! 1. [`mic`] records while the person holds the key (or [`sound`] reads a
 //!    file), 16 kHz mono. With the microphone open, [`open`] tells what is
-//!    said to Hark from what isn't.
+//!    said to Mike from what isn't.
 //! 2. [`ear`] writes down what was said, on this computer.
 //! 3. [`fast`] matches it against what the screen shows (menu commands,
 //!    buttons, windows, apps) with no model. A sure match is one action.

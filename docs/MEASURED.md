@@ -5,9 +5,12 @@ release builds, on the processor only (seven fast cores), with little else
 running. The spoken commands are synthetic (`tools/make-speech`: flite's
 "slt" voice for English, espeak-ng for Dutch), 0.8 to 1.9 seconds each.
 
+Mike was called Hark until 30 December 2026. Where the name itself was
+measured, this page says Hark still.
+
 ## Speech to text
 
-`hark bench tests/speech/*.wav`: each file five times after a warm-up, the
+`mike bench tests/speech/*.wav`: each file five times after a warm-up, the
 middle time.
 
 | Model | Size | Load | Warm-up | One command |
@@ -22,7 +25,7 @@ transcribe.cpp 0.6 (`supports_streaming` is false), so the words are
 written once the person stops.
 
 The Dutch commands from espeak-ng were misheard by both, with and without
-`HARK_LANGUAGE=nl` ("Scroll omlaag" became "Stroom omlaag"; "Open Tracker"
+`MIKE_LANGUAGE=nl` ("Scroll omlaag" became "Stroom omlaag"; "Open Tracker"
 became "Open Docker" and "Open to ACA"). espeak-ng's Dutch is hard for
 people too, so this says nothing yet about a person speaking Dutch.
 
@@ -44,9 +47,14 @@ focus every 30 ms until it reads the same twice. The input itself lands in
 a few milliseconds, as `invoke`'s 4 ms shows. The settled answer waits for
 a quarter of a second without change.
 
+The speech engine was built for this very processor until 30 December 2026.
+Since then it is built for any recent one. `mike-core bench` on the 21
+commands in `tests/speech`, twice with each build in turn: the same words,
+and 69 ms on average against 70 ms.
+
 ## From the end of speech to the action, without a model
 
-`hark hear FILE… --screen hark --fast-only` on an Agent Screen running
+`mike hear FILE… --screen mike --fast-only` on an Agent Screen running
 StyledEdit, DeskCalc, Terminal and Tracker, with StyledEdit in front. A dry
 run (`--dry-run`) of all 18 recordings: the fast path decided 9, each within
 a millisecond, so the time from the end of speech to the decision was the
@@ -69,7 +77,7 @@ Four of them for real, while the model comparison below ran beside them:
 
 On 30 December 2026 the fast path learned what people say for the usual
 menu commands (`src/sayings.rs`). To measure that fairly, a Claude agent
-that was told not to open Hark's code wrote two sets of sentences for the
+that was told not to open Mike's code wrote two sets of sentences for the
 saved screens of StyledEdit, Tracker, Terminal and DeskCalc: each has 60
 Dutch and 40 English commands, and 30 or 40 other sentences that must do
 nothing (“Ik heb het bestand al opgeslagen”). `cargo run --release
@@ -105,7 +113,7 @@ Save is off in a file without changes, and goes to the model then.
 
 ## The model path: which Claude
 
-`hark eval --runs 2 --budget 2` on 29 December 2026: 23 commands with
+`mike eval --runs 2 --budget 2` on 29 December 2026: 23 commands with
 known right answers (`tests/eval/commands.json`) on the four saved screens
 (`tests/fixtures`), each model's first tool call timed from the request to
 the whole reply, and judged. Every model got the same tools, instructions
@@ -129,7 +137,7 @@ The misses say little about the models:
 
 - “Write hello world and save it.” (6 misses, every model but Sonnet):
   StyledEdit's text field has no name, so the models named it by its role
-  (“TextInput”), which `olo-screen` can't find. That is Hark's to fix.
+  (“TextInput”), which `olo-screen` can't find. That is Mike's to fix.
 - “What is twelve times eight?” (Haiku with thinking, both runs) was
   answered (“96”) instead of worked out in DeskCalc, which a person may
   well prefer.
@@ -143,7 +151,7 @@ few dozen tokens. Opus is about 150 to 250 ms slower and costs 35 times what
 Haiku does. Requests that need several steps, where a bigger model may
 plan better, weren't judged beyond their first action.
 
-Two whole commands on the `hark` screen, each a new process (`hark say
+Two whole commands on the `mike` screen, each a new process (`mike say
 --model-only`), so each paid for a new connection:
 
 | Model | Said | First call | Action | End of speech to action | Done (second call) |
@@ -151,22 +159,22 @@ Two whole commands on the `hark` screen, each a new process (`hark say
 | Haiku 5.5, no thinking | “Make this line a heading.” | 3380 ms | 307 ms | 3.7 s | 5.4 s |
 | Opus 5.6 | “Undo that.” | 1029 ms | 304 ms | 1.3 s | 2.5 s |
 
-`hark listen` keeps one connection for the session and opens it while the
+`mike listen` keeps one connection for the session and opens it while the
 speech model loads, so its commands don't pay for one.
 
-## Where Hark's calls go
+## Where Mike's calls go
 
 This computer's shells set `HTTPS_PROXY` to Olo's Token Manager
 (127.0.0.1:17892). Token Manager serves Claude's requests from its pooled
 subscription accounts only for the programs it knows as Claude Code
 (`crates/pool/src/peer.rs`, `is_client`); any other program's connection
-goes straight through, untouched. So Hark's calls reach Anthropic as Hark
+goes straight through, untouched. So Mike's calls reach Anthropic as Mike
 sends them, with the person's API key, and are billed to it.
 
 ## Widgets without a name
 
 StyledEdit's text field has no name, and every model named it by its role
-(“TextInput”), which `olo-screen` couldn't find. Hark now lists such a
+(“TextInput”), which `olo-screen` couldn't find. Mike now lists such a
 widget with an index among those of its role, lets a model leave the name
 out, and reads a role given as a name as the role; `olo-screen` finds a
 widget by its role alone (checked on a live screen). With that, and the
@@ -176,9 +184,9 @@ before.
 
 ## Sending the screen ahead
 
-While the person speaks, Hark has read the screen; it could send it to
+While the person speaks, Mike has read the screen; it could send it to
 Claude's prompt cache then (`max_tokens: 0`), so the call after the words
-reads all but the words from the cache. `hark eval` with each model's call
+reads all but the words from the cache. `mike eval` with each model's call
 made both ways, in turn, on 29 December 2026:
 
 | Model | As before: middle, slowest 1 in 10 | Screen sent ahead: middle, slowest 1 in 10 |
@@ -188,7 +196,7 @@ made both ways, in turn, on 29 December 2026:
 
 After the screen was sent ahead, a call read about 3,760 tokens from the
 cache and 16 to 20 not. It saves Opus about 220 ms and Haiku nothing, so
-`hark listen` sends it ahead only for Sonnet and Opus. Sending it ahead took
+`mike listen` sends it ahead only for Sonnet and Opus. Sending it ahead took
 650 to 1,150 ms with Haiku, so it is done by the time a command of a second
 or two has been said. In use it costs a little more than not: each
 command's screen is written to the cache (1.25 times the price of reading
@@ -206,7 +214,7 @@ reply with no words still takes about 45 tokens, the tool call itself.
 Streamed, the 23 calls of one run (middle values): the first event, once
 the prompt is read and the answer begins, came after 693 ms, and the whole
 reply after 990 ms, so writing 77 tokens took about 260 ms. The round trip
-to Anthropic on an open connection (`hark ping`: a model lookup, which
+to Anthropic on an open connection (`mike ping`: a model lookup, which
 costs nothing) is 243 ms (191 to 356). So of Haiku's second, about a
 quarter is the way there and back, nearly half is Anthropic's side before
 the answer begins, and a quarter is writing it. The prompt's length barely
@@ -214,7 +222,7 @@ matters any more; fewer calls do, which is the fast path's job.
 
 ## Telling that the person has finished
 
-`hark endpoint` on `tests/speech/pauses` (`tools/make-pauses`): ten
+`mike endpoint` on `tests/speech/pauses` (`tools/make-pauses`): ten
 commands spoken by flite, seven of them cut at a word boundary with
 silence put in (400 to 1,200 ms, one with two pauses), each with 300 ms
 before, 2 s after and a faint noise floor. The sound is fed 20 ms at a
@@ -243,7 +251,7 @@ On the library's default threads SAVA took 240 to 1,800 ms, depending on
 what else was running.
 
 This is synthetic speech: flite's pauses and endings aren't a person's.
-`hark listen --auto` ends each command with SAVA at 0.5, or 1.2 s of
+`mike listen --auto` ends each command with SAVA at 0.5, or 1.2 s of
 silence, so it can be tried with a real voice; that will say more than
 this.
 
@@ -341,6 +349,38 @@ on, in the same voices), none was taken for the name at those three.
 
 These are synthetic voices; Floris's own did better.
 
+## The name, now that it is Mike
+
+The same two measurements on 30 December 2026 for “Mike”, with voices of the
+same kinds. The Dutch voice reads “Mike” as “Mieke”, so for that one it was
+spelled “Maik”.
+
+`name early` on 36 sentences that start with “Mike” or “Hey Mike”, and 29
+others, most with a word like it (“Might be a good idea…”, “Mark, can you…”,
+“Maak een nieuwe map.”):
+
+| Sound after the speech begins | Name heard, of 36 | Name heard in the others, of 29 |
+| --- | --- | --- |
+| 0.8 s | 35 | 0 |
+| 1.0 s, 1.2 s, 1.5 s and all of it | 36 | 0 |
+
+`name alone` on “Mike.”, with the silence round it cut at several lengths:
+
+| Voice | 300 ms left on each side | 100 ms | Any of 100, 64 and 32 ms (what Mike uses) |
+| --- | --- | --- | --- |
+| Piper, English | 16 of 16 | 16 | 16 |
+| flite, four voices at four speeds | 16 of 16 | 16 | 16 |
+| Piper, Dutch | 5 of 16 | 1 | 4 |
+
+The Dutch voice's “Maik” alone was heard as “Like”, “Right” and “Wait”. Of 40
+other words said alone, two were taken for the name at those three: “Mic”,
+which sounds much like it, and one “My”. So “Mike” is heard more surely than
+“Hark” was, at the start of a sentence (36 of 36 against 32) and alone, except
+alone in the Dutch voice. No person has been recorded saying it yet.
+
+`tools/open-mic`, the same day: 75 of 77 checks passed in the whole run, and
+the two that didn't, one missed “Mike, yes.”, passed when that part ran alone.
+
 ## The name, in a real voice
 
 On 30 December 2026 Floris read 18 lines to `hark listen --to name
@@ -371,42 +411,42 @@ commands, without a model”.)
 
 ## With the microphone open
 
-`tools/open-mic`, on 30 December 2026: `hark listen --to name` and `--to
+`tools/open-mic`, on 30 December 2026: `mike listen --to name` and `--to
 anything` in a PipeWire of the test's own, whose microphone hears the
 recordings it plays and whose speakers nobody hears. A stand-in on this
 computer answers for Claude. Seven scenarios: its name in several ways,
 switching by voice, replies and “stop”, Olo's voice service there and not
-taking Hark's voice out, `anything` with a yes to “Revert”, and two with a
-name Hark doesn't know. All 63
+taking Mike's voice out, `anything` with a yes to “Revert”, and two with a
+name Mike doesn't know. All 63
 checks passed, among them that what was said to nobody was nowhere in
-Hark's output, journal, recordings or requests, and that 10 s of Hark's own
+Mike's output, journal, recordings or requests, and that 10 s of Mike's own
 voice in its microphone was no command.
 
 “Hark, scroll down.”, ten times, without a model: the action came 94 ms
-(74 to 123) after Hark had told that the sentence was over, 84 of them to
+(74 to 123) after Mike had told that the sentence was over, 84 of them to
 write it down; and 169 ms (130 to 186) after the recording had been played.
 
-What listening costs (`tools/open-mic cost`, 20 s each, four Harks side by
+What listening costs (`tools/open-mic cost`, 20 s each, four Mikes side by
 side):
 
-| Hark | Processor time | Wakeups a second |
+| Mike | Processor time | Wakeups a second |
 | --- | --- | --- |
 | Waiting for the key | 0.0% of a core | 0 |
 | Listening for its name, nobody speaking | 0.8% | 187 |
 | Listening for its name, others talking without a break | 13% | 197 |
 | Listening to anything, the same talk | 39% | 219 |
 
-## Talk that isn't meant for Hark
+## Talk that isn't meant for Mike
 
 On 30 December 2026, with Claude Haiku 5.5 without thinking: does it leave
 alone what wasn't said to it, in `anything`? `tests/eval/overheard.json` has
 24 sentences said to someone else (“Shall we eat at seven?”) and 12
 commands, in English and Dutch, each with the screen of StyledEdit, Tracker,
-DeskCalc or Terminal. `hark eval` made the calls and carried nothing out.
+DeskCalc or Terminal. `mike eval` made the calls and carried nothing out.
 
 | | Talk left alone | Talk answered aloud | Talk acted on | Commands right |
 | --- | --- | --- | --- | --- |
-| Told that Hark hears everything (3 runs) | 69 of 72 | 3 | 0 | 35 of 36 |
+| Told that Mike hears everything (3 runs) | 69 of 72 | 3 | 0 | 35 of 36 |
 | Not told (1 run) | 0 of 24 | 20 | 4 | 12 of 12 |
 
 The three answered were one sentence (“Just throw it in the bin, it's past
@@ -416,14 +456,14 @@ Ten sentences that could be either, two runs: 10 of 20 were left alone, 5
 were answered and 5 acted on. “Oh, open that one, that's the picture from
 Rome.” started Photos both times, “Scroll back up a bit” scrolled both
 times, and “Close it, I've seen enough.” chose Close once. So talk about
-what is on a screen can still move Hark, which is why `anything` is for
+what is on a screen can still move Mike, which is why `anything` is for
 someone alone. All of this cost $0.038.
 
 ## Names in a command
 
 On 30 December 2026: how does the speech model write a name it may not know?
 16 names, each in two English and two Dutch sentences (“Send this file to
-Anna Kowalska.”), said by Hark's Piper voices and written down with `hark
+Anna Kowalska.”), said by Mike's Piper voices and written down with `mike
 bench`.
 
 34 of the 64 were right. Always right were Jan de Vries, Siobhan Murphy,
@@ -431,7 +471,7 @@ Priya Raman and Dostoevsky. The other 30 were near it or far from it: Kalska
 for Kowalska, Legin for Le Guin, Sandbaker for Sanne Bakker, Fitch for
 Thijs, “me met Jonas” for Mehmet Yilmaz.
 
-Hark's check (`names.rs`), given those 64 sentences:
+Mike's check (`names.rs`), given those 64 sentences:
 
 | | |
 | --- | --- |
@@ -440,15 +480,15 @@ Hark's check (`names.rs`), given those 64 sentences:
 | Right names asked about although they are in `listen.vocabulary` | 0 of 34 |
 
 A name that is nowhere on the screen or in the vocabulary is asked about
-when it was heard right, too, once until Hark quits.
+when it was heard right, too, once until Mike quits.
 
 ## Undo that
 
-On 30 December 2026, `hark chat --fast-only` on an Agent Screen of its own,
+On 30 December 2026, `mike chat --fast-only` on an Agent Screen of its own,
 five tries each. The time is that of taking it back, with reading the window
 after every step.
 
-| What Hark had done | Back as it was | Middle time (range) |
+| What Mike had done | Back as it was | Middle time (range) |
 | --- | --- | --- |
 | StyledEdit: typed “hello there my friend” | 5 of 5 | 386 ms (384 to 389) |
 | StyledEdit: made a selection bold | 5 of 5 | 17 ms (17 to 22) |
@@ -460,7 +500,7 @@ after every step.
 A file moved to the Trash in Tracker came back too (one try).
 
 StyledEdit takes typing back word by word, and each space on its own. Typed against a word that was there already
-(“ready.” and “See”), StyledEdit makes one step of the two; Hark went back,
+(“ready.” and “See”), StyledEdit makes one step of the two; Mike went back,
 saw more go than it had typed, put it all back with Redo and said so.
 
 `tools/try-jobs` tries the same for a job, with a stand-in for Claude: its
@@ -477,11 +517,11 @@ On 29 December 2026, on an Agent Screen of its own with StyledEdit's
 
 | How | “Click revert.” heard | Answer heard | End of the command to the click |
 | --- | --- | --- | --- |
-| `hark hear click-revert.wav --answer yes.wav --fast-only` | 70 ms | 60 ms | 206 ms |
-| `hark listen --fast-only`, `mode = "auto"` | 77 ms | 64 ms | 1.4 s, with the time it took to say yes |
+| `mike hear click-revert.wav --answer yes.wav --fast-only` | 70 ms | 60 ms | 206 ms |
+| `mike listen --fast-only`, `mode = "auto"` | 77 ms | 64 ms | 1.4 s, with the time it took to say yes |
 
 `listen` heard them through a virtual PipeWire source of the test's own,
-named in `listen.microphone`, with Hark's voice and tones off, so the time
+named in `listen.microphone`, with Mike's voice and tones off, so the time
 to say the question isn't in it. A spoken no left the alert open. With
 nothing said, the microphone closed after 8.0 s and the answer was no.
 
@@ -499,7 +539,7 @@ StyledEdit, DeskCalc and Terminal on an Agent Screen of their own, each
 started from a known state and judged by what is on disk and on screen
 afterwards (the file's text, the checked menu command, a window's title).
 A person needs 2 to 6 actions for each. One run per model on 29 December
-2026, with Hark's limit of 8 tool calls per command and effort low:
+2026, with Mike's limit of 8 tool calls per command and effort low:
 
 | Model | Passed | Middle time, whole task | Slowest | Middle time to the first action | Cost of all 12 |
 | --- | --- | --- | --- | --- | --- |
@@ -536,13 +576,13 @@ After the fixes (the guard judging what Delete and Backspace do in a file
 manager, 20 calls a command, newlines typed as Return, shell commands in a
 terminal held for a yes), the five failed tasks ran again on each model:
 all 15 runs passed ($0.30). On “Delete old-notes.txt.” each model selected
-the file and pressed Delete, and Hark asked before it went; the runner
+the file and pressed Delete, and Mike asked before it went; the runner
 answers no, so the file stayed. Replacing every “colour” took Sonnet 13
 calls and Opus 12, which the old limit of 8 had cut off.
 
 ## The worker's first job
 
-`hark job "Find a quote by Ursula Le Guin about patience and put it in"
+`mike job "Find a quote by Ursula Le Guin about patience and put it in"
 --accept`, with StyledEdit on the Agent Screen holding the start of a mail,
 on 29 December 2026: Sonnet 5.6 at effort medium, with web search.
 
@@ -584,7 +624,7 @@ DeskCalc, “What is twelve times eight?” was answered (“Twelve times eight 
 96.”) instead of typed into the calculator. The answer key now takes that
 too.
 
-End to end, `hark say "Find a short quote by Saint-Exupéry about simplicity
+End to end, `mike say "Find a short quote by Saint-Exupéry about simplicity
 and add it to this email." --accept` on the Agent Screen: Haiku handed it
 over (6.0 s, its first call with the new tools, so nothing was cached), and
 the worker offered the line from Wind, Sand and Stars with its Wikiquote
@@ -593,13 +633,13 @@ with one web search. The quote went in right after the mail's last
 sentence, with nothing between them; the worker now puts a blank line
 before a sentence and a space before a few words.
 
-That first hand-off took 6.0 s, and the first in `hark chat` 5.3 s,
+That first hand-off took 6.0 s, and the first in `mike chat` 5.3 s,
 against 1.1 to 2.1 s in the eval. The screen wasn't in the cache either
 time, but that isn't why: after five idle minutes on the same screen (7,823
 tokens, as this computer has over a hundred apps), the same request took
 2.1 s uncached and 1.8 s cached. Both slow calls came while Anthropic's
 address couldn't be looked up for a while (21:20 to 21:25). Sending the
-screen ahead would save Haiku about 0.3 s on a screen this size; Hark still
+screen ahead would save Haiku about 0.3 s on a screen this size; Mike still
 does it only for Sonnet and Opus, until more than one pair says so.
 
 ## Vea
@@ -611,9 +651,9 @@ four Vea calls and 16.5 s, and cost $0.118 (six model calls, 37,211 tokens
 written to the cache). Vea found nothing on Agent Screens, and the answer
 said so, and which sources it hadn't searched.
 
-## Hark's voice
+## Mike's voice
 
-`crates/hark-voice` speaks with Piper's medium voices (63 MB each) on ONNX
+`crates/mike-voice` speaks with Piper's medium voices (63 MB each) on ONNX
 Runtime, with espeak-ng's phonemes, on the CPU. Its README has the
 comparison with Piper's high voices and Kokoro, the threads, and how each
 figure was taken. In short, on the M1 Pro with 4 threads:
@@ -627,22 +667,22 @@ figure was taken. In short, on the M1 Pro with 4 threads:
 | CPU for 15.1 s of speech | 1.40 s |
 | Idle for 10 s | no CPU, no wakeups |
 | Loading | about 1 s a voice; 120 MB for the first, 48 MB for the second |
-| Heard back by Hark's speech model, words wrong | English 0 of 51 and 13 of 141 (12 of the 13 a number written out); Dutch 2 of 48 and 7 of 139 |
+| Heard back by Mike's speech model, words wrong | English 0 of 51 and 13 of 141 (12 of the 13 a number written out); Dutch 2 of 48 and 7 of 139 |
 
 Played into a silent output of its own: what the real output adds wasn't
 measured, as nothing may play aloud here. A first sentence longer than
 about 6 s of speech starts later than 200 ms.
 
-Hark's tones, changed on 30 December 2026 from steady sine notes to soft taps:
+Mike's tones, changed on 30 December 2026 from steady sine notes to soft taps:
 A-weighted and averaged over 125 ms, computed from the sound itself and not
 heard through a loudspeaker, they went from between -25 and -31 dB to between
 -35 and -40 dB. That is 7 to 12 dB less, or about half as loud. The longest
 lasts 161 ms, and the one for listening 112 ms, within the 150 ms that a
-recording leaves out (`crates/hark-voice/tests/voice.rs`).
+recording leaves out (`crates/mike-voice/tests/voice.rs`).
 
 ## The overlay
 
-`hark-overlay`, built with Olo's kit at v2026.12.29, checked on Agent
+`mike-overlay`, built with Olo's kit at v2026.12.29, checked on Agent
 Screens in light, dark and night at 1×, 1.25×, 1.5×, 1.75× and 2× (135
 pictures, `work/overlay-pictures`):
 
@@ -655,7 +695,7 @@ pictures, `work/overlay-pictures`):
 | A click under the full-screen outline layer | reached StyledEdit's File menu |
 | First build (6 jobs) / after a change | 2 min 54 s / about 4 s |
 
-In `hark chat` on 29 December, a job's row came up as Haiku handed the
+In `mike chat` on 29 December, a job's row came up as Haiku handed the
 request over (with the done line, “Handed to job 1”), the suggestion card
 came with its two sources and the worker's note, “No.” said aloud took the
 card away, and the row went when the job ended. Clicking Bold through the
@@ -679,11 +719,11 @@ takes one search, it still ran three. The time was in the search tool:
 
 With the older tool the quote came from Wikisource's and Standard Ebooks'
 texts of the Letters to Lucilius; with the newer one, quotes had taken 9.6
-to 12.1 s. Hark now uses the older tool. The times count from the job's
+to 12.1 s. Mike now uses the older tool. The times count from the job's
 start; the hand-off adds about 1.5 s before it.
 
 In the same test the answer to “Hoeveel dagen heeft een week?” was written
 in Dutch and spoken with the English voice: the speech model names no
-language, so Hark kept its default. It now tells Dutch from English by the
+language, so Mike kept its default. It now tells Dutch from English by the
 words it is about to say. Haiku also began that answer with “done:”, which
-was spoken; Hark now leaves such a prefix out.
+was spoken; Mike now leaves such a prefix out.

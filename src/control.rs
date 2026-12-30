@@ -1,4 +1,4 @@
-//! Words that steer Hark itself rather than the screen: stop, wait, go on,
+//! Words that steer Mike itself rather than the screen: stop, wait, go on,
 //! yes, no, put it in, another one, undo that, start over, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch.
@@ -17,9 +17,9 @@ pub enum Control {
     Accept,
     Another,
     StartOver,
-    /// Take back what Hark did last. (“Undo” alone is the app's own.)
+    /// Take back what Mike did last. (“Undo” alone is the app's own.)
     Undo,
-    /// What Hark listens to from now on.
+    /// What Mike listens to from now on.
     Listen(ListenTo),
 }
 
@@ -92,9 +92,9 @@ const WORDS: &[(Control, &[&str])] = &[
 ];
 
 /// Words said to no one in particular, left out before matching.
-const POLITE: &[&str] = &["please", "hark", "thanks", "thank you", "alsjeblieft", "graag", "dank je", "bedankt"];
+const POLITE: &[&str] = &["please", "mike", "thanks", "thank you", "alsjeblieft", "graag", "dank je", "bedankt"];
 
-/// What `said` means for Hark, when the whole of it is a control word.
+/// What `said` means for Mike, when the whole of it is a control word.
 pub fn control(said: &str) -> Option<Control> {
     let mut s: String = said.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
     s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -135,7 +135,7 @@ mod tests {
     use super::*;
 
     /// A command for the screen that starts like a control word stays a
-    /// command; the bare words, in English or Dutch, steer Hark.
+    /// command; the bare words, in English or Dutch, steer Mike.
     #[test]
     fn only_the_whole_of_what_was_said_steers() {
         assert_eq!(control("Stop the recording."), None);

@@ -360,7 +360,7 @@ mod tests {
         asks(action, ctx, &Guarded::ALL.iter().map(|(_, g)| *g).collect::<Vec<_>>())
     }
 
-    /// `act.ask_before` chooses what Hark asks about: without `delete` a
+    /// `act.ask_before` chooses what Mike asks about: without `delete` a
     /// deletion goes ahead, a send still asks, and a button that does both
     /// asks as long as either is there.
     #[test]

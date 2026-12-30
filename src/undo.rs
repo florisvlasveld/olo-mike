@@ -1,11 +1,11 @@
-//! “Undo that”: what Hark did last, taken back with the app's own Undo.
+//! “Undo that”: what Mike did last, taken back with the app's own Undo.
 //!
-//! One thing Hark does can be many steps of the app's (StyledEdit takes
+//! One thing Mike does can be many steps of the app's (StyledEdit takes
 //! back a typed sentence word by word), and many things aren't in its Undo
 //! at all (a scroll, a view, a sent mail): choosing Undo then takes back
 //! something the person did before. So [`Watched`] keeps, for each action,
 //! what the window held before and after it, and what its Undo said it would
-//! take back. [`undo`] acts only on a window that is still as Hark left it,
+//! take back. [`undo`] acts only on a window that is still as Mike left it,
 //! goes back until it is as it was before, and when it can't get there it
 //! puts back what it undid and says so. Kept in memory only.
 
@@ -64,7 +64,7 @@ fn is_undo(command: &str, label: &str) -> bool {
     command == "undo" || label == "Undo"
 }
 
-/// One thing Hark did.
+/// One thing Mike did.
 #[derive(Debug, Clone)]
 struct Did {
     /// Which command or job did it: “undo that” takes back all of it.
@@ -82,7 +82,7 @@ struct Did {
     was: Vec<Placed>,
 }
 
-/// What Hark has done, newest last; shared with the jobs.
+/// What Mike has done, newest last; shared with the jobs.
 #[derive(Debug, Clone, Default)]
 pub struct Log(Arc<Mutex<Vec<Did>>>);
 
@@ -94,7 +94,7 @@ impl Log {
         all.drain(..more);
     }
 
-    /// The screen as it is after the last thing Hark did.
+    /// The screen as it is after the last thing Mike did.
     pub fn saw(&self, ctx: &Context) {
         let mut all = self.0.lock().unwrap();
         let Some(last) = all.last_mut().filter(|d| d.after.is_none()) else { return };
@@ -105,7 +105,7 @@ impl Log {
         }
     }
 
-    /// The job that did the last thing Hark did, if a job did it.
+    /// The job that did the last thing Mike did, if a job did it.
     pub fn last_job(&self) -> Option<u64> {
         self.0.lock().unwrap().last()?.of.strip_prefix("job ")?.parse().ok()
     }
@@ -171,7 +171,7 @@ impl Desk for Watched<'_> {
     }
 }
 
-/// `action` as Hark speaks of it afterwards: with a menu command's label,
+/// `action` as Mike speaks of it afterwards: with a menu command's label,
 /// and no more of a long text than tells which it was.
 fn doing(action: &Action, ctx: &Context) -> String {
     const WORDS: usize = 6;
@@ -230,7 +230,7 @@ enum Went {
     No(String),
 }
 
-/// Takes back what Hark did last, and says what it took back and what it
+/// Takes back what Mike did last, and says what it took back and what it
 /// couldn't.
 pub fn undo(log: &Log, desk: &dyn Desk) -> String {
     let last = log.take_last();
@@ -477,7 +477,7 @@ mod tests {
         Action::Invoke { command: command.into(), window: None }
     }
 
-    /// Hark does `actions` as one command.
+    /// Mike does `actions` as one command.
     fn does(app: &Pretend, log: &Log, of: &str, actions: &[Action]) {
         let desk = Watched::new(app, log, of, None);
         for a in actions {
@@ -515,23 +515,23 @@ mod tests {
         assert_eq!(undo(&log, &app), "I can't undo choosing “Send”: it was sent.");
         does(&app, &log, "3", &[Action::Scroll { dy: 100 }]);
         assert_eq!(undo(&log, &app), "There is nothing to undo after scrolling.");
-        does(&app, &log, "4", &[typing("Harks.")]);
-        app.step("Typing", "Mine. Harks. Mine too.");
-        assert_eq!(undo(&log, &app), "I can't undo typing “Harks.”: “letter.txt” has changed since.");
-        assert_eq!((app.text().as_str(), app.0.borrow().undos), ("Mine. Harks. Mine too.", 0));
+        does(&app, &log, "4", &[typing("Mikes.")]);
+        app.step("Typing", "Mine. Mikes. Mine too.");
+        assert_eq!(undo(&log, &app), "I can't undo typing “Mikes.”: “letter.txt” has changed since.");
+        assert_eq!((app.text().as_str(), app.0.borrow().undos), ("Mine. Mikes. Mine too.", 0));
     }
 
-    /// An app that takes back Hark's words and the person's in one step
+    /// An app that takes back Mike's words and the person's in one step
     /// gets them back.
     #[test]
     fn puts_back_what_went_too_far() {
         let (app, log) = (Pretend(Default::default()), Log::default());
         app.step("Typing", "Mine. ");
-        does(&app, &log, "1", &[typing("Harks.")]);
+        does(&app, &log, "1", &[typing("Mikes.")]);
         // As one step.
         let whole = app.text();
         app.0.borrow_mut().steps = vec![("Typing".into(), String::new())];
-        assert_eq!(undo(&log, &app), "I can't undo typing “Harks.”: the app only takes it back together with what was typed before it, so I left it. Say “undo” to take back both.");
+        assert_eq!(undo(&log, &app), "I can't undo typing “Mikes.”: the app only takes it back together with what was typed before it, so I left it. Say “undo” to take back both.");
         assert_eq!(app.text(), whole);
     }
 }

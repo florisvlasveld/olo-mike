@@ -1,0 +1,7 @@
+# The speech engine (ggml, C++) would be built for the very processor it is
+# built on, and end with an illegal instruction on an older one. This is what
+# Carbon builds it for as well: any x86 processor with AVX2 (from about 2013)
+# and any ARM one with dotprod and fp16 (from about 2018). src/ear.rs looks
+# for the same, so change both. Each processor passes over the other's.
+[env]
+TRANSCRIBE_CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON"

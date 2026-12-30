@@ -1,4 +1,4 @@
-//! The programs a person can ask Hark to start: Olo's own (the list in
+//! The programs a person can ask Mike to start: Olo's own (the list in
 //! Olo's `crates/xdg/src/apps.rs`, those installed) and every other app
 //! with a desktop entry that shows.
 

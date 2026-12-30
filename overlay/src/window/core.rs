@@ -1,6 +1,6 @@
-//! Hark itself, run by the window: `hark listen --window` on the screen it
+//! Mike itself, run by the window: `mike listen --window` on the screen it
 //! acts on, which is started first when it isn't running. The window
-//! steers it over its socket (`wire.rs`); Hark quits when its input ends,
+//! steers it over its socket (`wire.rs`); Mike quits when its input ends,
 //! so it never outlives the window's program.
 
 use std::{
@@ -18,7 +18,7 @@ use crate::{
     wire::{self, Told, Wish},
 };
 
-/// What the window's program learns of Hark.
+/// What the window's program learns of Mike.
 pub enum Said {
     /// It is being started: what is waited for.
     Starting(String),
@@ -29,16 +29,23 @@ pub enum Said {
     Ended(String),
 }
 
-/// Hark's program: `$HARK_PROGRAM`, else beside this one, else on the `PATH`.
+/// Mike's own program: `$MIKE_PROGRAM`, else beside this one (as it is
+/// built), else in `../lib/mike` (as it is installed), else on the `PATH`.
 pub fn program() -> PathBuf {
-    std::env::var_os("HARK_PROGRAM").map(PathBuf::from).unwrap_or_else(|| std::env::current_exe().ok().map(|me| me.with_file_name("hark")).filter(|p| p.exists()).unwrap_or_else(|| "hark".into()))
+    if let Some(named) = std::env::var_os("MIKE_PROGRAM") {
+        return named.into();
+    }
+    let me = std::env::current_exe().unwrap_or_default();
+    let beside = me.with_file_name("mike-core");
+    let installed = me.parent().and_then(|bin| bin.parent()).map(|prefix| prefix.join("lib/mike/mike-core"));
+    [Some(beside), installed].into_iter().flatten().find(|p| p.is_file()).unwrap_or_else(|| "mike-core".into())
 }
 
-/// The one Hark this window runs.
+/// The one Mike this window runs.
 #[derive(Clone)]
 pub struct Core {
     screen: String,
-    /// More for `hark listen` (`--dry-run`, for trying the window).
+    /// More for `mike listen` (`--dry-run`, for trying the window).
     args: Vec<String>,
     now: Arc<Mutex<Now>>,
     tell: Arc<dyn Fn(Said) + Send + Sync>,
@@ -57,7 +64,7 @@ impl Core {
         Core { screen, args, now: Default::default(), tell: Arc::new(tell) }
     }
 
-    /// Starts Hark, ending the one that runs: also how new settings take
+    /// Starts Mike, ending the one that runs: also how new settings take
     /// effect, which it reads once.
     pub fn start(&self) {
         let (old, start) = {
@@ -67,7 +74,7 @@ impl Core {
             (now.child.take(), now.start)
         };
         let me = self.clone();
-        let _ = std::thread::Builder::new().name("hark-core".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("mike-core".into()).spawn(move || {
             if let Some(old) = old {
                 end(old);
             }
@@ -78,7 +85,7 @@ impl Core {
         });
     }
 
-    /// Ends Hark, and waits for it.
+    /// Ends Mike, and waits for it. Not on a window's thread.
     pub fn stop(&self) {
         let old = {
             let mut now = self.now.lock().unwrap();
@@ -95,7 +102,7 @@ impl Core {
         &self.screen
     }
 
-    /// Tells Hark what the person wants; nothing while it isn't running.
+    /// Tells Mike what the person wants; nothing while it isn't running.
     pub fn wish(&self, wish: Wish) {
         let Ok(line) = serde_json::to_string(&wish) else { return };
         if let Some(to) = &mut self.now.lock().unwrap().to {
@@ -113,7 +120,7 @@ impl Core {
         self.now.lock().unwrap().start == start
     }
 
-    /// Runs Hark until it ends: why it did.
+    /// Runs Mike until it ends: why it did.
     fn run(&self, start: u64) -> String {
         let say = |what: &str| (self.tell)(Said::Starting(what.to_owned()));
         say("Starting its screen…");
@@ -121,12 +128,12 @@ impl Core {
             return e;
         }
         say("Loading the speech model…");
-        let hark = program();
-        let mut command = Command::new(&hark);
+        let mike = program();
+        let mut command = Command::new(&mike);
         command.args(["listen", "--window", "--screen", &self.screen]).args(&self.args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
-            Err(e) => return format!("{} can't be started: {e}.", hark.display()),
+            Err(e) => return format!("{} can't be started: {e}.", mike.display()),
         };
         // (Its last words say why, when it ends.)
         let last = Arc::new(Mutex::new(VecDeque::new()));
@@ -184,7 +191,7 @@ impl Core {
             let _ = reader.join();
         }
         let last = last.lock().unwrap();
-        let why = last.iter().rev().find_map(|l| l.strip_prefix("hark: ")).or(last.back().map(String::as_str)).unwrap_or("it ended without saying why");
+        let why = last.iter().rev().find_map(|l| l.strip_prefix("mike: ")).or(last.back().map(String::as_str)).unwrap_or("it ended without saying why");
         sentence(why)
     }
 }
@@ -196,7 +203,7 @@ fn sentence(why: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).chain(['.']).collect()).unwrap_or_default()
 }
 
-/// Ends Hark as its own quit does: its input ends. One that is busy for
+/// Ends Mike as its own quit does: its input ends. One that is busy for
 /// longer than a few seconds is killed.
 fn end(mut child: Child) {
     drop(child.stdin.take());
@@ -211,7 +218,7 @@ fn end(mut child: Child) {
     let _ = child.wait();
 }
 
-/// Hark's socket, once it listens there; none when it ended first.
+/// Mike's socket, once it listens there; none when it ended first.
 fn connect(path: &std::path::Path, child: &mut Child) -> Option<UnixStream> {
     let until = Instant::now() + Duration::from_secs(20);
     while Instant::now() < until && matches!(child.try_wait(), Ok(None)) {
@@ -236,10 +243,10 @@ fn start_screen(name: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// What Hark says as it ends reads as a sentence in the window.
+    /// What Mike says as it ends reads as a sentence in the window.
     #[test]
     fn why_it_ended_reads_as_a_sentence() {
-        assert_eq!(sentence("another Hark already listens for this screen"), "Another Hark already listens for this screen.");
+        assert_eq!(sentence("another Mike already listens for this screen"), "Another Mike already listens for this screen.");
         assert_eq!(sentence("PipeWire didn't answer in 5 s.\n"), "PipeWire didn't answer in 5 s.");
         assert_eq!(sentence(""), "");
     }

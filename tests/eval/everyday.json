@@ -1,5 +1,5 @@
 {
-  "about": "Held-out everyday commands, Dutch and English, written from the menus in tests/fixtures without looking at Hark's code. Same shape as commands.json: `app` is the focused window's fixture and `expect` holds the one menu command that counts as right. `off` marks a command that is disabled in the fixture. An empty `expect` marks a sentence that must not trigger any menu command: talk between people, or a request that needs several steps or judgement.",
+  "about": "Held-out everyday commands, Dutch and English, written from the menus in tests/fixtures without looking at Mike's code. Same shape as commands.json: `app` is the focused window's fixture and `expect` holds the one menu command that counts as right. `off` marks a command that is disabled in the fixture. An empty `expect` marks a sentence that must not trigger any menu command: talk between people, or a request that needs several steps or judgement.",
   "cases": [
     {"app": "styled-edit", "said": "Druk dit even af.", "expect": [{"do": "invoke", "command": "print"}]},
     {"app": "styled-edit", "said": "Sla dit op onder een andere naam.", "expect": [{"do": "invoke", "command": "save-as"}]},

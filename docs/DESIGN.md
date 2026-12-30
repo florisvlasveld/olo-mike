@@ -1,11 +1,12 @@
-# Hark: design
+# Mike: design
 
-Hark is a prototype of computer use by voice for Olo. A person says what
-to do and an Olo screen does it. It started from a question on
-29 December 2026: could Olo have something like OpenAI's Skydive (computer
-use in the ChatGPT desktop app, announced 14 December 2026), and what would
-it take? The prototype answers the part that decides whether it feels
-fast: how long it takes from the end of a spoken command to the action.
+Mike is a prototype of computer use by voice for Olo, called Hark until 30
+December 2026. A person says what to do and an Olo screen does it. It
+started from a question on 29 December 2026: could Olo have something like
+OpenAI's Skydive (computer use in the ChatGPT desktop app, announced 14
+December 2026), and what would it take? The prototype answers the part that
+decides whether it feels fast: how long it takes from the end of a spoken
+command to the action.
 
 ## Why Olo can be faster than Skydive
 
@@ -14,7 +15,7 @@ macOS and Windows can't tell a model what is on the screen any other way.
 Olo can. Its rule that agents can read and drive everything a person can
 gives every window a tree of widgets with roles and names, every app's
 menu commands by name, and a signal for when the screen has settled. All
-of it comes through `olo-screen` in about 2 ms. So Hark sends a model a few
+of it comes through `olo-screen` in about 2 ms. So Mike sends a model a few
 KB of text instead of video, acts on names instead of pixel coordinates,
 and for many commands needs no model at all.
 
@@ -24,7 +25,7 @@ and for many commands needs no model at all.
    person holds the key (in the prototype, between two presses of Enter).
    When Olo's voice service runs, that source is already echo-cancelled,
    denoised and levelled. The stream is inactive between recordings, so
-   a waiting Hark wakes for nothing. With `listen --auto`, `endpoint.rs`
+   a waiting Mike wakes for nothing. With `listen --auto`, `endpoint.rs`
    hears when the person has finished instead: Silero VAD tells speech
    from silence, and SAVA, an end-of-turn model, says every 40 ms whether
    the words so far sound finished. On synthetic commands it ended about
@@ -63,7 +64,7 @@ and for many commands needs no model at all.
    doing them. This needs no model either: "Move to Trash" is a name in
    the tree. The answer is spoken or typed (`ask.rs`): only a plain yes
    counts, and silence is a no. `act.ask_before` chooses what is asked
-   about. A name Hark may have misheard goes into the question
+   about. A name Mike may have misheard goes into the question
    ([Safety](#safety)).
 6. **Acting.** `screen.rs` turns each action into an `olo-screen` command
    (`invoke`, `click --name`, `set`, `type`, `key`, `run`, `focus`,
@@ -75,7 +76,7 @@ and for many commands needs no model at all.
    keys are pressed one at a time, as Cmd+Tab can bring it to the front
    halfway.
 
-Every command goes into `~/.local/state/hark/commands.jsonl`: what was
+Every command goes into `~/.local/state/mike/commands.jsonl`: what was
 said, which path took it, what was done and the time of each part. The
 misses show how much the fast path covers.
 
@@ -86,7 +87,7 @@ misses show how much the fast path covers.
   The person can watch the screen live in Agent Screens and take control.
   Driving the person's own screen is the main open question below.
 - **A separate project that drives Olo through its documented interface.**
-  Hark doesn't link Olo's crates. Building against them means a shared
+  Mike doesn't link Olo's crates. Building against them means a shared
   clone of Olo and several GB of build tree (as Carbon does), and the disk
   here has 15 GB free. Going through `olo-screen` also proves that the
   agent interface is enough.
@@ -95,7 +96,7 @@ misses show how much the fast path covers.
   Carbon already keeps these models and measured them on this laptop.
 - **Claude with an API key, or the Responses API.** Olo's AI features use
   the Responses API through Token Manager's Codex accounts (`crates/ai`).
-  This laptop's pool has no Codex account, so Hark also speaks Claude's
+  This laptop's pool has no Codex account, so Mike also speaks Claude's
   Messages API with the person's own key. It doesn't use the Claude
   sign-ins in Token Manager: those are for Claude Code, and Olo stopped
   sending its own features through them on 27 October 2026.
@@ -129,12 +130,12 @@ misses show how much the fast path covers.
 - **No 70 ms wait after each action.** `olo-screen`'s quick answer sleeps
   40 ms, then reads the focus every 30 ms until it holds still
   (`apps/screen/src/find.rs`, `after`). The input itself lands in a few
-  ms; `invoke` answers in 4 ms. Linked into Olo, Hark would send the input
+  ms; `invoke` answers in 4 ms. Linked into Olo, Mike would send the input
   and read the focus only when it needs it.
 - **A home in the palette.** `olo-palette` already finds the front app's
   menu commands, apps, windows, settings and files from typed words. A
   spoken command is the same search, and the palette's index is a better
-  fast path than Hark's own.
+  fast path than Mike's own.
 - **An overlay** showing that it listens, the words as they are written,
   and what it is about to press.
 - **Streaming speech to text,** so the words are ready the moment the key
@@ -143,15 +144,15 @@ misses show how much the fast path covers.
 
 ## The next stage: working with Claude on a task
 
-So far Hark operates the computer: one command, a small model, tools that
+So far Mike operates the computer: one command, a small model, tools that
 only work the screen, nothing remembered from one command to the next. The
-next stage lets a person work with Claude by voice. Hark finds things out,
+next stage lets a person work with Claude by voice. Mike finds things out,
 writes, uses the person's own tools through MCP, and tells them what it
 found, while a plain command stays as quick as it is now.
 
 The case it is built against: Floris writes a mail to a colleague in
 Mailroom and says “find a quote by Ursula Le Guin about patience and put it
-in”. Hark looks it up on the web, shows the quote with its source, and puts
+in”. Mike looks it up on the web, shows the quote with its source, and puts
 it in the draft where the cursor was once Floris says so. The same way, “how
 many installations did we sell last week?” asks Fabric IQ's data warehouse,
 and “what did Ben decide about the release?” searches Vea.
@@ -164,8 +165,8 @@ listens and answers at the same time, sees the desktop and the Agent
 Screens, acts through the same structured view as `olo-screen`, and uses
 OpenAI's realtime model through an API account in Token Manager. Its design
 was approved on 23 December 2026 and is built after the next release.
-Hark is not a rival to it. It is where Floris tries ideas on his own
-computer with Claude and his own tools, and what it measures can help Voice
+Mike is not a rival to it. It is where Floris tries ideas with Claude
+and tools of their own, and what it measures can help Voice
 Assist: the fast path without a model, speech to text on the computer, the
 end-of-turn model, what the guard missed, the toolkits' gaps.
 [FOR-OLO.md](FOR-OLO.md) has the drafts for Olo's authors, posted only
@@ -173,7 +174,7 @@ when Floris says so.
 
 ### Two layers: the operator and the worker
 
-- **The operator** is Hark as it is: the fast path, then Haiku 5.5 without
+- **The operator** is Mike as it is: the fast path, then Haiku 5.5 without
   thinking and the screen tools, about a second a call. It decides what a
   command is: something to do on the screen now, an answer it can give
   itself, or work for the worker. It never sees the MCP servers' tools, so
@@ -197,23 +198,23 @@ when Floris says so.
 ### Finding things out: the web and MCP servers
 
 - **The web:** Anthropic's server-side web search tool, whose results
-  carry citations; Hark shows them with what it found. It is billed per
+  carry citations; Mike shows them with what it found. It is billed per
   search, on top of the tokens, and a setting caps the searches per job.
-  Hark uses `web_search_20250305`: the newer `web_search_20260318`, which
+  Mike uses `web_search_20250305`: the newer `web_search_20260318`, which
   filters its results in code, took three to five searches and 13 to 17 s
   for tomorrow's weather, where the older one took one search and about
-  5.5 s (`HARK_WEB_SEARCH=filtered` picks the newer one).
-- **MCP servers:** Hark is an MCP client itself, with the official Rust
+  5.5 s (`MIKE_WEB_SEARCH=filtered` picks the newer one).
+- **MCP servers:** Mike is an MCP client itself, with the official Rust
   SDK (`rmcp`). Anthropic's MCP connector would be less code, but it runs
-  the calls on Anthropic's side, so Hark couldn't stop a write before it
+  the calls on Anthropic's side, so Mike couldn't stop a write before it
   happens, log it, time it out or reach a server on this computer. Each
   server is a setting: its address (streamable HTTP) or command (stdio),
   and its credentials.
   - **Vea** (`~/Projects/Vea`) serves 81 tools, 13 resources and 3 prompts
     over HTTP on loopback, with a bearer token when it binds wider. Its
-    tools mark results `sensitive`, and Hark keeps those out of its
+    tools mark results `sensitive`, and Mike keeps those out of its
     journal.
-  - **Fabric IQ** is a remote server behind a Microsoft sign-in. Hark signs
+  - **Fabric IQ** is a remote server behind a Microsoft sign-in. Mike signs
     in once in the person's browser (OAuth with PKCE) and keeps the token.
 - **Many tools stay cheap and quick.** Every MCP tool goes to the worker
   with `defer_loading`, and Anthropic's tool search tool (BM25) finds the
@@ -231,54 +232,54 @@ when Floris says so.
 Text the worker writes for the person (a quote, a paragraph, a number from
 the warehouse) comes as a suggestion: a card on the overlay with the text
 and its sources, and the choices “Put it in”, “Another one” and “No”, by
-voice or by click. Hark remembers where the person was when they asked
+voice or by click. Mike remembers where the person was when they asked
 (the window, the field, the cursor) and puts the text there with
 `set_text` or `type_text`, which the app's Undo takes back. A fact or quote
 without a source says so on the card (“from Claude's memory, not
-checked”). When Hark can't tell where the text should go, it asks.
+checked”). When Mike can't tell where the text should go, it asks.
 
 ### Remembering the conversation
 
-Hark keeps the last exchanges of a session in memory: what was said, what
+Mike keeps the last exchanges of a session in memory: what was said, what
 was done, what was found, for ten minutes after the last command or until
 “start over”. The operator and the worker both get it, so “a shorter one”,
 “no, by someone else” and “put that in the other mail” work. It isn't
 written anywhere but the journal.
 
-### When Hark listens
+### When Mike listens
 
 `listen.to` says what begins a command (`mode` only says how one ends);
-`hark listen --to` says it for one run. Designed and built on 30 December
+`mike listen --to` says it for one run. Designed and built on 30 December
 2026, in `src/open.rs`:
 
-| `listen.to` | The microphone | What Hark takes as a command |
+| `listen.to` | The microphone | What Mike takes as a command |
 | --- | --- | --- |
 | `key` (the default) | Open from the key until the command has ended | What is said in between |
-| `name` | Open all the time | What starts with Hark's name |
+| `name` | Open all the time | What starts with Mike's name |
 | `anything` | Open all the time | Everything that is said |
 
 - **No wake-word model.** Silero VAD hears that someone speaks, the
   end-of-turn model hears when they have finished, and the speech model
   writes it down on this computer, as it does after the key. In `name`,
-  Hark writes down the first 1.2 s of what someone says and checks whether
+  Mike writes down the first 1.2 s of what someone says and checks whether
   it starts with its name, with or without “hey”. The name comes off before
   the fast path sees the words.
-- **The name alone** (“Hark.”) makes Hark play its tone and take the next
+- **The name alone** (“Mike.”) makes Mike play its tone and take the next
   words within 8 s. The speech model often hears another word in a name
   with silence round it (“Hawk”, “Hard”), so a lone word is heard again
   with the silence cut off.
 - **Words without the name are dropped at once.** They aren't shown, kept,
   written in the journal or sent anywhere, and `keep_audio` doesn't keep
   their sound. Nothing is sent ahead to Claude before the name was heard.
-  When the microphone shuts, Hark says how many things it heard and how
+  When the microphone shuts, Mike says how many things it heard and how
   many it took, and nothing else about them.
 - **What needs no name:** “stop” while a job runs, and what is said within
-  8 s of something Hark asked, answered or offered. An action that is
+  8 s of something Mike asked, answered or offered. An action that is
   simply done opens no 8 s. Later, a job's question or suggestion needs the
-  name too (“Hark, put it in”). Enter takes the next words without it.
-- **The name is a setting,** `listen.name`, “Hark” for now, so another one
-  can be tried without a build. Hark was heard as “Park” once in six
-  synthetic recordings ([MEASURED.md](MEASURED.md)).
+  name too (“Mike, put it in”). Enter takes the next words without it.
+- **The name is a setting,** `listen.name`, “Mike” unless changed. (The app
+  was called Hark until 30 December 2026, and the first names were compared
+  in [MEASURED.md](MEASURED.md#hearing-a-name).)
 - **`anything` is for someone alone in a room,** not for a call or with a
   video on. What the fast path doesn't know goes to Claude with the text of
   the screen, so whatever is said nearby can leave the computer and cost
@@ -286,18 +287,18 @@ written anywhere but the journal.
   have been meant for someone else. It then left 69 of 72 overheard
   sentences alone and only answered the other three, but talk about
   something on a screen (“open that one”) can still move it
-  ([MEASURED.md](MEASURED.md#talk-that-isnt-meant-for-hark)).
+  ([MEASURED.md](MEASURED.md#talk-that-isnt-meant-for-mike)).
 - **In `anything`, a yes to something that can't be undone needs the name**
-  (“Hark, yes”), as a yes may come from a call or a video. A no doesn't.
+  (“Mike, yes”), as a yes may come from a call or a video. A no doesn't.
 - **Switching is quick:** by voice (“only listen to your name”, “listen to
-  everything”, “wait for the key”) and, once there is one, from Hark's icon
-  in Deskbar. A switch lasts until Hark quits; it starts again with what
+  everything”, “wait for the key”) and, once there is one, from Mike's icon
+  in Deskbar. A switch lasts until Mike quits; it starts again with what
   the settings say.
 - **The microphone mark stays on while the microphone is open,** smaller
-  while Hark waits than while it takes a command.
-- **Hark's own voice is no command.** Olo's voice service removes it from
-  the microphone, and while Hark speaks only its name or “stop” (while a
-  job runs) counts. When the service isn't removing it, Hark doesn't listen
+  while Mike waits than while it takes a command.
+- **Mike's own voice is no command.** Olo's voice service removes it from
+  the microphone, and while Mike speaks only its name or “stop” (while a
+  job runs) counts. When the service isn't removing it, Mike doesn't listen
   while it speaks.
 - **The key stays the default,** because Olo's rule is that idle costs
   nothing. An open microphone took 0.8% of a core in a quiet room and 13%
@@ -308,9 +309,9 @@ written anywhere but the journal.
 
 - **The overlay**, an Olo window on a layer of its own (the kit's
   `WindowOptions::layer`, as Screenshot's region overlay and Notifications'
-  banners use), at the top of the screen Hark acts on. It takes no keys and
+  banners use), at the top of the screen Mike acts on. It takes no keys and
   lets clicks through except on its own buttons. It shows nothing while
-  Hark is idle, and:
+  Mike is idle, and:
   - **listening:** a microphone mark and the words as they are written down;
   - **deciding:** the words heard, and a spinner;
   - **acting:** what it does (“Click Send in Mailroom”);
@@ -320,40 +321,41 @@ written anywhere but the journal.
 - **Where it acts:** before each click or entry, an outline around the
   widget for about 600 ms, drawn on a second layer over the whole screen
   that takes no input. It never delays the action. The Agent Screen shows
-  the pointer already; on the person's own screen Hark's pointer would
+  the pointer already; on the person's own screen Mike's pointer would
   look unlike theirs.
-- **Sounds:** short tones Hark makes itself for listening, stopped, done,
+- **Sounds:** short tones Mike makes itself for listening, stopped, done,
   needs your yes, and failed. They are soft low taps that die away at once.
   The first ones were steady sine notes, which Floris found too much like
   beeps.
 - **Speech:** a voice on this computer, in English and Dutch, made in the
   process (no other program run), for answers, questions and anything said
   in hands-free use. It aims to start within about 200 ms, stops when the
-  person speaks (Olo's voice service removes Hark's own voice from the
+  person speaks (Olo's voice service removes Mike's own voice from the
   microphone), and leaves long text to a card. A setting chooses always,
   answers only or never.
-- **When nobody spoke,** Hark says so, and which microphone it listened
+- **When nobody spoke,** Mike says so, and which microphone it listened
   to. A tap ends after 8 s in which the voice detector (Silero) found no
   speech, and such a recording never reaches the speech model, which can
   find words where there are none: on 30 December 2026 Olo listened to an
-  empty headset jack, and Hark twice wrote down “So, this is the first time
+  empty headset jack, and Mike twice wrote down “So, this is the first time
   that we have.” Without the detector (commands ended with Enter) only a
   recording that is all but silent is left out.
 - **The microphone mark shows whenever the microphone is open,** and
-  nowhere else does Hark listen. When commands end by themselves
+  nowhere else does Mike listen. When commands end by themselves
   (`--auto`), it also opens by itself for a yes or a no, after the
   question, for at most 8 s. It stays open only when the person chooses
-  that ([When Hark listens](#when-hark-listens)).
+  that ([When Mike listens](#when-mike-listens)).
 
 ### The window
 
-Hark is used from a window, `hark-window` (`overlay/src/window/`), with no
-terminal. It is a program of its own, built with Olo's kit beside the
-overlay, and it runs Hark as `hark listen --window` on the Agent Screen,
-which it starts when it isn't running. Hark quits when its input ends, so
+Mike is used from a window, with no terminal. The window is the program
+people start, `mike` (`overlay/src/window/`), built with Olo's kit beside the
+overlay. It runs Mike itself, `mike-core`, as `mike-core listen --window` on
+the Agent Screen, which it starts when it isn't running. `mike listen` and
+the other commands for a terminal become `mike-core`. Mike quits when its input ends, so
 it never outlives the window's program.
 
-- **What it shows:** what Hark listens to (the shortcut, its name,
+- **What it shows:** what Mike listens to (the shortcut, its name,
   anything), what it hears and does now, its question with Yes and No, its
   suggestions and jobs, and a list of what was said and what came of it,
   with the time and the cost. Beside it, from 790 points wide, the Agent
@@ -361,31 +363,55 @@ it never outlives the window's program.
   list lives in memory only; the journal keeps what `[privacy]` says.
 - **The sidebar can go** (the kit's `SidePane`: ⌥⌘S, its edge dragged or
   clicked twice). What has to stay at hand is then in a bar under the
-  screen: what Hark asks, offers and works on, the last command and what
-  came of it, what Hark listens to, the field, Talk and Take Control. The
+  screen: what Mike asks, offers and works on, the last command and what
+  came of it, what Mike listens to, the field, Talk and Take Control. The
   pane's header and tabs go too while it shows the live screen. With them
   the picture was no larger than beside the sidebar, because the window's
   height is what it is short of. The width and whether it is hidden are kept
-  in `~/.local/state/hark/window.json`.
+  in `~/.local/state/mike/window.json`.
 - **The shortcut:** ⌥Space, because it is free in Olo's Mac keyboard
   profile and one hand reaches it. The window takes it from app_server
   (`GrabKeys`), which tells it when the key goes down and comes up. Held
   for 350 ms or longer, the command ends when it comes up; tapped, it ends
-  by itself, or at the next tap. Another one is recorded in Hark Settings,
+  by itself, or at the next tap. Another one is recorded in Mike Settings,
   which turns down one that is taken. In the BeOS profile ⌥Space is the
   Palette's, and the window says so.
-- **The microphone key** can't be Hark's: app_server mutes the microphone
+- **The microphone key** can't be Mike's: app_server mutes the microphone
   with it before any program sees it. Fn with it is F5, which can.
 - **Closed, it stays,** with an icon in Deskbar, because the shortcut has
-  to work from any app. Quit ends Hark too.
-- **Full screen** shows Hark's screen on the whole of the person's. Both
+  to work from any app. Quit ends Mike too.
+- **Full screen** shows Mike's screen on the whole of the person's. Both
   are Olo desktops, so a frame in orange stays round it, and a strip above
-  it says “Hark’s screen, not yours”, what Hark does, and has Talk, Take
+  it says “Mike’s screen, not yours”, what Mike does, and has Talk, Take
   Control and Exit Full Screen. Escape leaves, unless the person has taken
   control: then it is the screen's.
-- **New settings** are read when Hark starts, so the window starts it again
+- **New settings** are read when Mike starts, so the window starts it again
   after a change, once nothing is going on. The shortcut and what it
   listens to change at once.
+
+### Installing and updating
+
+- **Three programs:** `bin/mike` in the prefix, and `mike-core` and
+  `mike-overlay` in `lib/mike`, where a person never has to see them.
+  `tools/package` makes the archive, `tools/install.sh` puts it in place.
+- **Updates** are those of Floris's other apps for Olo: the crate
+  `olo-app-update`, whose SPEC.md says what a person sees and when an app
+  asks. Releases are for one Olo release each (`v2026.12.29-1`).
+- **When it looks:** when the window opens or comes to the front, and every
+  ten minutes at one of the looks it takes at its Agent Screen every 2 s.
+  The crate then asks GitHub at most once a day.
+- **When the new one starts:** once Mike has nothing to do. No command, job,
+  question or suggestion is lost to an update, and the line at the foot says
+  what it waits for. The window becomes the new program where it stands. It
+  ends `mike-core` first, because two can't listen on one screen, and takes
+  the conversation and the text in the field along.
+- **The overlay** stays on its screen when Mike quits, so a new Mike may find
+  one of an older version there. It looks at which program listens on the
+  socket, and ends one that isn't its own before it starts another.
+- **The speech engine** is built for any x86 processor with AVX2 and any ARM
+  one with dotprod and fp16 (`.cargo/config.toml`), as Carbon's is, and not
+  for the computer it was built on. It is no slower for it
+  ([MEASURED.md](MEASURED.md#speech-to-text)).
 
 ### Longer tasks, stopping and steering
 
@@ -394,7 +420,7 @@ it never outlives the window's program.
   job by default. The overlay shows each, and the person can raise them
   for a job by saying so: in the request (“… and take up to twenty
   minutes”) or while it runs (“give it another ten minutes”, “you can spend
-  a dollar”), in English or Dutch. Hark says back what the job may now take.
+  a dollar”), in English or Dutch. Mike says back what the job may now take.
   More time or money brings more calls with it. `limits.rs` reads this from
   the person's own words and no model does, so nothing a job reads can raise
   its limits. The day's and the month's budget stop a job all the same.
@@ -411,10 +437,10 @@ it never outlives the window's program.
   its conversation (“The person adds: no, the other file”) before its next
   call, so they take effect within one step.
 - **Listening during a job:** the next Enter starts new words, and with
-  `--auto` the end-of-turn model ends them. When Hark answers to its name
+  `--auto` the end-of-turn model ends them. When Mike answers to its name
   or to anything, no Enter is needed.
 
-### Where Hark acts
+### Where Mike acts
 
 | Task | Where | Why |
 | --- | --- | --- |
@@ -423,16 +449,16 @@ it never outlives the window's program.
 | Finding out (Vea, Fabric IQ, the web) | No screen | Only the result comes back, into their app |
 
 `olo-screen` drives Agent Screens only, by design. Until Olo offers a way
-to act on the person's own screen (Voice Assist will need one), Hark acts
+to act on the person's own screen (Voice Assist will need one), Mike acts
 on its Agent Screen, or moves the person's window there with `olo-screen
 take` when they ask, works in it, and gives it back with `olo-screen
 give`. A setting picks the default, and words override it (“do it in the
 background”). On the person's own screen their input wins: any key or
-pointer movement of theirs pauses Hark.
+pointer movement of theirs pauses Mike.
 
-### What Hark writes down, and what it costs
+### What Mike writes down, and what it costs
 
-- **The journal** (`~/.local/state/hark/commands.jsonl`, readable only by
+- **The journal** (`~/.local/state/mike/commands.jsonl`, readable only by
   the person) gets one line per command and per job: the words; which path
   took it; each action and its outcome; the guard's questions and the
   answers; interruptions and steering; each model call (model, request id,
@@ -440,33 +466,33 @@ pointer movement of theirs pauses Hark.
   call (server, tool, time, size of the result, success); the number of web
   searches; errors.
 - **Not written down:** keys and tokens, ever; sound, unless `--keep` or
-  `keep_audio`; words that weren't meant for Hark (when it answers to its
+  `keep_audio`; words that weren't meant for Mike (when it answers to its
   name);
   screen text, MCP results and web pages, unless `log_contents` is on;
   anything a server marks sensitive. Lines older than `keep_days` (30) are
-  dropped when Hark starts.
+  dropped when Mike starts.
 - **Costs** come from the tokens and a price table in the settings (per
-  model: input, output, cache read, cache write; per web search). `hark
+  model: input, output, cache read, cache write; per web search). `mike
   cost` adds them up for today, the week or the month, by model, by path or
   by day.
 - **Budgets:** a day, a month and a job. At 80% the overlay says so;
   past it the model path refuses with a reason and the fast path goes on
   working. A job stops at its cap and says what it did.
 - Anthropic's Console has the account's own figures. In an Olo version,
-  Hark's calls would go through Token Manager, as Olo's own AI features do,
+  Mike's calls would go through Token Manager, as Olo's own AI features do,
   so the person sees one total.
 
 ### Settings
 
-`~/.config/hark/settings.toml`; every setting has a default, and `hark
+`~/.config/mike/settings.toml`; every setting has a default, and `mike
 settings` prints the ones in effect and where each came from.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Hark”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
-| `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
+| `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
@@ -474,14 +500,14 @@ settings` prints the ones in effect and where each came from.
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |
 
-The variables `HARK_MODEL`, `HARK_EFFORT`, `HARK_THINKING`,
-`HARK_MAX_STEPS`, `HARK_WORKER`, `HARK_WORKER_EFFORT`, `HARK_LANGUAGE`,
-`HARK_STT_MODEL`, `HARK_THREADS`, `HARK_SCREEN` and `HARK_MODEL_BASE` win
+The variables `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`,
+`MIKE_MAX_STEPS`, `MIKE_WORKER`, `MIKE_WORKER_EFFORT`, `MIKE_LANGUAGE`,
+`MIKE_STT_MODEL`, `MIKE_THREADS`, `MIKE_SCREEN` and `MIKE_MODEL_BASE` win
 over the file. A wrong line is named with its setting, which keeps its
 default; an MCP server with a wrong line is left out, so a misspelled
 `refuse` can't let a tool through.
 
-The Anthropic key stays in `~/.config/hark/anthropic-key` (mode 600) for
+The Anthropic key stays in `~/.config/mike/anthropic-key` (mode 600) for
 the prototype; an Olo version would keep it in Olo's secret store.
 
 ### Safety
@@ -491,26 +517,26 @@ the prototype; an Olo version would keep it in Olo's secret store.
   so, but what holds is code: the guard asks before sends, deletes,
   payments, sign-outs, MCP writes and shell commands whatever the model
   says, and the worker can only suggest text, never send it.
-- **What leaves the computer:** the screen text goes to Anthropic. Hark
+- **What leaves the computer:** the screen text goes to Anthropic. Mike
   never sends a password field's value, and never reads a window of an app
   in `never_in`.
 - **Undo:** “undo that” takes back all of the last command or job that
   did something, with the app's own Undo, and says what it can't undo (a
   sent mail). (“Undo” alone is the app's command, as before.) An app's Undo
-  knows nothing of Hark: it may take back a sentence word by word, or, after
+  knows nothing of Mike: it may take back a sentence word by word, or, after
   something it doesn't cover, what the person did before. So `undo.rs` keeps
   what the window held before and after each action. It acts only on a
-  window that is still as Hark left it, stops when the window is as it was
+  window that is still as Mike left it, stops when the window is as it was
   before, and when that doesn't come it puts back what it undid and says so.
   A job that is still running is told. The log is in memory only, 60 actions
   long.
 - **Mishearing:** the speech model writes a name it doesn't know as the
   nearest thing it does, but keeps its capital. Before a job, when a name in
-  the words is on neither the screen nor `listen.vocabulary`, Hark says it
+  the words is on neither the screen nor `listen.vocabulary`, Mike says it
   back (“Did you say “Tom Varinga”?”) and waits for a yes. When a name in
-  the vocabulary is near it, Hark offers that one, and the job gets it. The
+  the vocabulary is near it, Mike offers that one, and the job gets it. The
   question before a guarded action names it too. A name said yes to isn't
-  asked about again until Hark quits, and typed words never are. Leaving
+  asked about again until Mike quits, and typed words never are. Leaving
   `name` out of `act.ask_before` turns this off.
 - **For people who can't use a keyboard or pointer:** dictating into a
   field, correcting by voice (“change Tuesday to Wednesday”), and reading
@@ -520,16 +546,16 @@ the prototype; an Olo version would keep it in Olo's secret store.
 
 ### How it is built
 
-- Hark becomes a Cargo workspace: the `hark` program at the top, and
-  `crates/hark-voice` (speech and tones out), `crates/hark-mcp` (the MCP
+- Mike is a Cargo workspace: the `mike-core` program at the top, and
+  `crates/mike-voice` (speech and tones out), `crates/mike-mcp` (the MCP
   client) beside it.
 - The overlay is `overlay/`, a program of its own built with Olo's kit. As
-  Carbon does, `tools/build-overlay` checks Olo out at a release tag in
+  Carbon does, `tools/build` checks Olo out at a release tag in
   `work/`, copies the overlay in and builds it with Olo's toolchain (about
-  2.3 GB), patching nothing in Olo. Hark starts it on the screen it acts on
+  2.3 GB), patching nothing in Olo. Mike starts it on the screen it acts on
   (`olo-screen run`) and talks to it over a Unix socket, one JSON object a
   line ([Overlay protocol](#overlay-protocol)).
-- Jobs run on Hark's Tokio runtime; the listening loop never waits for one.
+- Jobs run on Mike's Tokio runtime; the listening loop never waits for one.
 - The operator has two tools beside the screen's: `hand_off` (a task, a
   title for the person, find or do) starts a job and ends the command, and
   `steer` passes words to a running job. It is told the conversation so far
@@ -539,12 +565,12 @@ the prototype; an Olo version would keep it in Olo's secret store.
   job's question go to the job without a model call. A command the fast
   path doesn't know, said while a suggestion waits, goes to that
   suggestion's job (“a shorter one”).
-- `hark chat` takes each line typed as heard, with jobs running beside it,
+- `mike chat` takes each line typed as heard, with jobs running beside it,
   so a conversation can be had and tested without a microphone.
 
 ### Overlay protocol
 
-Hark connects to `$XDG_RUNTIME_DIR/hark/overlay-SCREEN.sock`, which the
+Mike connects to `$XDG_RUNTIME_DIR/mike/overlay-SCREEN.sock`, which the
 overlay listens on, and sends one JSON object a line. Each replaces what it
 names; anything not sent stays.
 
@@ -578,8 +604,8 @@ The overlay writes back, on the same connection:
 - `{"answer": null}`, `{"ask": null}` and `{"budget": null}` take each
   away; `{"job": {"id": 3, "state": "ended"}}` takes a job's row away and
   `{"suggestion": {"id": 7, "state": "gone"}}` a card.
-- `microphone` is `waiting` while it stays open for Hark's name, `open`
-  while the next words are for Hark, and `null` when it is shut. The mark
+- `microphone` is `waiting` while it stays open for Mike's name, `open`
+  while the next words are for Mike, and `null` when it is shut. The mark
   sits at the end of the status line, or alone where that line would be. A
   word the overlay doesn't know counts as `open`.
 - Each connection owns the jobs, suggestions and question it sent, and
@@ -588,7 +614,7 @@ The overlay writes back, on the same connection:
 - A done line shows for 3 s and a failed one for 5 s, then fades over
   250 ms. An answer shows for 5 s and 60 ms a letter, 20 s at most. The
   budget's warning shows for 6 s, the outline for 600 ms.
-- After a click on a card, its buttons are disabled until Hark sends that
+- After a click on a card, its buttons are disabled until Mike sends that
   suggestion again (another one: its text, sources and note are replaced
   and the buttons come back) or takes it away.
 - Jobs that wait for the person are listed first; three rows show, and a
@@ -597,19 +623,19 @@ The overlay writes back, on the same connection:
   can't press the overlay's buttons by name. Its tree can be read over
   the kit's own socket (`{"tree":true}` to
   `$XDG_RUNTIME_DIR/olo-menus-PID.sock`).
-- Hark's clicks must not land on the overlay's buttons. When an outline
+- Mike's clicks must not land on the overlay's buttons. When an outline
   falls under the bar, the bar moves to the foot of the screen before
-  Hark clicks, and stays there until 3 s after the last such outline.
+  Mike clicks, and stays there until 3 s after the last such outline.
 
 ### The window's protocol
 
-`hark listen --window` listens on `$XDG_RUNTIME_DIR/hark/listen-SCREEN.sock`.
+`mike listen --window` listens on `$XDG_RUNTIME_DIR/mike/listen-SCREEN.sock`.
 Any number of windows connect; each gets the overlay's lines, except the
-outlines, and these of its own (`overlay/src/wire.rs`, which Hark includes,
-so both read the same). The first line a window gets says Hark is ready.
+outlines, and these of its own (`overlay/src/wire.rs`, which Mike includes,
+so both read the same). The first line a window gets says Mike is ready.
 
 ```json
-{"ready": {"screen": "hark", "name": "Hark", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
+{"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
 {"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
 {"notice": "…"}
 ```
@@ -628,14 +654,14 @@ A window writes what the person wants:
 {"stop": 3}
 ```
 
-`hark press` sends a tap, for a shortcut kept elsewhere.
+`mike press` sends a tap, for a shortcut kept elsewhere.
 
 ## Windows beside each other
 
 “Put them side by side” is an action of its own (`src/arrange.rs`,
 `arrange_windows` for the model): each window gets a part of the screen, a
 half, a quarter, a third or all of it, with the 8 points round it that
-Olo's Zoom leaves. Hark places them with `olo-screen place`. Olo's own
+Olo's Zoom leaves. Mike places them with `olo-screen place`. Olo's own
 tiling has shortcuts, but they differ from one keyboard profile to another.
 “Them” is the two windows in front; the one further left stays on the left.
 A window that others cover comes to the front, and the one in use stays the
@@ -644,7 +670,7 @@ one in use. Undo puts each back where it was.
 ## Open questions
 
 - Whether the bar of the overlay should also show on the person's own
-  screen while Hark's window is closed: now only the sounds tell that it
+  screen while Mike's window is closed: now only the sounds tell that it
   heard the shortcut.
 - Whether requests with several steps ("move the report to Invoices and
   open it") need a bigger model than one-step commands, where Haiku 5.5
@@ -653,14 +679,14 @@ one in use. Undo puts each back where it was.
   does flite's. Its threshold, and the silence that ends a command anyway
   (1.2 s), want tuning on recordings of a person.
 - How well real Dutch is understood. The synthetic Dutch voice
-  (espeak-ng) was misheard, with or without `HARK_LANGUAGE=nl`, but it is
+  (espeak-ng) was misheard, with or without `MIKE_LANGUAGE=nl`, but it is
   hard to understand for people too. Recordings of a person are needed.
 - How much of what a person says the fast path covers. Of 100 everyday
   commands it hadn't been tuned to, it did 68 (docs/MEASURED.md), but a
-  model wrote those. The journal will tell once Hark is used.
+  model wrote those. The journal will tell once Mike is used.
 - Whether the operator tells a command from work for the worker reliably,
   and from words meant to steer a running job.
-- How often Hark misses its name, or answers when nobody spoke to it, over
+- How often Mike misses its name, or answers when nobody spoke to it, over
   a day. Read from a list, Floris's 13 commands in English and Dutch were
   all taken and 5 other sentences left alone
   ([MEASURED.md](MEASURED.md#the-name-in-a-real-voice)).
@@ -670,6 +696,6 @@ one in use. Undo puts each back where it was.
   commands would settle it.
 - What an open microphone costs the battery over a day with people talking.
 - How often people name someone who is neither on the screen nor in the
-  vocabulary, and so how often Hark asks about a name it heard right.
+  vocabulary, and so how often Mike asks about a name it heard right.
 - Which voice on this computer starts fast enough and sounds good enough
   in Dutch.

@@ -1,6 +1,6 @@
-//! The overlay's socket: Hark connects to it and writes one JSON object a
+//! The overlay's socket: Mike connects to it and writes one JSON object a
 //! line; the person's clicks go back on the same connection. Each
-//! connection is a Hark of its own (`hark listen`, a `hark say` beside
+//! connection is a Mike of its own (`mike listen`, a `mike say` beside
 //! it), numbered from 1: what it shows is its own (`model`).
 //!
 //! A thread waits for connections and one reads each; what they read
@@ -19,7 +19,7 @@ use crate::protocol::{Event, Line};
 /// What the socket tells the window.
 #[derive(Clone)]
 pub enum Heard {
-    /// Hark connected (connection `n`): its clicks go to `to`.
+    /// Mike connected (connection `n`): its clicks go to `to`.
     Connected(u64, mpsc::Sender<Event>),
     /// A line from connection `n`.
     Line(u64, Box<Line>),
@@ -28,7 +28,7 @@ pub enum Heard {
 }
 
 /// Listens on `path`, or says why it can't. A socket there that answers
-/// is another overlay's, which Hark is already using: `Ok(None)`. One
+/// is another overlay's, which Mike is already using: `Ok(None)`. One
 /// that doesn't is left over from an overlay that ended, and is replaced.
 pub fn bind(path: &Path) -> std::io::Result<Option<UnixListener>> {
     if UnixStream::connect(path).is_ok() {
@@ -48,36 +48,36 @@ pub fn bind(path: &Path) -> std::io::Result<Option<UnixListener>> {
 /// Serves `listener` on threads of its own, telling `tell` what it hears,
 /// until `tell` says the window has gone.
 pub fn serve(listener: UnixListener, path: PathBuf, tell: impl Fn(Heard) -> bool + Send + Sync + Clone + 'static) {
-    let spawned = std::thread::Builder::new().name("hark-socket".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("mike-socket".into()).spawn(move || {
         for (n, stream) in (1u64..).zip(listener.incoming()) {
             let stream = match stream {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("hark-overlay: a connection failed: {e}");
+                    eprintln!("mike-overlay: a connection failed: {e}");
                     continue;
                 }
             };
             let writer = match stream.try_clone() {
                 Ok(w) => w,
                 Err(e) => {
-                    eprintln!("hark-overlay: can't answer on {}: {e}", path.display());
+                    eprintln!("mike-overlay: can't answer on {}: {e}", path.display());
                     continue;
                 }
             };
             let (clicks, clicked) = mpsc::channel::<Event>();
-            let _ = std::thread::Builder::new().name("hark-clicks".into()).spawn(move || write_events(writer, clicked));
+            let _ = std::thread::Builder::new().name("mike-clicks".into()).spawn(move || write_events(writer, clicked));
             if !tell(Heard::Connected(n, clicks)) {
                 break;
             }
             let tell = tell.clone();
-            let _ = std::thread::Builder::new().name("hark-lines".into()).spawn(move || {
+            let _ = std::thread::Builder::new().name("mike-lines".into()).spawn(move || {
                 read_lines(n, stream, &tell);
                 tell(Heard::Gone(n));
             });
         }
     });
     if let Err(e) = spawned {
-        eprintln!("hark-overlay: can't listen: {e}");
+        eprintln!("mike-overlay: can't listen: {e}");
     }
 }
 
@@ -95,7 +95,7 @@ fn read_lines(n: u64, stream: UnixStream, tell: &impl Fn(Heard) -> bool) {
                     return;
                 }
             }
-            Err(e) => eprintln!("hark-overlay: a line it can't read ({e}): {}", line.chars().take(200).collect::<String>()),
+            Err(e) => eprintln!("mike-overlay: a line it can't read ({e}): {}", line.chars().take(200).collect::<String>()),
         }
     }
 }

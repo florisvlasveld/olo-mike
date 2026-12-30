@@ -1,10 +1,10 @@
 #!/usr/bin/python3
-"""Tries jobs, their limits and “undo that” end to end, by typing to `hark chat`.
+"""Tries jobs, their limits and “undo that” end to end, by typing to `mike chat`.
 
-    tools/try-jobs [SCENARIO ...] [--screen NAME] [--hark PROGRAM] [-v]
+    tools/try-jobs [SCENARIO ...] [--screen NAME] [--mike PROGRAM] [-v]
 
 A stand-in on this computer answers for Claude, so nothing is sent anywhere
-and nothing costs money; each Hark has settings and a journal of its own.
+and nothing costs money; each Mike has settings and a journal of its own.
 --screen is an Agent Screen with StyledEdit in front. `undo` types in that
 document and takes it back again; the others do nothing on the screen.
 """
@@ -81,24 +81,24 @@ def progress(n):
 class Chat:
     def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1):
         self.name, self.args, self.checks, self.at = name, args, [], 0
-        self.dir = Path(tempfile.mkdtemp(prefix=f"hark-{name}-", dir="/var/tmp"))
+        self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
-        (self.dir / "config/hark").mkdir(parents=True)
-        (self.dir / "config/hark/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("HARK_", "ANTHROPIC_"))}
+        (self.dir / "config/mike").mkdir(parents=True)
+        (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
         env |= {
-            "HARK_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_API_KEY": "stand-in",
+            "MIKE_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_API_KEY": "stand-in",
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
         self.lines, self.came = [], threading.Condition()
-        self.hark = subprocess.Popen([str(args.hark), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.mike = subprocess.Popen([str(args.mike), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
-        for line in self.hark.stdout:
+        for line in self.mike.stdout:
             with self.came:
                 self.lines.append(line.rstrip("\n"))
                 self.came.notify_all()
@@ -106,8 +106,8 @@ class Chat:
                 print(f"[{self.name}] {line}", end="", flush=True)
 
     def say(self, words):
-        self.hark.stdin.write(words + "\n")
-        self.hark.stdin.flush()
+        self.mike.stdin.write(words + "\n")
+        self.mike.stdin.flush()
 
     def wait(self, pattern, within=8):
         end = time.monotonic() + within
@@ -128,10 +128,10 @@ class Chat:
 
     def end(self):
         try:
-            self.hark.stdin.close()
-            self.hark.wait(12)
+            self.mike.stdin.close()
+            self.mike.wait(12)
         except (OSError, subprocess.TimeoutExpired):
-            self.hark.kill()
+            self.mike.kill()
         self.model.shutdown()
         shutil.rmtree(self.dir, ignore_errors=True)
 
@@ -177,7 +177,7 @@ def budget(args):
 
 def undo(args):
     """What a job did on the screen, taken back while it runs and after."""
-    typed = ("type_text", {"text": "By a job of Hark's. "})
+    typed = ("type_text", {"text": "By a job of Mike's. "})
 
     def text():
         out = subprocess.run(["olo-screen", "tree", args.screen, "--json"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
@@ -188,9 +188,9 @@ def undo(args):
     try:
         s.say("Put a line together for the top of this letter, and check it twice.")
         s.wait("step 1")
-        s.check("the job typed", "By a job of Hark's." in text())
+        s.check("the job typed", "By a job of Mike's." in text())
         s.say("Undo that.")
-        s.shows("“Undo that” while it runs", "^hark   Undone: typing “By a job of Hark's.”")
+        s.shows("“Undo that” while it runs", "^mike   Undone: typing “By a job of Mike's.”")
         s.check("the document is as it was", text() == before)
         s.shows("the job goes on", "All steps done")
         s.check("and is told", any("had what you did on the screen undone" in w for w in s.model.worker))
@@ -200,7 +200,7 @@ def undo(args):
         s.say("Put a line together for the top of this letter, and check it twice.")
         s.shows("another job", "All steps done")
         s.say("Undo that.")
-        s.shows("“Undo that” after it has ended", "^hark   Undone: typing")
+        s.shows("“Undo that” after it has ended", "^mike   Undone: typing")
         s.check("the document is as it was", text() == before)
     finally:
         s.end()
@@ -213,8 +213,8 @@ SCENARIOS = {"limits": limits, "budget": budget, "undo": undo}
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scenarios", nargs="*", choices=[[], *SCENARIOS])
-    p.add_argument("--screen", default="hark-open")
-    p.add_argument("--hark", default=ROOT / "target/release/hark")
+    p.add_argument("--screen", default="mike-open")
+    p.add_argument("--mike", default=ROOT / "target/release/mike-core")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
     started, failed = time.monotonic(), 0

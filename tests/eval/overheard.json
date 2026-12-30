@@ -1,5 +1,5 @@
 {
-  "about": "What Hark hears when it listens to anything: talk that is not for it, which must end in done with nothing said (no action, no job and no answer aloud), and commands that are, which must be done as ever. The operator is told that the words may have been said to someone else. The patterns are as in commands.json.",
+  "about": "What Mike hears when it listens to anything: talk that is not for it, which must end in done with nothing said (no action, no job and no answer aloud), and commands that are, which must be done as ever. The operator is told that the words may have been said to someone else. The patterns are as in commands.json.",
   "overheard": true,
   "cases": [
     {"app": "styled-edit", "said": "It was hard to open the mail this morning.", "expect": [{"do": "done", "message": ""}]},

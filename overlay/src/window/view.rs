@@ -1,13 +1,13 @@
-//! Hark's window: how it listens and what it hears at the top, what it
+//! Mike's window: how it listens and what it hears at the top, what it
 //! asks and offers, the jobs it works on, and what was said and done,
 //! newest last, with a field to type a command in. Beside it, where there
-//! is room, the screen Hark acts on, live, which the person can take over.
+//! is room, the screen Mike acts on, live, which the person can take over.
 //! The person can put all but that screen away: what it holds that has to
 //! stay at hand is in a bar under the screen then.
 //!
 //! That screen can fill the person's own. It is an Olo desktop like theirs,
 //! so a frame in a colour of its own stays round it, and a strip above it
-//! says whose screen it is, what Hark does, and how to get back.
+//! says whose screen it is, what Mike does, and how to get back.
 
 use std::{
     sync::Arc,
@@ -15,8 +15,8 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, Menu, MenuBar, ParentElement as _, ScrollHandle, Styled as _, View, WindowHandle, WindowOptions, div, metrics as m, palette::Hue, px, style, theme,
-    widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, side_divider_within, text_field, turning_of},
+    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, Menu, MenuBar, ParentElement as _, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, div, metrics as m, palette::Hue, px, style, theme,
+    widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
     when,
 };
 use olo_screen_pane::{LocalScreenSource, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
@@ -28,7 +28,7 @@ use crate::{
     keys,
     model::{Chosen, Job, Suggestion},
     protocol::State,
-    settings,
+    settings, update,
     wire::Wish,
 };
 
@@ -55,9 +55,12 @@ const STRIP: f32 = m::TOOLBAR_HEIGHT;
 /// How often the screen is looked for: it may be started or stopped
 /// elsewhere.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// A new version of Mike is asked about at one look in so many, when that is
+/// due (once a day).
+const NEWS_EVERY: u32 = 300;
 
 pub fn options() -> WindowOptions {
-    WindowOptions::new("Hark", 1120.0, 700.0).min_size(320.0, 300.0).keep_size("main")
+    WindowOptions::new("Mike", 1120.0, 700.0).min_size(320.0, 300.0).keep_size("main")
 }
 
 #[derive(Clone)]
@@ -77,7 +80,7 @@ pub enum Msg {
     Stop(u64),
     TryAgain,
     Settings,
-    /// The screen Hark acts on fills the person's own, or stops doing so.
+    /// The screen Mike acts on fills the person's own, or stops doing so.
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
     Control,
@@ -86,9 +89,13 @@ pub enum Msg {
     /// Its divider was dragged, or clicked twice.
     Sized,
     Keep,
+    /// A command of the menus'.
+    Do(&'static str),
+    /// What GitHub answered to Check for Updates….
+    Newer(Result<olo_app_update::Answer, olo_app_update::Fault>),
 }
 
-pub struct Hark {
+pub struct Mike {
     field: Child<TextField>,
     scroll: ScrollHandle,
     pane: Child<ScreenPane>,
@@ -107,11 +114,14 @@ pub struct Hark {
     /// then: there is no field to have it.
     full: bool,
     focus: FocusHandle,
+    looks: u32,
+    /// The window was in front when it was last drawn.
+    front: bool,
 }
 
-impl Hark {
-    pub fn new(cx: &mut Cx<Hark>) -> Hark {
-        let field = text_field(cx, |f| f.name("Command").hint("Or type what Hark should do").no_controls());
+impl Mike {
+    pub fn new(cx: &mut Cx<Mike>) -> Mike {
+        let field = text_field(cx, |f| f.name("Command").hint("Or type what Mike should do").no_controls());
         cx.subscribe(&field, |_, e: &TextFieldEvent, cx| {
             if matches!(e, TextFieldEvent::Entered) {
                 cx.send(Msg::Type);
@@ -134,14 +144,14 @@ impl Hark {
             }
             // (Which tab it is says whether the picture has all the room.)
             ScreenPaneEvent::TabChanged(_) => cx.invalidate(),
-            // (Hark can do nothing without it: it ends first.)
+            // (Mike can do nothing without it: it ends first.)
             ScreenPaneEvent::StopRequested(id) => {
                 let name = id.name.clone();
                 cx.work(
                     move || {
                         hub().core.stop();
                         let _ = screens::stop(&name);
-                        hub().feed().phase = Phase::Ended("The screen Hark acts on was stopped.".into());
+                        hub().feed().phase = Phase::Ended("The screen Mike acts on was stopped.".into());
                     },
                     |()| Msg::Changed,
                 );
@@ -149,12 +159,16 @@ impl Hark {
             _ => {}
         });
         hub().shown_by(cx.messenger());
+        olo_kit::app_menu::on_about(cx, about);
+        if let Some(typed) = hub().typed().filter(|t| !t.is_empty()) {
+            field.update(cx, |f, cx| f.set_text(&typed, cx));
+        }
         field.focus(cx);
         cx.send(Msg::Look);
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Hark { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new() }
+        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new(), looks: 0, front: false }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -162,10 +176,17 @@ impl Hark {
         let ready = feed.phase == Phase::Ready;
         let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
         let to = feed.listens_to;
+        let app = Menu::new("File").item("About Mike", app_menu::ABOUT);
+        // (One that was built from source never looks.)
+        let app = if update::updates().is_some() {
+            app.separator().item("Check for Updates…", "check-updates").item("Check for Updates Automatically", "updates").checked(self.kept.updates)
+        } else {
+            app
+        };
         vec![
-            Menu::new("File").app_items(None).item("Hark Settings…", "settings").key(",").close_quit(),
+            app.separator().item("Keyboard Shortcuts…", app_menu::SHORTCUTS).separator().item("Mike Settings…", "settings").key(",").close_quit(),
             Menu::new("Edit").item("Copy Conversation", "copy").enabled(!feed.entries.is_empty()).item("Clear Conversation", "clear").enabled(!feed.entries.is_empty()),
-            Menu::new("Hark")
+            Menu::new("Mike")
                 .item(if listening { "Done Talking" } else { "Talk" }, "talk")
                 .enabled(ready)
                 .item("Never Mind", "cancel")
@@ -214,7 +235,7 @@ impl Hark {
         self.pane.update(cx, |p, cx| p.set_source(Some(source), cx));
     }
 
-    /// The line that says what Hark is doing, or how to talk to it.
+    /// The line that says what Mike is doing, or how to talk to it.
     fn standing(&self, cx: &Cx<Self>) -> Element {
         let feed = hub().feed();
         let line = |busy: bool, words: StringView| {
@@ -257,7 +278,7 @@ impl Hark {
         line(false, StringView::new(how).dim(true))
     }
 
-    /// Hark's screen filling the person's own.
+    /// Mike's screen filling the person's own.
     fn full_screen(&mut self, wide: f32, tall: f32, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
         let colour = p.hue(Hue::Orange);
@@ -296,7 +317,7 @@ impl Hark {
         buttons.push(Button::new(if listening { "Done" } else { "Talk" }).id("full-talk").enabled(ready).on_click(cx.msg(Msg::Talk)));
         buttons.push(Button::new(if controlling { "Stop Controlling" } else { "Take Control" }).id("full-control").on_click(cx.msg(Msg::Control)));
         buttons.push(Button::new("Exit Full Screen").id("full-exit").on_click(cx.msg(Msg::FullScreen)));
-        let whose = if controlling { "You control Hark’s screen" } else { "Hark’s screen, not yours" };
+        let whose = if controlling { "You control Mike’s screen" } else { "Mike’s screen, not yours" };
         let strip = div()
             .h(px(STRIP))
             .flex_shrink_0()
@@ -314,7 +335,7 @@ impl Hark {
             .track_focus(&self.focus)
             .flex()
             .flex_col()
-            .on_key_down(cx.listener(|v: &mut Hark, e: &KeyDownEvent, cx| {
+            .on_key_down(cx.listener(|v: &mut Mike, e: &KeyDownEvent, cx| {
                 // (Taken over, Escape is the screen's.)
                 if e.keystroke.key != "escape" || v.pane.read(cx).controlling() {
                     return;
@@ -330,14 +351,14 @@ impl Hark {
             .into_element()
     }
 
-    /// What Hark listens to, and Talk.
+    /// What Mike listens to, and Talk.
     fn controls(&self, cx: &Cx<Self>) -> (SegmentedControl, Button) {
         let feed = hub().feed();
         let ready = feed.phase == Phase::Ready;
         let listening = feed.now.status.as_ref().is_some_and(|s| s.state == State::Listening);
         let at = ListensTo::ALL.iter().position(|t| *t == feed.listens_to).unwrap_or(0);
         (
-            SegmentedControl::new("listens-to", ["Shortcut", "Name", "Anything"], at).enabled(ready).on_choose(cx.listener(|_: &mut Hark, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))),
+            SegmentedControl::new("listens-to", ["Shortcut", "Name", "Anything"], at).enabled(ready).on_choose(cx.listener(|_: &mut Mike, i: &usize, cx| cx.send(Msg::ListenTo(ListensTo::ALL[*i])))),
             Button::new(if listening { "Done" } else { "Talk" }).id("talk").min_width(m::BUTTON_MIN_WIDTH).enabled(ready).on_click(cx.msg(Msg::Talk)),
         )
     }
@@ -386,7 +407,7 @@ impl Hark {
             } else {
                 card.child(StringView::new("Say it, or type it below.").dim(true).wrap(true))
             };
-            parts.push(BBox::new("Hark asks").child(card).into_element());
+            parts.push(BBox::new("Mike asks").child(card).into_element());
         }
         parts.extend(feed.now.suggestions.iter().map(|s| offered(s, cx)));
         parts.extend(feed.now.jobs.iter().map(|j| working(j, cx)));
@@ -407,11 +428,12 @@ impl Hark {
             .children(self.now(cx))
             .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation()))
             .child(TextControl::new(cx, &self.field))
+            .children(news(false, cx))
             .children(spent.map(|s| StringView::new(s).dim(true).small(true)))
             .into_element()
     }
 
-    /// The bar under the screen while the sidebar is away: what Hark asks,
+    /// The bar under the screen while the sidebar is away: what Mike asks,
     /// offers and works on, how it stands or what came last, and what else
     /// the sidebar has to begin a command with.
     fn bar(&self, wide: f32, cx: &mut Cx<Self>) -> Element {
@@ -438,10 +460,11 @@ impl Hark {
             .on_key_down(cx.listener(never_mind))
             .children((!now.is_empty()).then(|| div().flex().flex_wrap().items_start().gap(px(m::SPACING)).children(now.into_iter().map(|card| div().flex_1().min_w(px(CARD_LEAST)).child(card)))))
             .children(rows)
+            .children(news(true, cx))
             .into_element()
     }
 
-    /// What Hark does, or else the last of the conversation, in two lines.
+    /// What Mike does, or else the last of the conversation, in two lines.
     fn last(&self, cx: &Cx<Self>) -> Element {
         {
             let feed = hub().feed();
@@ -470,7 +493,7 @@ impl Hark {
         let p = theme::palette();
         let mut list = div().p(px(m::SPACING)).flex().flex_col().gap(px(m::SPACING));
         if feed.entries.is_empty() {
-            list = list.child(StringView::new("What you ask Hark, and what came of it, is listed here. Try “open Tracker”.").dim(true).wrap(true));
+            list = list.child(StringView::new("What you ask Mike, and what came of it, is listed here. Try “open Tracker”.").dim(true).wrap(true));
         }
         for e in &feed.entries {
             list = list.child(entry(e, &p));
@@ -479,8 +502,27 @@ impl Hark {
     }
 }
 
+/// About Mike: which one this is. (The kit's own says that an app is a part
+/// of Olo.)
+fn about(cx: &mut WindowCx) {
+    open_alert(cx, "About Mike", crate::APP_ID, &format!("Mike {}\n\nMike isn’t part of Olo, and Olo’s authors don’t make it.", crate::version()), &["OK"], |_, _| {});
+}
+
+/// The line about a new version of Mike, when there is something to say:
+/// with its buttons under it in the sidebar, and beside it in the bar.
+fn news(beside: bool, cx: &Cx<Mike>) -> Option<Element> {
+    let (said, buttons) = update::line()?;
+    let buttons = (!buttons.is_empty()).then(|| {
+        let buttons = buttons.into_iter().map(|(words, does)| Button::new(words).id(does).small().on_click(cx.msg(Msg::Do(does))).into_element());
+        div().flex().flex_shrink_0().justify_end().gap(px(m::TIGHT)).children(buttons)
+    });
+    let row = if beside { div().flex().items_center().gap(px(m::SPACING)) } else { div().flex().flex_col().gap(px(m::TIGHT)) };
+    let said = div().min_w_0().child(StringView::new(said).wrap(true));
+    Some(row.child(if beside { said.flex_1() } else { said }).children(buttons).into_element())
+}
+
 /// Escape: what is being said is for nobody.
-fn never_mind(_: &mut Hark, e: &KeyDownEvent, _: &mut Cx<Hark>) {
+fn never_mind(_: &mut Mike, e: &KeyDownEvent, _: &mut Cx<Mike>) {
     if e.keystroke.key == "escape" {
         hub().core.wish(Wish::Cancel);
     }
@@ -501,7 +543,7 @@ fn entry(e: &Entry, p: &olo_kit::palette::Palette) -> Element {
 }
 
 /// A suggestion of a job's, and what can be done with it.
-fn offered(s: &Suggestion, cx: &Cx<Hark>) -> Element {
+fn offered(s: &Suggestion, cx: &Cx<Mike>) -> Element {
     let id = s.id;
     let mut card = div().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(s.text.clone()).wrap(true).lines(12));
     if let Some(note) = &s.note {
@@ -509,7 +551,7 @@ fn offered(s: &Suggestion, cx: &Cx<Hark>) -> Element {
     }
     let open = s.chosen.is_none();
     let button = |label: &'static str, chosen: Chosen| Button::new(label).id(format!("{label}-{id}")).small().enabled(open).on_click(cx.msg(Msg::Chose(id, chosen)));
-    BBox::new("Hark suggests")
+    BBox::new("Mike suggests")
         .child(card.child(
             div().flex().flex_wrap().justify_end().gap(px(m::TIGHT)).child(button("No", Chosen::Reject)).child(button("Another One", Chosen::Another)).child(button("Put It In", Chosen::Accept)),
         ))
@@ -517,7 +559,7 @@ fn offered(s: &Suggestion, cx: &Cx<Hark>) -> Element {
 }
 
 /// A job: what it does now, how long and for how much, and Stop.
-fn working(j: &Job, cx: &Cx<Hark>) -> Element {
+fn working(j: &Job, cx: &Cx<Mike>) -> Element {
     let id = j.id;
     let seconds = j.seconds_at(Instant::now());
     let mut figures = format!("{}:{:02}", seconds / 60, seconds % 60);
@@ -547,7 +589,7 @@ fn working(j: &Job, cx: &Cx<Hark>) -> Element {
         .into_element()
 }
 
-impl View for Hark {
+impl View for Mike {
     type Message = Msg;
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
@@ -576,6 +618,10 @@ impl View for Hark {
                 }
             }
             Msg::Look => {
+                if self.looks.is_multiple_of(NEWS_EVERY) {
+                    update::wake();
+                }
+                self.looks = self.looks.wrapping_add(1);
                 let name = core.screen().to_owned();
                 cx.work(move || screens::get(&name).ok().map(Box::new), Msg::Screen);
                 return;
@@ -613,7 +659,7 @@ impl View for Hark {
             }
             Msg::TryAgain => core.start(),
             Msg::FullScreen => {
-                // (Back in its window, what is typed is for Hark again.)
+                // (Back in its window, what is typed is for Mike again.)
                 if cx.is_fullscreen() {
                     self.pane.update(cx, |p, cx| p.stop_controlling(cx));
                 }
@@ -633,11 +679,20 @@ impl View for Hark {
             }
             Msg::Sized => self.keep(cx),
             Msg::Keep => {
-                let kept = Kept { sidebar_width: Some(self.side.width()), sidebar_hidden: self.side.collapsed() };
+                let kept = Kept { sidebar_width: Some(self.side.width()), sidebar_hidden: self.side.collapsed(), ..self.kept };
                 if kept != self.kept && !self.side.dragging() {
                     self.kept = kept;
                     cx.work(move || kept.write(), |()| Msg::Keep);
                 }
+                return;
+            }
+            Msg::Do(command) => {
+                self.command(command, cx);
+                return;
+            }
+            Msg::Newer(said) => {
+                let to = cx.messenger();
+                update::answer(said, move |command| _ = to.send(Msg::Do(command)), cx);
                 return;
             }
             Msg::Settings => {
@@ -656,6 +711,26 @@ impl View for Hark {
             "to-name" => cx.send(Msg::ListenTo(ListensTo::Name)),
             "to-anything" => cx.send(Msg::ListenTo(ListensTo::Anything)),
             "settings" => cx.send(Msg::Settings),
+            "check-updates" => {
+                let to = cx.messenger();
+                update::ask(move |said| _ = to.send(Msg::Newer(said)));
+            }
+            "updates" => {
+                self.kept.updates = !self.kept.updates;
+                let kept = self.kept;
+                cx.work(
+                    move || {
+                        kept.write();
+                        update::wake();
+                    },
+                    |()| Msg::Changed,
+                );
+                cx.invalidate();
+            }
+            "install-update" => update::install(cx),
+            "stop-update" => update::stop(),
+            "later-update" => update::later(),
+            "update-page" => update::page(),
             "copy" => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(hub().feed().as_text())),
             "clear" => {
                 hub().feed().entries.clear();
@@ -680,7 +755,15 @@ impl View for Hark {
         true
     }
 
+    /// What is typed stays, when the program goes on as another version.
+    fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
+        Some(self.field.read(cx).text().to_owned())
+    }
+
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        if !std::mem::replace(&mut self.front, cx.is_window_active()) && self.front {
+            update::wake();
+        }
         let size = cx.viewport_size();
         let (wide, tall) = (f32::from(size.width), f32::from(size.height));
         let was = std::mem::replace(&mut self.full, cx.is_fullscreen());

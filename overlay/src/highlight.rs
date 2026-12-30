@@ -1,14 +1,14 @@
-//! Where Hark acts: an outline round the widget it is about to click or
+//! Where Mike acts: an outline round the widget it is about to click or
 //! type into, for about 600 ms, in the look of Olo's own “here” (the
 //! kit's `spotlight`: a ring in the keyboard-navigation colour, two lines
 //! wide on device pixels, over a faint wash).
 //!
 //! It is drawn on a layer of its own over the whole screen that takes no
 //! input at all (an empty input region: every click and every move goes
-//! to what is under it), so it never stands between the person, or Hark,
+//! to what is under it), so it never stands between the person, or Mike,
 //! and a window. It opens when the first outline is wanted and closes a
 //! little while after the last, so that the screen-sized buffer it draws
-//! into is held only while Hark acts.
+//! into is held only while Mike acts.
 
 use std::time::{Duration, Instant};
 
@@ -109,7 +109,7 @@ impl View for Highlight {
 pub fn open(cx: &mut WindowCx, rect: Rect, since: Instant) -> Option<LocalWindow<Highlight>> {
     // (Over everything, the whole of the screen whatever keeps room along
     // its edges: its points are the screen's, as `olo-screen` gives them.)
-    let options = WindowOptions::new("Hark’s highlight", 1.0, 1.0).no_panel().layer("hark-highlight", LayerShellLayer::Overlay, (true, true, true, true)).layer_options(|l| {
+    let options = WindowOptions::new("Mike’s highlight", 1.0, 1.0).no_panel().layer("mike-highlight", LayerShellLayer::Overlay, (true, true, true, true)).layer_options(|l| {
         l.exclusive_zone = -1;
         l.keyboard = LayerKeyboard::None;
     });

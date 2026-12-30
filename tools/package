@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Packs a built Mike as an archive to install.
+#
+#   tools/package TREE RELEASE ARCH OUT
+#
+# TREE     the Olo checkout that tools/build built the window in (for Olo's
+#          licence and tag)
+# RELEASE  the Mike release it is for, such as v2026.12.29-1
+# ARCH     x86_64 or aarch64
+# OUT      the folder the archive and its SHA-256 go into
+#
+# The archive, mike-RELEASE-ARCH.tar.zst (RELEASE without its v), holds one
+# folder, mike/: bin/mike (the window, and what people start), mike-core and
+# mike-overlay in lib/mike, all without their debug information (their
+# symbols kept, so a crash report names functions), the desktop entry and
+# the icon under share/, install.sh, uninstall.sh, the README, the licences
+# of Mike, Olo, transcribe.cpp and ONNX Runtime, and BUILT-FOR: the Olo
+# release tag and commit. The speech model isn't in it (528 MB).
+#
+# ZSTD_LEVEL is how hard it is packed (19 unless set; 3 takes a second).
+set -euo pipefail
+[ $# -eq 4 ] || { echo "usage: tools/package TREE RELEASE ARCH OUT" >&2; exit 2; }
+TREE=$1 REL=$2 ARCH=$3 OUT=$4
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+BIN=${CARGO_TARGET_DIR:-$REPO/target}/release
+ID=io.github.florisvlasveld.Mike
+no() { echo "package: $*" >&2; exit 1; }
+# (An update refuses a program that says it is another version.)
+[ "$("$BIN/mike" --version)" = "mike ${REL#v}" ] || no "$BIN/mike says it is “$("$BIN/mike" --version)”, not ${REL#v} (MIKE_RELEASE=$REL tools/build)"
+STAGE=$(mktemp -d "${TMPDIR:-/var/tmp}/mike-package.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+P="$STAGE/mike"
+install -Dm755 "$BIN/mike" "$P/bin/mike"
+install -Dm755 "$BIN/mike-core" "$P/lib/mike/mike-core"
+install -Dm755 "$BIN/mike-overlay" "$P/lib/mike/mike-overlay"
+objcopy --strip-debug "$P/bin/mike"
+objcopy --strip-debug "$P/lib/mike/mike-core"
+objcopy --strip-debug "$P/lib/mike/mike-overlay"
+install -Dm644 "$REPO/data/$ID.desktop" "$P/share/applications/$ID.desktop"
+install -Dm644 "$REPO/data/$ID.svg" "$P/share/icons/hicolor/scalable/apps/$ID.svg"
+install -Dm755 "$REPO/tools/install.sh" "$P/install.sh"
+install -Dm755 "$REPO/tools/uninstall.sh" "$P/uninstall.sh"
+install -Dm644 "$REPO/README.md" "$P/README.md"
+install -Dm644 "$REPO/LICENSE" "$P/LICENSE"
+install -Dm644 "$TREE/LICENSE" "$P/LICENSE-OLO"
+install -Dm644 "$REPO/data/LICENSE-ONNXRUNTIME" "$P/LICENSE-ONNXRUNTIME"
+# (transcribe.cpp's and of what is in it, from the very version that was
+# built.)
+SYS=$(cd "$REPO" && cargo metadata --format-version 1 --offline --locked --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" |
+    python3 -Ic 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "transcribe-cpp-sys"))')
+{ cat "$SYS/LICENSE"; printf '\n\n'; cat "$SYS/THIRD-PARTY-LICENSES.md"; } > "$P/LICENSE-TRANSCRIBE-CPP"
+printf 'Olo %s %s\n' "$(git -C "$TREE" describe --tags --exact-match HEAD 2> /dev/null || echo unknown)" "$(git -C "$TREE" rev-parse HEAD)" > "$P/BUILT-FOR"
+mkdir -p "$OUT"
+NAME="mike-${REL#v}-$ARCH.tar.zst"
+tar -C "$STAGE" --owner=0 --group=0 --numeric-owner -cf - mike | zstd -"${ZSTD_LEVEL:-19}" -T0 -q -o "$OUT/$NAME" -f
+(cd "$OUT" && sha256sum "$NAME" > "$NAME.sha256")
+echo "$OUT/$NAME"

@@ -1,9 +1,9 @@
-//! hark-overlay: what Hark hears and does, at the top of the screen it
-//! acts on (docs/DESIGN.md, "Telling the person"). Hark starts it on that
-//! screen (`olo-screen run SCREEN hark-overlay --screen SCREEN`) and
-//! talks to it over `$XDG_RUNTIME_DIR/hark/overlay-SCREEN.sock`, one JSON
+//! mike-overlay: what Mike hears and does, at the top of the screen it
+//! acts on (docs/DESIGN.md, "Telling the person"). Mike starts it on that
+//! screen (`olo-screen run SCREEN mike-overlay --screen SCREEN`) and
+//! talks to it over `$XDG_RUNTIME_DIR/mike/overlay-SCREEN.sock`, one JSON
 //! object a line ([`protocol`]). With nothing to say it shows nothing and
-//! does nothing: no frame is drawn and no thread wakes until Hark writes.
+//! does nothing: no frame is drawn and no thread wakes until Mike writes.
 
 mod bar;
 mod highlight;
@@ -15,12 +15,12 @@ use std::{path::PathBuf, process::ExitCode};
 
 use olo_kit::{LayerKeyboard, LayerShellLayer, WindowOptions};
 
-const USAGE: &str = "usage: hark-overlay --screen NAME [--socket PATH]
+const USAGE: &str = "usage: mike-overlay --screen NAME [--socket PATH]
 
-Shows what Hark hears and does at the top of the screen it runs on, and
-takes the person's clicks on its buttons. Hark connects to PATH, by
-default $XDG_RUNTIME_DIR/hark/overlay-NAME.sock, and writes one JSON
-object a line (docs/DESIGN.md in Hark, \"Overlay protocol\").";
+Shows what Mike hears and does at the top of the screen it runs on, and
+takes the person's clicks on its buttons. Mike connects to PATH, by
+default $XDG_RUNTIME_DIR/mike/overlay-NAME.sock, and writes one JSON
+object a line (docs/DESIGN.md in Mike, \"Overlay protocol\").";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,18 +37,18 @@ fn main() -> ExitCode {
     let listener = match server::bind(&path) {
         Ok(Some(listener)) => listener,
         Ok(None) => {
-            eprintln!("hark-overlay: another overlay listens on {}; Hark talks to that one", path.display());
+            eprintln!("mike-overlay: another overlay listens on {}; Mike talks to that one", path.display());
             return ExitCode::SUCCESS;
         }
         Err(e) => {
-            eprintln!("hark-overlay: can't listen on {}: {e}", path.display());
+            eprintln!("mike-overlay: can't listen on {}: {e}", path.display());
             return ExitCode::FAILURE;
         }
     };
-    olo_kit::run("hark.overlay", move |_| {
-        // (A service of Hark's, never listed among the person's programs.)
+    olo_kit::run("mike.overlay", move |_| {
+        // (A service of Mike's, never listed among the person's programs.)
         olo_kit::background_app();
-        let options = WindowOptions::new("Hark", 1.0, 1.0).no_panel().layer("hark-overlay", LayerShellLayer::Overlay, bar::TOP).layer_options(|l| {
+        let options = WindowOptions::new("Mike", 1.0, 1.0).no_panel().layer("mike-overlay", LayerShellLayer::Overlay, bar::TOP).layer_options(|l| {
             l.margin = (bar::MARGIN, 0, 0, 0);
             l.exclusive_zone = bar::ZONE;
             l.keyboard = LayerKeyboard::None;

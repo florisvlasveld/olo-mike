@@ -1,9 +1,9 @@
-//! What the overlay shows, as Hark's lines leave it. The model is told
+//! What the overlay shows, as Mike's lines leave it. The model is told
 //! each line with the time it came and the connection it came on, and
 //! what has had its time goes when it's asked to [`Model::expire`]: no
 //! clock of its own, so a test gives it the times it likes.
 //!
-//! Each connection is a Hark of its own (`hark listen`, and a `hark say`
+//! Each connection is a Mike of its own (`mike listen`, and a `mike say`
 //! beside it): its jobs, suggestions and question are its own (their ids are
 //! its), its buttons answer it, and they go when it goes.
 
@@ -19,7 +19,7 @@ pub const FAILED_FOR: Duration = Duration::from_secs(5);
 pub const BUDGET_FOR: Duration = Duration::from_secs(6);
 /// How long a fade takes, after the time shown.
 pub const FADE: Duration = Duration::from_millis(250);
-/// How long Hark's outline stays round where it acts.
+/// How long Mike's outline stays round where it acts.
 pub const HIGHLIGHT_FOR: Duration = Duration::from_millis(600);
 /// The most jobs shown, each a line; more are counted under them.
 pub const JOBS_SHOWN: usize = 3;
@@ -40,7 +40,7 @@ pub fn alpha(until: Option<Instant>, now: Instant) -> f32 {
     .clamp(0.0, 1.0)
 }
 
-/// The status line: what Hark does now.
+/// The status line: what Mike does now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {
     /// The connection that said it.
@@ -65,7 +65,7 @@ pub struct Job {
     pub at: Instant,
     pub cost: f64,
     pub state: JobState,
-    /// The person pressed Stop: it says so until Hark ends it.
+    /// The person pressed Stop: it says so until Mike ends it.
     pub stopping: bool,
 }
 
@@ -80,13 +80,13 @@ impl Job {
         if self.running() { self.seconds + now.saturating_duration_since(self.at).as_secs() } else { self.seconds }
     }
 
-    /// The title, or what stands for one until Hark says it.
+    /// The title, or what stands for one until Mike says it.
     pub fn name(&self) -> String {
         if self.title.trim().is_empty() { format!("Job {}", self.id) } else { self.title.clone() }
     }
 }
 
-/// What the person chose on a suggestion, while Hark does it.
+/// What the person chose on a suggestion, while Mike does it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chosen {
     Accept,
@@ -102,7 +102,7 @@ pub struct Suggestion {
     pub text: String,
     pub sources: Vec<protocol::Source>,
     pub note: Option<String>,
-    /// Chosen and sent to Hark: its buttons wait for Hark's answer.
+    /// Chosen and sent to Mike: its buttons wait for Mike's answer.
     pub chosen: Option<Chosen>,
 }
 
@@ -132,13 +132,13 @@ pub struct Model {
     /// A question, and the connection that asked it.
     pub ask: Option<(u64, protocol::Ask)>,
     pub budget: Option<Budget>,
-    /// Where Hark acts, and since when: the newest, until the overlay
+    /// Where Mike acts, and since when: the newest, until the overlay
     /// takes it to light it.
     pub highlight: Option<(protocol::Rect, Instant)>,
 }
 
 impl Model {
-    /// Takes one of Hark's lines, from connection `owner`: each thing it
+    /// Takes one of Mike's lines, from connection `owner`: each thing it
     /// names is replaced, the rest stays.
     pub fn apply(&mut self, line: Line, now: Instant, owner: u64) {
         if let Some(state) = line.state {
@@ -169,7 +169,7 @@ impl Model {
         if let Some(m) = line.microphone {
             match m {
                 Some(m) => self.microphone = Some((owner, m)),
-                // (Only the Hark that opened it shuts it.)
+                // (Only the Mike that opened it shuts it.)
                 None => self.microphone = self.microphone.take().filter(|(o, _)| *o != owner),
             }
         }
@@ -185,7 +185,7 @@ impl Model {
         if let Some(ask) = line.ask {
             match ask.filter(|a| a.state != Some(Standing::Gone)) {
                 Some(a) => self.ask = Some((owner, a)),
-                // (Only the Hark that asked takes its question away.)
+                // (Only the Mike that asked takes its question away.)
                 None => self.ask = self.ask.take().filter(|(o, _)| *o != owner),
             }
         }
@@ -254,7 +254,7 @@ impl Model {
                 self.suggestions.last_mut().expect("just pushed")
             }
         };
-        // (Anything Hark says of it again answers what was chosen: another
+        // (Anything Mike says of it again answers what was chosen: another
         // text, the same one put back.)
         shown.chosen = None;
         if s.job.is_some() {
@@ -357,10 +357,10 @@ mod tests {
         assert!(m.status.is_none());
     }
 
-    /// An open microphone shows until its own Hark shuts it or goes, and a
+    /// An open microphone shows until its own Mike shuts it or goes, and a
     /// word for it that this overlay doesn't know still shows it as open.
     #[test]
-    fn an_open_microphone_shows_until_its_hark_shuts_it() {
+    fn an_open_microphone_shows_until_its_mike_shuts_it() {
         let t = Instant::now();
         let mut m = Model::default();
         m.apply(line(r#"{"microphone": "waiting"}"#), t, 1);
@@ -398,11 +398,11 @@ mod tests {
         assert!(m.jobs[0].running());
     }
 
-    /// Done and failed fade by themselves; a Hark going leaves them to,
+    /// Done and failed fade by themselves; a Mike going leaves them to,
     /// and takes away its jobs, suggestions and question, whose buttons
-    /// nothing would answer, but not another Hark's.
+    /// nothing would answer, but not another Mike's.
     #[test]
-    fn what_fades_goes_by_itself_and_a_hark_going_leaves_nothing_waiting() {
+    fn what_fades_goes_by_itself_and_a_mike_going_leaves_nothing_waiting() {
         let t = Instant::now();
         let mut m = Model::default();
         m.apply(line(r#"{"state": "done", "said": "Saved notes.md"}"#), t, 1);
@@ -410,7 +410,7 @@ mod tests {
         m.apply(line(r#"{"suggestion": {"id": 4, "text": "A quote"}}"#), t, 1);
         m.apply(line(r#"{"ask": {"id": 5, "question": "Which one?"}}"#), t, 1);
         m.apply(line(r#"{"answer": {"text": "Yes."}}"#), t, 1);
-        // (Another Hark's job, with the same id, and its own question gone.)
+        // (Another Mike's job, with the same id, and its own question gone.)
         m.apply(line(r#"{"job": {"id": 2, "title": "Sort the invoices"}}"#), t, 2);
         m.apply(line(r#"{"ask": null}"#), t, 2);
         assert!(m.ask.is_some());
@@ -428,11 +428,11 @@ mod tests {
         assert!(m.status.is_none() && m.answer.is_none() && m.next_change(t + reading_time("Yes.") + FADE).is_none());
     }
 
-    /// A suggestion chosen waits for Hark; anything Hark says of it again
+    /// A suggestion chosen waits for Mike; anything Mike says of it again
     /// (another text) makes it a choice again, and another text takes the
     /// first one's sources and note with it.
     #[test]
-    fn a_chosen_suggestion_waits_for_hark() {
+    fn a_chosen_suggestion_waits_for_mike() {
         let t = Instant::now();
         let mut m = Model::default();
         m.apply(line(r#"{"suggestion": {"id": 7, "text": "One", "sources": [{"title": "Goodreads", "url": "https://www.goodreads.com/q/1"}], "note": "From Claude's memory, not checked"}}"#), t, 1);

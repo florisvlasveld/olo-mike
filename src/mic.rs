@@ -3,8 +3,8 @@
 //! processed one when it runs: echo cancelled, noise suppressed, level
 //! evened out), asking for 16 kHz mono
 //! f32, which PipeWire converts to. The stream is inactive except while
-//! recording, so a Hark that waits for the key wakes for nothing. When
-//! Hark listens to its name or to anything, it records all the time and
+//! recording, so a Mike that waits for the key wakes for nothing. When
+//! Mike listens to its name or to anything, it records all the time and
 //! takes the sound out as it comes ([`Mic::take`]).
 
 use std::cell::{Cell, RefCell};
@@ -46,7 +46,7 @@ pub struct Mic {
 impl Mic {
     /// Opens the source named `source` (a PipeWire node's name), or the
     /// default one with `None`. A source named that isn't there gives no
-    /// sound: Hark never listens to another microphone instead.
+    /// sound: Mike never listens to another microphone instead.
     pub fn open(source: Option<&str>) -> Result<Mic, String> {
         let (tx, rx) = pw::channel::channel::<Msg>();
         let recording = Arc::new(AtomicBool::new(false));
@@ -57,7 +57,7 @@ impl Mic {
         let called = Arc::new(Mutex::new(None));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
-            .name("hark-mic".into())
+            .name("mike-mic".into())
             .spawn({
                 let (recording, heard, came, first, echo_free, called) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone(), called.clone());
                 let source = source.map(str::to_owned);
@@ -101,13 +101,13 @@ impl Mic {
         self.recording.load(Ordering::Acquire)
     }
 
-    /// Whether Hark's own voice is taken out of what it records: the sound
+    /// Whether Mike's own voice is taken out of what it records: the sound
     /// comes from Olo's voice service, which now cancels echo.
     pub fn cancels_echo(&self) -> bool {
         self.echo_free.load(Ordering::Acquire)
     }
 
-    /// What the person's desktop calls the microphone Hark hears, the one
+    /// What the person's desktop calls the microphone Mike hears, the one
     /// behind Olo's voice service when it comes from there.
     pub fn called(&self) -> Option<String> {
         self.called.lock().unwrap().clone()
@@ -153,8 +153,8 @@ fn run(
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Capture",
         *pw::keys::MEDIA_ROLE => "Communication",
-        *pw::keys::NODE_NAME => "hark",
-        *pw::keys::NODE_DESCRIPTION => "Hark",
+        *pw::keys::NODE_NAME => "mike",
+        *pw::keys::NODE_DESCRIPTION => "Mike",
         // 20 ms a buffer: the end of a command comes soon after the key.
         *pw::keys::NODE_LATENCY => "320/16000",
     };
@@ -164,7 +164,7 @@ fn run(
         props.insert("node.dont-reconnect", "true");
         props.insert("node.dont-move", "true");
     }
-    let stream = pw::stream::StreamRc::new(core.clone(), "Hark", props).map_err(|e| e.to_string())?;
+    let stream = pw::stream::StreamRc::new(core.clone(), "Mike", props).map_err(|e| e.to_string())?;
     let _listener = stream
         .add_local_listener_with_user_data(())
         .process(move |stream, _| {
@@ -186,7 +186,7 @@ fn run(
         })
         .state_changed(move |_, _, _, new| {
             if let pw::stream::StreamState::Error(why) = new {
-                eprintln!("hark: no sound from the microphone{}: {why}", source.as_deref().map(|s| format!(" “{s}” (listen.microphone)")).unwrap_or_default());
+                eprintln!("mike: no sound from the microphone{}: {why}", source.as_deref().map(|s| format!(" “{s}” (listen.microphone)")).unwrap_or_default());
             }
         })
         .register()
@@ -196,7 +196,7 @@ fn run(
     stream
         .connect(spa::utils::Direction::Input, None, pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS | pw::stream::StreamFlags::INACTIVE, &mut params)
         .map_err(|e| e.to_string())?;
-    // Which nodes there are and what feeds Hark, to know about echo.
+    // Which nodes there are and what feeds Mike, to know about echo.
     let registry = core.get_registry_rc().map_err(|e| e.to_string())?;
     let graph = Rc::new(RefCell::new(Graph::default()));
     let me = Rc::new(Cell::new(None));
@@ -308,20 +308,20 @@ fn format_param() -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    /// Hark takes its own voice for a person's unless it is sure that the
+    /// Mike takes its own voice for a person's unless it is sure that the
     /// service takes it out: another microphone, or the service with echo
     /// cancellation off, isn't enough.
     #[test]
     fn only_the_voice_service_cancelling_echo_counts() {
         let graph = |nodes: &[(u32, &str)], links: &[(u32, u32)]| Graph { nodes: nodes.iter().map(|(id, n)| (*id, n.to_string())).collect(), links: links.iter().enumerate().map(|(i, l)| (100 + i as u32, *l)).collect(), called: nodes.iter().map(|(id, n)| (*id, format!("The {n}"))).collect() };
-        let all = [(1, "olo_voice"), (2, "olo_voice.echo_reference"), (3, "headset"), (9, "hark")];
+        let all = [(1, "olo_voice"), (2, "olo_voice.echo_reference"), (3, "headset"), (9, "mike")];
         assert!(graph(&all, &[(1, 9)]).echo_free(9));
         assert!(!graph(&all, &[]).echo_free(9), "not linked yet");
         assert!(!graph(&all, &[(3, 9), (1, 8)]).echo_free(9), "another microphone");
         assert!(!graph(&all, &[(1, 9), (3, 9)]).echo_free(9), "two at once");
-        assert!(!graph(&[(1, "olo_voice"), (9, "hark")], &[(1, 9)]).echo_free(9), "echo cancellation off");
+        assert!(!graph(&[(1, "olo_voice"), (9, "mike")], &[(1, 9)]).echo_free(9), "echo cancellation off");
         // The microphone behind the service is the one to name.
-        let nodes = [(1, "olo_voice"), (2, "olo_voice.microphone"), (3, "headset"), (4, "desk"), (9, "hark")];
+        let nodes = [(1, "olo_voice"), (2, "olo_voice.microphone"), (3, "headset"), (4, "desk"), (9, "mike")];
         assert_eq!(graph(&nodes, &[(3, 2), (1, 9)]).microphone(9), Some("The headset"));
         assert_eq!(graph(&nodes, &[(3, 2), (4, 9)]).microphone(9), Some("The desk"));
         assert_eq!(graph(&nodes, &[(1, 9)]).microphone(9), None, "the service hears none yet");

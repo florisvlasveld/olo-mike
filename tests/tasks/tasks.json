@@ -1,12 +1,12 @@
 {
   "about": [
-    "Tasks of several steps for tools/run-tasks: each one's starting state, what a person says, and how to tell it was done. Hark does them on an Agent Screen through its model path; the runner checks the result.",
-    "Paths are relative to the demo folder (/var/tmp/hark-demo unless --demo says), which is made again for every run; {demo} in `start` stands for it.",
+    "Tasks of several steps for tools/run-tasks: each one's starting state, what a person says, and how to tell it was done. Mike does them on an Agent Screen through its model path; the runner checks the result.",
+    "Paths are relative to the demo folder (/var/tmp/mike-demo unless --demo says), which is made again for every run; {demo} in `start` stands for it.",
     "`files`: what the demo folder holds at the start. A name ending in / is a folder; a string is a file's text; {\"size\": N} is a file of N bytes of plain text.",
-    "`start`: the apps to start, in order, each with its arguments; the last one is in front. They, and what they open, run with settings, state, a cache and a Trash of the run's own, never the person's. An app Hark starts itself (start_app) runs with the person's settings, as Hark runs it.",
-    "`steps`: how many actions a person needs. Hark's model path stops after 8.",
-    "`check`: every condition must hold. On a file: exists, is (file or folder), has (texts it holds, any case), lacks, count (how often a text comes, any case), matches (regular expressions, any case, ^ and $ at each line). On the screen: window (an app's window by title), widget (a widget of an app's window by role, name and value), menu (an app's menu command checked or not). From Hark's journal: journal (its path, or one of its actions), said (a regular expression for what the model said at the end). unchanged: files, windows or an app's checked menu commands, as they were at the start. any: one of several conditions. A text starting with ~ matches when the value holds it, in any case; otherwise it must be the same.",
-    "`solution`: a person's way to do it, as `olo-screen` actions on the screen (focus-app APP focuses that app's window; hark TEXT asks Hark's fast path, with --fast-only --dry-run). `tools/run-tasks --solve` does each one to show its check fails at the start and passes after."
+    "`start`: the apps to start, in order, each with its arguments; the last one is in front. They, and what they open, run with settings, state, a cache and a Trash of the run's own, never the person's. An app Mike starts itself (start_app) runs with the person's settings, as Mike runs it.",
+    "`steps`: how many actions a person needs. Mike's model path stops after 8.",
+    "`check`: every condition must hold. On a file: exists, is (file or folder), has (texts it holds, any case), lacks, count (how often a text comes, any case), matches (regular expressions, any case, ^ and $ at each line). On the screen: window (an app's window by title), widget (a widget of an app's window by role, name and value), menu (an app's menu command checked or not). From Mike's journal: journal (its path, or one of its actions), said (a regular expression for what the model said at the end). unchanged: files, windows or an app's checked menu commands, as they were at the start. any: one of several conditions. A text starting with ~ matches when the value holds it, in any case; otherwise it must be the same.",
+    "`solution`: a person's way to do it, as `olo-screen` actions on the screen (focus-app APP focuses that app's window; mike TEXT asks Mike's fast path, with --fast-only --dry-run). `tools/run-tasks --solve` does each one to show its check fails at the start and passes after."
   ],
   "tasks": [
     {
@@ -206,7 +206,7 @@
       ],
       "solution": [
         ["click", "--role", "ListItem", "--name", "old-notes.txt"],
-        ["hark", "Move to Trash"]
+        ["mike", "Move to Trash"]
       ]
     },
     {

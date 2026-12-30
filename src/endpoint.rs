@@ -8,7 +8,7 @@
 //! - [`Way::Sava`]: SAVA says, every 40 ms, how likely it is that the turn
 //!   is over; a longer silence ends it anyway.
 //!
-//! The models are found in `~/.local/share/hark/models`, then in Carbon's
+//! The models are found in `~/.local/share/mike/models`, then in Carbon's
 //! `~/.local/share/carbon/models`.
 
 use std::path::PathBuf;
@@ -65,10 +65,9 @@ impl Way {
     }
 }
 
-/// Where a model file is: Hark's folder, then Carbon's.
+/// Where a model file is: Mike's folder, then Carbon's.
 pub fn find(file: &str) -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    ["hark", "carbon"].iter().map(|app| home.join(".local/share").join(app).join("models").join(file)).find(|p| p.is_file())
+    crate::ear::model_folders().iter().map(|folder| folder.join(file)).find(|p| p.is_file())
 }
 
 /// The models, loaded once.

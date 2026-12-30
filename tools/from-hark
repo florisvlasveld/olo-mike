@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Once, on the computer where Mike was called Hark: gives Mike what Hark had.
+# Quit Hark first.
+#
+#   tools/from-hark
+#
+# - Hark's settings and key, its speech models, voices and recordings, and its
+#   journal move to Mike's folders. Nothing is copied over what is there.
+# - Mike goes on with Hark's Agent Screen, with its history and what is signed
+#   in there. It shows as "Mike" from then on.
+# - Hark leaves the list of applications.
+set -euo pipefail
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+for program in hark-window hark; do
+    if pgrep -u "$(id -u)" -x "$program" > /dev/null; then echo "from-hark: Hark is still running. Quit it first (⌘Q in its window)." >&2; exit 1; fi
+done
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config} DATA=${XDG_DATA_HOME:-$HOME/.local/share} STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+for d in "$CONFIG" "$DATA" "$STATE"; do
+    if [ -d "$d/hark" ] && [ -e "$d/mike" ]; then echo "from-hark: $d/hark and $d/mike are both there. Nothing was moved." >&2; exit 1; fi
+done
+for d in "$CONFIG" "$DATA" "$STATE"; do
+    if [ -d "$d/hark" ]; then mv -T "$d/hark" "$d/mike"; echo "$d/hark is $d/mike now."; fi
+done
+if [ -f "$CONFIG/mike/settings.toml" ]; then
+    sed -i "s/^# Hark's settings\./# Mike's settings./; s/^\(# .*\)\`hark settings\`/\1\`mike settings\`/" "$CONFIG/mike/settings.toml"
+fi
+# (Its overlay stays on its screen after Hark is gone.)
+pkill -u "$(id -u)" -x hark-overlay || true
+SCREEN=$("$REPO/target/release/mike-core" settings json | python3 -Ic 'import json, sys; print(json.load(sys.stdin)["act.screen"])')
+if [ "$SCREEN" = mike ] && olo-screen list | python3 -Ic 'import json, sys; sys.exit(all(s["name"] != "hark" for s in json.load(sys.stdin)))'; then
+    "$REPO/target/release/mike-core" settings set act.screen hark
+    olo-screen rename hark Mike > /dev/null
+    echo "Mike acts on the screen Hark had. It is called Mike now."
+fi
+rm -f "$DATA/applications/olo.hark.desktop"
+echo "Done. Install Mike, or start target/release/mike."

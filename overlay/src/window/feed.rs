@@ -1,9 +1,11 @@
-//! What the window shows of Hark: how it stands, what it does now (the
+//! What the window shows of Mike: how it stands, what it does now (the
 //! overlay's own model), and everything it was told and did since the
-//! window's program started. It is kept here only: Hark's journal says what
+//! window's program started. It is kept here only: Mike's journal says what
 //! the person chose to have written down.
 
 use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
 
 use crate::{
     core::Said,
@@ -12,7 +14,7 @@ use crate::{
     wire::{Did, Ready, Spent, Told},
 };
 
-/// How Hark stands.
+/// How Mike stands.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
     Starting(String),
@@ -33,7 +35,7 @@ pub enum ListensTo {
 impl ListensTo {
     pub const ALL: [ListensTo; 3] = [ListensTo::Key, ListensTo::Name, ListensTo::Anything];
 
-    /// As Hark's settings and its socket write it.
+    /// As Mike's settings and its socket write it.
     pub fn name(self) -> &'static str {
         match self {
             ListensTo::Key => "key",
@@ -47,7 +49,7 @@ impl ListensTo {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Done,
     Failed,
@@ -58,7 +60,7 @@ pub enum Kind {
 }
 
 /// A line of the conversation.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub kind: Kind,
     /// What the person said or typed; a job's title.
@@ -91,7 +93,7 @@ impl Feed {
         Feed { phase: Phase::Starting(String::new()), ready: None, listens_to: ListensTo::Key, now: Model::default(), entries: Vec::new(), spent: None, key: String::new(), key_taken: None }
     }
 
-    /// Hark said something, at `at` (and `unix`, for the entry's clock).
+    /// Mike said something, at `at` (and `unix`, for the entry's clock).
     pub fn hear(&mut self, said: Said, at: Instant, unix: i64) {
         match said {
             Said::Starting(what) => {
@@ -146,9 +148,14 @@ impl Feed {
         }
     }
 
-    /// The name Hark answers to.
+    /// It has nothing to do, and nothing to hear from the person.
+    pub fn idle(&self) -> bool {
+        self.phase != Phase::Ready || (self.now.status.is_none() && self.now.jobs.is_empty() && self.now.ask.is_none() && self.now.suggestions.is_empty())
+    }
+
+    /// The name Mike answers to.
     pub fn name(&self) -> &str {
-        self.ready.as_ref().map_or("Hark", |r| r.name.as_str())
+        self.ready.as_ref().map_or("Mike", |r| r.name.as_str())
     }
 
     /// The conversation as text, for the clipboard.
@@ -194,20 +201,20 @@ fn sources(sources: &[protocol::Source]) -> String {
 mod tests {
     use super::*;
 
-    /// A line from Hark's socket, as `core.rs` reads it.
+    /// A line from Mike's socket, as `core.rs` reads it.
     fn heard(feed: &mut Feed, json: &str) {
         let told: Told = serde_json::from_str(json).unwrap();
         let said = if told == Told::default() { Said::Line(Box::new(serde_json::from_str(json).unwrap())) } else { Said::Told(Box::new(told)) };
         feed.hear(said, Instant::now(), 100);
     }
 
-    /// A morning with Hark: it gets ready, does two commands (one that
+    /// A morning with Mike: it gets ready, does two commands (one that
     /// needed the model, one that failed), and a job answers.
     #[test]
     fn the_conversation_says_what_was_asked_and_what_came_of_it() {
         let mut f = Feed::new();
         assert!(matches!(f.phase, Phase::Starting(_)));
-        heard(&mut f, r#"{"ready":{"screen":"hark","name":"Robin","ends_by_itself":true},"listens_to":"name","spent":{"today":0.4,"day":2.0}}"#);
+        heard(&mut f, r#"{"ready":{"screen":"mike","name":"Robin","ends_by_itself":true},"listens_to":"name","spent":{"today":0.4,"day":2.0}}"#);
         assert_eq!((f.phase.clone(), f.name(), f.listens_to), (Phase::Ready, "Robin", ListensTo::Name));
         heard(&mut f, r#"{"state":"deciding","words":"open the calculator"}"#);
         assert!(f.now.status.is_some());

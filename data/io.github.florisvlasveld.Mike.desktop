@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mike
+GenericName=Voice Control
+GenericName[nl]=Bediening met je stem
+Comment=Say what to do, and an Olo screen does it
+Comment[nl]=Zeg wat er moet gebeuren, en een Olo-scherm doet het
+Exec=mike
+Icon=io.github.florisvlasveld.Mike
+Categories=Utility;
+Keywords=voice;speech;microphone;dictate;command;agent;spraak;stem;
+OnlyShowIn=Olo;

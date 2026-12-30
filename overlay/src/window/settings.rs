@@ -1,6 +1,6 @@
-//! Hark's settings, for the person who doesn't want to write a file: the
+//! Mike's settings, for the person who doesn't want to write a file: the
 //! shortcut, its name, how it listens and answers, what it may spend. They
-//! stay in Hark's settings file, which `hark settings` reads and changes
+//! stay in Mike's settings file, which `mike settings` reads and changes
 //! (the rest of it, the person's own words too, is left as it was).
 
 use std::{collections::HashMap, process::Command};
@@ -13,15 +13,15 @@ use olo_kit::{
 
 use crate::{core, hub::hub, keys};
 
-/// Hark's settings as it reads them.
+/// Mike's settings as it reads them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Values(HashMap<String, serde_json::Value>);
 
 impl Values {
     pub fn read() -> Result<Values, String> {
-        let hark = core::program();
-        let out = Command::new(&hark).args(["settings", "json"]).output().map_err(|e| format!("{} can't be started: {e}.", hark.display()))?;
-        serde_json::from_slice(&out.stdout).map(Values).map_err(|_| format!("Hark’s settings can’t be read. {}", String::from_utf8_lossy(&out.stderr).trim()))
+        let mike = core::program();
+        let out = Command::new(&mike).args(["settings", "json"]).output().map_err(|e| format!("{} can't be started: {e}.", mike.display()))?;
+        serde_json::from_slice(&out.stdout).map(Values).map_err(|_| format!("Mike’s settings can’t be read. {}", String::from_utf8_lossy(&out.stderr).trim()))
     }
 
     /// Setting `name` as text; empty when there is none.
@@ -40,12 +40,12 @@ impl Values {
 
 /// Sets one of them in the person's settings file.
 pub fn set(name: &str, value: &str) -> Result<(), String> {
-    let out = Command::new(core::program()).args(["settings", "set", name, value]).output().map_err(|e| format!("Hark can't be started: {e}."))?;
-    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("hark: ").to_owned()) }
+    let out = Command::new(core::program()).args(["settings", "set", name, value]).output().map_err(|e| format!("Mike can't be started: {e}."))?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("mike: ").to_owned()) }
 }
 
 const DIVIDER: f32 = 130.0;
-/// The shortcut Hark has unless another is chosen.
+/// The shortcut Mike has unless another is chosen.
 const DEFAULT_KEY: &str = "Alt+Space";
 /// What is said aloud, as the settings write it and as the menu does.
 const SPEECH: [(&str, &str); 3] = [("answers", "Answers only"), ("always", "Everything it does"), ("off", "Nothing")];
@@ -54,7 +54,7 @@ const OVERLAY: [(&str, &str); 3] = [("full", "Everything it hears and does"), ("
 #[derive(Clone)]
 pub enum Msg {
     Record,
-    /// The keys pressed, and whether Hark can have them.
+    /// The keys pressed, and whether Mike can have them.
     Recorded(Option<(String, bool)>),
     Default,
     Save,
@@ -81,7 +81,7 @@ pub struct Dialog {
 }
 
 pub fn options() -> WindowOptions {
-    WindowOptions::new("Hark Settings", 480.0, 420.0).dialog()
+    WindowOptions::new("Mike Settings", 480.0, 420.0).dialog()
 }
 
 fn index_of(choices: &[(&str, &str)], value: &str) -> usize {
@@ -123,7 +123,7 @@ impl Dialog {
     fn changes(&self, cx: &Cx<Self>) -> Result<Vec<(&'static str, String)>, String> {
         let name = self.name.read(cx).text().trim().to_owned();
         if name.is_empty() {
-            return Err("Hark needs a name to answer to.".into());
+            return Err("Mike needs a name to answer to.".into());
         }
         let day = self.day.read(cx).text().trim().trim_start_matches('$').replace(',', ".");
         let day: f64 = day.parse().ok().filter(|d: &f64| d.is_finite() && *d >= 0.0).ok_or("The budget is an amount in dollars, such as 2.50.")?;
@@ -213,9 +213,9 @@ impl View for Dialog {
             .child(Button::new("Record…").id("record").enabled(!self.recording).on_click(cx.msg(Msg::Record)))
             .child(Button::new("Use Default").id("default-key").enabled(!self.recording && self.key != DEFAULT_KEY).on_click(cx.msg(Msg::Default)));
         let about_key = if self.recording {
-            "Escape keeps the one there was. Backspace leaves Hark without one."
+            "Escape keeps the one there was. Backspace leaves Mike without one."
         } else {
-            "Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Hark can have."
+            "Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Mike can have."
         };
         let choices = |all: &[(&'static str, &'static str)]| all.iter().map(|(_, said)| SharedString::from(*said)).collect::<Vec<_>>();
         let mut col = div()
@@ -236,7 +236,7 @@ impl View for Dialog {
                 cx.invalidate();
             }))))
             .child(TextControl::new(cx, &self.name).label("Name:").divider(DIVIDER))
-            .child(under().child(StringView::new("What Hark answers to when it listens for its name.").dim(true).wrap(true)))
+            .child(under().child(StringView::new("What Mike answers to when it listens for its name.").dim(true).wrap(true)))
             .child(MenuField::new("speech", choices(&SPEECH), self.speech).label("Says aloud:").divider(DIVIDER).on_change(cx.listener(|v: &mut Dialog, i: &usize, cx| {
                 v.speech = *i;
                 cx.invalidate();
@@ -256,8 +256,8 @@ impl View for Dialog {
                 cx.invalidate();
             }))))
             .child(under().flex().child(LinkButton::new("Open the settings file").id("file").on_click(|_: &ClickEvent, _| {
-                let dir = std::env::var_os("HARK_CONFIG_HOME").filter(|d| !d.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(olo_kit::config_dir);
-                let _ = olo_xdg::open::open(&olo_xdg::open::Target::Path(dir.join("hark/settings.toml")));
+                let dir = std::env::var_os("MIKE_CONFIG_HOME").filter(|d| !d.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(olo_kit::config_dir);
+                let _ = olo_xdg::open::open(&olo_xdg::open::Target::Path(dir.join("mike/settings.toml")));
             })));
         if let Some(why) = &self.error {
             col = col.child(under().child(inline_error(why.clone())));

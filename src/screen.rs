@@ -1,10 +1,10 @@
-//! The desktop Hark acts on: an Olo screen, read and driven through
+//! The desktop Mike acts on: an Olo screen, read and driven through
 //! `olo-screen`, the interface Olo documents for agents. Reading the screen
 //! (windows, the focused window's widgets, its app's menus) takes a few
 //! milliseconds; an action answers once the screen has settled, or at once
 //! with [`Wait::Quick`].
 //!
-//! Everything Hark decides is an [`Action`] on a [`Desk`]. The real desk
+//! Everything Mike decides is an [`Action`] on a [`Desk`]. The real desk
 //! is a [`Screen`]; tests use one of their own.
 
 use crate::arrange::Placed;
@@ -41,7 +41,7 @@ pub struct Window {
     /// menu is open, `olo-screen` says no window has the focus.
     #[serde(default)]
     pub popups: Vec<Rect>,
-    /// The name in `act.never_in` that keeps Hark out of it: its title is
+    /// The name in `act.never_in` that keeps Mike out of it: its title is
     /// that name then, and nothing in it is read ([`KeptOut::hide`]).
     #[serde(skip)]
     pub kept_out: Option<String>,
@@ -161,7 +161,7 @@ pub struct WindowTree {
     pub nodes: Vec<Node>,
 }
 
-/// A widget as Hark lists it and matches what was said against it: a
+/// A widget as Mike lists it and matches what was said against it: a
 /// node that shows, left after [`WindowTree::widgets`] folds the window.
 #[derive(Debug, Clone, Copy)]
 pub struct Widget<'a> {
@@ -451,7 +451,7 @@ impl Context {
         Context::spoken_to(&self.windows)
     }
 
-    /// The name in `act.never_in` that keeps Hark out of the window in
+    /// The name in `act.never_in` that keeps Mike out of the window in
     /// front, whose widgets and menus weren't read then.
     pub fn kept_out(&self) -> Option<&str> {
         self.focused_window().and_then(|w| w.kept_out.as_deref())
@@ -509,7 +509,7 @@ pub struct Target {
     pub window: Option<u64>,
 }
 
-/// One thing Hark does on the screen.
+/// One thing Mike does on the screen.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Action {
@@ -595,15 +595,15 @@ pub struct Acted {
     pub after: serde_json::Value,
 }
 
-/// Where Hark reads and acts.
+/// Where Mike reads and acts.
 pub trait Desk {
     fn context(&self) -> Result<Context, String>;
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String>;
 }
 
-/// The apps the person keeps Hark out of (`act.never_in`), each named by
+/// The apps the person keeps Mike out of (`act.never_in`), each named by
 /// part of its app id or its window's title, in any capitals. [`Screen`]
-/// holds to it for everything Hark does, so no path (a command's later
+/// holds to it for everything Mike does, so no path (a command's later
 /// steps, a job, a suggestion put in) can go round it.
 #[derive(Debug, Clone, Default)]
 pub struct KeptOut(Vec<String>);
@@ -624,7 +624,7 @@ impl KeptOut {
             .map(String::as_str)
     }
 
-    /// Marks the windows Hark is kept out of, and puts the app's name where
+    /// Marks the windows Mike is kept out of, and puts the app's name where
     /// their titles were: a title can say whose password is open.
     fn hide(&self, windows: &mut [Window]) {
         for w in windows {
@@ -636,7 +636,7 @@ impl KeptOut {
     }
 
     /// Why `action` can't be done with `windows` open, if it would act in a
-    /// window Hark is kept out of. Starting such an app and going to or
+    /// window Mike is kept out of. Starting such an app and going to or
     /// from its window reads nothing in it and does nothing there.
     fn refuses(&self, action: &Action, windows: &[Window]) -> Option<String> {
         let named = match action {
@@ -656,7 +656,7 @@ impl KeptOut {
     }
 
     /// What `olo-screen` answers after an action, without what is in a
-    /// window Hark is kept out of.
+    /// window Mike is kept out of.
     fn clean(&self, mut after: serde_json::Value, windows: &[Window]) -> serde_json::Value {
         let Some(o) = after.as_object_mut() else { return after };
         let front = o.get("window").and_then(|w| self.of(w["app_id"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or("")));
@@ -676,9 +676,9 @@ impl KeptOut {
     }
 }
 
-/// What the person and the model are told of an app Hark is kept out of.
+/// What the person and the model are told of an app Mike is kept out of.
 pub fn keeps_out(app: &str) -> String {
-    format!("Hark doesn't read or act in {app} (settings: act.never_in).")
+    format!("Mike doesn't read or act in {app} (settings: act.never_in).")
 }
 
 /// A window on one line, as `olo-screen` writes it: its id, title and app,
@@ -706,7 +706,7 @@ impl Screen {
         Screen { name: name.to_owned(), apps: crate::apps::installed(), kept_out: KeptOut::new(&crate::settings::get().act.never_in) }
     }
 
-    /// The windows open, those Hark is kept out of without their titles.
+    /// The windows open, those Mike is kept out of without their titles.
     fn windows(&self) -> Result<Vec<Window>, String> {
         let mut windows: Vec<Window> = serde_json::from_str(&self.read(&["windows"])?).map_err(|e| format!("windows: {e}"))?;
         self.kept_out.hide(&mut windows);
@@ -761,7 +761,7 @@ impl Desk for Screen {
         let Some((id, kept_out)) = Context::spoken_to(&windows).map(|w| (w.id, w.kept_out.is_some())) else {
             return Ok(Context { windows, focused: None, menus: Menus::default(), apps: self.apps.clone() });
         };
-        // The window with an open menu has the keyboard: for Hark, the
+        // The window with an open menu has the keyboard: for Mike, the
         // focus.
         for w in &mut windows {
             w.focused = w.id == id;
@@ -771,7 +771,7 @@ impl Desk for Screen {
         }
         let window = id.to_string();
         // The whole tree, not only what shows: `olo-screen` counts every
-        // node in `--index`, so Hark can only number what shows as it does
+        // node in `--index`, so Mike can only number what shows as it does
         // with all of them. (It reads them all either way.) The tree and
         // the menus side by side: each is a process of its own.
         let (tree, menus) = std::thread::scope(|s| {
@@ -937,7 +937,7 @@ mod tests {
         serde_json::from_value(serde_json::json!({"id": id, "app_id": app_id, "title": title, "focused": focused})).unwrap()
     }
 
-    /// Kept out of Passwords, Hark can start it and go to and from its
+    /// Kept out of Passwords, Mike can start it and go to and from its
     /// window, and nothing else: not in it by its id from another window,
     /// not with keys while it is in front.
     #[test]

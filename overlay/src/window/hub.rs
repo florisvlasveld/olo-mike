@@ -1,4 +1,4 @@
-//! What the window's program keeps while its window comes and goes: Hark
+//! What the window's program keeps while its window comes and goes: Mike
 //! itself, the shortcut, what was said and done, and the icon in Deskbar.
 //! Each is told on a thread of its own; a window is asked to draw again
 //! when something changed.
@@ -10,10 +10,11 @@ use std::{
 
 use olo_deskbar_item::{Appearance, DeskbarItem, Placement};
 use olo_kit::Messenger;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     core::{Core, Said},
-    feed::{Feed, Phase},
+    feed::{Entry, Feed, Phase},
     keys::{Pressed, Shortcut},
     settings::Values,
     view::Msg,
@@ -25,9 +26,19 @@ pub struct Hub {
     feed: Mutex<Feed>,
     values: Mutex<Values>,
     window: Mutex<Option<Messenger<Msg>>>,
-    /// New settings wait for Hark to have nothing to do.
+    /// New settings wait for Mike to have nothing to do.
     restart: Mutex<bool>,
     icon: Option<DeskbarItem>,
+    typed: Mutex<Option<String>>,
+}
+
+/// What the program takes along when it goes on as another version.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Carried {
+    /// In the window's field; none when it was closed.
+    typed: Option<String>,
+    entries: Vec<Entry>,
 }
 
 static HUB: OnceLock<Hub> = OnceLock::new();
@@ -38,10 +49,10 @@ pub fn hub() -> &'static Hub {
 
 const ICON: Appearance = Appearance { placement: Placement::Tray, icon: "microphone" };
 
-/// Starts Hark and takes the shortcut.
+/// Starts Mike and takes the shortcut.
 pub fn start(screen: Option<String>, args: Vec<String>) {
     let values = Values::read();
-    let screen = screen.or_else(|| std::env::var("HARK_SCREEN").ok().filter(|s| !s.is_empty())).unwrap_or_else(|| values.as_ref().map_or("hark".into(), |v| v.text("act.screen")));
+    let screen = screen.or_else(|| std::env::var("MIKE_SCREEN").ok().filter(|s| !s.is_empty())).unwrap_or_else(|| values.as_ref().map_or("mike".into(), |v| v.text("act.screen")));
     let mut feed = Feed::new();
     let values = values.unwrap_or_else(|why| {
         feed.phase = Phase::Ended(why);
@@ -51,7 +62,7 @@ pub fn start(screen: Option<String>, args: Vec<String>) {
     let key = feed.key.clone();
     let failed = matches!(feed.phase, Phase::Ended(_));
     let to = olo_kit::proxy();
-    let icon = DeskbarItem::publish("olo-hark", "Hark".into(), ICON, move || to.send(crate::Show)).ok();
+    let icon = DeskbarItem::publish("mike", "Mike".into(), ICON, move || to.send(crate::Show)).ok();
     let hub = Hub {
         core: Core::new(screen, args, |said| {
             if let Some(h) = HUB.get() {
@@ -68,6 +79,7 @@ pub fn start(screen: Option<String>, args: Vec<String>) {
         window: Mutex::default(),
         restart: Mutex::new(false),
         icon,
+        typed: Mutex::default(),
     };
     if HUB.set(hub).is_ok() {
         self::hub().shortcut.set(&key);
@@ -77,7 +89,7 @@ pub fn start(screen: Option<String>, args: Vec<String>) {
     }
 }
 
-/// The program is quitting: Hark ends first.
+/// The program is quitting: Mike ends first.
 pub fn end() {
     if let Some(hub) = HUB.get() {
         if let Some(icon) = &hub.icon {
@@ -108,14 +120,51 @@ impl Hub {
         }
     }
 
+    pub fn busy(&self) -> bool {
+        !self.feed().idle()
+    }
+
+    /// The program is about to go on as another version of itself: Mike ends
+    /// first, or the next one would find it on its screen. What the next one
+    /// needs to go on where this one was; `windows` is what they keep.
+    pub fn leave(&self, windows: Vec<String>) -> String {
+        self.shortcut.set("");
+        self.core.stop();
+        serde_json::to_string(&Carried { typed: windows.into_iter().next(), entries: self.feed().entries.clone() }).unwrap_or_default()
+    }
+
+    /// It stays this version after all.
+    pub fn stay(&self) {
+        self.shortcut.set(&self.feed().key.clone());
+        self.core.start();
+    }
+
+    /// Goes on where the version before this one was: whether its window
+    /// was open.
+    pub fn go_on(&self, state: &str) -> bool {
+        let Ok(carried) = serde_json::from_str::<Carried>(state) else { return true };
+        self.feed().entries = carried.entries;
+        let shown = carried.typed.is_some();
+        *self.typed.lock().unwrap() = carried.typed;
+        shown
+    }
+
+    /// What was typed in the window of the version before this one, once.
+    pub fn typed(&self) -> Option<String> {
+        self.typed.lock().unwrap().take()
+    }
+
     fn hear(&self, said: Said) {
         let free = {
             let mut feed = self.feed();
             feed.hear(said, Instant::now(), olo_kit::when::now());
-            feed.phase != Phase::Ready || (feed.now.status.is_none() && feed.now.jobs.is_empty() && feed.now.ask.is_none() && feed.now.suggestions.is_empty())
+            feed.idle()
         };
-        if free && std::mem::take(&mut *self.restart.lock().unwrap()) {
-            self.core.start();
+        if free {
+            if std::mem::take(&mut *self.restart.lock().unwrap()) {
+                self.core.start();
+            }
+            olo_kit::upgrade_may_be_free();
         }
         self.changed();
     }
@@ -131,8 +180,8 @@ impl Hub {
     }
 
     /// Writes `changes` to the person's settings and has them take
-    /// effect: the shortcut at once, the rest when Hark, started again,
-    /// reads them. Off the UI thread: it runs `hark settings`.
+    /// effect: the shortcut at once, the rest when Mike, started again,
+    /// reads them. Off the UI thread: it runs `mike settings`.
     pub fn set(&self, changes: &[(&str, String)]) -> Result<(), String> {
         for (name, value) in changes {
             crate::settings::set(name, value)?;
@@ -152,14 +201,11 @@ impl Hub {
         if other_key {
             self.shortcut.set(&key);
         }
-        // (Hark takes these as they are, told over its socket.)
+        // (Mike takes these as they are, told over its socket.)
         if changes.iter().any(|(name, _)| !matches!(*name, "listen.key" | "listen.to")) {
             *self.restart.lock().unwrap() = true;
             // (Tells it now when nothing goes on.)
-            let idle = {
-                let feed = self.feed();
-                feed.now.status.is_none() && feed.now.jobs.is_empty() && feed.now.ask.is_none() && feed.now.suggestions.is_empty()
-            };
+            let idle = self.feed().idle();
             if idle && std::mem::take(&mut *self.restart.lock().unwrap()) {
                 self.core.start();
             }

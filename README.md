@@ -1,74 +1,105 @@
-# Hark
+# Mike
 
-Say what to do, and an Olo screen does it. Hark is a prototype of fast
+Say what to do, and an Olo screen does it. Mike is a prototype of fast
 computer use by voice for [Olo](https://olo-desktop.com): it writes down
 what you say on your own computer, matches it against what the screen
 shows, and acts through Olo's interface for agents. A model is asked only
 when the words don't match anything on the screen.
 
-Hark isn't part of Olo, and Olo's authors don't make it.
+Mike isn't part of Olo, and Olo's authors don't make it.
 
 [docs/DESIGN.md](docs/DESIGN.md) says how it works and why;
 [docs/MEASURED.md](docs/MEASURED.md) has the timings.
 
-## The window
+## Installing it
 
-Build Hark (Rust, CMake and a C++ compiler; the toolchain in
-`rust-toolchain.toml`) and its window, then put it among your applications:
+Each Mike release is built for one Olo release. Take the one for the Olo you
+run (Preferences ▸ About Olo shows its version) from the
+[releases](https://github.com/florisvlasveld/olo-mike/releases): `x86_64`,
+or `aarch64` for an Olo you built yourself from that release's tag. Unpack
+it and run its installer:
 
 ```sh
-cargo build --release
-tools/build-overlay                  # the window and the overlay; checks Olo out in work/
-target/release/hark-window --install
+tar --zstd -xf mike-2026.12.29-1-$(uname -m).tar.zst
+mike/install.sh
 ```
 
-From then on, open Hark from Deskbar or the palette. It starts the Agent
+That puts `mike` in `~/.local/bin`, what it starts in `~/.local/lib/mike`, and
+Mike among your applications. `install.sh PREFIX` puts it somewhere else, and
+`uninstall.sh` takes it away and leaves your settings, the speech model and
+the journal. Mike needs [the speech models](#the-speech-models) too, and for
+what it doesn't know by itself [a key for Claude](#the-model-path), which
+Anthropic charges you for.
+
+**Updates.** A Mike from a release asks GitHub once a day whether there is a
+newer one for your Olo, and says so at the foot of its window, with Install.
+Install fetches it, checks it, puts it in place, and the window goes on as the
+new one, with your conversation and what you were typing. While Mike is
+working on something, that waits. File ▸ Check for Updates… asks at once, and
+Check for Updates Automatically turns the daily look off. In a terminal it is
+`mike --check-update` and `mike --update`. GitHub hears the app's name and
+nothing about you. It sees your internet address, as with any download.
+
+**Building it** takes Rust, CMake and a C++ compiler (the toolchain is in
+`rust-toolchain.toml`). `target/release/mike` runs from there, or pack it and
+install that. A Mike that you built never looks for updates.
+
+```sh
+tools/build                  # Mike, its window and its overlay; checks Olo out in work/
+ZSTD_LEVEL=3 tools/package work/olo-v2026.12.29 v2026.12.29-dev $(uname -m) work/dist
+tar -C work/dist --zstd -xf work/dist/mike-2026.12.29-dev-$(uname -m).tar.zst
+work/dist/mike/install.sh
+```
+
+## The window
+
+Open Mike from Deskbar or the palette. It starts the Agent
 Screen it acts on and shows it live beside what you said and what came of
 it. Tap ⌥Space (Option and Space) and speak, or hold it while you speak; it
 works from any app, also while the window is closed. You can type a command
-as well. At the top you choose what Hark listens to: the shortcut, its
+as well. At the top you choose what Mike listens to: the shortcut, its
 name, or anything.
 
-- **Another shortcut:** File ▸ Hark Settings…, Record…, and press it. The
+- **Another shortcut:** File ▸ Mike Settings…, Record…, and press it. The
   microphone key of an Apple keyboard (F5) mutes the microphone in Olo
-  before any app sees it, so Hark can't have it. With Fn it is F5, which
-  Hark can have.
+  before any app sees it, so Mike can't have it. With Fn it is F5, which
+  Mike can have.
 - **Without the sidebar:** View ▸ Hide Sidebar (⌥⌘S) leaves the live
   screen, larger, with a bar under it that has the buttons, the field and
   what came of your last command. The arrow in that bar brings the sidebar
-  back. You can also drag its edge to make it wider or put it away. Hark
+  back. You can also drag its edge to make it wider or put it away. Mike
   remembers how you left it.
-- **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Hark's screen on
+- **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Mike's screen on
   the whole of yours, in an orange frame with a strip above it, so you
   can't take it for your own. Escape goes back. Take Control sends your
   pointer and keys to it.
-- **Closing the window** leaves Hark running, with an icon in Deskbar that
+- **Closing the window** leaves Mike running, with an icon in Deskbar that
   opens it again. Quit (⌘Q) ends it.
 
 ## In a terminal
 
-Hark drives an Agent Screen, never your own screen. Start one and watch it
+Mike drives an Agent Screen, never your own screen. Start one and watch it
 in Agent Screens:
 
 ```sh
-olo-screen start hark
-olo-screen run hark olo-styled-edit
-olo-screen watch hark
+olo-screen start mike
+olo-screen run mike olo-styled-edit
+olo-screen watch mike
 ```
 
 Then speak to it. Press Enter, say a command, press Enter again:
 
 ```sh
-target/release/hark listen
+mike listen
 ```
 
 Or give it a sound file, or the words alone:
 
 ```sh
-target/release/hark hear tests/speech/save.wav
-target/release/hark say "export to PDF"
-target/release/hark say "click refresh" --dry-run
-target/release/hark chat
+mike hear tests/speech/save.wav
+mike say "export to PDF"
+mike say "click refresh" --dry-run
+mike chat
 ```
 
 The usual menu commands work in plain Dutch and English without a model:
@@ -78,55 +109,64 @@ het einde”. So do windows: “put them side by side” takes the two in front,
 “zet Datebook links en Mailroom rechts” the ones it names, and “maximize”
 the one in use. “Undo that” puts them back.
 
-`hark listen --auto` needs no second Enter: it hears when you've finished
+`mike listen --auto` needs no second Enter: it hears when you've finished
 speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
-picks another way, see `hark endpoint`). It needs
-`silero-vad-v6.2-F32.gguf` and `sava-Q8_0.gguf` in either model folder.
+picks another way, see `mike endpoint`).
 
-With `--to name` the microphone stays open and Hark takes what starts with
-its name: “Hark, open Mail”, or “Hark”, a tone, and then the command.
+With `--to name` the microphone stays open and Mike takes what starts with
+its name: “Mike, open Mail”, or “Mike”, a tone, and then the command.
 Other talk is written down on this computer to look for the name, then
-dropped: it isn't shown, kept or sent. For 8 seconds after Hark has asked,
+dropped: it isn't shown, kept or sent. For 8 seconds after Mike has asked,
 answered or offered something you can go on without the name, and “stop”
 works while a job runs. `--to anything` takes everything it hears as said
 to it, so use it alone in a room: what the fast path doesn't know goes to
-the model, whoever said it, and there a yes counts only as “Hark, yes”. Say
+the model, whoever said it, and there a yes counts only as “Mike, yes”. Say
 “only listen to your name”, “listen to everything” or “wait for the key” to
-switch until Hark quits. Enter still takes your next words, and `q` with
+switch until Mike quits. Enter still takes your next words, and `q` with
 Enter quits.
 
-Before Hark sends, deletes, pays, signs out or runs a shell command that
+Before Mike sends, deletes, pays, signs out or runs a shell command that
 can't be undone, it asks. While it listens, say “yes” or “no”: with
 `--auto` the microphone opens by itself once the question has been said,
 for at most 8 seconds; otherwise press Enter, say it, press Enter, or type
 `y` or `n`. Silence is a no, and so is anything but a plain yes, asked
-twice. In `hark chat` the next line is the answer, and `hark hear FILE
+twice. In `mike chat` the next line is the answer, and `mike hear FILE
 --answer yes.wav` takes it from a sound file.
 
-“Undo that” takes back what Hark did last, all of it, with the app's own
+“Undo that” takes back what Mike did last, all of it, with the app's own
 Undo, and says what can't be taken back, such as a mail that was sent.
 “Undo” alone is the app's own command.
 
 When a job is about someone whose name is neither on the screen nor in
-`vocabulary`, Hark first asks whether it heard the name right (“Did you say
+`vocabulary`, Mike first asks whether it heard the name right (“Did you say
 “Tom Varinga”?”).
 
 `--dry-run` decides without acting, `--fast-only` never asks a model,
 `--screen NAME` picks another screen. Each command prints what was heard,
 which path decided, what was done and how long each part took, and is
-added to `~/.local/state/hark/commands.jsonl`.
+added to `~/.local/state/mike/commands.jsonl`.
 
-## The speech model
+## The speech models
 
-Hark looks for Cohere Transcribe 2 Nano (528 MB) in
-`~/.local/share/hark/models`, then for the models Carbon keeps in
-`~/.local/share/carbon/models`. `HARK_STT_MODEL` names another GGUF file
-that transcribe.cpp reads. `HARK_LANGUAGE=nl` tells it you speak Dutch.
+Mike looks for Cohere Transcribe 2 Nano (528 MB) in
+`~/.local/share/mike/models`, then for the models Carbon keeps in
+`~/.local/share/carbon/models`. `MIKE_STT_MODEL` names another GGUF file
+that transcribe.cpp reads. `MIKE_LANGUAGE=nl` tells it you speak Dutch.
 
 ```sh
-mkdir -p ~/.local/share/hark/models
-curl -L -o ~/.local/share/hark/models/cohere-transcribe-2.0-nano-Q8_0.gguf \
+mkdir -p ~/.local/share/mike/models
+curl -L -o ~/.local/share/mike/models/cohere-transcribe-2.0-nano-Q8_0.gguf \
   https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf
+```
+
+Two small ones tell it when someone speaks and when a command has ended (30
+MB together). The window and `mike listen --auto` need them:
+
+```sh
+curl -L -o ~/.local/share/mike/models/silero-vad-v6.2-F32.gguf \
+  https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf
+curl -L -o ~/.local/share/mike/models/sava-Q8_0.gguf \
+  https://huggingface.co/handy-computer/sava-gguf/resolve/14148ff23a26fb049b8491388b9b23c3ddd05834/sava-Q8_0.gguf
 ```
 
 ## The model path
@@ -134,32 +174,32 @@ curl -L -o ~/.local/share/hark/models/cohere-transcribe-2.0-nano-Q8_0.gguf \
 Commands the fast path isn't sure of go to a model, with the screen as
 text and a tool for each kind of action.
 
-With an Anthropic credential, that model is Claude. Hark takes the first
-it finds: `ANTHROPIC_API_KEY`, the file `~/.config/hark/anthropic-key`
+With an Anthropic credential, that model is Claude. Mike takes the first
+it finds: `ANTHROPIC_API_KEY`, the file `~/.config/mike/anthropic-key`
 (which only you may read: `chmod 600`), or a sign-in from `ant auth login`.
 To save a key without it reaching your shell's history:
 
 ```sh
-mkdir -p ~/.config/hark && (umask 077; read -rsp 'Key: ' k && printf '%s\n' "$k" > ~/.config/hark/anthropic-key); echo
+mkdir -p ~/.config/mike && (umask 077; read -rsp 'Key: ' k && printf '%s\n' "$k" > ~/.config/mike/anthropic-key); echo
 ```
 
 The model is Claude Haiku 5.5, without thinking: on one-step commands it
 chose as well as Sonnet 5.6 and Opus 5.6, as fast, for a 35th of Opus's
-price ([docs/MEASURED.md](docs/MEASURED.md)). `HARK_MODEL` picks another
-(`HARK_MODEL=claude-opus-5-6` for requests with several steps),
-`HARK_EFFORT` its effort (`low`), and `HARK_THINKING=on` lets Haiku think.
+price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
+(`MIKE_MODEL=claude-opus-5-6` for requests with several steps),
+`MIKE_EFFORT` its effort (`low`), and `MIKE_THINKING=on` lets Haiku think.
 
-Without one, Hark uses OpenAI's Responses API through Olo's Token Manager
+Without one, Mike uses OpenAI's Responses API through Olo's Token Manager
 (`http://127.0.0.1:17891/codex`, a Codex account), as Olo's AI features do;
-`HARK_MODEL_BASE` and `HARK_MODEL_KEY` point it elsewhere. Without either,
-Hark still does what the fast path matches.
+`MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point it elsewhere. Without either,
+Mike still does what the fast path matches.
 
 ## Working with Claude on a task
 
 Some requests are work rather than commands: “find a quote by Le Guin about
 patience for this mail”, “what do my notes say about the roadmap?”, “make
 a folder for each month of next year”. The model hands these to a worker,
-Claude Sonnet 5.6, which runs beside Hark while you go on. It can search
+Claude Sonnet 5.6, which runs beside Mike while you go on. It can search
 the web, ask the MCP servers in your settings (Vea, say) and act on the
 screen, and it shows its plan and progress as it goes. Text it writes for
 you is offered, with its sources, and goes in only when you say “put it
@@ -170,13 +210,13 @@ $0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
 Say so when one may take more: “… and take up to twenty minutes”, or while
 it runs, “give it another ten minutes” or “you can spend a dollar”.
 
-`hark chat` is a conversation typed rather than spoken: each line is taken
-as heard, with jobs running beside it. `hark job WORDS…` gives the words
+`mike chat` is a conversation typed rather than spoken: each line is taken
+as heard, with jobs running beside it. `mike job WORDS…` gives the words
 to the worker directly, and asks on the terminal what the job asks
 (`--accept` puts its first suggestion in). Both cost money; a job like the
 ones above cost between $0.03 and $0.12 ([docs/MEASURED.md](docs/MEASURED.md)).
 
-`hark eval` compares models on the commands in `tests/eval/commands.json`.
+`mike eval` compares models on the commands in `tests/eval/commands.json`.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
 stops it there (2 unless you say). `tests/eval/routing.json` checks which
 requests the model hands to the worker, answers or does itself, and
@@ -186,49 +226,49 @@ says how many of a file's commands need no model, which costs nothing.
 
 ## The overlay
 
-While Hark listens (and in `hark chat`), a bar at the top of the screen it
+While Mike listens (and in `mike chat`), a bar at the top of the screen it
 acts on shows what it hears and does, an outline round each widget just
-before Hark clicks or types there, each job with its plan, time, cost and
+before Mike clicks or types there, each job with its plan, time, cost and
 a Stop button, and cards for suggestions (No, Another One, Put It In),
 answers and questions. It takes no keys, and clicks pass through it except
-on its buttons. It is `hark-overlay`, built with Olo's kit at a release
+on its buttons. It is `mike-overlay`, built with Olo's kit at a release
 tag, as Carbon is:
 
 ```sh
-tools/build-overlay          # checks Olo out in work/ (about 2.6 GB) and builds it
+tools/build          # checks Olo out in work/ (about 2.6 GB) and builds it
 ```
 
-Hark finds it beside its own program (`target/release/hark-overlay`), in
-`HARK_OVERLAY`, or on the PATH, and starts it on the screen with
-`olo-screen run`. `[feedback] overlay` is `full`, `minimal` (only what
-Hark hears and does) or `off`.
+Mike finds it beside its own program (`mike-core`), in `MIKE_OVERLAY`, or on
+the PATH, and starts it on the screen with `olo-screen run`. One that is
+still there from another version of Mike is ended first. `[feedback] overlay` is `full`, `minimal` (only what
+Mike hears and does) or `off`.
 
-## Hearing Hark
+## Hearing Mike
 
-While it listens, Hark plays short soft taps (listening, stopped, done, needs
+While it listens, Mike plays short soft taps (listening, stopped, done, needs
 your yes, failed) and says answers, questions and suggestions aloud, in
 the language you spoke, with Piper's voices on this computer. Pressing
 Enter to speak stops it talking. Fetch the two default voices once (126
 MB, checked against their SHA-256):
 
 ```sh
-target/release/hark voices fetch
+mike voices fetch
 ```
 
-`hark voices` lists the voices it knows. It needs espeak-ng's library
+`mike voices` lists the voices it knows. It needs espeak-ng's library
 (`espeak-ng` on Fedora) for the phonemes; without it, or without the
-voices, Hark shows what it would have said. `[feedback]` in the settings
+voices, Mike shows what it would have said. `[feedback]` in the settings
 sets `speech` (always, answers, off), `sounds`, `voice_en`, `voice_nl` and
-`speech_rate`. `hark chat`, `say` and `hear` stay silent.
-[crates/hark-voice](crates/hark-voice/README.md) says how the voice was
+`speech_rate`. `mike chat`, `say` and `hear` stay silent.
+[crates/mike-voice](crates/mike-voice/README.md) says how the voice was
 chosen and measured.
 
 ## Settings
 
-Hark reads `~/.config/hark/settings.toml`, or `settings.toml` in
-`$HARK_CONFIG_HOME/hark` or `$XDG_CONFIG_HOME/hark` when one of them is set.
+Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
+`$MIKE_CONFIG_HOME/mike` or `$XDG_CONFIG_HOME/mike` when one of them is set.
 Every setting has a default, so the file holds only what you change. The
-window's settings and `hark settings set NAME VALUE` change one line of it
+window's settings and `mike settings set NAME VALUE` change one line of it
 and leave the rest, your comments too:
 
 ```toml
@@ -241,16 +281,16 @@ worker_effort = "medium"
 key = "Alt+Space"  # the window's shortcut; "" for none
 mode = "auto"    # commands end by themselves, as with --auto
 to = "key"       # or "name" or "anything", as with --to
-name = "Hark"    # what it answers to, one to three words
+name = "Mike"    # what it answers to, one to three words
 vocabulary = ["Ursula Le Guin"]  # names you say often
 microphone = "default"  # or a PipeWire source's name (wpctl status -n)
 
 [act]
-never_in = ["Passwords"]  # apps Hark never reads or acts in
+never_in = ["Passwords"]  # apps Mike never reads or acts in
 ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell", "name"]
 
 [privacy]
-keep_audio = true  # recordings, in ~/.local/state/hark/sound for keep_days
+keep_audio = true  # recordings, in ~/.local/state/mike/sound for keep_days
 
 [budget]
 day = 2.0        # dollars a day, local time
@@ -269,48 +309,48 @@ input = 4.0      # dollars per million tokens
 The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`,
 `privacy`, `budget`, `prices` and `mcp.servers.NAME` (see
 [docs/DESIGN.md](docs/DESIGN.md), “Settings”). The environment variables
-`HARK_MODEL`, `HARK_EFFORT`, `HARK_THINKING`, `HARK_MAX_STEPS`,
-`HARK_WORKER`, `HARK_WORKER_EFFORT`, `HARK_LANGUAGE`, `HARK_STT_MODEL`,
-`HARK_THREADS`, `HARK_SCREEN` and `HARK_MODEL_BASE` win over the file. When a line of the file is wrong, Hark
+`MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`, `MIKE_MAX_STEPS`,
+`MIKE_WORKER`, `MIKE_WORKER_EFFORT`, `MIKE_LANGUAGE`, `MIKE_STT_MODEL`,
+`MIKE_THREADS`, `MIKE_SCREEN` and `MIKE_MODEL_BASE` win over the file. When a line of the file is wrong, Mike
 names the line and the setting, keeps that setting's default and reads the
 rest. Keep tokens out of the file: put each in a file only you can read and
 name that file with `token_file`.
 
-`never_in` names an app by part of its app id or its window's title. Hark
+`never_in` names an app by part of its app id or its window's title. Mike
 can start such an app and switch to or from its window, but reads nothing
 in it, does nothing there, and tells no model its titles; that holds for
-commands, jobs and suggestions alike. `ask_before` is what Hark asks about:
+commands, jobs and suggestions alike. `ask_before` is what Mike asks about:
 leave one out and it goes ahead without asking. With `mcp-write` left out,
 the tools a server's own `ask` list names still ask. A microphone that is
-named but isn't there gives no sound; Hark never takes another instead.
-Names in `vocabulary` need no question, and are offered when Hark heard
+named but isn't there gives no sound; Mike never takes another instead.
+Names in `vocabulary` need no question, and are offered when Mike heard
 something near them. A speech model that takes words to listen for (Parakeet
 Ultra, not Cohere Transcribe) gets them too.
 
-`hark settings` prints every setting in effect and where it came from, and
-never a key or a token. `hark cost [today|week|month|all] [--by
+`mike settings` prints every setting in effect and where it came from, and
+never a key or a token. `mike cost [today|week|month|all] [--by
 model|path|day]` adds up what the model calls cost, from the journal. From
-80% of a budget Hark warns you; at 100% it asks no model until the day or
+80% of a budget Mike warns you; at 100% it asks no model until the day or
 the month is over, a job stops, and commands the fast path matches still
 work.
 
 ## Looking inside
 
 ```sh
-target/release/hark screen               # the screen as the model reads it, and its size
-target/release/hark ping                 # the round trip to Anthropic
-target/release/hark endpoint             # ways of telling a command has ended, judged
+mike screen               # the screen as the model reads it, and its size
+mike ping                 # the round trip to Anthropic
+mike endpoint             # ways of telling a command has ended, judged
 ```
 
 ## Tests
 
 ```sh
-cargo test --release
+cargo test --release     # some need the speech model and the voices
 tools/make-speech        # the spoken commands in tests/speech, again
 tools/make-pauses        # the ones with pauses, in tests/speech/pauses
-target/release/hark bench tests/speech/*.wav
+target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
-tools/build-overlay --test --clippy  # the overlay and the window
+tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits and “undo that”, on an Agent Screen
 ```
 

@@ -3,7 +3,7 @@
 //! the Messages API.
 //!
 //! The key is the first found of: `ANTHROPIC_API_KEY` (or the SDK's other
-//! variables) in Hark's environment, the file `~/.config/hark/anthropic-key`
+//! variables) in Mike's environment, the file `~/.config/mike/anthropic-key`
 //! (only its owner may read it), an `ant auth login` sign-in. It never goes
 //! in a log or an event.
 
@@ -23,18 +23,18 @@ use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
 use crate::screen::{Action, Context, Desk};
 
 /// The file a person saves a Platform API key in.
-/// `HARK_CONFIG_HOME` says where Hark's own settings are when
+/// `MIKE_CONFIG_HOME` says where Mike's own settings are when
 /// `XDG_CONFIG_HOME` points elsewhere for the apps it starts (as
 /// `tools/run-tasks` does, so they don't change the person's settings).
 pub fn key_file() -> PathBuf {
-    let config = std::env::var_os("HARK_CONFIG_HOME")
+    let config = std::env::var_os("MIKE_CONFIG_HOME")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
-    config.join("hark/anthropic-key")
+    config.join("mike/anthropic-key")
 }
 
-/// Whether Hark has a way to reach Claude: a variable, the file, or a sign-in.
+/// Whether Mike has a way to reach Claude: a variable, the file, or a sign-in.
 pub fn has_credential() -> bool {
     ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty())) || key_file().is_file()
 }
@@ -96,7 +96,7 @@ pub(crate) fn worker_client() -> Result<&'static Client, String> {
     Ok(WORKER.get_or_init(|| c))
 }
 
-/// The client for every command while Hark runs, so its connection to
+/// The client for every command while Mike runs, so its connection to
 /// Anthropic stays open between them.
 pub fn session() -> Result<&'static Session, String> {
     if let Some(s) = SESSION.get() {
@@ -200,7 +200,7 @@ pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<bool, String>
 }
 
 /// Whether the model answers without thinking: Haiku doesn't, unless
-/// `HARK_THINKING=on`, as it was right as often that way and its slowest
+/// `MIKE_THINKING=on`, as it was right as often that way and its slowest
 /// answers came sooner. Only Haiku can be asked not to think.
 fn thinking_off(model: &str) -> bool {
     model.starts_with("claude-haiku") && !crate::settings::get().models.operator_thinking
@@ -220,7 +220,7 @@ fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cac
     };
     let mut params = MessageCreateParams::new(brain.model.as_str(), [first], 8000)
         // A breakpoint on the instructions caches them and the tools before
-        // them: the same in every request Hark makes. The one at the top
+        // them: the same in every request Mike makes. The one at the top
         // level follows the end of the run, for its next call.
         .system([BetaTextBlockParam::new(brain::INSTRUCTIONS).cache_control(BetaCacheControlEphemeral::new())])
         .tools(tools)
@@ -262,7 +262,7 @@ pub struct FirstCall {
     pub first_block: u64,
 }
 
-/// One client and one connection for many calls, as Hark keeps them while it
+/// One client and one connection for many calls, as Mike keeps them while it
 /// runs, for comparing models on the same commands.
 pub struct Session {
     rt: tokio::runtime::Runtime,

@@ -208,7 +208,7 @@ mod tests {
         }
     }
 
-    /// In a request, only what is said to Hark counts.
+    /// In a request, only what is said to Mike counts.
     #[test]
     fn reads_it_in_a_request() {
         assert_eq!(within("Find the best phone for my mum, and take up to twenty minutes."), said(Some(20.0), None, false));
