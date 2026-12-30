@@ -178,7 +178,7 @@ impl Said {
 /// `l` for the person: “20 minutes and $0.50”.
 pub fn told(l: &Limits) -> String {
     let minutes = l.seconds / 60;
-    format!("{minutes} minute{} and ${:.2}", if minutes == 1 { "" } else { "s" }, l.dollars)
+    if minutes == 1 { format!("{minutes} minute and ${:.2}", l.dollars) } else { format!("{minutes} minutes and ${:.2}", l.dollars) }
 }
 
 #[cfg(test)]

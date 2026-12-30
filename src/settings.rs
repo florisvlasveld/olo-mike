@@ -265,6 +265,18 @@ named!(Guarded { "send" => Send, "delete" => Delete, "pay" => Pay, "sign-out" =>
 named!(Overlay { "full" => Full, "minimal" => Minimal, "off" => Off });
 named!(Speech { "always" => Always, "answers" => Answers, "off" => Off });
 
+/// The languages Mike listens for unless the settings say others: English,
+/// Dutch, and Olo's own.
+fn usual_languages() -> Vec<String> {
+    let mut usual = vec!["en".to_owned(), "nl".to_owned()];
+    let olos = crate::retell::olos().0;
+    // (Not in a test: what it says would hang on the computer it runs on.)
+    if !cfg!(test) && !usual.iter().any(|l| l == olos) {
+        usual.push(olos.to_owned());
+    }
+    usual
+}
+
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
@@ -275,7 +287,7 @@ impl Default for Settings {
                 mode: ListenMode::Enter,
                 end: "sava:0.5:1200".into(),
                 microphone: "default".into(),
-                languages: vec!["en".into(), "nl".into()],
+                languages: usual_languages(),
                 vocabulary: Vec::new(),
                 speech_model: None,
                 threads: 0,

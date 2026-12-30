@@ -113,7 +113,7 @@ fn furthest(tree: &WindowTree, path: &[String]) -> Option<(usize, Rect)> {
 
 /// What the person is told of a menu command: where it is, in words.
 pub fn way(e: &MenuEntry) -> String {
-    let label = e.label.trim_end_matches(['…', '.']);
+    let label = e.label.trim_end_matches(['…', '.', ' ']);
     let off = if e.enabled { "" } else { " It is off now." };
     match e.path.as_slice() {
         [] => format!("{label} is in the menus.{off}"),

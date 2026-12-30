@@ -182,10 +182,15 @@ Mike looks for Cohere Transcribe 2 Nano (528 MB) in
 `~/.local/share/carbon/models`. `MIKE_STT_MODEL` names another GGUF file
 that transcribe.cpp reads. `MIKE_LANGUAGE=nl` tells it you speak Dutch.
 
-Commands work in the languages of the setting `listen.languages`
-(`MIKE_LANGUAGE=en,de` for one run): English and Dutch unless you choose others. “Stop” and “no” count in all of them.
-Nobody who grew up with them has checked the eight newer languages yet: a wrong
-or odd word is a line to mend in [data/speech](data/speech).
+Commands work in the languages chosen under “I speak” in Mike Settings (the
+setting `listen.languages`; `MIKE_LANGUAGE=en,de` for one run): English, Dutch
+and Olo's own language unless you choose others. “Stop” and “no” count in all
+of them. Mike's window is in the language Olo is in, and what Mike says itself
+in the one you last spoke. Nobody who grew up with them has checked the eight
+newer languages or the Dutch texts yet: a wrong or odd word is a line to mend
+in [data/speech](data/speech) (what you say),
+[data/replies.txt](data/replies.txt) (what Mike says) or
+[overlay/src/words.txt](overlay/src/words.txt) (its window).
 
 ```sh
 mkdir -p ~/.local/share/mike/models

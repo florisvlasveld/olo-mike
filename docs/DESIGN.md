@@ -615,6 +615,13 @@ the prototype; an Olo version would keep it in Olo's secret store.
   labels: each it asks about in English should be asked about in the others.
   No native speaker has read the lists yet. Where one word is
   both Delete and Clear, as in German and Spanish, it asks once too often.
+- **Mike's own words are translated where they are shown.** The code, the
+  journal and the models have its sentences in English. `retell.rs` tells them
+  again in the language last spoken, from `data/replies.txt`, and leaves
+  alone what a model wrote. The window's words are beside Olo's in
+  a folder of Mike's cache (`overlay/src/words.rs`), as Olo's kit reads a
+  language from one catalog. Two tests fail when a sentence changes in the code
+  and not in the translations.
 - **“Stop” and “no” count in every language,** whatever `listen.languages`
   says. The other words that steer Mike count only in the languages spoken, and
   a question is never a yes.

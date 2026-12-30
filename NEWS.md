@@ -1,11 +1,15 @@
 # What changed
 
-## Mike understands ten languages
+## Mike speaks ten languages
 
 - The commands that need no model now work in German, French, Spanish, Italian,
   Portuguese, Chinese, Japanese and Korean too, besides English and Dutch: “Speichere
   das unter einem anderen Namen”, “ファイルを保存して”. So do yes, no, stop, undo and
   the other words that steer Mike.
+- Mike's window, its settings and what it says itself are in Olo's
+  language or in the one you speak.
+- Choose your languages in Mike Settings ▸ Listening. Olo's own is on by
+  itself.
 - Mike speaks German, French, Spanish, Italian and Portuguese once you have
   fetched their voices (`mike voices fetch`). It has no voice for Chinese,
   Japanese and Korean yet and shows its answers in those.

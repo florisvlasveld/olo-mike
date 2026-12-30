@@ -10,6 +10,7 @@ mod highlight;
 mod model;
 mod protocol;
 mod server;
+mod words;
 
 use std::{path::PathBuf, process::ExitCode};
 
@@ -34,6 +35,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let path = value("--socket").map(PathBuf::from).unwrap_or_else(|| protocol::socket_path(&screen));
+    words::beside_olos();
     let listener = match server::bind(&path) {
         Ok(Some(listener)) => listener,
         Ok(None) => {

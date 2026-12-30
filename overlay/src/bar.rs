@@ -16,6 +16,7 @@
 //! done as Mike's line is read, before the outline is drawn: Mike clicks
 //! within about 50 ms of its highlight, and the next frame may be later.
 
+use olo_kit::tr;
 use std::{
     collections::HashMap,
     hash::{Hash, Hasher},
@@ -539,7 +540,7 @@ fn source_name(s: &Source) -> String {
 
 fn sources_line(sources: &[Source]) -> String {
     let names: Vec<String> = sources.iter().map(source_name).filter(|n| !n.is_empty()).collect();
-    if names.is_empty() { String::new() } else { format!("Sources: {}", names.join(" · ")) }
+    if names.is_empty() { String::new() } else { tr!("Sources: {}", names.join(" · ")) }
 }
 
 /// The room a card's words have.
@@ -587,7 +588,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
                 body: None,
                 sources: String::new(),
                 note: None,
-                hint: Some("Say your answer.".to_owned()),
+                hint: Some(tr!("Say your answer.").to_owned()),
                 height: 0.0,
                 until: None,
             };
@@ -599,7 +600,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
     }
 
     for s in &model.suggestions {
-        let heading = s.job.and_then(|j| model.jobs.iter().find(|k| k.owner == s.owner && k.id == j)).map(|j| j.name()).unwrap_or_else(|| "Suggestion".to_owned());
+        let heading = s.job.and_then(|j| model.jobs.iter().find(|k| k.owner == s.owner && k.id == j)).map(|j| j.name()).unwrap_or_else(|| tr!("Suggestion").to_owned());
         let sources = sources_line(&s.sources);
         let key = key_of(("suggestion", &heading, &s.text, &sources, &s.note));
         let (key, panel) = lay(key, &mut || {
@@ -620,7 +621,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
         let h = if let Panel::Card(c) = &*panel { c.height } else { 0.0 };
         // Its buttons along its foot, at the right, the default last (as
         // BeOS sets an alert's), lined up by its ring.
-        let choices = [("No", Chosen::Reject), ("Another One", Chosen::Another), ("Put It In", Chosen::Accept)];
+        let choices = [(tr!("No"), Chosen::Reject), (tr!("Another One"), Chosen::Another), (tr!("Put It In"), Chosen::Accept)];
         let top = h - PAD - SMALL_BUTTON_HEIGHT;
         let mut right = WIDE - BUTTONS_RIGHT;
         let mut buttons = Vec::new();
@@ -674,7 +675,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
         shown.sort_by_key(|j| !matches!(j.state, JobState::Asking | JobState::Paused));
         shown.truncate(model::JOBS_SHOWN);
         let more = model.jobs.len() - shown.len();
-        let stop_w = button_width("Stop", true);
+        let stop_w = button_width(tr!("Stop"), true);
         let key = key_of((
             "jobs",
             shown.iter().map(|j| (j.owner, j.id, &j.title, &j.now, &j.plan, j.done, j.seconds, j.at, j.cost.to_bits(), format!("{:?}", j.state), j.stopping)).collect::<Vec<_>>(),
@@ -702,7 +703,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
             let top = JOB_ROW * k as f32;
             let at = (WIDE - BUTTONS_RIGHT - stop_w, top + (JOB_ROW - SMALL_BUTTON_HEIGHT) / 2.0);
             buttons.push(ButtonAt {
-                label: "Stop",
+                label: tr!("Stop"),
                 id: format!("stop-{}-{}", j.owner, j.id),
                 at,
                 takes: [at.0, at.1, stop_w, SMALL_BUTTON_HEIGHT],
@@ -734,7 +735,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
     if let Some(s) = &model.status {
         let room = WIDE - TEXT_X - PAD;
         let words = match s.state {
-            State::Listening if s.text.trim().is_empty() => "Listening…".to_owned(),
+            State::Listening if s.text.trim().is_empty() => tr!("Listening…").to_owned(),
             State::Listening | State::Deciding => heard(&s.text, room),
             _ => s.text.trim().to_owned(),
         };
@@ -782,7 +783,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
 }
 
 fn budget_words(spent: f64, day: f64) -> String {
-    if spent >= day { format!("Today’s budget is spent: {} of {}", dollars(spent), dollars(day)) } else { format!("Today: {} of {} spent", dollars(spent), dollars(day)) }
+    if spent >= day { tr!("Today’s budget is spent: {} of {}", dollars(spent), dollars(day)) } else { tr!("Today: {} of {} spent", dollars(spent), dollars(day)) }
 }
 
 /// A BeOS panel floating over everything, as the command palette's: a
@@ -845,7 +846,7 @@ fn paint_status(g: &mut olo_kit::Painter, r: Bounds<Pixels>, state: State, words
     let mid = style::snap_coord(g, r.center().y);
     let mark = mark_at(g, r, mid);
     let (name, ink) = match state {
-        State::Listening => ("Listening", if words == "Listening…" { style::secondary_text(p) } else { style::c(p.panel_text) }),
+        State::Listening => ("Listening", if words == tr!("Listening…") { style::secondary_text(p) } else { style::c(p.panel_text) }),
         State::Deciding => ("Deciding", style::c(p.panel_text)),
         State::Acting => ("Acting", style::c(p.panel_text)),
         State::Done => ("Done", style::c(p.panel_text)),
@@ -925,7 +926,7 @@ fn paint_jobs(g: &mut olo_kit::Painter, r: Bounds<Pixels>, rows: &[JobRow], more
     let figure = |text: &str| width_of(text, style::DETAIL_SIZE, false);
     let time_w = seconds.iter().map(|s| figure(&clock(*s))).fold(figure("00:00"), f32::max);
     let cost_w = rows.iter().map(|row| figure(&dollars(row.cost))).fold(figure("$0.000"), f32::max);
-    let cost_right = WIDE - BUTTONS_RIGHT - button_width("Stop", true) - m::LABEL_GAP;
+    let cost_right = WIDE - BUTTONS_RIGHT - button_width(tr!("Stop"), true) - m::LABEL_GAP;
     let time_right = cost_right - cost_w - m::LABEL_GAP;
     let bar_right = time_right - time_w - m::LABEL_GAP;
     let rule = |g: &mut olo_kit::Painter, y: Pixels| {

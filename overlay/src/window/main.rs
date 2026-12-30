@@ -26,6 +26,8 @@ mod update;
 mod view;
 #[path = "../wire.rs"]
 mod wire;
+#[path = "../words.rs"]
+mod words;
 
 use std::{os::unix::process::CommandExt as _, process::ExitCode};
 
@@ -103,6 +105,7 @@ fn main() -> ExitCode {
     // (For each way this program starts the screen: `olo-screen`, and the
     // pane's Start Screen.)
     unsafe { std::env::set_var(fit::RESIZABLE, "1") };
+    words::beside_olos();
     if instance::forward(APP_ID, &[]) {
         return ExitCode::SUCCESS;
     }

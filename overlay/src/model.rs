@@ -7,6 +7,7 @@
 //! beside it): its jobs, suggestions and question are its own (their ids are
 //! its), its buttons answer it, and they go when it goes.
 
+use olo_kit::tr;
 use std::time::{Duration, Instant};
 
 use crate::protocol::{self, JobState, Line, Microphone, Standing, State};
@@ -83,17 +84,17 @@ impl Job {
     /// The line that says what it does now, or what it waits for.
     pub fn line(&self) -> String {
         match (self.stopping, self.state, self.now.trim()) {
-            (true, ..) => "Stopping…".into(),
-            (_, JobState::Paused, _) => "Paused".into(),
-            (_, JobState::Asking, _) => "Waiting for your answer".into(),
-            (.., "") => "Starting…".into(),
+            (true, ..) => tr!("Stopping…").into(),
+            (_, JobState::Paused, _) => tr!("Paused").into(),
+            (_, JobState::Asking, _) => tr!("Waiting for your answer").into(),
+            (.., "") => tr!("Starting…").into(),
             (.., now) => now.into(),
         }
     }
 
     /// The title, or what stands for one until Mike says it.
     pub fn name(&self) -> String {
-        if self.title.trim().is_empty() { format!("Job {}", self.id) } else { self.title.clone() }
+        if self.title.trim().is_empty() { tr!("Job {}", self.id) } else { self.title.clone() }
     }
 }
 

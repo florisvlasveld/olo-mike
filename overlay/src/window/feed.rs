@@ -3,6 +3,7 @@
 //! window's program started. It is kept here only: Mike's journal says what
 //! the person chose to have written down.
 
+use olo_kit::tr;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -132,7 +133,7 @@ impl Feed {
             let again = did.path == "job" && !did.failed && self.entries.iter().rev().take(4).any(|e| e.kind == Kind::Answer && e.came.trim() == did.came.trim());
             if !again {
                 let kind = if did.failed { Kind::Failed } else { Kind::Done };
-                let came = if did.came.trim().is_empty() { "Done.".into() } else { did.came.clone() };
+                let came = if did.came.trim().is_empty() { tr!("Done.").into() } else { did.came.clone() };
                 self.add(Entry { kind, how: how(&did), said: did.said, came, at: unix });
             }
         }
@@ -174,7 +175,7 @@ fn how(did: &Did) -> String {
     match did.cost {
         Some(cost) if cost >= 0.0005 => parts.push(dollars(cost)),
         Some(_) => {}
-        None if did.path == "fast" && !did.failed => parts.push("no model".into()),
+        None if did.path == "fast" && !did.failed => parts.push(tr!("no model").into()),
         None => {}
     }
     parts.join(", ")
@@ -194,7 +195,7 @@ fn sources(sources: &[protocol::Source]) -> String {
             names.push(host);
         }
     }
-    if names.is_empty() { String::new() } else { format!("From {}", names.join(", ")) }
+    if names.is_empty() { String::new() } else { tr!("From {}", names.join(", ")) }
 }
 
 #[cfg(test)]

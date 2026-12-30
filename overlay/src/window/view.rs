@@ -11,6 +11,7 @@
 //! goes away by itself, and comes back when the pointer moves, or once the
 //! person has taken control, when it is at the top of the display.
 
+use olo_kit::tr;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -182,7 +183,7 @@ impl Mike {
                     move || {
                         hub().core.stop();
                         let _ = screens::stop(&name);
-                        hub().feed().phase = Phase::Ended("The screen Mike acts on was stopped.".into());
+                        hub().feed().phase = Phase::Ended(tr!("The screen Mike acts on was stopped.").into());
                     },
                     |()| Msg::Changed,
                 );
@@ -281,7 +282,7 @@ impl Mike {
             row.child(div().flex_1().min_w_0().child(words.wrap(true))).into_element()
         };
         match &feed.phase {
-            Phase::Starting(what) => return line(true, StringView::new(if what.is_empty() { "Starting…".to_owned() } else { what.clone() }).dim(true)),
+            Phase::Starting(what) => return line(true, StringView::new(if what.is_empty() { tr!("Starting…").to_owned() } else { what.clone() }).dim(true)),
             Phase::Ended(why) => {
                 return div()
                     .flex()
@@ -306,11 +307,11 @@ impl Mike {
         }
         let key = if feed.key.is_empty() || feed.key_taken == Some(false) { None } else { Some(keys::label(&feed.key)) };
         let how = match (feed.listens_to, key) {
-            (ListensTo::Key, Some(key)) => format!("Tap {key} and speak, or hold it while you do."),
-            (ListensTo::Key, None) => "Click Talk and speak.".to_owned(),
-            (ListensTo::Name, Some(key)) => format!("Say “{}” and what it should do, or tap {key} and speak.", feed.name()),
-            (ListensTo::Name, None) => format!("Say “{}” and what it should do.", feed.name()),
-            (ListensTo::Anything, _) => "It takes anything that sounds like something to do.".to_owned(),
+            (ListensTo::Key, Some(key)) => tr!("Tap {} and speak, or hold it while you do.", key),
+            (ListensTo::Key, None) => tr!("Click Talk and speak.").to_owned(),
+            (ListensTo::Name, Some(key)) => tr!("Say “{}” and what it should do, or tap {} and speak.", feed.name(), key),
+            (ListensTo::Name, None) => tr!("Say “{}” and what it should do.", feed.name()),
+            (ListensTo::Anything, _) => tr!("It takes anything that sounds like something to do.").to_owned(),
         };
         line(false, StringView::new(how).dim(true))
     }
@@ -388,28 +389,28 @@ impl Mike {
             (Phase::Starting(what), ..) => what.clone(),
             (Phase::Ended(why), ..) => why.clone(),
             (_, Some((_, ask)), _) => ask.question.clone(),
-            (.., Some((State::Listening, text))) if text.is_empty() => "Listening…".into(),
+            (.., Some((State::Listening, text))) if text.is_empty() => tr!("Listening…").into(),
             (.., Some((State::Listening | State::Deciding, text))) => format!("“{text}”"),
             (.., Some((_, text))) => text,
-            _ if controlling => "Your pointer and keys go to this screen.".into(),
+            _ if controlling => tr!("Your pointer and keys go to this screen.").into(),
             _ => match feed.now.jobs.first() {
                 Some(j) => if j.now.is_empty() { j.name() } else { j.now.clone() },
-                None if fit::refused() => "It can have this display’s size once it has been stopped and started.".into(),
+                None if fit::refused() => tr!("It can have this display’s size once it has been stopped and started.").into(),
                 None => String::new(),
             },
         };
         let offer = |label, does| Offer { label, enabled: true, does };
         let mut buttons = Vec::new();
         if feed.now.ask.as_ref().is_some_and(|(_, a)| a.yes_or_no) {
-            buttons.extend([offer("No", Msg::Answer("no")), offer("Yes", Msg::Answer("yes"))]);
+            buttons.extend([offer(tr!("No"), Msg::Answer("no")), offer(tr!("Yes"), Msg::Answer("yes"))]);
         } else if let Some(s) = feed.now.suggestions.first().filter(|s| s.chosen.is_none()) {
-            buttons.extend([("No", Chosen::Reject), ("Another One", Chosen::Another), ("Put It In", Chosen::Accept)].map(|(label, chosen)| offer(label, Msg::Chose(s.id, chosen))));
+            buttons.extend([(tr!("No"), Chosen::Reject), (tr!("Another One"), Chosen::Another), (tr!("Put It In"), Chosen::Accept)].map(|(label, chosen)| offer(label, Msg::Chose(s.id, chosen))));
         }
         let waits = !ready || feed.now.ask.is_some() || !buttons.is_empty();
-        buttons.push(Offer { label: if listening { "Done" } else { "Talk" }, enabled: ready, does: Msg::Talk });
-        buttons.push(offer(if controlling { "Stop Controlling" } else { "Take Control" }, Msg::Control));
-        buttons.push(offer("Exit Full Screen", Msg::FullScreen));
-        (Says { whose: if controlling { "You control Mike’s screen" } else { "Mike’s screen, not yours" }, now, buttons }, waits)
+        buttons.push(Offer { label: if listening { tr!("Done") } else { tr!("Talk") }, enabled: ready, does: Msg::Talk });
+        buttons.push(offer(if controlling { tr!("Stop Controlling") } else { tr!("Take Control") }, Msg::Control));
+        buttons.push(offer(tr!("Exit Full Screen"), Msg::FullScreen));
+        (Says { whose: if controlling { tr!("You control Mike’s screen") } else { tr!("Mike’s screen, not yours") }, now, buttons }, waits)
     }
 
     /// Whether the strip should show now.
@@ -481,8 +482,8 @@ impl Mike {
         let at = ListensTo::ALL.iter().position(|t| *t == feed.listens_to).unwrap_or(0);
         let begins = ListensTo::ALL.map(|to| match to {
             ListensTo::Key if feed.key.is_empty() || feed.key_taken == Some(false) => "Listens after Talk".into(),
-            ListensTo::Key => format!("Listens to {}", keys::label(&feed.key)).into(),
-            ListensTo::Name => format!("Listens for “{}”", feed.name()).into(),
+            ListensTo::Key => tr!("Listens to {}", keys::label(&feed.key)).into(),
+            ListensTo::Name => tr!("Listens for “{}”", feed.name()).into(),
             ListensTo::Anything => "Listens to anything".into(),
         });
         (
@@ -512,7 +513,7 @@ impl Mike {
             )
             .child(self.standing(cx));
         if taken == Some(false) {
-            col = col.child(inline_warning(format!("{} is taken, by Olo or by another program.", keys::label(&key)))).child(div().flex().child(LinkButton::new("Choose another shortcut").id("choose").on_click(cx.msg(Msg::Settings))));
+            col = col.child(inline_warning(tr!("{} is taken, by Olo or by another program.", keys::label(&key)))).child(div().flex().child(LinkButton::new("Choose another shortcut").id("choose").on_click(cx.msg(Msg::Settings))));
         }
         col.into_element()
     }
@@ -544,7 +545,7 @@ impl Mike {
 
     /// The sidebar: all but the screen.
     fn sidebar(&self, cx: &mut Cx<Self>) -> Element {
-        let spent = hub().feed().spent.map(|s| format!("Today: {} of {}", dollars(s.today), dollars(s.day)));
+        let spent = hub().feed().spent.map(|s| tr!("Today: {} of {}", dollars(s.today), dollars(s.day)));
         div()
             .h_full()
             .p(px(m::WINDOW_INSET))
@@ -633,7 +634,7 @@ impl Mike {
 /// About Mike: which one this is. (The kit's own says that an app is a part
 /// of Olo.)
 fn about(cx: &mut WindowCx) {
-    open_alert(cx, "About Mike", crate::APP_ID, &format!("Mike {}\n\nMike isn’t part of Olo, and Olo’s authors don’t make it.", crate::version()), &["OK"], |_, _| {});
+    open_alert(cx, tr!("About Mike"), crate::APP_ID, &format!("Mike {}\n\n{}", crate::version(), tr!("Mike isn’t part of Olo, and Olo’s authors don’t make it.")), &["OK"], |_, _| {});
 }
 
 /// The line about a new version of Mike, when there is something to say:
@@ -695,7 +696,7 @@ fn working(j: &Job, cx: &Cx<Mike>) -> Element {
         figures = format!("{figures}, {}", dollars(j.cost));
     }
     if !j.plan.is_empty() {
-        figures = format!("Step {} of {}, {figures}", (j.done + 1).min(j.plan.len()), j.plan.len());
+        figures = tr!("Step {} of {}, {}", (j.done + 1).min(j.plan.len()), j.plan.len(), figures);
     }
     BBox::new(j.name())
         .child(

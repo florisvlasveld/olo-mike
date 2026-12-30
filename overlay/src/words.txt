@@ -1,0 +1,1640 @@
+# The words of Mike's window and overlay in the languages of Olo it speaks:
+# the English as it is in the code, then a line for each. They are laid
+# beside Olo's own when either starts (src/words.rs), so a word that Olo's
+# catalogs have already (Save, Cancel, File) is only here where Mike means
+# something else by it. What is counted has its two forms apart by a ¦.
+#
+# No native speaker has checked these yet. Dutch says “je”: Floris prefers it
+# to Olo's “u”.
+
+Listening…
+nl: Luistert…
+de: Hört zu …
+fr: À l’écoute…
+es: Escuchando…
+it: In ascolto…
+pt-BR: Ouvindo…
+zh-Hans: 正在听…
+zh-Hant: 正在聽…
+ja: 聞いています…
+ko: 듣는 중…
+
+Sources: {}
+nl: Bronnen: {}
+de: Quellen: {}
+fr: Sources : {}
+es: Fuentes: {}
+it: Fonti: {}
+pt-BR: Fontes: {}
+zh-Hans: 来源：{}
+zh-Hant: 來源：{}
+ja: 出典: {}
+ko: 출처: {}
+
+Say your answer.
+nl: Zeg je antwoord.
+de: Sagen Sie Ihre Antwort.
+fr: Dites votre réponse.
+es: Diga su respuesta.
+it: Di’ la tua risposta.
+pt-BR: Diga sua resposta.
+zh-Hans: 请说出你的回答。
+zh-Hant: 請說出你的回答。
+ja: 答えを言ってください。
+ko: 답을 말씀해 주세요.
+
+Another One
+nl: Een andere
+de: Etwas anderes
+fr: Une autre
+es: Otra
+it: Un’altra
+pt-BR: Outra
+zh-Hans: 换一个
+zh-Hant: 換一個
+ja: 別のもの
+ko: 다른 것
+
+Put It In
+nl: Invoegen
+de: Einfügen
+fr: Insérer
+es: Insertar
+it: Inserisci
+pt-BR: Inserir
+zh-Hans: 放入
+zh-Hant: 放入
+ja: 挿入
+ko: 넣기
+
+Today’s budget is spent: {} of {}
+nl: Het dagbudget is op: {} van {}
+de: Das Tagesbudget ist verbraucht: {} von {}
+fr: Le budget du jour est dépensé : {} sur {}
+es: Presupuesto de hoy agotado: {} de {}
+it: Il budget di oggi è esaurito: {} su {}
+pt-BR: O orçamento de hoje acabou: {} de {}
+zh-Hans: 今天的预算已用完：{}，共 {}
+zh-Hant: 今天的預算已用完：{}，共 {}
+ja: 今日の予算を使い切りました: {} / {}
+ko: 오늘 예산을 다 썼습니다: {} / {}
+
+Today: {} of {} spent
+nl: Vandaag: {} van {} op
+de: Heute: {} von {} verbraucht
+fr: Aujourd’hui : {} dépensés sur {}
+es: Hoy: {} de {} gastados
+it: Oggi: spesi {} su {}
+pt-BR: Hoje: {} de {} gastos
+zh-Hans: 今天已用 {}，共 {}
+zh-Hant: 今天已用 {}，共 {}
+ja: 今日: {} / {} 使用
+ko: 오늘: {} / {} 사용
+
+Today: {} of {}
+nl: Vandaag: {} van {}
+de: Heute: {} von {}
+fr: Aujourd’hui : {} sur {}
+es: Hoy: {} de {}
+it: Oggi: {} su {}
+pt-BR: Hoje: {} de {}
+zh-Hans: 今天：{}，共 {}
+zh-Hant: 今天：{}，共 {}
+ja: 今日: {} / {}
+ko: 오늘: {} / {}
+
+{n} more jobs
+nl: nog 1 taak ¦ nog {n} taken
+de: 1 weitere Aufgabe ¦ {n} weitere Aufgaben
+fr: {n} autre tâche ¦ {n} autres tâches
+es: 1 tarea más ¦ {n} tareas más
+it: Un’altra attività ¦ Altre {n} attività
+pt-BR: mais {n} tarefa ¦ mais {n} tarefas
+zh-Hans: 还有 {n} 个任务 ¦ 还有 {n} 个任务
+zh-Hant: 還有 {n} 個工作 ¦ 還有 {n} 個工作
+ja: ほか {n} 件の作業 ¦ ほか {n} 件の作業
+ko: 작업 {n}개 더 ¦ 작업 {n}개 더
+
+Waiting for your answer
+nl: Wacht op je antwoord
+de: Wartet auf Ihre Antwort
+fr: Attend votre réponse
+es: Espera su respuesta
+it: Attende la tua risposta
+pt-BR: Aguardando sua resposta
+zh-Hans: 正在等你回答
+zh-Hant: 正在等你回答
+ja: お返事を待っています
+ko: 답을 기다리는 중
+
+Job {}
+nl: Taak {}
+de: Aufgabe {}
+fr: Tâche {}
+es: Tarea {}
+it: Attività {}
+pt-BR: Tarefa {}
+zh-Hans: 任务 {}
+zh-Hant: 工作 {}
+ja: 作業 {}
+ko: 작업 {}
+
+Starting its screen…
+nl: Het scherm wordt gestart…
+de: Bildschirm wird gestartet …
+fr: Démarrage de son écran…
+es: Iniciando su pantalla…
+it: Avvio dello schermo…
+pt-BR: Iniciando a tela…
+zh-Hans: 正在启动它的屏幕…
+zh-Hant: 正在啟動它的螢幕…
+ja: 画面を起動しています…
+ko: 화면을 시작하는 중…
+
+Loading the speech model…
+nl: Het spraakmodel wordt geladen…
+de: Sprachmodell wird geladen …
+fr: Chargement du modèle vocal…
+es: Cargando el modelo de voz…
+it: Caricamento del modello vocale…
+pt-BR: Carregando o modelo de fala…
+zh-Hans: 正在载入语音模型…
+zh-Hant: 正在載入語音模型…
+ja: 音声モデルを読み込んでいます…
+ko: 음성 모델을 불러오는 중…
+
+{} can’t be started: {}.
+nl: {} kan niet worden gestart: {}.
+de: {} kann nicht gestartet werden: {}.
+fr: Impossible de lancer {} : {}.
+es: No se puede iniciar {}: {}.
+it: Impossibile avviare {}: {}.
+pt-BR: Não é possível iniciar {}: {}.
+zh-Hans: 无法启动 {}：{}。
+zh-Hant: 無法啟動 {}：{}。
+ja: {} を起動できません: {}。
+ko: {}을(를) 시작할 수 없습니다: {}.
+
+The screen “{}” didn’t start. {}
+nl: Het scherm “{}” is niet gestart. {}
+de: Der Bildschirm „{}“ wurde nicht gestartet. {}
+fr: L’écran « {} » n’a pas démarré. {}
+es: La pantalla “{}” no se inició. {}
+it: Lo schermo “{}” non si è avviato. {}
+pt-BR: A tela “{}” não iniciou. {}
+zh-Hans: 屏幕“{}”没有启动。{}
+zh-Hant: 螢幕「{}」沒有啟動。{}
+ja: 画面「{}」を起動できませんでした。{}
+ko: 화면 “{}”이(가) 시작되지 않았습니다. {}
+
+no model
+nl: geen model
+de: kein Modell
+fr: sans modèle
+es: sin modelo
+it: nessun modello
+pt-BR: sem modelo
+zh-Hans: 未用模型
+zh-Hant: 未用模型
+ja: モデルなし
+ko: 모델 없음
+
+From {}
+nl: Van {}
+de: Von {}
+fr: D’après {}
+es: De {}
+it: Da {}
+pt-BR: De {}
+zh-Hans: 来自 {}
+zh-Hant: 來自 {}
+ja: 出典: {}
+ko: 출처: {}
+
+Mike’s settings can’t be read. {}
+nl: De instellingen van Mike kunnen niet worden gelezen. {}
+de: Mikes Einstellungen können nicht gelesen werden. {}
+fr: Impossible de lire les réglages de Mike. {}
+es: No se pueden leer los ajustes de Mike. {}
+it: Impossibile leggere le impostazioni di Mike. {}
+pt-BR: Não é possível ler os ajustes do Mike. {}
+zh-Hans: 无法读取 Mike 的设置。{}
+zh-Hant: 無法讀取 Mike 的設定。{}
+ja: Mike の設定を読み込めません。{}
+ko: Mike의 설정을 읽을 수 없습니다. {}
+
+Answers only
+nl: Alleen antwoorden
+de: Nur Antworten
+fr: Réponses seulement
+es: Solo las respuestas
+it: Solo le risposte
+pt-BR: Só as respostas
+zh-Hans: 仅回答
+zh-Hant: 僅回答
+ja: 返事だけ
+ko: 답만
+
+Everything it does
+nl: Alles wat Mike doet
+de: Alles, was Mike macht
+fr: Tout ce qu’il fait
+es: Todo lo que hace
+it: Tutto ciò che fa
+pt-BR: Tudo o que faz
+zh-Hans: 它做的一切
+zh-Hant: 它做的一切
+ja: 行うことすべて
+ko: 하는 일 모두
+
+Everything it hears and does
+nl: Alles wat Mike hoort en doet
+de: Alles, was Mike hört und macht
+fr: Tout ce qu’il entend et fait
+es: Todo lo que oye y hace
+it: Tutto ciò che sente e fa
+pt-BR: Tudo o que ouve e faz
+zh-Hans: 它听到和做的一切
+zh-Hant: 它聽到和做的一切
+ja: 聞いたことと行うことすべて
+ko: 듣고 하는 일 모두
+
+Only what it asks
+nl: Alleen wat Mike vraagt
+de: Nur, was Mike fragt
+fr: Seulement ce qu’il demande
+es: Solo lo que pregunta
+it: Solo ciò che chiede
+pt-BR: Só o que pergunta
+zh-Hans: 仅它的提问
+zh-Hant: 僅它的提問
+ja: 質問だけ
+ko: 묻는 것만
+
+Sending something
+nl: Iets versturen
+de: Etwas senden
+fr: Envoyer quelque chose
+es: Enviar algo
+it: Inviare qualcosa
+pt-BR: Enviar algo
+zh-Hans: 发送内容
+zh-Hant: 傳送內容
+ja: 何かを送信する
+ko: 무언가 보내기
+
+Deleting
+nl: Verwijderen
+de: Löschen
+fr: Supprimer
+es: Eliminar
+it: Eliminare
+pt-BR: Apagar
+zh-Hans: 删除
+zh-Hant: 刪除
+ja: 削除する
+ko: 삭제
+
+Paying or ordering
+nl: Betalen of bestellen
+de: Bezahlen oder bestellen
+fr: Payer ou commander
+es: Pagar o hacer un pedido
+it: Pagare o ordinare
+pt-BR: Pagar ou fazer pedidos
+zh-Hans: 付款或下单
+zh-Hant: 付款或下單
+ja: 支払いや注文をする
+ko: 결제나 주문
+
+Signing out
+nl: Uitloggen
+de: Abmelden
+fr: Se déconnecter
+es: Cerrar sesión
+it: Uscire da un account
+pt-BR: Encerrar a sessão
+zh-Hans: 退出登录
+zh-Hant: 登出
+ja: サインアウトする
+ko: 로그아웃
+
+Commands in a terminal that can’t be undone
+nl: Terminalopdrachten die onherstelbaar zijn
+de: Terminalbefehle, die sich nicht widerrufen lassen
+fr: Commandes de terminal irréversibles
+es: Órdenes de terminal que no se pueden deshacer
+it: Comandi nel terminale che non si possono annullare
+pt-BR: Comandos de terminal que não podem ser desfeitos
+zh-Hans: 终端里无法撤销的命令
+zh-Hant: 終端機裡無法還原的指令
+ja: 取り消せないターミナルのコマンド
+ko: 되돌릴 수 없는 터미널 명령
+
+Changes in connected services
+nl: Wijzigingen in gekoppelde diensten
+de: Änderungen in verbundenen Diensten
+fr: Modifications dans les services connectés
+es: Cambios en servicios conectados
+it: Modifiche nei servizi collegati
+pt-BR: Alterações em serviços conectados
+zh-Hans: 更改已连接的服务
+zh-Hant: 更改已連接的服務
+ja: 接続したサービスでの変更
+ko: 연결된 서비스의 변경
+
+A name it may have heard wrong
+nl: Een naam die Mike misschien verkeerd hoorde
+de: Ein Name, den Mike falsch verstanden haben könnte
+fr: Un nom peut-être mal entendu
+es: Un nombre que quizá oyó mal
+it: Un nome che può aver sentito male
+pt-BR: Um nome que pode ter ouvido errado
+zh-Hans: 可能听错的名字
+zh-Hant: 可能聽錯的名字
+ja: 聞き違えたかもしれない名前
+ko: 잘못 들었을 수 있는 이름
+
+Budget a day, in dollars
+nl: Budget per dag, in dollars
+de: Budget pro Tag, in Dollar
+fr: Budget par jour, en dollars
+es: Presupuesto diario, en dólares
+it: Budget al giorno, in dollari
+pt-BR: Orçamento por dia, em dólares
+zh-Hans: 每天的预算（美元）
+zh-Hant: 每天的預算（美元）
+ja: 1 日の予算（ドル）
+ko: 하루 예산(달러)
+
+A day: $
+nl: Per dag: $
+de: Pro Tag: $
+fr: Par jour : $
+es: Al día: $
+it: Al giorno: $
+pt-BR: Por dia: $
+zh-Hans: 每天：$
+zh-Hant: 每天：$
+ja: 1 日: $
+ko: 하루: $
+
+What Mike’s model calls may cost a day. At 0 it asks no model.
+nl: Wat Mike per dag aan modellen mag uitgeven. Bij 0 vraagt Mike niets aan een model.
+de: Was Mikes Modellaufrufe pro Tag kosten dürfen. Bei 0 fragt Mike kein Modell.
+fr: Ce que les appels de Mike aux modèles peuvent coûter par jour. À 0, il n’en interroge aucun.
+es: Lo que pueden costar al día las consultas de Mike a los modelos. Con 0 no consulta ninguno.
+it: Quanto possono costare al giorno le richieste di Mike ai modelli. Con 0 non ne interroga nessuno.
+pt-BR: Quanto as consultas do Mike aos modelos podem custar por dia. Com 0, ele não consulta nenhum.
+zh-Hans: Mike 每天调用模型最多花多少钱。设为 0 时不询问模型。
+zh-Hant: Mike 每天呼叫模型最多花多少錢。設為 0 時不詢問模型。
+ja: Mike が 1 日にモデルに使える金額です。0 にするとモデルに尋ねません。
+ko: Mike가 하루에 모델 호출에 쓸 수 있는 금액입니다. 0이면 모델에 묻지 않습니다.
+
+Budget a month, in dollars
+nl: Budget per maand, in dollars
+de: Budget pro Monat, in Dollar
+fr: Budget par mois, en dollars
+es: Presupuesto mensual, en dólares
+it: Budget al mese, in dollari
+pt-BR: Orçamento por mês, em dólares
+zh-Hans: 每月的预算（美元）
+zh-Hant: 每月的預算（美元）
+ja: 1 か月の予算（ドル）
+ko: 한 달 예산(달러)
+
+A month: $
+nl: Per maand: $
+de: Pro Monat: $
+fr: Par mois : $
+es: Al mes: $
+it: Al mese: $
+pt-BR: Por mês: $
+zh-Hans: 每月：$
+zh-Hant: 每月：$
+ja: 1 か月: $
+ko: 한 달: $
+
+The same for a month. Whichever is spent first counts.
+nl: Hetzelfde voor een maand. Wat het eerst op is, telt.
+de: Dasselbe für einen Monat. Es zählt, was zuerst verbraucht ist.
+fr: De même pour un mois. Le premier épuisé compte.
+es: Lo mismo para un mes. Cuenta el que se gaste primero.
+it: Lo stesso per un mese. Conta quello che si esaurisce prima.
+pt-BR: O mesmo para um mês. Vale o que acabar primeiro.
+zh-Hans: 每月的上限。以先用完的为准。
+zh-Hant: 每月的上限。以先用完的為準。
+ja: 1 か月分の上限です。先に使い切ったほうが有効です。
+ko: 한 달 한도입니다. 먼저 다 쓴 쪽이 적용됩니다.
+
+Budget for a job, in dollars
+nl: Budget voor een taak, in dollars
+de: Budget für eine Aufgabe, in Dollar
+fr: Budget pour une tâche, en dollars
+es: Presupuesto por tarea, en dólares
+it: Budget per un’attività, in dollari
+pt-BR: Orçamento por tarefa, em dólares
+zh-Hans: 每个任务的预算（美元）
+zh-Hant: 每個工作的預算（美元）
+ja: 作業ごとの予算（ドル）
+ko: 작업당 예산(달러)
+
+A job: $
+nl: Per taak: $
+de: Pro Aufgabe: $
+fr: Par tâche : $
+es: Por tarea: $
+it: Per attività: $
+pt-BR: Por tarefa: $
+zh-Hans: 每个任务：$
+zh-Hant: 每個工作：$
+ja: 1 件: $
+ko: 작업당: $
+
+Work of several steps stops here. While it runs you can say “you can spend a dollar”.
+nl: Werk van meer stappen stopt hier. Terwijl het loopt, kun je zeggen: “je mag een dollar uitgeven”.
+de: Arbeit in mehreren Schritten endet hier. Während sie läuft, können Sie „du darfst einen Dollar ausgeben“ sagen.
+fr: Un travail en plusieurs étapes s’arrête là. Pendant qu’il avance, vous pouvez dire « tu peux dépenser un dollar ».
+es: El trabajo de varios pasos se detiene aquí. Mientras avanza, puede decir “puedes gastar un dólar”.
+it: Un lavoro in più passaggi si ferma qui. Mentre è in corso puoi dire “puoi spendere un dollaro”.
+pt-BR: Um trabalho de várias etapas para aqui. Enquanto ele roda, você pode dizer “pode gastar um dólar”.
+zh-Hans: 多步工作到此为止。进行时你可以说“你可以花一美元”。
+zh-Hant: 多步驟的工作到此為止。進行時你可以說「你可以花一美元」。
+ja: いくつもの手順がある作業はここで止まります。進行中に「1 ドル使っていいよ」と言えます。
+ko: 여러 단계의 작업은 여기서 멈춥니다. 진행 중에 “1달러 써도 돼”라고 말할 수 있습니다.
+
+Listening
+nl: Luisteren
+de: Zuhören
+fr: Écoute
+es: Escucha
+it: Ascolto
+pt-BR: Escuta
+zh-Hans: 聆听
+zh-Hant: 聆聽
+ja: 聞く
+ko: 듣기
+
+Speaking
+nl: Spreken
+de: Sprechen
+fr: Parole
+es: Voz
+it: Voce
+pt-BR: Fala
+zh-Hans: 说话
+zh-Hant: 說話
+ja: 話す
+ko: 말하기
+
+Budget
+nl: Budget
+de: Budget
+fr: Budget
+es: Presupuesto
+it: Budget
+pt-BR: Orçamento
+zh-Hans: 预算
+zh-Hant: 預算
+ja: 予算
+ko: 예산
+
+Same as Olo
+nl: Zelfde als Olo
+de: Wie Olo
+fr: Comme Olo
+es: Igual que Olo
+it: Come Olo
+pt-BR: Igual ao Olo
+zh-Hans: 与 Olo 相同
+zh-Hant: 與 Olo 相同
+ja: Olo と同じ
+ko: Olo와 같음
+
+Same as Olo ({})
+nl: Zelfde als Olo ({})
+de: Wie Olo ({})
+fr: Comme Olo ({})
+es: Igual que Olo ({})
+it: Come Olo ({})
+pt-BR: Igual ao Olo ({})
+zh-Hans: 与 Olo 相同（{}）
+zh-Hant: 與 Olo 相同（{}）
+ja: Olo と同じ（{}）
+ko: Olo와 같음({})
+
+Bluetooth device
+nl: Bluetooth-apparaat
+de: Bluetooth-Gerät
+fr: Appareil Bluetooth
+es: Dispositivo Bluetooth
+it: Dispositivo Bluetooth
+pt-BR: Dispositivo Bluetooth
+zh-Hans: 蓝牙设备
+zh-Hant: 藍牙裝置
+ja: Bluetooth 機器
+ko: Bluetooth 기기
+
+{}, not connected
+nl: {}, niet aangesloten
+de: {}, nicht verbunden
+fr: {}, non connecté
+es: {}, no conectado
+it: {}, non collegato
+pt-BR: {}, não conectado
+zh-Hans: {}，未连接
+zh-Hant: {}，未連接
+ja: {}（未接続）
+ko: {}, 연결 안 됨
+
+Mike needs a name to answer to.
+nl: Mike heeft een naam nodig om naar te luisteren.
+de: Mike braucht einen Namen, auf den es hört.
+fr: Il faut à Mike un nom auquel répondre.
+es: Mike necesita un nombre al que responder.
+it: A Mike serve un nome a cui rispondere.
+pt-BR: O Mike precisa de um nome pelo qual atender.
+zh-Hans: Mike 需要一个可以回应的名字。
+zh-Hant: Mike 需要一個可以回應的名字。
+ja: Mike には呼びかける名前が必要です。
+ko: Mike가 대답할 이름이 필요합니다.
+
+A budget is an amount in dollars, such as 2.50.
+nl: Een budget is een bedrag in dollars, zoals 2,50.
+de: Ein Budget ist ein Betrag in Dollar, etwa 2,50.
+fr: Un budget est un montant en dollars, comme 2,50.
+es: Un presupuesto es una cantidad en dólares, como 2,50.
+it: Un budget è un importo in dollari, come 2,50.
+pt-BR: Um orçamento é um valor em dólares, como 2,50.
+zh-Hans: 预算是美元金额，例如 2.50。
+zh-Hant: 預算是美元金額，例如 2.50。
+ja: 予算はドルの金額です（例: 2.50）。
+ko: 예산은 2.50처럼 달러 금액입니다.
+
+{} is taken, by Olo or by another program. Record another.
+nl: {} is al in gebruik door Olo of een ander programma. Neem een andere op.
+de: {} ist schon vergeben, an Olo oder ein anderes Programm. Nehmen Sie einen anderen auf.
+fr: {} est déjà pris par Olo ou un autre programme. Enregistrez-en un autre.
+es: {} ya lo usa Olo u otro programa. Grabe otro.
+it: {} è già in uso da Olo o da un altro programma. Registrane un’altra.
+pt-BR: {} já é usado pelo Olo ou por outro programa. Grave outro.
+zh-Hans: {} 已被 Olo 或其他程序占用。请录制另一个。
+zh-Hant: {} 已被 Olo 或其他程式佔用。請錄製另一個。
+ja: {} は Olo か別のプログラムが使っています。別のものを記録してください。
+ko: {}은(는) Olo나 다른 프로그램이 쓰고 있습니다. 다른 것을 기록하세요.
+
+{} is taken, by Olo or by another program.
+nl: {} is al in gebruik door Olo of een ander programma.
+de: {} ist schon vergeben, an Olo oder ein anderes Programm.
+fr: {} est déjà pris par Olo ou un autre programme.
+es: {} ya lo usa Olo u otro programa.
+it: {} è già in uso da Olo o da un altro programma.
+pt-BR: {} já é usado pelo Olo ou por outro programa.
+zh-Hans: {} 已被 Olo 或其他程序占用。
+zh-Hant: {} 已被 Olo 或其他程式佔用。
+ja: {} は Olo か別のプログラムが使っています。
+ko: {}은(는) Olo나 다른 프로그램이 쓰고 있습니다.
+
+Mike Settings
+nl: Instellingen van Mike
+de: Mike-Einstellungen
+fr: Réglages de Mike
+es: Ajustes de Mike
+it: Impostazioni di Mike
+pt-BR: Ajustes do Mike
+zh-Hans: Mike 设置
+zh-Hant: Mike 設定
+ja: Mike の設定
+ko: Mike 설정
+
+Mike Settings…
+nl: Instellingen van Mike…
+de: Mike-Einstellungen …
+fr: Réglages de Mike…
+es: Ajustes de Mike…
+it: Impostazioni di Mike…
+pt-BR: Ajustes do Mike…
+zh-Hans: Mike 设置…
+zh-Hant: Mike 設定…
+ja: Mike の設定…
+ko: Mike 설정…
+
+Names you say often
+nl: Namen die je vaak zegt
+de: Namen, die Sie oft sagen
+fr: Noms que vous dites souvent
+es: Nombres que dice a menudo
+it: Nomi che dici spesso
+pt-BR: Nomes que você diz com frequência
+zh-Hans: 你常说的名字
+zh-Hant: 你常說的名字
+ja: よく口にする名前
+ko: 자주 말하는 이름
+
+Apps Mike stays out of
+nl: Apps waar Mike uit blijft
+de: Apps, die Mike meidet
+fr: Apps où Mike ne va pas
+es: Apps en las que Mike no entra
+it: App in cui Mike non entra
+pt-BR: Apps em que o Mike não entra
+zh-Hans: Mike 不进入的应用
+zh-Hant: Mike 不進入的應用程式
+ja: Mike が触れないアプリ
+ko: Mike가 들어가지 않는 앱
+
+Apps Mike only looks in
+nl: Apps waar Mike alleen in kijkt
+de: Apps, in denen Mike nur zuschaut
+fr: Apps que Mike regarde seulement
+es: Apps en las que Mike solo mira
+it: App in cui Mike guarda soltanto
+pt-BR: Apps em que o Mike só olha
+zh-Hans: Mike 只查看的应用
+zh-Hant: Mike 只查看的應用程式
+ja: Mike が見るだけのアプリ
+ko: Mike가 보기만 하는 앱
+
+What Mike should always do
+nl: Wat Mike altijd moet doen
+de: Was Mike immer tun soll
+fr: Ce que Mike doit toujours faire
+es: Lo que Mike debe hacer siempre
+it: Che cosa deve fare sempre Mike
+pt-BR: O que o Mike deve sempre fazer
+zh-Hans: Mike 始终要做的事
+zh-Hant: Mike 始終要做的事
+ja: Mike がいつもすること
+ko: Mike가 항상 할 일
+
+Open the settings file
+nl: Open het instellingenbestand
+de: Einstellungsdatei öffnen
+fr: Ouvrir le fichier de réglages
+es: Abrir el archivo de ajustes
+it: Apri il file delle impostazioni
+pt-BR: Abrir o arquivo de ajustes
+zh-Hans: 打开设置文件
+zh-Hant: 打開設定檔案
+ja: 設定ファイルを開く
+ko: 설정 파일 열기
+
+Press the new shortcut…
+nl: Druk op de nieuwe sneltoets…
+de: Neuen Kurzbefehl drücken …
+fr: Appuyez sur le nouveau raccourci…
+es: Pulse el nuevo atajo…
+it: Premi la nuova scorciatoia…
+pt-BR: Pressione o novo atalho…
+zh-Hans: 请按新的快捷键…
+zh-Hant: 請按新的快速鍵…
+ja: 新しいショートカットを押してください…
+ko: 새 단축키를 누르세요…
+
+Shortcut:
+nl: Sneltoets:
+de: Kurzbefehl:
+fr: Raccourci :
+es: Atajo:
+it: Scorciatoia:
+pt-BR: Atalho:
+zh-Hans: 快捷键：
+zh-Hant: 快速鍵：
+ja: ショートカット:
+ko: 단축키:
+
+Record…
+nl: Opnemen…
+de: Aufnehmen …
+fr: Enregistrer…
+es: Grabar…
+it: Registra…
+pt-BR: Gravar…
+zh-Hans: 录制…
+zh-Hant: 錄製…
+ja: 記録…
+ko: 기록…
+
+Escape keeps the one there was. Backspace leaves Mike without one.
+nl: Escape houdt de vorige. Met Backspace heeft Mike er geen.
+de: Escape behält den bisherigen. Mit der Rücktaste hat Mike keinen.
+fr: Échap garde l’ancien. Retour arrière laisse Mike sans raccourci.
+es: Escape conserva el que había. Retroceso deja a Mike sin ninguno.
+it: Esc mantiene quella di prima. Backspace lascia Mike senza.
+pt-BR: Escape mantém o anterior. Backspace deixa o Mike sem nenhum.
+zh-Hans: Escape 保留原来的。退格键让 Mike 不用快捷键。
+zh-Hant: Escape 保留原來的。退格鍵讓 Mike 不用快速鍵。
+ja: Escape で元のまま、Backspace でショートカットなしになります。
+ko: Escape는 원래 것을 유지합니다. Backspace는 단축키를 없앱니다.
+
+Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Mike can have.
+nl: Houd de toets ingedrukt terwijl je praat, of tik erop en praat. De microfoontoets (F5) zet in Olo de microfoon uit; met Fn erbij is het F5, en die kan Mike gebruiken.
+de: Halten Sie ihn beim Sprechen gedrückt, oder tippen Sie ihn an und sprechen Sie. Die Mikrofontaste (F5) schaltet in Olo das Mikrofon aus; mit Fn ist sie F5, und das kann Mike nutzen.
+fr: Maintenez-le pendant que vous parlez, ou appuyez brièvement puis parlez. La touche micro (F5) coupe le micro dans Olo ; avec Fn, c’est F5, que Mike peut utiliser.
+es: Manténgalo pulsado mientras habla, o púlselo una vez y hable. La tecla del micrófono (F5) apaga el micrófono en Olo; con Fn es F5, y esa sí puede usarla Mike.
+it: Tienila premuta mentre parli, oppure toccala e parla. Il tasto del microfono (F5) spegne il microfono in Olo; con Fn è F5, che Mike può usare.
+pt-BR: Segure enquanto fala, ou toque e fale. A tecla do microfone (F5) desliga o microfone no Olo; com Fn ela é F5, que o Mike pode usar.
+zh-Hans: 说话时按住它，或者按一下再说。麦克风键（F5）在 Olo 中会关闭麦克风；加上 Fn 就是 F5，Mike 可以使用。
+zh-Hant: 說話時按住它，或者按一下再說。麥克風鍵（F5）在 Olo 中會關閉麥克風；加上 Fn 就是 F5，Mike 可以使用。
+ja: 押しながら話すか、一度押してから話します。マイクキー（F5）は Olo ではマイクを切ります。Fn と一緒に押すと F5 になり、Mike で使えます。
+ko: 누른 채 말하거나, 한 번 누르고 말하세요. 마이크 키(F5)는 Olo에서 마이크를 끕니다. Fn과 함께 누르면 F5가 되어 Mike가 쓸 수 있습니다.
+
+After a tap, end when I stop speaking
+nl: Na een tik: stoppen als ik uitgesproken ben
+de: Nach dem Antippen enden, sobald ich fertig bin
+fr: Après un appui bref, finir quand j’arrête de parler
+es: Tras pulsar una vez, terminar cuando deje de hablar
+it: Dopo un tocco, termina quando smetto di parlare
+pt-BR: Após um toque, encerrar quando eu parar de falar
+zh-Hans: 按一下后，我说完就结束
+zh-Hant: 按一下後，我說完就結束
+ja: 一度押したときは、話し終えたら終了
+ko: 한 번 누른 뒤, 말을 멈추면 끝내기
+
+What Mike answers to when it listens for its name.
+nl: Waar Mike op reageert als het naar zijn naam luistert.
+de: Worauf Mike hört, wenn es auf seinen Namen wartet.
+fr: Le nom auquel Mike répond quand il l’attend.
+es: A qué responde Mike cuando espera su nombre.
+it: A che cosa risponde Mike quando aspetta il suo nome.
+pt-BR: Ao que o Mike atende quando espera pelo nome.
+zh-Hans: Mike 等待呼唤时所回应的名字。
+zh-Hant: Mike 等待呼喚時所回應的名字。
+ja: 名前を待っているとき、Mike が反応する呼び名です。
+ko: Mike가 이름을 기다릴 때 대답하는 이름입니다.
+
+Listens to:
+nl: Luistert naar:
+de: Hört auf:
+fr: Écoute :
+es: Escucha por:
+it: Ascolta da:
+pt-BR: Ouve por:
+zh-Hans: 聆听来源：
+zh-Hant: 聆聽來源：
+ja: 聞くマイク:
+ko: 듣는 장치:
+
+Olo takes noise and echo out of its own input only, not out of this one.
+nl: Olo haalt ruis en echo alleen uit de eigen invoer, niet uit deze.
+de: Olo entfernt Rauschen und Echo nur aus dem eigenen Eingang, nicht aus diesem.
+fr: Olo n’enlève le bruit et l’écho que de sa propre entrée, pas de celle-ci.
+es: Olo solo quita el ruido y el eco de su propia entrada, no de esta.
+it: Olo toglie rumore ed eco solo dal proprio ingresso, non da questo.
+pt-BR: O Olo só tira ruído e eco da própria entrada, não desta.
+zh-Hans: Olo 只消除自己输入中的噪声和回声，不处理这一个。
+zh-Hant: Olo 只消除自己輸入中的雜訊和回音，不處理這一個。
+ja: Olo が雑音とエコーを取り除くのは自分の入力だけで、これには働きません。
+ko: Olo는 자체 입력에서만 잡음과 울림을 없애고, 이 입력에는 하지 않습니다.
+
+I speak:
+nl: Ik spreek:
+de: Ich spreche:
+fr: Je parle :
+es: Hablo:
+it: Parlo:
+pt-BR: Eu falo:
+zh-Hans: 我说：
+zh-Hant: 我說：
+ja: 話す言語:
+ko: 쓰는 언어:
+
+Commands work in these. With none chosen, in all of them.
+nl: In deze talen werken opdrachten. Is er geen gekozen, dan in allemaal.
+de: In diesen Sprachen gehen Befehle. Ist keine gewählt, in allen.
+fr: Les commandes marchent dans ces langues ; sans choix, dans toutes.
+es: Las órdenes funcionan en estos idiomas; sin elegir ninguno, en todos.
+it: I comandi funzionano in queste lingue; se non ne scegli nessuna, in tutte.
+pt-BR: Os comandos funcionam nestes idiomas; sem nenhum escolhido, em todos.
+zh-Hans: 命令可用这些语言说。一个都不选时，全部可用。
+zh-Hant: 指令可用這些語言說。一個都不選時，全部可用。
+ja: これらの言語で指示できます。何も選ばないと、すべてで使えます。
+ko: 이 언어로 명령할 수 있습니다. 아무것도 고르지 않으면 모두 됩니다.
+
+Names I say:
+nl: Namen die ik zeg:
+de: Meine Namen:
+fr: Noms que je dis :
+es: Nombres que digo:
+it: Nomi che dico:
+pt-BR: Nomes que digo:
+zh-Hans: 我说的名字：
+zh-Hant: 我說的名字：
+ja: 口にする名前:
+ko: 말하는 이름:
+
+People, places and words Mike should know, with commas between them, such as Ursula Le Guin, Olo.
+nl: Mensen, plaatsen en woorden die Mike moet kennen, met komma’s ertussen, zoals Ursula Le Guin, Olo.
+de: Menschen, Orte und Wörter, die Mike kennen soll, mit Kommas dazwischen, etwa Ursula Le Guin, Olo.
+fr: Personnes, lieux et mots que Mike doit connaître, séparés par des virgules, comme Ursula Le Guin, Olo.
+es: Personas, lugares y palabras que Mike debe conocer, separados por comas, como Ursula Le Guin, Olo.
+it: Persone, luoghi e parole che Mike deve conoscere, separati da virgole, come Ursula Le Guin, Olo.
+pt-BR: Pessoas, lugares e palavras que o Mike deve conhecer, separados por vírgulas, como Ursula Le Guin, Olo.
+zh-Hans: Mike 应该认识的人名、地名和词语，用逗号分隔，例如 Ursula Le Guin, Olo。
+zh-Hant: Mike 應該認識的人名、地名和詞語，用逗號分隔，例如 Ursula Le Guin, Olo。
+ja: Mike に覚えてほしい人名、地名、言葉をコンマで区切って入れます（例: Ursula Le Guin, Olo）。
+ko: Mike가 알아야 할 사람, 장소, 낱말을 쉼표로 나누어 적으세요. 예: Ursula Le Guin, Olo
+
+Keep recordings of commands
+nl: Opnamen van opdrachten bewaren
+de: Aufnahmen von Befehlen behalten
+fr: Garder les enregistrements des commandes
+es: Conservar las grabaciones de las órdenes
+it: Conserva le registrazioni dei comandi
+pt-BR: Manter gravações dos comandos
+zh-Hans: 保留命令的录音
+zh-Hant: 保留指令的錄音
+ja: 指示の録音を残す
+ko: 명령 녹음 보관
+
+Says aloud:
+nl: Zegt hardop:
+de: Sagt laut:
+fr: Dit à voix haute :
+es: Dice en voz alta:
+it: Dice ad alta voce:
+pt-BR: Diz em voz alta:
+zh-Hans: 读出：
+zh-Hant: 讀出：
+ja: 声に出す:
+ko: 소리 내어 말하기:
+
+Speaks through:
+nl: Spreekt via:
+de: Spricht über:
+fr: Parle par :
+es: Habla por:
+it: Parla da:
+pt-BR: Fala por:
+zh-Hans: 播放设备：
+zh-Hant: 播放裝置：
+ja: 話すスピーカー:
+ko: 말하는 장치:
+
+On its screen:
+nl: Op het scherm:
+de: Auf seinem Bildschirm:
+fr: Sur son écran :
+es: En su pantalla:
+it: Sul suo schermo:
+pt-BR: Na tela dele:
+zh-Hans: 在它的屏幕上：
+zh-Hant: 在它的螢幕上：
+ja: 画面に出す:
+ko: 화면에 표시:
+
+Stays out of:
+nl: Blijft uit:
+de: Meidet:
+fr: N’entre pas dans :
+es: No entra en:
+it: Non entra in:
+pt-BR: Não entra em:
+zh-Hans: 不进入：
+zh-Hant: 不進入：
+ja: 触れない:
+ko: 들어가지 않음:
+
+Apps and windows with one of these in their name, with commas between them. Mike never reads them or acts in them.
+nl: Apps en vensters met een van deze woorden in hun naam, met komma’s ertussen. Mike leest ze nooit en doet er niets in.
+de: Apps und Fenster mit einem dieser Wörter im Namen, mit Kommas dazwischen. Mike liest sie nie und macht nichts darin.
+fr: Apps et fenêtres dont le nom contient un de ces mots, séparés par des virgules. Mike ne les lit pas et n’y fait rien.
+es: Apps y ventanas con una de estas palabras en el nombre, separadas por comas. Mike nunca las lee ni actúa en ellas.
+it: App e finestre con una di queste parole nel nome, separate da virgole. Mike non le legge e non vi agisce mai.
+pt-BR: Apps e janelas com uma destas palavras no nome, separadas por vírgulas. O Mike nunca lê nem age nelas.
+zh-Hans: 名称中含有这些词的应用和窗口，用逗号分隔。Mike 从不读取它们，也不在其中操作。
+zh-Hant: 名稱中含有這些詞的應用程式和視窗，用逗號分隔。Mike 從不讀取它們，也不在其中操作。
+ja: 名前にこれらの言葉を含むアプリとウインドウ（コンマ区切り）。Mike は読むことも操作することもありません。
+ko: 이름에 이 낱말이 든 앱과 윈도우(쉼표로 구분). Mike는 이를 읽거나 조작하지 않습니다.
+
+Only looks in:
+nl: Kijkt alleen in:
+de: Schaut nur zu in:
+fr: Regarde seulement :
+es: Solo mira en:
+it: Guarda solo in:
+pt-BR: Só olha em:
+zh-Hans: 只查看：
+zh-Hant: 只查看：
+ja: 見るだけ:
+ko: 보기만 함:
+
+Mike reads and scrolls these, and does nothing else in them.
+nl: Mike leest deze en scrolt erin, en doet er verder niets.
+de: Mike liest und scrollt darin und macht sonst nichts.
+fr: Mike les lit et les fait défiler, et n’y fait rien d’autre.
+es: Mike las lee y las desplaza, y no hace nada más en ellas.
+it: Mike le legge e le scorre, e non vi fa altro.
+pt-BR: O Mike lê e rola estes, e não faz mais nada neles.
+zh-Hans: Mike 会读取并滚动这些应用，除此之外什么也不做。
+zh-Hant: Mike 會讀取並捲動這些應用程式，除此之外什麼也不做。
+ja: Mike は読んでスクロールするだけで、ほかには何もしません。
+ko: Mike는 이를 읽고 스크롤할 뿐 다른 일은 하지 않습니다.
+
+Always:
+nl: Altijd:
+de: Immer:
+fr: Toujours :
+es: Siempre:
+it: Sempre:
+pt-BR: Sempre:
+zh-Hans: 始终：
+zh-Hant: 始終：
+ja: いつも:
+ko: 항상:
+
+What Mike should keep to, in your own words, such as “Use Thunderbird for email.”
+nl: Waar Mike zich aan moet houden, in je eigen woorden, zoals “Gebruik Thunderbird voor e-mail.”
+de: Woran Mike sich halten soll, in Ihren eigenen Worten, etwa „Nimm Thunderbird für E-Mails.“
+fr: Ce que Mike doit respecter, dans vos propres mots, comme « Utilise Thunderbird pour les e-mails. »
+es: Lo que Mike debe respetar, con sus propias palabras, como “Usa Thunderbird para el correo.”
+it: A che cosa Mike deve attenersi, con parole tue, come “Usa Thunderbird per le email.”
+pt-BR: O que o Mike deve seguir, nas suas palavras, como “Use o Thunderbird para e-mails.”
+zh-Hans: 用你自己的话写下 Mike 要遵守的事，例如“邮件用 Thunderbird。”
+zh-Hant: 用你自己的話寫下 Mike 要遵守的事，例如「郵件用 Thunderbird。」
+ja: Mike に守ってほしいことを自分の言葉で書きます（例:「メールには Thunderbird を使って」）。
+ko: Mike가 지켜야 할 일을 자신의 말로 적으세요. 예: “이메일은 Thunderbird를 써.”
+
+Asks me before:
+nl: Vraagt mij voor:
+de: Fragt mich vor:
+fr: Me demande avant :
+es: Pregunta antes de:
+it: Mi chiede prima di:
+pt-BR: Pergunta antes de:
+zh-Hans: 操作前询问我：
+zh-Hant: 操作前詢問我：
+ja: 先に確認する:
+ko: 먼저 묻기:
+
+Mike’s screen
+nl: Scherm van Mike
+de: Mikes Bildschirm
+fr: Écran de Mike
+es: Pantalla de Mike
+it: Schermo di Mike
+pt-BR: Tela do Mike
+zh-Hans: Mike 的屏幕
+zh-Hant: Mike 的螢幕
+ja: Mike の画面
+ko: Mike의 화면
+
+Asking GitHub…
+nl: GitHub wordt gevraagd…
+de: GitHub wird gefragt …
+fr: Interrogation de GitHub…
+es: Consultando GitHub…
+it: Richiesta a GitHub…
+pt-BR: Consultando o GitHub…
+zh-Hans: 正在询问 GitHub…
+zh-Hant: 正在詢問 GitHub…
+ja: GitHub に問い合わせています…
+ko: GitHub에 묻는 중…
+
+Getting Mike {}… {}%
+nl: Mike {} wordt opgehaald… {}%
+de: Mike {} wird geladen … {} %
+fr: Téléchargement de Mike {}… {} %
+es: Descargando Mike {}… {} %
+it: Scaricamento di Mike {}… {}%
+pt-BR: Baixando o Mike {}… {}%
+zh-Hans: 正在下载 Mike {}… {}%
+zh-Hant: 正在下載 Mike {}… {}%
+ja: Mike {} をダウンロードしています… {}%
+ko: Mike {} 받는 중… {}%
+
+Installing Mike {}…
+nl: Mike {} wordt geïnstalleerd…
+de: Mike {} wird installiert …
+fr: Installation de Mike {}…
+es: Instalando Mike {}…
+it: Installazione di Mike {}…
+pt-BR: Instalando o Mike {}…
+zh-Hans: 正在安装 Mike {}…
+zh-Hant: 正在安裝 Mike {}…
+ja: Mike {} をインストールしています…
+ko: Mike {} 설치 중…
+
+Mike {} is installed. Quit Mike and start it again.
+nl: Mike {} is geïnstalleerd. Stop Mike en start het opnieuw.
+de: Mike {} ist installiert. Beenden Sie Mike und starten Sie es neu.
+fr: Mike {} est installé. Quittez Mike et relancez-le.
+es: Mike {} está instalado. Salga de Mike y ábralo de nuevo.
+it: Mike {} è installato. Esci da Mike e riavvialo.
+pt-BR: O Mike {} está instalado. Encerre o Mike e abra de novo.
+zh-Hans: Mike {} 已安装。请退出 Mike 再重新打开。
+zh-Hant: Mike {} 已安裝。請結束 Mike 再重新打開。
+ja: Mike {} をインストールしました。Mike を終了して、もう一度起動してください。
+ko: Mike {}이(가) 설치되었습니다. Mike를 종료하고 다시 시작하세요.
+
+Mike {} is installed. It starts when Mike is done with what it is doing.
+nl: Mike {} is geïnstalleerd. Het start zodra Mike klaar is met waar het mee bezig is.
+de: Mike {} ist installiert. Es startet, sobald Mike mit seiner Arbeit fertig ist.
+fr: Mike {} est installé. Il démarrera quand Mike aura fini ce qu’il fait.
+es: Mike {} está instalado. Se iniciará cuando Mike acabe lo que está haciendo.
+it: Mike {} è installato. Si avvia quando Mike ha finito ciò che sta facendo.
+pt-BR: O Mike {} está instalado. Ele inicia quando o Mike terminar o que está fazendo.
+zh-Hans: Mike {} 已安装。Mike 做完手头的事后就会启动它。
+zh-Hant: Mike {} 已安裝。Mike 做完手邊的事後就會啟動它。
+ja: Mike {} をインストールしました。今の作業が終わると切り替わります。
+ko: Mike {}이(가) 설치되었습니다. 하던 일이 끝나면 시작합니다.
+
+Mike {} couldn’t be installed: {}. Nothing was changed.
+nl: Mike {} kon niet worden geïnstalleerd: {}. Er is niets veranderd.
+de: Mike {} konnte nicht installiert werden: {}. Es wurde nichts geändert.
+fr: Impossible d’installer Mike {} : {}. Rien n’a été modifié.
+es: No se pudo instalar Mike {}: {}. No se ha cambiado nada.
+it: Impossibile installare Mike {}: {}. Non è cambiato nulla.
+pt-BR: Não foi possível instalar o Mike {}: {}. Nada foi alterado.
+zh-Hans: 无法安装 Mike {}：{}。没有做任何更改。
+zh-Hant: 無法安裝 Mike {}：{}。沒有做任何更改。
+ja: Mike {} をインストールできませんでした: {}。何も変更していません。
+ko: Mike {}을(를) 설치할 수 없었습니다: {}. 바뀐 것은 없습니다.
+
+Mike {} is available.
+nl: Mike {} is beschikbaar.
+de: Mike {} ist verfügbar.
+fr: Mike {} est disponible.
+es: Mike {} está disponible.
+it: Mike {} è disponibile.
+pt-BR: O Mike {} está disponível.
+zh-Hans: Mike {} 可用。
+zh-Hant: Mike {} 可用。
+ja: Mike {} が利用できます。
+ko: Mike {}을(를) 사용할 수 있습니다.
+
+GitHub couldn’t be reached
+nl: GitHub is niet bereikbaar
+de: GitHub war nicht erreichbar
+fr: GitHub est injoignable
+es: no se pudo contactar con GitHub
+it: GitHub non è raggiungibile
+pt-BR: não foi possível acessar o GitHub
+zh-Hans: 无法连接 GitHub
+zh-Hant: 無法連接 GitHub
+ja: GitHub に接続できませんでした
+ko: GitHub에 연결할 수 없습니다
+
+the download was damaged
+nl: de download was beschadigd
+de: der Download war beschädigt
+fr: le téléchargement était endommagé
+es: la descarga estaba dañada
+it: il download era danneggiato
+pt-BR: o download estava danificado
+zh-Hans: 下载的文件已损坏
+zh-Hant: 下載的檔案已損壞
+ja: ダウンロードが壊れていました
+ko: 내려받은 파일이 손상되었습니다
+
+the archive doesn’t hold what it should
+nl: er zit niet in het archief wat erin hoort
+de: das Archiv enthält nicht, was es soll
+fr: l’archive ne contient pas ce qu’il faut
+es: el archivo comprimido no contiene lo que debería
+it: l’archivio non contiene ciò che dovrebbe
+pt-BR: o pacote não contém o que deveria
+zh-Hans: 压缩包的内容不对
+zh-Hant: 壓縮檔的內容不對
+ja: アーカイブの中身が正しくありません
+ko: 압축 파일의 내용이 올바르지 않습니다
+
+the new version didn’t start on this computer
+nl: de nieuwe versie startte niet op deze computer
+de: die neue Version startete nicht auf diesem Computer
+fr: la nouvelle version n’a pas démarré sur cet ordinateur
+es: la versión nueva no se inició en este ordenador
+it: la nuova versione non si è avviata su questo computer
+pt-BR: a nova versão não iniciou neste computador
+zh-Hans: 新版本无法在这台电脑上启动
+zh-Hant: 新版本無法在這台電腦上啟動
+ja: 新しいバージョンがこのコンピュータで起動しませんでした
+ko: 새 버전이 이 컴퓨터에서 시작되지 않았습니다
+
+the disk is full
+nl: de schijf is vol
+de: das Volume ist voll
+fr: le disque est plein
+es: el disco está lleno
+it: il disco è pieno
+pt-BR: o disco está cheio
+zh-Hans: 磁盘已满
+zh-Hant: 磁碟已滿
+ja: ディスクがいっぱいです
+ko: 디스크가 가득 찼습니다
+
+it couldn’t write to {}
+nl: schrijven naar {} lukte niet
+de: in {} konnte nicht geschrieben werden
+fr: impossible d’écrire dans {}
+es: no se pudo escribir en {}
+it: impossibile scrivere in {}
+pt-BR: não foi possível gravar em {}
+zh-Hans: 无法写入 {}
+zh-Hant: 無法寫入 {}
+ja: {} に書き込めませんでした
+ko: {}에 쓸 수 없습니다
+
+What’s New
+nl: Wat is er nieuw
+de: Neuigkeiten
+fr: Nouveautés
+es: Novedades
+it: Novità
+pt-BR: Novidades
+zh-Hans: 新内容
+zh-Hant: 新內容
+ja: 新機能
+ko: 새로운 기능
+
+You have the newest Mike for your Olo ({}).
+nl: Je hebt de nieuwste Mike voor jouw Olo ({}).
+de: Sie haben das neueste Mike für Ihr Olo ({}).
+fr: Vous avez le Mike le plus récent pour votre Olo ({}).
+es: Tiene el Mike más reciente para su Olo ({}).
+it: Hai il Mike più recente per il tuo Olo ({}).
+pt-BR: Você tem o Mike mais novo para o seu Olo ({}).
+zh-Hans: 你的 Mike 已是适合你的 Olo 的最新版本（{}）。
+zh-Hant: 你的 Mike 已是適合你的 Olo 的最新版本（{}）。
+ja: お使いの Olo 用の最新の Mike です（{}）。
+ko: 사용 중인 Olo에 맞는 최신 Mike입니다({}).
+
+There is no Mike for Olo {} yet. The one you have was made for Olo {}.
+nl: Er is nog geen Mike voor Olo {}. Die van jou is gemaakt voor Olo {}.
+de: Es gibt noch kein Mike für Olo {}. Ihres wurde für Olo {} gemacht.
+fr: Il n’y a pas encore de Mike pour Olo {}. Le vôtre a été fait pour Olo {}.
+es: Todavía no hay un Mike para Olo {}. El que tiene se hizo para Olo {}.
+it: Non c’è ancora un Mike per Olo {}. Quello che hai è stato fatto per Olo {}.
+pt-BR: Ainda não há um Mike para o Olo {}. O seu foi feito para o Olo {}.
+zh-Hans: 还没有适用于 Olo {} 的 Mike。你现在的版本是为 Olo {} 制作的。
+zh-Hant: 還沒有適用於 Olo {} 的 Mike。你現在的版本是為 Olo {} 製作的。
+ja: Olo {} 用の Mike はまだありません。お使いのものは Olo {} 用です。
+ko: Olo {}용 Mike는 아직 없습니다. 지금 것은 Olo {}용입니다.
+
+Mike couldn’t look for a new version: {}.
+nl: Mike kon niet naar een nieuwe versie zoeken: {}.
+de: Mike konnte nicht nach einer neuen Version suchen: {}.
+fr: Mike n’a pas pu chercher de nouvelle version : {}.
+es: Mike no pudo buscar una versión nueva: {}.
+it: Mike non ha potuto cercare una nuova versione: {}.
+pt-BR: O Mike não conseguiu procurar uma nova versão: {}.
+zh-Hans: Mike 无法检查新版本：{}。
+zh-Hant: Mike 無法檢查新版本：{}。
+ja: 新しいバージョンを確認できませんでした: {}。
+ko: 새 버전을 확인할 수 없었습니다: {}.
+
+Does your Olo include release {}?
+nl: Zit release {} in jouw Olo?
+de: Enthält Ihr Olo die Version {}?
+fr: Votre Olo comprend-il la version {} ?
+es: ¿Su Olo incluye la versión {}?
+it: Il tuo Olo comprende la versione {}?
+pt-BR: O seu Olo inclui a versão {}?
+zh-Hans: 你的 Olo 包含版本 {} 吗？
+zh-Hant: 你的 Olo 包含版本 {} 嗎？
+ja: お使いの Olo にはリリース {} が含まれていますか？
+ko: 사용 중인 Olo에 릴리스 {}이(가) 들어 있나요?
+
+Mike {} is made for it. Mike can’t tell, because your Olo was built from source. Without that release, Mike may not work properly.
+nl: Mike {} is daarvoor gemaakt. Mike kan het niet zien, want jouw Olo is uit de broncode gebouwd. Zonder die release werkt Mike misschien niet goed.
+de: Mike {} ist dafür gemacht. Mike kann es nicht erkennen, weil Ihr Olo aus dem Quellcode gebaut wurde. Ohne diese Version funktioniert Mike vielleicht nicht richtig.
+fr: Mike {} est fait pour elle. Mike ne peut pas le savoir, car votre Olo a été compilé depuis les sources. Sans cette version, Mike pourrait mal fonctionner.
+es: Mike {} está hecho para ella. Mike no puede saberlo, porque su Olo se compiló desde el código fuente. Sin esa versión, puede que Mike no funcione bien.
+it: Mike {} è fatto per quella. Mike non può saperlo, perché il tuo Olo è stato compilato dai sorgenti. Senza quella versione Mike potrebbe non funzionare bene.
+pt-BR: O Mike {} é feito para ela. O Mike não tem como saber, porque o seu Olo foi compilado do código-fonte. Sem essa versão, o Mike pode não funcionar direito.
+zh-Hans: Mike {} 是为它制作的。你的 Olo 是从源代码构建的，所以 Mike 无法判断。没有该版本，Mike 可能无法正常工作。
+zh-Hant: Mike {} 是為它製作的。你的 Olo 是從原始碼建置的，所以 Mike 無法判斷。沒有該版本，Mike 可能無法正常運作。
+ja: Mike {} はそのリリース用です。お使いの Olo はソースからビルドされているため、Mike には判断できません。そのリリースがないと、Mike が正しく動かないことがあります。
+ko: Mike {}은(는) 그 릴리스용입니다. 사용 중인 Olo는 소스에서 빌드되어 Mike가 알 수 없습니다. 그 릴리스가 없으면 Mike가 제대로 작동하지 않을 수 있습니다.
+
+Or type what Mike should do
+nl: Of typ wat Mike moet doen
+de: Oder tippen Sie, was Mike tun soll
+fr: Ou saisissez ce que Mike doit faire
+es: O escriba lo que Mike debe hacer
+it: Oppure scrivi che cosa deve fare Mike
+pt-BR: Ou digite o que o Mike deve fazer
+zh-Hans: 或者输入要 Mike 做的事
+zh-Hant: 或者輸入要 Mike 做的事
+ja: Mike にしてほしいことを入力
+ko: 또는 Mike가 할 일을 입력하세요
+
+The screen Mike acts on was stopped.
+nl: Het scherm waarop Mike werkt, is gestopt.
+de: Der Bildschirm, auf dem Mike arbeitet, wurde beendet.
+fr: L’écran sur lequel Mike agit a été arrêté.
+es: La pantalla en la que actúa Mike se detuvo.
+it: Lo schermo su cui agisce Mike è stato fermato.
+pt-BR: A tela em que o Mike age foi encerrada.
+zh-Hans: Mike 操作的屏幕已停止。
+zh-Hant: Mike 操作的螢幕已停止。
+ja: Mike が操作する画面が停止しました。
+ko: Mike가 작업하는 화면이 멈췄습니다.
+
+About Mike
+nl: Over Mike
+de: Über Mike
+fr: À propos de Mike
+es: Acerca de Mike
+it: Informazioni su Mike
+pt-BR: Sobre o Mike
+zh-Hans: 关于 Mike
+zh-Hant: 關於 Mike
+ja: Mike について
+ko: Mike 정보
+
+Check for Updates Automatically
+nl: Automatisch controleren op updates
+de: Automatisch nach Updates suchen
+fr: Rechercher automatiquement les mises à jour
+es: Buscar actualizaciones automáticamente
+it: Cerca aggiornamenti automaticamente
+pt-BR: Verificar atualizações automaticamente
+zh-Hans: 自动检查更新
+zh-Hant: 自動檢查更新
+ja: アップデートを自動的に確認
+ko: 자동으로 업데이트 검사
+
+Clear Conversation
+nl: Gesprek wissen
+de: Unterhaltung löschen
+fr: Effacer la conversation
+es: Borrar la conversación
+it: Cancella conversazione
+pt-BR: Limpar conversa
+zh-Hans: 清除对话
+zh-Hant: 清除對話
+ja: 会話を消去
+ko: 대화 지우기
+
+Copy Conversation
+nl: Gesprek kopiëren
+de: Unterhaltung kopieren
+fr: Copier la conversation
+es: Copiar la conversación
+it: Copia conversazione
+pt-BR: Copiar conversa
+zh-Hans: 拷贝对话
+zh-Hant: 拷貝對話
+ja: 会話をコピー
+ko: 대화 복사
+
+Done Talking
+nl: Klaar met praten
+de: Fertig gesprochen
+fr: J’ai fini de parler
+es: He terminado de hablar
+it: Ho finito di parlare
+pt-BR: Terminei de falar
+zh-Hans: 说完了
+zh-Hant: 說完了
+ja: 話し終えた
+ko: 말 끝내기
+
+Talk
+nl: Praten
+de: Sprechen
+fr: Parler
+es: Hablar
+it: Parla
+pt-BR: Falar
+zh-Hans: 说话
+zh-Hant: 說話
+ja: 話す
+ko: 말하기
+
+Never Mind
+nl: Laat maar
+de: Doch nicht
+fr: Laisser tomber
+es: Olvídelo
+it: Lascia stare
+pt-BR: Deixa para lá
+zh-Hans: 算了
+zh-Hant: 算了
+ja: やめる
+ko: 됐어요
+
+Listen to the Shortcut
+nl: Naar de sneltoets luisteren
+de: Auf den Kurzbefehl hören
+fr: Écouter après le raccourci
+es: Escuchar con el atajo
+it: Ascolta con la scorciatoia
+pt-BR: Ouvir com o atalho
+zh-Hans: 按快捷键后聆听
+zh-Hant: 按快速鍵後聆聽
+ja: ショートカットで聞く
+ko: 단축키로 듣기
+
+Listen for Its Name
+nl: Naar de naam luisteren
+de: Auf den Namen hören
+fr: Écouter après son nom
+es: Escuchar al oír su nombre
+it: Ascolta quando sente il nome
+pt-BR: Ouvir ao ouvir o nome
+zh-Hans: 听到名字后聆听
+zh-Hant: 聽到名字後聆聽
+ja: 名前を呼ばれたら聞く
+ko: 이름을 부르면 듣기
+
+Listen to Anything
+nl: Naar alles luisteren
+de: Auf alles hören
+fr: Tout écouter
+es: Escuchar todo
+it: Ascolta tutto
+pt-BR: Ouvir tudo
+zh-Hans: 聆听一切
+zh-Hant: 聆聽一切
+ja: すべて聞く
+ko: 모두 듣기
+
+Show Its Screen
+nl: Scherm tonen
+de: Bildschirm zeigen
+fr: Afficher son écran
+es: Mostrar su pantalla
+it: Mostra lo schermo
+pt-BR: Mostrar a tela
+zh-Hans: 显示它的屏幕
+zh-Hant: 顯示它的螢幕
+ja: 画面を表示
+ko: 화면 보기
+
+Tap {} and speak, or hold it while you do.
+nl: Tik op {} en spreek, of houd de toets daarbij ingedrukt.
+de: Tippen Sie {} an und sprechen Sie, oder halten Sie es dabei gedrückt.
+fr: Appuyez sur {} et parlez, ou maintenez-le en parlant.
+es: Pulse {} y hable, o manténgalo pulsado mientras habla.
+it: Tocca {} e parla, o tienilo premuto mentre parli.
+pt-BR: Toque em {} e fale, ou segure enquanto fala.
+zh-Hans: 按一下 {} 再说话，或者按住它说话。
+zh-Hant: 按一下 {} 再說話，或者按住它說話。
+ja: {} を押してから話すか、押しながら話してください。
+ko: {}을(를) 누르고 말하거나, 누른 채 말하세요.
+
+Click Talk and speak.
+nl: Klik op Praten en spreek.
+de: Klicken Sie auf „Sprechen“ und sprechen Sie.
+fr: Cliquez sur Parler et parlez.
+es: Haga clic en Hablar y hable.
+it: Fai clic su Parla e parla.
+pt-BR: Clique em Falar e fale.
+zh-Hans: 点按“说话”，然后说话。
+zh-Hant: 按一下「說話」，然後說話。
+ja: 「話す」をクリックして話してください。
+ko: 말하기를 클릭하고 말하세요.
+
+Say “{}” and what it should do, or tap {} and speak.
+nl: Zeg “{}” en wat er moet gebeuren, of tik op {} en spreek.
+de: Sagen Sie „{}“ und was zu tun ist, oder tippen Sie {} an und sprechen Sie.
+fr: Dites « {} » et ce qu’il doit faire, ou appuyez sur {} et parlez.
+es: Diga “{}” y lo que debe hacer, o pulse {} y hable.
+it: Di’ “{}” e che cosa deve fare, oppure tocca {} e parla.
+pt-BR: Diga “{}” e o que ele deve fazer, ou toque em {} e fale.
+zh-Hans: 说“{}”和要做的事，或者按一下 {} 再说话。
+zh-Hant: 說「{}」和要做的事，或者按一下 {} 再說話。
+ja: 「{}」と呼んでしてほしいことを言うか、{} を押して話してください。
+ko: “{}”라고 부르고 할 일을 말하거나, {}을(를) 누르고 말하세요.
+
+Say “{}” and what it should do.
+nl: Zeg “{}” en wat er moet gebeuren.
+de: Sagen Sie „{}“ und was zu tun ist.
+fr: Dites « {} » et ce qu’il doit faire.
+es: Diga “{}” y lo que debe hacer.
+it: Di’ “{}” e che cosa deve fare.
+pt-BR: Diga “{}” e o que ele deve fazer.
+zh-Hans: 说“{}”和要做的事。
+zh-Hant: 說「{}」和要做的事。
+ja: 「{}」と呼んで、してほしいことを言ってください。
+ko: “{}”라고 부르고 할 일을 말하세요.
+
+It takes anything that sounds like something to do.
+nl: Alles wat als een opdracht klinkt, wordt opgepakt.
+de: Es nimmt alles, was nach einem Auftrag klingt.
+fr: Il prend tout ce qui ressemble à une demande.
+es: Atiende todo lo que suene a encargo.
+it: Prende tutto ciò che suona come una richiesta.
+pt-BR: Ele atende tudo o que soa como um pedido.
+zh-Hans: 凡是听起来像要做的事，它都会接受。
+zh-Hant: 凡是聽起來像要做的事，它都會接受。
+ja: 頼みごとに聞こえるものはすべて受け付けます。
+ko: 할 일처럼 들리는 말은 모두 받습니다.
+
+Your pointer and keys go to this screen.
+nl: Je muis en toetsen werken nu op dit scherm.
+de: Ihr Zeiger und Ihre Tasten wirken auf diesem Bildschirm.
+fr: Votre pointeur et vos touches agissent sur cet écran.
+es: Su puntero y sus teclas van a esta pantalla.
+it: Puntatore e tasti agiscono su questo schermo.
+pt-BR: Seu ponteiro e suas teclas vão para esta tela.
+zh-Hans: 你的指针和按键作用于这个屏幕。
+zh-Hant: 你的指標和按鍵作用於這個螢幕。
+ja: ポインタとキーはこの画面に送られます。
+ko: 포인터와 키가 이 화면으로 갑니다.
+
+It can have this display’s size once it has been stopped and started.
+nl: Het kan de grootte van dit beeldscherm krijgen nadat het is gestopt en gestart.
+de: Es kann die Größe dieses Displays haben, sobald es beendet und neu gestartet wurde.
+fr: Il pourra prendre la taille de ce moniteur une fois arrêté puis redémarré.
+es: Puede tener el tamaño de este monitor tras detenerla e iniciarla.
+it: Può avere la dimensione di questo monitor dopo averlo fermato e riavviato.
+pt-BR: Ela pode ter o tamanho deste monitor depois de parada e iniciada.
+zh-Hans: 停止并重新启动后，它可以使用这个显示器的尺寸。
+zh-Hant: 停止並重新啟動後，它可以使用這個顯示器的尺寸。
+ja: 一度停止して起動し直すと、このディスプレイの大きさにできます。
+ko: 멈췄다가 다시 시작하면 이 디스플레이의 크기로 맞출 수 있습니다.
+
+You control Mike’s screen
+nl: Jij bestuurt het scherm van Mike
+de: Sie steuern Mikes Bildschirm
+fr: Vous contrôlez l’écran de Mike
+es: Usted controla la pantalla de Mike
+it: Controlli lo schermo di Mike
+pt-BR: Você controla a tela do Mike
+zh-Hans: 你正在控制 Mike 的屏幕
+zh-Hant: 你正在控制 Mike 的螢幕
+ja: Mike の画面を操作中
+ko: Mike의 화면을 제어하는 중
+
+Mike’s screen, not yours
+nl: Het scherm van Mike, niet dat van jou
+de: Mikes Bildschirm, nicht Ihrer
+fr: L’écran de Mike, pas le vôtre
+es: La pantalla de Mike, no la suya
+it: Lo schermo di Mike, non il tuo
+pt-BR: A tela do Mike, não a sua
+zh-Hans: Mike 的屏幕，不是你的
+zh-Hant: Mike 的螢幕，不是你的
+ja: あなたのではなく、Mike の画面
+ko: 내 화면이 아닌 Mike의 화면
+
+Listens after Talk
+nl: Luistert na Praten
+de: Hört nach „Sprechen“ zu
+fr: Écoute après Parler
+es: Escucha tras Hablar
+it: Ascolta dopo Parla
+pt-BR: Ouve depois de Falar
+zh-Hans: 点按“说话”后聆听
+zh-Hant: 按「說話」後聆聽
+ja: 「話す」の後に聞く
+ko: 말하기를 누르면 듣기
+
+Listens to {}
+nl: Luistert na {}
+de: Hört auf {}
+fr: Écoute après {}
+es: Escucha con {}
+it: Ascolta con {}
+pt-BR: Ouve com {}
+zh-Hans: 按 {} 后聆听
+zh-Hant: 按 {} 後聆聽
+ja: {} で聞く
+ko: {}(으)로 듣기
+
+Listens for “{}”
+nl: Luistert naar “{}”
+de: Hört auf „{}“
+fr: Écoute après « {} »
+es: Escucha al oír “{}”
+it: Ascolta dopo “{}”
+pt-BR: Ouve ao ouvir “{}”
+zh-Hans: 听到“{}”后聆听
+zh-Hant: 聽到「{}」後聆聽
+ja: 「{}」と呼ばれたら聞く
+ko: “{}”라고 부르면 듣기
+
+Listens to anything
+nl: Luistert naar alles
+de: Hört auf alles
+fr: Écoute tout
+es: Escucha todo
+it: Ascolta tutto
+pt-BR: Ouve tudo
+zh-Hans: 聆听一切
+zh-Hant: 聆聽一切
+ja: すべて聞く
+ko: 모두 듣기
+
+What Mike listens to
+nl: Waar Mike naar luistert
+de: Worauf Mike hört
+fr: Ce que Mike écoute
+es: Lo que escucha Mike
+it: Che cosa ascolta Mike
+pt-BR: O que o Mike ouve
+zh-Hans: Mike 聆听什么
+zh-Hant: Mike 聆聽什麼
+ja: Mike が聞くもの
+ko: Mike가 듣는 것
+
+Choose another shortcut
+nl: Kies een andere sneltoets
+de: Anderen Kurzbefehl wählen
+fr: Choisir un autre raccourci
+es: Elegir otro atajo
+it: Scegli un’altra scorciatoia
+pt-BR: Escolher outro atalho
+zh-Hans: 选择其他快捷键
+zh-Hant: 選擇其他快速鍵
+ja: 別のショートカットを選ぶ
+ko: 다른 단축키 고르기
+
+Say it, or type it below.
+nl: Zeg het, of typ het hieronder.
+de: Sagen Sie es, oder tippen Sie es unten ein.
+fr: Dites-le, ou saisissez-le ci-dessous.
+es: Dígalo, o escríbalo abajo.
+it: Dillo, oppure scrivilo qui sotto.
+pt-BR: Diga, ou digite abaixo.
+zh-Hans: 说出来，或者在下面输入。
+zh-Hant: 說出來，或者在下面輸入。
+ja: 声で答えるか、下に入力してください。
+ko: 말하거나 아래에 입력하세요.
+
+Mike asks
+nl: Mike vraagt
+de: Mike fragt
+fr: Mike demande
+es: Mike pregunta
+it: Mike chiede
+pt-BR: O Mike pergunta
+zh-Hans: Mike 询问
+zh-Hant: Mike 詢問
+ja: Mike からの質問
+ko: Mike의 질문
+
+Mike suggests
+nl: Mike stelt voor
+de: Mike schlägt vor
+fr: Mike suggère
+es: Mike sugiere
+it: Mike suggerisce
+pt-BR: O Mike sugere
+zh-Hans: Mike 建议
+zh-Hant: Mike 建議
+ja: Mike の提案
+ko: Mike의 제안
+
+What you ask Mike, and what came of it, is listed here. Try “open Tracker”.
+nl: Hier staat wat je Mike vraagt en wat ervan kwam. Probeer eens “open Tracker”.
+de: Hier steht, worum Sie Mike bitten und was daraus wurde. Versuchen Sie „öffne Tracker“.
+fr: Ce que vous demandez à Mike, et ce qu’il en est advenu, s’affiche ici. Essayez « ouvre Tracker ».
+es: Aquí aparece lo que pide a Mike y lo que resultó. Pruebe “abre Tracker”.
+it: Qui trovi ciò che chiedi a Mike e com’è andata. Prova “apri Tracker”.
+pt-BR: Aqui aparece o que você pede ao Mike e o que resultou. Experimente “abra o Tracker”.
+zh-Hans: 你请 Mike 做的事和结果会列在这里。试试“打开 Tracker”。
+zh-Hant: 你請 Mike 做的事和結果會列在這裡。試試「打開 Tracker」。
+ja: Mike に頼んだことと、その結果がここに並びます。「Tracker を開いて」と言ってみてください。
+ko: Mike에게 부탁한 일과 그 결과가 여기에 나옵니다. “Tracker 열어 줘”라고 해 보세요.
+
+Mike isn’t part of Olo, and Olo’s authors don’t make it.
+nl: Mike is geen onderdeel van Olo en wordt niet door de makers van Olo gemaakt.
+de: Mike gehört nicht zu Olo und stammt nicht von den Autoren von Olo.
+fr: Mike ne fait pas partie d’Olo et n’est pas réalisé par les auteurs d’Olo.
+es: Mike no forma parte de Olo ni lo hacen los autores de Olo.
+it: Mike non fa parte di Olo e non è realizzato dagli autori di Olo.
+pt-BR: O Mike não faz parte do Olo nem é feito pelos autores do Olo.
+zh-Hans: Mike 不是 Olo 的一部分，也不是由 Olo 的作者制作的。
+zh-Hant: Mike 不是 Olo 的一部分，也不是由 Olo 的作者製作的。
+ja: Mike は Olo の一部ではなく、Olo の作者が作ったものでもありません。
+ko: Mike는 Olo의 일부가 아니며 Olo 제작자가 만든 것도 아닙니다.
+
+Step {} of {}, {}
+nl: Stap {} van {}, {}
+de: Schritt {} von {}, {}
+fr: Étape {} sur {}, {}
+es: Paso {} de {}, {}
+it: Passaggio {} di {}, {}
+pt-BR: Etapa {} de {}, {}
+zh-Hans: 第 {} 步，共 {} 步，{}
+zh-Hant: 第 {} 步，共 {} 步，{}
+ja: 手順 {} / {}、{}
+ko: {}단계 / {}단계, {}
+
+Sidebar
+nl: Navigatiekolom
+de: Seitenleiste
+fr: Barre latérale
+es: Barra lateral
+it: Barra laterale
+pt-BR: Barra lateral
+zh-Hans: 边栏
+zh-Hant: 側邊欄
+ja: サイドバー
+ko: 사이드바
+
+Use Default
+nl: Standaard
+de: Standard
+fr: Par défaut
+es: Predeterminado
+it: Predefinito
+pt-BR: Padrão
+zh-Hans: 默认
+zh-Hant: 預設
+ja: 標準
+ko: 기본값

@@ -4,6 +4,7 @@
 //! person sees. When the program's file has been replaced, from here, by
 //! `mike --update` or by `install.sh`, the window goes on as the new one.
 
+use olo_kit::tr;
 use std::{
     path::PathBuf,
     sync::{
@@ -148,20 +149,20 @@ pub type Buttons = Vec<(&'static str, &'static str)>;
 pub fn line() -> Option<(String, Buttons)> {
     let s = STATE.lock().unwrap();
     Some(match &s.doing {
-        Doing::Asking => ("Asking GitHub…".into(), vec![("Stop", "stop-update")]),
-        Doing::Installing(v, Step::Getting(part)) => (format!("Getting Mike {v}… {part}%"), vec![("Stop", "stop-update")]),
-        Doing::Installing(v, _) => (format!("Installing Mike {v}…"), Vec::new()),
-        Doing::Installed(v) if !olo_app_update::restarts() => (format!("Mike {v} is installed. Quit Mike and start it again."), Vec::new()),
-        Doing::Installed(v) if hub().busy() => (format!("Mike {v} is installed. It starts when Mike is done with what it is doing."), Vec::new()),
-        Doing::Installed(v) => (format!("Installing Mike {v}…"), Vec::new()),
-        Doing::Failed(v, why) => (format!("Mike {v} couldn’t be installed: {}. Nothing was changed.", reason(why)), vec![("Later", "later-update"), ("Try Again", "install-update")]),
+        Doing::Asking => (tr!("Asking GitHub…").into(), vec![(tr!("Stop"), "stop-update")]),
+        Doing::Installing(v, Step::Getting(part)) => (tr!("Getting Mike {}… {}%", v, part), vec![(tr!("Stop"), "stop-update")]),
+        Doing::Installing(v, _) => (tr!("Installing Mike {}…", v), Vec::new()),
+        Doing::Installed(v) if !olo_app_update::restarts() => (tr!("Mike {} is installed. Quit Mike and start it again.", v), Vec::new()),
+        Doing::Installed(v) if hub().busy() => (tr!("Mike {} is installed. It starts when Mike is done with what it is doing.", v), Vec::new()),
+        Doing::Installed(v) => (tr!("Installing Mike {}…", v), Vec::new()),
+        Doing::Failed(v, why) => (tr!("Mike {} couldn’t be installed: {}. Nothing was changed.", v, reason(why)), vec![(tr!("Later"), "later-update"), (tr!("Try Again"), "install-update")]),
         Doing::Rest => {
             let (Offer::New(v) | Offer::NewerOlo(v)) = s.offer.filter(|_| s.unasked)?;
-            let mut buttons = vec![("Later", "later-update"), ("What’s New", "update-page")];
+            let mut buttons = vec![(tr!("Later"), "later-update"), (tr!("What’s New"), "update-page")];
             if s.replaces {
-                buttons.push(("Install", "install-update"));
+                buttons.push((tr!("Install"), "install-update"));
             }
-            (format!("Mike {v} is available."), buttons)
+            (tr!("Mike {} is available.", v), buttons)
         }
     })
 }
@@ -169,12 +170,12 @@ pub fn line() -> Option<(String, Buttons)> {
 /// Why there is no new version, as a part of a sentence.
 fn reason(why: &Fault) -> String {
     match why {
-        Fault::Network(_) => "GitHub couldn’t be reached".into(),
-        Fault::Damaged(_) => "the download was damaged".into(),
-        Fault::Contents(_) => "the archive doesn’t hold what it should".into(),
-        Fault::WontStart(_) => "the new version didn’t start on this computer".into(),
-        Fault::DiskFull(_) => "the disk is full".into(),
-        Fault::CantWrite(folder, _) => format!("it couldn’t write to {folder}"),
+        Fault::Network(_) => tr!("GitHub couldn’t be reached").into(),
+        Fault::Damaged(_) => tr!("the download was damaged").into(),
+        Fault::Contents(_) => tr!("the archive doesn’t hold what it should").into(),
+        Fault::WontStart(_) => tr!("the new version didn’t start on this computer").into(),
+        Fault::DiskFull(_) => tr!("the disk is full").into(),
+        Fault::CantWrite(folder, _) => tr!("it couldn’t write to {}", folder),
         Fault::Stopped => String::new(),
     }
 }
@@ -197,18 +198,18 @@ pub fn ask(then: impl FnOnce(Result<Answer, Fault>) + Send + 'static) {
 
 /// Says in an alert what GitHub answered. `to` does a command of the window.
 pub fn answer(said: Result<Answer, Fault>, to: impl Fn(&'static str) + 'static, cx: &mut WindowCx) {
-    const TITLE: &str = "Check for Updates";
+    let title = tr!("Check for Updates");
     let Some(u) = updates() else { return };
-    let tell = |icon: &str, words: String, cx: &mut WindowCx| _ = open_alert(cx, TITLE, icon, &words, &["OK"], |_, _| {});
+    let tell = |icon: &str, words: String, cx: &mut WindowCx| _ = open_alert(cx, title, icon, &words, &["OK"], |_, _| {});
     match said {
         // (By the answer, and not by the offer: that has nothing for a version
         // that is put off.)
         Ok(which @ (Answer::New(r) | Answer::Beyond(r))) => {
-            let mut buttons = vec!["Later", "What’s New"];
+            let mut buttons = vec![tr!("Later"), tr!("What’s New")];
             if STATE.lock().unwrap().replaces {
-                buttons.push("Install");
+                buttons.push(tr!("Install"));
             }
-            open_alert(cx, TITLE, "info", &format!("Mike {r} is available."), &buttons, move |c, cx| match c {
+            open_alert(cx, title, "info", &tr!("Mike {} is available.", r), &buttons, move |c, cx| match c {
                 Some(0) => to("later-update"),
                 Some(1) => open(r),
                 Some(2) if matches!(which, Answer::Beyond(_)) => sure(r, cx),
@@ -216,9 +217,9 @@ pub fn answer(said: Result<Answer, Fault>, to: impl Fn(&'static str) + 'static, 
                 _ => {}
             });
         }
-        Ok(Answer::Newest) => tell("info", format!("You have the newest Mike for your Olo ({}).", u.own()), cx),
-        Ok(Answer::NotYet(olo)) => tell("info", format!("There is no Mike for Olo {olo} yet. The one you have was made for Olo {}.", u.own().olo), cx),
-        Err(e) => tell("warning", format!("Mike couldn’t look for a new version: {}.", reason(&e)), cx),
+        Ok(Answer::Newest) => tell("info", tr!("You have the newest Mike for your Olo ({}).", u.own()), cx),
+        Ok(Answer::NotYet(olo)) => tell("info", tr!("There is no Mike for Olo {} yet. The one you have was made for Olo {}.", olo, u.own().olo), cx),
+        Err(e) => tell("warning", tr!("Mike couldn’t look for a new version: {}.", reason(&e)), cx),
     }
 }
 
@@ -240,9 +241,9 @@ pub fn install(cx: &mut WindowCx) {
 /// the person knows. With another one it may not work, so everything but
 /// Install is Cancel, also closing the alert from its tab.
 fn sure(r: Release, cx: &mut WindowCx) {
-    let asks = format!("Does your Olo include release {}?", r.olo);
-    let why = format!("Mike {r} is made for it. Mike can’t tell, because your Olo was built from source. Without that release, Mike may not work properly.");
-    open_alert(cx, "Check for Updates", "warning", &format!("{asks}\n\n{why}"), &["Install", "Cancel"], move |c, _| {
+    let asks = tr!("Does your Olo include release {}?", r.olo);
+    let why = tr!("Mike {} is made for it. Mike can’t tell, because your Olo was built from source. Without that release, Mike may not work properly.", r);
+    open_alert(cx, tr!("Check for Updates"), "warning", &format!("{asks}\n\n{why}"), &[tr!("Install"), tr!("Cancel")], move |c, _| {
         if *c == Some(0) {
             get(r);
         }

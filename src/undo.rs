@@ -183,7 +183,7 @@ impl Desk for Watched<'_> {
 
 /// `action` as Mike speaks of it afterwards: with a menu command's label,
 /// and no more of a long text than tells which it was.
-fn doing(action: &Action, ctx: &Context) -> String {
+pub fn doing(action: &Action, ctx: &Context) -> String {
     const WORDS: usize = 6;
     let short = |text: &str| {
         let words: Vec<&str> = text.split_whitespace().collect();

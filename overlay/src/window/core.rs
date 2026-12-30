@@ -3,6 +3,7 @@
 //! steers it over its socket (`wire.rs`); Mike quits when its input ends,
 //! so it never outlives the window's program.
 
+use olo_kit::tr;
 use std::{
     collections::VecDeque,
     io::{BufRead as _, BufReader, Write as _},
@@ -123,17 +124,17 @@ impl Core {
     /// Runs Mike until it ends: why it did.
     fn run(&self, start: u64) -> String {
         let say = |what: &str| (self.tell)(Said::Starting(what.to_owned()));
-        say("Starting its screen…");
+        say(tr!("Starting its screen…"));
         if let Err(e) = start_screen(&self.screen) {
             return e;
         }
-        say("Loading the speech model…");
+        say(tr!("Loading the speech model…"));
         let mike = program();
         let mut command = Command::new(&mike);
         command.args(["listen", "--window", "--screen", &self.screen]).args(&self.args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
-            Err(e) => return format!("{} can't be started: {e}.", mike.display()),
+            Err(e) => return tr!("{} can’t be started: {}.", mike.display(), e),
         };
         // (Its last words say why, when it ends.)
         let last = Arc::new(Mutex::new(VecDeque::new()));
@@ -235,8 +236,8 @@ fn start_screen(name: &str) -> Result<(), String> {
     if olo_screen_pane::screens::get(name).is_ok() {
         return Ok(());
     }
-    let out = Command::new("olo-screen").args(["start", name]).stdin(Stdio::null()).output().map_err(|e| format!("olo-screen can't be started: {e}."))?;
-    if out.status.success() { Ok(()) } else { Err(format!("The screen “{name}” didn't start. {}", sentence(&String::from_utf8_lossy(&out.stderr)))) }
+    let out = Command::new("olo-screen").args(["start", name]).stdin(Stdio::null()).output().map_err(|e| tr!("{} can’t be started: {}.", "olo-screen", e))?;
+    if out.status.success() { Ok(()) } else { Err(tr!("The screen “{}” didn’t start. {}", name, sentence(&String::from_utf8_lossy(&out.stderr)))) }
 }
 
 #[cfg(test)]

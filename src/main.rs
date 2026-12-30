@@ -1023,7 +1023,11 @@ impl Listener<'_> {
         let loudest = sound.iter().fold(0f32, |most, s| most.max(s.abs()));
         let through = self.mic.called().map(|m| {
             let chosen = mike::settings::get().listen.microphone != "default";
-            format!(" The microphone is “{m}”; if that is the wrong one, {} and choose another.", if chosen { "open Mike's settings" } else { "right-click the speaker in Deskbar" })
+            if chosen {
+                format!(" The microphone is “{m}”; if that is the wrong one, open Mike's settings and choose another.")
+            } else {
+                format!(" The microphone is “{m}”; if that is the wrong one, right-click the speaker in Deskbar and choose another.")
+            }
         }).unwrap_or_default();
         println!("(nobody spoke in {:.1} s; the loudest was {:.0} dB){through}", sound.len() as f32 / sound::RATE as f32, 20.0 * loudest.max(1e-6).log10());
         self.live.out.tone(Tone::Failed);
@@ -1533,7 +1537,7 @@ fn command(
                         if let Action::Set { target, .. } | Action::Click { target, .. } = action {
                             at = std::borrow::Cow::Owned(at.focusing(target));
                         }
-                        done.push(action.describe());
+                        done.push(mike::undo::doing(action, &ctx));
                     }
                     Err(e) => {
                         println!("failed {e}");
@@ -1550,7 +1554,7 @@ fn command(
         } else if let Some((job, Waiting::Verdict(_))) = live.jobs.waiting() {
             // Words about a suggestion that waits (“a shorter one”) go to its job.
             entry.path = "steer".into();
-            came = to_job(&live.jobs, job, &heard.text, "Told").unwrap_or_default();
+            came = to_job(&live.jobs, job, &heard.text).unwrap_or_default();
             println!("mike   {came}");
         } else if o.fast_only {
             entry.path = "none".into();
@@ -1632,7 +1636,7 @@ fn command(
                             }
                         }
                     } else if let Some((job, words)) = &out.steer {
-                        said = to_job(&live.jobs, *job, words, "Told").unwrap_or_default();
+                        said = to_job(&live.jobs, *job, words).unwrap_or_default();
                         println!("mike   {said}");
                         live.out.say(&said, false);
                     } else if !said.is_empty() {
@@ -1707,7 +1711,7 @@ fn job(o: &Options) -> Result<(), String> {
 struct Out {
     voice: Arc<OnceLock<mike_voice::Voice>>,
     /// The language the person last spoke, for what Mike says back.
-    lang: Arc<Mutex<Option<&'static str>>>,
+    lang: Arc<Mutex<Option<(&'static str, &'static str)>>>,
     /// The overlay on the screen Mike acts on (`listen` and `chat`).
     bar: Bar,
     /// Mike's window and whatever else follows it (`listen` only).
@@ -1753,21 +1757,43 @@ impl Out {
     }
 
     /// Tells the window something the overlay doesn't show.
-    fn tell(&self, told: Told) {
+    fn tell(&self, mut told: Told) {
         if let Some(w) = &self.windows {
+            if let Some(did) = &mut told.did {
+                did.came = self.told(&did.came);
+            }
             w.tell(told);
         }
     }
 
+    /// The language of the person's last words, as [`mike::tongue`] and as
+    /// [`mike::retell`] name it; before any, Olo's own.
+    fn theirs(&self) -> (&'static str, &'static str) {
+        self.lang.lock().unwrap().unwrap_or_else(mike::retell::olos)
+    }
+
+    /// `text`, in their language where it is one of Mike's own sentences.
+    fn told(&self, text: &str) -> String {
+        mike::retell::into(text, self.theirs().1)
+    }
+
     /// Tells the person something no command brought, in the window.
     fn notice(&self, text: &str) {
-        self.tell(Told { notice: Some(text.to_owned()), ..Told::default() });
+        self.tell(Told { notice: Some(self.told(text)), ..Told::default() });
     }
 
     /// Shows `update` on the overlay, and all of it in the window. A
     /// minimal overlay shows only what Mike hears and does, not jobs and
     /// their cards.
     fn show(&self, update: Update) {
+        let update = match update {
+            Update::Done { said } => Update::Done { said: self.told(&said) },
+            Update::Failed { said } => Update::Failed { said: self.told(&said) },
+            Update::Ask { id, question, yes_or_no } => Update::Ask { id, question: self.told(&question), yes_or_no },
+            Update::Acting { doing } => Update::Acting { doing: mike::retell::doing(&doing, self.theirs().1) },
+            Update::Job(job) => Update::Job(mike::overlay::Job { now: job.now.map(|n| mike::retell::doing(&self.told(&n), self.theirs().1)), ..job }),
+            other => other,
+        };
         if let Some(w) = self.windows.as_ref().filter(|_| !matches!(update, Update::Highlight(_) | Update::Mark(_))) {
             w.show(&update);
         }
@@ -1875,7 +1901,7 @@ impl Out {
     /// names no language, so it is told from the words.)
     fn heard(&self, said: &str) {
         if let Some(l) = mike::tongue::language_of(said) {
-            *self.lang.lock().unwrap() = Some(l);
+            *self.lang.lock().unwrap() = Some((l, mike::retell::code(l, said)));
         }
     }
 
@@ -1893,7 +1919,10 @@ impl Out {
             return None;
         }
         // Never by another language's voice.
-        let lang = Lang::from_code(mike::tongue::language_of(text).or(*self.lang.lock().unwrap()).unwrap_or("en"));
+        let told = self.told(text);
+        let code = if told == text { mike::tongue::language_of(text) } else { None }.unwrap_or(self.theirs().0);
+        let text = &told;
+        let lang = Lang::from_code(code);
         let saying = self.voice.get().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&spoken(text), l));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
@@ -2021,7 +2050,8 @@ impl Desk for Shown<'_> {
         if let Some(r) = self.last.lock().unwrap().as_ref().and_then(|c| outline(action, c)) {
             self.out.show(Update::Highlight(r));
         }
-        self.out.show(Update::Acting { doing: action.describe() });
+        let doing = self.last.lock().unwrap().as_ref().map_or_else(|| action.describe(), |c| mike::undo::doing(action, c));
+        self.out.show(Update::Acting { doing });
         self.out.unpoint();
         self.desk.act(action, wait)
     }
@@ -2428,13 +2458,14 @@ impl Live {
             && let (Some(job), Some(said)) = (self.jobs.newest(), mike::limits::whole(said))
         {
             return Some(match self.jobs.limit(job, &said) {
-                Some(l) => format!("Job {job} may take {}{} in all.", mike::limits::told(&l), if said.calls.is_some() { format!(", with {} model calls,", l.calls) } else { String::new() }),
+                Some(l) if said.calls.is_some() => format!("Job {job} may take {}, with {} model calls, in all.", mike::limits::told(&l), l.calls),
+                Some(l) => format!("Job {job} may take {} in all.", mike::limits::told(&l)),
                 None => format!("Job {job} has ended."),
             });
         }
         if let Some((job, Waiting::Answer)) = waiting {
             self.answered(job);
-            return to_job(&self.jobs, job, said, "Told");
+            return to_job(&self.jobs, job, said);
         }
         None
     }
@@ -2453,8 +2484,8 @@ fn checked(ledger: &Mutex<mike::cost::Ledger>, spend: &Mutex<std::collections::H
     mike::cost::check(&mike::settings::get().budget, &spent)
 }
 
-fn to_job(jobs: &Jobs, job: u64, said: &str, what: &str) -> Option<String> {
-    Some(if jobs.send(job, Input::Words(said.to_owned())) { format!("{what} job {job}.") } else { format!("Job {job} has ended.") })
+fn to_job(jobs: &Jobs, job: u64, said: &str) -> Option<String> {
+    Some(if jobs.send(job, Input::Words(said.to_owned())) { format!("Told job {job}.") } else { format!("Job {job} has ended.") })
 }
 
 /// One line for what a job tells, as the terminal shows it.

@@ -3,6 +3,7 @@
 //! stay in Mike's settings file, which `mike settings` reads and changes
 //! (the rest of it, the person's own words too, is left as it was).
 
+use olo_kit::tr;
 use std::{collections::HashMap, process::Command};
 
 use olo_kit::{
@@ -22,8 +23,8 @@ pub struct Values(HashMap<String, serde_json::Value>);
 impl Values {
     pub fn read() -> Result<Values, String> {
         let mike = core::program();
-        let out = Command::new(&mike).args(["settings", "json"]).output().map_err(|e| format!("{} can't be started: {e}.", mike.display()))?;
-        serde_json::from_slice(&out.stdout).map(Values).map_err(|_| format!("Mike’s settings can’t be read. {}", String::from_utf8_lossy(&out.stderr).trim()))
+        let out = Command::new(&mike).args(["settings", "json"]).output().map_err(|e| tr!("{} can’t be started: {}.", mike.display(), e))?;
+        serde_json::from_slice(&out.stdout).map(Values).map_err(|_| tr!("Mike’s settings can’t be read. {}", String::from_utf8_lossy(&out.stderr).trim()))
     }
 
     /// Setting `name` as text; empty when there is none.
@@ -47,20 +48,33 @@ impl Values {
 
 /// Sets one of them in the person's settings file.
 pub fn set(name: &str, value: &str) -> Result<(), String> {
-    let out = Command::new(core::program()).args(["settings", "set", name, value]).output().map_err(|e| format!("Mike can't be started: {e}."))?;
+    let out = Command::new(core::program()).args(["settings", "set", name, value]).output().map_err(|e| tr!("{} can’t be started: {}.", "Mike", e))?;
     if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("mike: ").to_owned()) }
 }
 
 const DIVIDER: f32 = 130.0;
+/// The room a language to choose has: three beside each other.
+const LANGUAGE: f32 = 100.0;
 /// The shortcut Mike has unless another is chosen.
 const DEFAULT_KEY: &str = "Alt+Space";
 /// What is said aloud, as the settings write it and as the menu does.
 const SPEECH: [(&str, &str); 3] = [("answers", "Answers only"), ("always", "Everything it does"), ("off", "Nothing")];
 const OVERLAY: [(&str, &str); 3] = [("full", "Everything it hears and does"), ("minimal", "Only what it asks"), ("off", "Nothing")];
 
-/// The languages the person speaks, as the settings write them (a space
-/// between two) and as the menu does.
-const LANGUAGES: [(&str, &str); 3] = [("en nl", "English and Dutch"), ("en", "English only"), ("nl", "Dutch only")];
+/// The languages commands work in, as the settings write them and as each
+/// calls itself.
+const LANGUAGES: [(&str, &str); 10] = [
+    ("en", "English"),
+    ("nl", "Nederlands"),
+    ("de", "Deutsch"),
+    ("fr", "Français"),
+    ("es", "Español"),
+    ("it", "Italiano"),
+    ("pt", "Português"),
+    ("zh", "中文"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+];
 /// What Mike can ask about before it does it (`act.ask_before`).
 const ASKS: [(&str, &str); 7] = [
     ("send", "Sending something"),
@@ -94,26 +108,24 @@ fn names(text: &str) -> Vec<String> {
     names
 }
 
-/// The languages to choose from: what the settings have too, when it is
-/// none of the usual ones.
-fn languages(chosen: &str) -> Vec<(String, String)> {
-    let mut all: Vec<(String, String)> = LANGUAGES.iter().map(|(v, said)| ((*v).to_owned(), (*said).to_owned())).collect();
-    if !all.iter().any(|(v, _)| v == chosen) {
-        all.push((chosen.to_owned(), if chosen.is_empty() { "Any".into() } else { chosen.replace(' ', ", ") }));
-    }
-    all
+/// `speaks` with `code` in it or not, in the order of [`LANGUAGES`]; what is
+/// none of these, from the file, stays behind them.
+fn with(speaks: &[String], code: &str, on: bool) -> Vec<String> {
+    let has = |c: &str| if c == code { on } else { speaks.iter().any(|s| s == c) };
+    let others = speaks.iter().filter(|s| !LANGUAGES.iter().any(|(c, _)| c == s)).cloned();
+    LANGUAGES.iter().filter(|(c, _)| has(c)).map(|(c, _)| (*c).to_owned()).chain(others).collect()
 }
 
 /// The sound devices to choose from for one of Mike's settings: what the
 /// setting would say, and what the menu does. Olo's own choice is first,
 /// named; one that was chosen and isn't connected is last.
 fn devices(all: &[audio::Device], chosen: &str) -> Vec<(String, String)> {
-    let olo = all.iter().find(|d| d.is_default).map_or("Same as Olo".to_owned(), |d| format!("Same as Olo ({})", d.description));
+    let olo = all.iter().find(|d| d.is_default).map_or(tr!("Same as Olo").to_owned(), |d| tr!("Same as Olo ({})", d.description));
     let mut choices = vec![(SAME.to_owned(), olo)];
     choices.extend(all.iter().map(|d| (d.name.clone(), d.description.clone())));
     if !choices.iter().any(|(name, _)| name == chosen) {
-        let what = if chosen.starts_with("bluez_") { "Bluetooth device" } else { chosen };
-        choices.push((chosen.to_owned(), format!("{what}, not connected")));
+        let what = if chosen.starts_with("bluez_") { tr!("Bluetooth device") } else { chosen };
+        choices.push((chosen.to_owned(), tr!("{}, not connected", what)));
     }
     choices
 }
@@ -142,8 +154,8 @@ pub struct Dialog {
     key: String,
     recording: bool,
     name: Child<TextField>,
-    /// The languages the person speaks, as [`LANGUAGES`] has them.
-    speaks: String,
+    /// The languages the person speaks; with none, any of them.
+    speaks: Vec<String>,
     /// Names to hear right, and apps to stay out of, with commas between.
     vocabulary: Child<TextField>,
     never_in: Child<TextField>,
@@ -205,7 +217,7 @@ impl Dialog {
             recording: false,
             tab: LISTENING,
             name,
-            speaks: was.words("listen.languages").join(" "),
+            speaks: was.words("listen.languages"),
             vocabulary,
             never_in,
             look_only,
@@ -230,7 +242,7 @@ impl Dialog {
     fn changes(&self, cx: &Cx<Self>) -> Result<Vec<(&'static str, String)>, (usize, String)> {
         let name = self.name.read(cx).text().trim().to_owned();
         if name.is_empty() {
-            return Err((LISTENING, "Mike needs a name to answer to.".into()));
+            return Err((LISTENING, tr!("Mike needs a name to answer to.").into()));
         }
         let mut changes: Vec<(&'static str, String)> = vec![
             ("listen.key", self.key.clone()),
@@ -243,8 +255,8 @@ impl Dialog {
             ("privacy.keep_audio", self.keep.to_string()),
         ];
         changes.retain(|(name, value)| self.was.text(name) != *value);
-        if self.was.words("listen.languages").join(" ") != self.speaks {
-            changes.push(("listen.languages", self.speaks.clone()));
+        if self.was.words("listen.languages") != self.speaks {
+            changes.push(("listen.languages", self.speaks.join(" ")));
         }
         for (setting, field) in [("listen.vocabulary", &self.vocabulary), ("act.never_in", &self.never_in), ("act.look_only", &self.look_only)] {
             let (now, was) = (names(field.read(cx).text()), self.was.words(setting));
@@ -266,7 +278,7 @@ impl Dialog {
         }
         for ((setting, ..), field) in BUDGETS.iter().zip(&self.budgets) {
             let amount = field.read(cx).text().trim().trim_start_matches('$').replace(',', ".");
-            let amount: f64 = amount.parse().ok().filter(|d: &f64| d.is_finite() && *d >= 0.0).ok_or((BUDGET, "A budget is an amount in dollars, such as 2.50.".to_owned()))?;
+            let amount: f64 = amount.parse().ok().filter(|d: &f64| d.is_finite() && *d >= 0.0).ok_or((BUDGET, tr!("A budget is an amount in dollars, such as 2.50.").to_owned()))?;
             if self.was.text(setting).parse() != Ok(amount) {
                 changes.push((setting, amount.to_string()));
             }
@@ -300,7 +312,7 @@ impl View for Dialog {
                 self.recording = false;
                 match keys {
                     Some((keys, true)) => self.key = keys,
-                    Some((keys, false)) => self.error = Some(format!("{} is taken, by Olo or by another program. Record another.", keys::label(&keys))),
+                    Some((keys, false)) => self.error = Some(tr!("{} is taken, by Olo or by another program. Record another.", keys::label(&keys))),
                     None => {}
                 }
                 let kept = hub().feed().key.clone();
@@ -351,7 +363,7 @@ impl View for Dialog {
         if let Some(why) = &self.error {
             col = col.child(inline_error(why.clone()));
         }
-        let bw = button_width("Cancel", false).max(button_width("Save", false));
+        let bw = button_width(tr!("Cancel"), false).max(button_width(tr!("Save"), false));
         col.child(
             div()
                 .flex()
@@ -407,7 +419,15 @@ impl Dialog {
             "Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Mike can have."
         };
         let microphones = devices(&self.there.inputs, &self.microphone);
-        let spoken = languages(&self.speaks);
+        let spoken = LANGUAGES.iter().map(|(code, itself)| {
+            let on = self.speaks.iter().any(|s| s == code);
+            let speaks = CheckBox::new(SharedString::from((*itself).to_owned()), on).id(format!("speaks-{code}"));
+            div().w(px(LANGUAGE)).child(speaks.on_toggle(cx.listener(move |v: &mut Dialog, on: &bool, cx| {
+                v.speaks = with(&v.speaks, code, *on);
+                cx.invalidate();
+            })))
+        });
+        let spoken = div().flex().flex_wrap().gap(px(m::TIGHT)).children(spoken.collect::<Vec<_>>());
         page()
             .child(shortcut)
             .child(about(about_key))
@@ -425,13 +445,8 @@ impl Dialog {
                 }
             })))
             .children((self.microphone != SAME).then(|| about("Olo takes noise and echo out of its own input only, not out of this one.")))
-            .child(MenuField::new("languages", said(&spoken), at(&spoken, &self.speaks)).label("I speak:").divider(DIVIDER).on_change(cx.listener({
-                let spoken = spoken.clone();
-                move |v: &mut Dialog, i: &usize, cx| {
-                    v.speaks = spoken[*i].0.clone();
-                    cx.invalidate();
-                }
-            })))
+            .child(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("I speak:"))).child(spoken))
+            .child(about("Commands work in these. With none chosen, in all of them."))
             .child(TextControl::new(cx, &self.vocabulary).label("Names I say:").divider(DIVIDER))
             .child(about("People, places and words Mike should know, with commas between them, such as Ursula Le Guin, Olo."))
             .child(under().child(CheckBox::new("Keep recordings of commands", self.keep).id("keep").on_toggle(cx.listener(|v: &mut Dialog, on: &bool, cx| {
@@ -526,13 +541,14 @@ mod tests {
         assert_eq!(devices(&[], "usb-desk"), [("default".into(), "Same as Olo".into()), ("usb-desk".into(), "usb-desk, not connected".to_string())]);
     }
     /// Names have commas between them and may have spaces in them; what the
-    /// settings had stays to be chosen when the menu doesn't know it.
+    /// settings have and the list doesn't, stays.
     #[test]
     fn names_and_languages_as_the_person_writes_them() {
         assert_eq!(names(" Ursula Le Guin,Olo, ,Olo,"), ["Ursula Le Guin", "Olo"]);
         assert!(names(" , ").is_empty());
-        assert_eq!(languages("nl").len(), 3);
-        assert_eq!(languages("en fr").last().unwrap(), &("en fr".to_owned(), "en, fr".to_owned()));
-        assert_eq!(languages("").last().unwrap().1, "Any");
+        let speaks = |codes: &str| codes.split(' ').filter(|c| !c.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(with(&speaks("en nl"), "de", true), speaks("en nl de"));
+        assert_eq!(with(&speaks("de pl nl"), "en", true), speaks("en nl de pl"));
+        assert!(with(&speaks("nl"), "nl", false).is_empty());
     }
 }

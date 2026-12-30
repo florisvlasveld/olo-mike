@@ -1,0 +1,2027 @@
+# What Mike says and shows, in the languages of Olo it can speak with a
+# person in (src/retell.rs). The sentences are written in the code in
+# English; here is each one as it is in the others.
+#
+# “>” begins a sentence, “-” a phrase that stands inside one. {} is a part
+# kept as it is, {+} one that is itself a phrase of this file (or several,
+# with commas between), {?} one that may be. A translation that wants its
+# parts in another order, or not all of them, numbers them: {2} … {1}.
+#
+# No native speaker has checked these yet. Dutch says “je”: Floris prefers it
+# to Olo's “u”.
+
+> Done.
+nl: Klaar.
+de: Fertig.
+fr: C’est fait.
+es: Hecho.
+it: Fatto.
+pt-BR: Pronto.
+zh-Hans: 完成了。
+zh-Hant: 完成了。
+ja: できました。
+ko: 완료했습니다.
+
+> Done: {?}.
+nl: Klaar: {}.
+de: Erledigt: {}.
+fr: C’est fait : {}.
+es: Hecho: {}.
+it: Fatto: {}.
+pt-BR: Feito: {}.
+zh-Hans: 已完成：{}。
+zh-Hant: 已完成：{}。
+ja: 実行しました: {}。
+ko: 완료: {}.
+
+> Did: {?}.
+nl: Gedaan: {}.
+de: Erledigt: {}.
+fr: C’est fait : {}.
+es: Hecho: {}.
+it: Fatto: {}.
+pt-BR: Feito: {}.
+zh-Hans: 已完成：{}。
+zh-Hant: 已完成：{}。
+ja: 実行しました: {}。
+ko: 완료: {}.
+
+> Failed: {?}
+nl: Mislukt: {}
+de: Fehlgeschlagen: {}
+fr: Échec : {}
+es: Error: {}
+it: Non riuscito: {}
+pt-BR: Falhou: {}
+zh-Hans: 失败：{}
+zh-Hant: 失敗：{}
+ja: 失敗しました: {}
+ko: 실패: {}
+
+> Nothing was done.
+nl: Er is niets gedaan.
+de: Es wurde nichts gemacht.
+fr: Rien n’a été fait.
+es: No se ha hecho nada.
+it: Non è stato fatto nulla.
+pt-BR: Nada foi feito.
+zh-Hans: 什么也没做。
+zh-Hant: 什麼也沒做。
+ja: 何もしていません。
+ko: 아무것도 하지 않았습니다.
+
+> I heard nobody speak.
+nl: Ik hoorde niemand spreken.
+de: Ich habe niemanden sprechen hören.
+fr: Je n’ai entendu personne parler.
+es: No he oído hablar a nadie.
+it: Non ho sentito parlare nessuno.
+pt-BR: Não ouvi ninguém falar.
+zh-Hans: 我没有听到有人说话。
+zh-Hant: 我沒有聽到有人說話。
+ja: 声が聞こえませんでした。
+ko: 말소리를 듣지 못했습니다.
+
+> The microphone is “{}”; if that is the wrong one, right-click the speaker in Deskbar and choose another.
+nl: De microfoon is “{}”; is dat de verkeerde, klik dan met rechts op de luidspreker in Deskbar en kies een andere.
+de: Das Mikrofon ist „{}“. Ist es das falsche, klicken Sie mit rechts auf den Lautsprecher in der Deskbar und wählen Sie ein anderes.
+fr: Le micro est « {} » ; si ce n’est pas le bon, cliquez avec le bouton droit sur le haut-parleur dans la Deskbar et choisissez-en un autre.
+es: El micrófono es “{}”; si no es el correcto, haga clic derecho en el altavoz de Deskbar y elija otro.
+it: Il microfono è “{}”; se non è quello giusto, fai clic destro sull’altoparlante nella Deskbar e scegline un altro.
+pt-BR: O microfone é “{}”; se não for o certo, clique com o botão direito no alto-falante da Deskbar e escolha outro.
+zh-Hans: 麦克风是“{}”；如果不对，请右键点按 Deskbar 中的扬声器，然后选择另一个。
+zh-Hant: 麥克風是「{}」；如果不對，請在 Deskbar 的喇叭上按右鍵，然後選擇另一個。
+ja: マイクは「{}」です。違う場合は、Deskbar のスピーカーを右クリックして別のものを選んでください。
+ko: 마이크는 “{}”입니다. 다른 마이크를 쓰려면 Deskbar의 스피커를 오른쪽 클릭하고 선택하세요.
+
+> The microphone is “{}”; if that is the wrong one, open Mike's settings and choose another.
+nl: De microfoon is “{}”; is dat de verkeerde, open dan de instellingen van Mike en kies een andere.
+de: Das Mikrofon ist „{}“. Ist es das falsche, öffnen Sie Mikes Einstellungen und wählen Sie ein anderes.
+fr: Le micro est « {} » ; si ce n’est pas le bon, ouvrez les réglages de Mike et choisissez-en un autre.
+es: El micrófono es “{}”; si no es el correcto, abra los ajustes de Mike y elija otro.
+it: Il microfono è “{}”; se non è quello giusto, apri le impostazioni di Mike e scegline un altro.
+pt-BR: O microfone é “{}”; se não for o certo, abra os ajustes do Mike e escolha outro.
+zh-Hans: 麦克风是“{}”；如果不对，请打开 Mike 的设置，然后选择另一个。
+zh-Hant: 麥克風是「{}」；如果不對，請打開 Mike 的設定，然後選擇另一個。
+ja: マイクは「{}」です。違う場合は、Mike の設定を開いて別のものを選んでください。
+ko: 마이크는 “{}”입니다. 다른 마이크를 쓰려면 Mike의 설정을 열고 선택하세요.
+
+> The microphone chosen in Mike's settings isn't connected.
+nl: De microfoon die in de instellingen van Mike is gekozen, is niet aangesloten.
+de: Das in Mikes Einstellungen gewählte Mikrofon ist nicht angeschlossen.
+fr: Le micro choisi dans les réglages de Mike n’est pas connecté.
+es: El micrófono elegido en los ajustes de Mike no está conectado.
+it: Il microfono scelto nelle impostazioni di Mike non è collegato.
+pt-BR: O microfone escolhido nos ajustes do Mike não está conectado.
+zh-Hans: 在 Mike 设置中选择的麦克风没有连接。
+zh-Hant: 在 Mike 設定中選擇的麥克風沒有連接。
+ja: Mike の設定で選んだマイクが接続されていません。
+ko: Mike의 설정에서 선택한 마이크가 연결되어 있지 않습니다.
+
+> Mike hears nothing until it is, or until you choose another there.
+nl: Tot die er weer is, of tot je daar een andere kiest, hoort Mike niets.
+de: Mike hört nichts, bis es angeschlossen ist oder Sie dort ein anderes wählen.
+fr: Mike n’entend rien tant qu’il ne l’est pas ou que vous n’en choisissez pas un autre.
+es: Mike no oirá nada hasta que lo esté o hasta que elija otro allí.
+it: Mike non sente nulla finché non lo è o finché non ne scegli un altro.
+pt-BR: O Mike não ouve nada até que ele esteja conectado ou até que você escolha outro.
+zh-Hans: 在它连接之前，或在你选择另一个之前，Mike 什么也听不到。
+zh-Hant: 在它連接之前，或在你選擇另一個之前，Mike 什麼也聽不到。
+ja: 接続されるか、別のマイクを選ぶまで、Mike には何も聞こえません。
+ko: 연결되거나 다른 마이크를 선택할 때까지 Mike는 아무것도 듣지 못합니다.
+
+> I stopped listening: nobody ended it in two minutes.
+nl: Ik luister niet meer: na twee minuten had niemand het beëindigd.
+de: Ich höre nicht mehr zu: Zwei Minuten lang hat es niemand beendet.
+fr: J’ai arrêté d’écouter : personne n’y a mis fin en deux minutes.
+es: He dejado de escuchar: nadie lo ha terminado en dos minutos.
+it: Ho smesso di ascoltare: nessuno ha terminato entro due minuti.
+pt-BR: Parei de ouvir: ninguém encerrou em dois minutos.
+zh-Hans: 我不再听了：两分钟内没有人结束。
+zh-Hant: 我不再聽了：兩分鐘內沒有人結束。
+ja: 2 分間終了されなかったので、聞くのをやめました。
+ko: 2분 동안 끝나지 않아 듣기를 멈췄습니다.
+
+> I can't listen that way.
+nl: Zo kan ik niet luisteren.
+de: So kann ich nicht zuhören.
+fr: Je ne peux pas écouter de cette façon.
+es: No puedo escuchar de esa forma.
+it: Non posso ascoltare in quel modo.
+pt-BR: Não consigo ouvir desse jeito.
+zh-Hans: 我无法用这种方式听。
+zh-Hant: 我無法用這種方式聽。
+ja: その方法では聞けません。
+ko: 그 방식으로는 들을 수 없습니다.
+
+> I can't listen that way: {}
+nl: Zo kan ik niet luisteren: {}
+de: So kann ich nicht zuhören: {}
+fr: Je ne peux pas écouter de cette façon : {}
+es: No puedo escuchar de esa forma: {}
+it: Non posso ascoltare in quel modo: {}
+pt-BR: Não consigo ouvir desse jeito: {}
+zh-Hans: 我无法用这种方式听：{}
+zh-Hant: 我無法用這種方式聽：{}
+ja: その方法では聞けません: {}
+ko: 그 방식으로는 들을 수 없습니다: {}
+
+> The screen can't be read.
+nl: Het scherm kan niet worden gelezen.
+de: Der Bildschirm kann nicht gelesen werden.
+fr: L’écran ne peut pas être lu.
+es: No se puede leer la pantalla.
+it: Non è possibile leggere lo schermo.
+pt-BR: Não é possível ler a tela.
+zh-Hans: 无法读取屏幕。
+zh-Hant: 無法讀取螢幕。
+ja: 画面を読み取れません。
+ko: 화면을 읽을 수 없습니다.
+
+> Yes or no?
+nl: Ja of nee?
+de: Ja oder nein?
+fr: Oui ou non ?
+es: ¿Sí o no?
+it: Sì o no?
+pt-BR: Sim ou não?
+zh-Hans: 要还是不要？
+zh-Hant: 要還是不要？
+ja: はい、それともいいえ？
+ko: 예, 아니면 아니요?
+
+> Say yes or no.
+nl: Zeg ja of nee.
+de: Sagen Sie Ja oder Nein.
+fr: Dites oui ou non.
+es: Diga sí o no.
+it: Di’ sì o no.
+pt-BR: Diga sim ou não.
+zh-Hans: 请说“是”或“不”。
+zh-Hant: 請說「是」或「不」。
+ja: 「はい」か「いいえ」と言ってください。
+ko: “네” 또는 “아니요”라고 말하세요.
+
+> Say “{}, yes”, or no.
+nl: Zeg “{}, ja”, of nee.
+de: Sagen Sie „{}, ja“ oder Nein.
+fr: Dites « {}, oui » ou non.
+es: Diga “{}, sí” o no.
+it: Di’ “{}, sì” oppure no.
+pt-BR: Diga “{}, sim” ou não.
+zh-Hans: 请说“{}，是”，或者“不”。
+zh-Hant: 請說「{}，是」，或者「不」。
+ja: 「{}、はい」か「いいえ」と言ってください。
+ko: “{}, 네” 또는 “아니요”라고 말하세요.
+
+> Say “{}, yes” or “no”.
+nl: Zeg “{}, ja” of “nee”.
+de: Sagen Sie „{}, ja“ oder „nein“.
+fr: Dites « {}, oui » ou « non ».
+es: Diga “{}, sí” o “no”.
+it: Di’ “{}, sì” o “no”.
+pt-BR: Diga “{}, sim” ou “não”.
+zh-Hans: 请说“{}，是”或“不”。
+zh-Hant: 請說「{}，是」或「不」。
+ja: 「{}、はい」か「いいえ」と言ってください。
+ko: “{}, 네” 또는 “아니요”라고 말하세요.
+
+> Go ahead?
+nl: Doorgaan?
+de: Fortfahren?
+fr: Continuer ?
+es: ¿Continuar?
+it: Continuare?
+pt-BR: Continuar?
+zh-Hans: 要继续吗？
+zh-Hant: 要繼續嗎？
+ja: 続けますか？
+ko: 계속할까요?
+
+> This {+}.
+nl: Dit {}.
+de: Das {}.
+fr: Cela {}.
+es: Esto {}.
+it: Questo {}.
+pt-BR: Isto {}.
+zh-Hans: 这会{}。
+zh-Hant: 這會{}。
+ja: これから{}。
+ko: 이 작업은 {}.
+
+> This {+}, and I don't know the name {+}.
+nl: Dit {}, en de naam {} ken ik niet.
+de: Das {}, und den Namen {} kenne ich nicht.
+fr: Cela {}, et je ne connais pas le nom {}.
+es: Esto {}, y no conozco el nombre {}.
+it: Questo {}, e non conosco il nome {}.
+pt-BR: Isto {}, e não conheço o nome {}.
+zh-Hans: 这会{}，而且我不认识{}这个名字。
+zh-Hant: 這會{}，而且我不認識{}這個名字。
+ja: これから{}。{}という名前は知りません。
+ko: 이 작업은 {}. 그리고 {}라는 이름을 모릅니다.
+
+> Did you say {+}?
+nl: Zei je {}?
+de: Haben Sie {} gesagt?
+fr: Avez-vous dit {} ?
+es: ¿Ha dicho {}?
+it: Hai detto {}?
+pt-BR: Você disse {}?
+zh-Hans: 你说的是{}吗？
+zh-Hant: 你說的是{}嗎？
+ja: {}と言いましたか？
+ko: {}라고 말씀하셨나요?
+
+> Did you mean {+}?
+nl: Bedoelde je {}?
+de: Meinten Sie {}?
+fr: Vouliez-vous dire {} ?
+es: ¿Quería decir {}?
+it: Volevi dire {}?
+pt-BR: Você quis dizer {}?
+zh-Hans: 你是指{}吗？
+zh-Hant: 你是指{}嗎？
+ja: {}のことですか？
+ko: {}를 말씀하신 건가요?
+
+> I heard “{}”.
+nl: Ik hoorde “{}”.
+de: Ich habe „{}“ gehört.
+fr: J’ai entendu « {} ».
+es: He oído “{}”.
+it: Ho sentito “{}”.
+pt-BR: Ouvi “{}”.
+zh-Hans: 我听到“{}”。
+zh-Hant: 我聽到「{}」。
+ja: 「{}」と聞こえました。
+ko: “{}”라고 들었습니다.
+
+> Then I start nothing.
+nl: Dan begin ik nergens aan.
+de: Dann fange ich nichts an.
+fr: Alors je ne commence rien.
+es: Entonces no empiezo nada.
+it: Allora non inizio nulla.
+pt-BR: Então não começo nada.
+zh-Hans: 那我就什么都不开始。
+zh-Hant: 那我就什麼都不開始。
+ja: では何も始めません。
+ko: 그럼 아무것도 시작하지 않겠습니다.
+
+> Say it again, please.
+nl: Zeg het nog eens.
+de: Bitte sagen Sie es noch einmal.
+fr: Répétez, s’il vous plaît.
+es: Dígalo otra vez, por favor.
+it: Dillo di nuovo, per favore.
+pt-BR: Diga de novo, por favor.
+zh-Hans: 请再说一遍。
+zh-Hant: 請再說一遍。
+ja: もう一度言ってください。
+ko: 다시 말씀해 주세요.
+
+> Handed to job {}: {}.
+nl: Doorgegeven aan taak {}: {}.
+de: An Aufgabe {} übergeben: {}.
+fr: Confié à la tâche {} : {}.
+es: Pasado a la tarea {}: {}.
+it: Affidato all’attività {}: {}.
+pt-BR: Passado para a tarefa {}: {}.
+zh-Hans: 已交给任务 {}：{}。
+zh-Hant: 已交給工作 {}：{}。
+ja: 作業 {} に渡しました: {}。
+ko: 작업 {}에 넘겼습니다: {}.
+
+> It may take {+}.
+nl: Het mag {} kosten.
+de: Dafür sind {} erlaubt.
+fr: Elle peut prendre {}.
+es: Puede tardar {}.
+it: Può usare {}.
+pt-BR: Pode usar {}.
+zh-Hans: 最多可用{}。
+zh-Hant: 最多可用{}。
+ja: 使えるのは{}までです。
+ko: {}까지 쓸 수 있습니다.
+
+> Job {} may take {+} in all.
+nl: Taak {} mag in totaal {} kosten.
+de: Für Aufgabe {} sind insgesamt {} erlaubt.
+fr: La tâche {} peut prendre {} en tout.
+es: La tarea {} puede usar {} en total.
+it: L’attività {} può usare in tutto {}.
+pt-BR: A tarefa {} pode usar {} no total.
+zh-Hans: 任务 {} 总共可用{}。
+zh-Hant: 工作 {} 總共可用{}。
+ja: 作業 {} が使えるのは合計{}までです。
+ko: 작업 {}은(는) 모두 {}까지 쓸 수 있습니다.
+
+> Job {} may take {+}, with {} model calls, in all.
+nl: Taak {} mag in totaal {} kosten, met {} modelaanroepen.
+de: Für Aufgabe {} sind insgesamt {} erlaubt, mit {} Modellaufrufen.
+fr: La tâche {} peut prendre {} en tout, avec {} appels au modèle.
+es: La tarea {} puede usar {} en total, con {} llamadas al modelo.
+it: L’attività {} può usare in tutto {}, con {} chiamate al modello.
+pt-BR: A tarefa {} pode usar {} no total, com {} chamadas ao modelo.
+zh-Hans: 任务 {} 总共可用{}，可调用模型 {} 次。
+zh-Hant: 工作 {} 總共可用{}，可呼叫模型 {} 次。
+ja: 作業 {} が使えるのは合計{}、モデルの呼び出しは {} 回までです。
+ko: 작업 {}은(는) 모두 {}, 모델 호출 {}번까지 쓸 수 있습니다.
+
+> Job {} has ended.
+nl: Taak {} is al afgelopen.
+de: Aufgabe {} ist schon beendet.
+fr: La tâche {} est terminée.
+es: La tarea {} ha terminado.
+it: L’attività {} è terminata.
+pt-BR: A tarefa {} terminou.
+zh-Hans: 任务 {} 已结束。
+zh-Hant: 工作 {} 已結束。
+ja: 作業 {} は終わっています。
+ko: 작업 {}은(는) 끝났습니다.
+
+> Told job {}.
+nl: Doorgegeven aan taak {}.
+de: An Aufgabe {} weitergegeben.
+fr: Transmis à la tâche {}.
+es: Pasado a la tarea {}.
+it: Riferito all’attività {}.
+pt-BR: Repassado à tarefa {}.
+zh-Hans: 已转告任务 {}。
+zh-Hant: 已轉告工作 {}。
+ja: 作業 {} に伝えました。
+ko: 작업 {}에 전했습니다.
+
+> Yes (job {})
+nl: Ja (taak {})
+de: Ja (Aufgabe {})
+fr: Oui (tâche {})
+es: Sí (tarea {})
+it: Sì (attività {})
+pt-BR: Sim (tarefa {})
+zh-Hans: 是（任务 {}）
+zh-Hant: 是（工作 {}）
+ja: はい（作業 {}）
+ko: 예(작업 {})
+
+> No (job {})
+nl: Nee (taak {})
+de: Nein (Aufgabe {})
+fr: Non (tâche {})
+es: No (tarea {})
+it: No (attività {})
+pt-BR: Não (tarefa {})
+zh-Hans: 不（任务 {}）
+zh-Hant: 不（工作 {}）
+ja: いいえ（作業 {}）
+ko: 아니요(작업 {})
+
+> Putting it in (job {})
+nl: Wordt ingevoegd (taak {})
+de: Wird eingefügt (Aufgabe {})
+fr: Insertion en cours (tâche {})
+es: Insertándolo (tarea {})
+it: Lo inserisco (attività {})
+pt-BR: Inserindo (tarefa {})
+zh-Hans: 正在放入（任务 {}）
+zh-Hant: 正在放入（工作 {}）
+ja: 挿入しています（作業 {}）
+ko: 넣는 중(작업 {})
+
+> Looking for another (job {})
+nl: Zoekt een andere (taak {})
+de: Sucht etwas anderes (Aufgabe {})
+fr: Recherche d’une autre (tâche {})
+es: Buscando otra (tarea {})
+it: Ne cerco un’altra (attività {})
+pt-BR: Procurando outra (tarefa {})
+zh-Hans: 正在另找一个（任务 {}）
+zh-Hant: 正在另找一個（工作 {}）
+ja: 別のものを探しています（作業 {}）
+ko: 다른 것을 찾는 중(작업 {})
+
+> Left out (job {})
+nl: Weggelaten (taak {})
+de: Weggelassen (Aufgabe {})
+fr: Laissé de côté (tâche {})
+es: Descartado (tarea {})
+it: Tralasciato (attività {})
+pt-BR: Descartado (tarefa {})
+zh-Hans: 没有放入（任务 {}）
+zh-Hant: 沒有放入（工作 {}）
+ja: 入れませんでした（作業 {}）
+ko: 넣지 않음(작업 {})
+
+> Pausing (job {})
+nl: Pauzeert (taak {})
+de: Pausiert (Aufgabe {})
+fr: Mise en pause (tâche {})
+es: En pausa (tarea {})
+it: In pausa (attività {})
+pt-BR: Pausando (tarefa {})
+zh-Hans: 正在暂停（任务 {}）
+zh-Hant: 正在暫停（工作 {}）
+ja: 一時停止します（作業 {}）
+ko: 일시정지(작업 {})
+
+> Going on (job {})
+nl: Gaat verder (taak {})
+de: Macht weiter (Aufgabe {})
+fr: Reprise (tâche {})
+es: Continuando (tarea {})
+it: Continuo (attività {})
+pt-BR: Continuando (tarefa {})
+zh-Hans: 继续（任务 {}）
+zh-Hant: 繼續（工作 {}）
+ja: 続けます（作業 {}）
+ko: 계속함(작업 {})
+
+> Stopping job {}.
+nl: Taak {} stopt.
+de: Aufgabe {} wird gestoppt.
+fr: Arrêt de la tâche {}.
+es: Deteniendo la tarea {}.
+it: Interrompo l’attività {}.
+pt-BR: Parando a tarefa {}.
+zh-Hans: 正在停止任务 {}。
+zh-Hant: 正在停止工作 {}。
+ja: 作業 {} を止めます。
+ko: 작업 {}을(를) 멈춥니다.
+
+> Stopping {} jobs.
+nl: {} taken stoppen.
+de: {} Aufgaben werden gestoppt.
+fr: Arrêt de {} tâches.
+es: Deteniendo {} tareas.
+it: Interrompo {} attività.
+pt-BR: Parando {} tarefas.
+zh-Hans: 正在停止 {} 个任务。
+zh-Hant: 正在停止 {} 個工作。
+ja: {} 件の作業を止めます。
+ko: 작업 {}개를 멈춥니다.
+
+> Nothing is running.
+nl: Er loopt niets.
+de: Es läuft nichts.
+fr: Rien n’est en cours.
+es: No hay nada en marcha.
+it: Non c’è nulla in corso.
+pt-BR: Nada está em andamento.
+zh-Hans: 没有正在进行的任务。
+zh-Hant: 沒有正在進行的工作。
+ja: 実行中の作業はありません。
+ko: 진행 중인 작업이 없습니다.
+
+> Starting over.
+nl: Opnieuw beginnen.
+de: Wir fangen von vorn an.
+fr: On recommence.
+es: Empezamos de nuevo.
+it: Ricominciamo.
+pt-BR: Começando de novo.
+zh-Hans: 重新开始。
+zh-Hant: 重新開始。
+ja: 最初からやり直します。
+ko: 처음부터 다시 시작합니다.
+
+> Cleared.
+nl: Weggehaald.
+de: Entfernt.
+fr: Effacé.
+es: Quitado.
+it: Tolto.
+pt-BR: Removido.
+zh-Hans: 已清除。
+zh-Hant: 已清除。
+ja: 消しました。
+ko: 지웠습니다.
+
+> I'm not listening here.
+nl: Ik luister hier niet.
+de: Hier höre ich nicht zu.
+fr: Je n’écoute pas ici.
+es: Aquí no estoy escuchando.
+it: Qui non sto ascoltando.
+pt-BR: Não estou ouvindo aqui.
+zh-Hans: 我没有在这里听。
+zh-Hant: 我沒有在這裡聽。
+ja: ここでは聞いていません。
+ko: 여기서는 듣고 있지 않습니다.
+
+> I wait for the key now.
+nl: Ik wacht nu op de toets.
+de: Ich warte jetzt auf die Taste.
+fr: J’attends maintenant la touche.
+es: Ahora espero a la tecla.
+it: Ora aspetto il tasto.
+pt-BR: Agora espero a tecla.
+zh-Hans: 现在我等按键。
+zh-Hant: 現在我等按鍵。
+ja: これからはキーを待ちます。
+ko: 이제 키를 기다립니다.
+
+> I listen to my name now: {}.
+nl: Ik luister nu naar mijn naam: {}.
+de: Ich höre jetzt auf meinen Namen: {}.
+fr: Je réponds maintenant à mon nom : {}.
+es: Ahora atiendo a mi nombre: {}.
+it: Ora rispondo al mio nome: {}.
+pt-BR: Agora atendo pelo meu nome: {}.
+zh-Hans: 现在我听自己的名字：{}。
+zh-Hant: 現在我聽自己的名字：{}。
+ja: これからは名前を呼ばれたら聞きます: {}。
+ko: 이제 제 이름을 들으면 듣습니다: {}.
+
+> I listen to everything now.
+nl: Ik luister nu naar alles.
+de: Ich höre jetzt auf alles.
+fr: J’écoute maintenant tout.
+es: Ahora escucho todo.
+it: Ora ascolto tutto.
+pt-BR: Agora ouço tudo.
+zh-Hans: 现在我什么都听。
+zh-Hant: 現在我什麼都聽。
+ja: これからはすべて聞きます。
+ko: 이제 모든 말을 듣습니다.
+
+> A dry run undoes nothing.
+nl: Bij proefdraaien wordt niets ongedaan gemaakt.
+de: Ein Probelauf macht nichts rückgängig.
+fr: Un essai à blanc n’annule rien.
+es: Una prueba no deshace nada.
+it: Una prova non annulla nulla.
+pt-BR: Um teste não desfaz nada.
+zh-Hans: 试运行不会撤销任何操作。
+zh-Hant: 試執行不會還原任何操作。
+ja: 試し実行では何も取り消しません。
+ko: 시험 실행은 아무것도 취소하지 않습니다.
+
+> I haven't done anything to undo.
+nl: Ik heb niets gedaan dat ongedaan kan worden gemaakt.
+de: Ich habe nichts gemacht, was man widerrufen könnte.
+fr: Je n’ai rien fait à annuler.
+es: No he hecho nada que deshacer.
+it: Non ho fatto nulla da annullare.
+pt-BR: Não fiz nada para desfazer.
+zh-Hans: 我还没做过可以撤销的操作。
+zh-Hant: 我還沒做過可以還原的操作。
+ja: 取り消せる操作はまだありません。
+ko: 취소할 작업이 없습니다.
+
+> Undone: {?}.
+nl: Ongedaan gemaakt: {}.
+de: Rückgängig gemacht: {}.
+fr: Annulé : {}.
+es: Deshecho: {}.
+it: Annullato: {}.
+pt-BR: Desfeito: {}.
+zh-Hans: 已撤销：{}。
+zh-Hant: 已還原：{}。
+ja: 取り消しました: {}。
+ko: 취소했습니다: {}.
+
+> There is nothing to undo after {?}.
+nl: Er is niets ongedaan te maken na: {}.
+de: Es gibt nichts zu widerrufen nach: {}.
+fr: Il n’y a rien à annuler après : {}.
+es: No hay nada que deshacer después de: {}.
+it: Non c’è nulla da annullare dopo: {}.
+pt-BR: Não há nada para desfazer depois de: {}.
+zh-Hans: 没有可以撤销的：{}。
+zh-Hant: 沒有可以還原的：{}。
+ja: 取り消すものはありません: {}。
+ko: 취소할 것이 없습니다: {}.
+
+> I can't undo {?}: {?}.
+nl: Dit kan ik niet ongedaan maken: {}. Reden: {}.
+de: Das kann ich nicht rückgängig machen: {}. Grund: {}.
+fr: Je ne peux pas annuler ceci : {}. Raison : {}.
+es: No puedo deshacer esto: {}. Motivo: {}.
+it: Non posso annullare questo: {}. Motivo: {}.
+pt-BR: Não consigo desfazer isto: {}. Motivo: {}.
+zh-Hans: 我无法撤销：{}。原因：{}。
+zh-Hant: 我無法還原：{}。原因：{}。
+ja: 取り消せません: {}。理由: {}。
+ko: 취소할 수 없습니다: {}. 이유: {}.
+
+> Mike only looks in {} and does nothing there (settings: act.look_only).
+nl: Mike kijkt alleen in {} en doet daar niets (instelling: act.look_only).
+de: Mike schaut in {} nur zu und macht dort nichts (Einstellung: act.look_only).
+fr: Mike regarde seulement dans {} et n’y fait rien (réglage : act.look_only).
+es: Mike solo mira en {} y no hace nada allí (ajuste: act.look_only).
+it: Mike guarda soltanto in {} e non vi fa nulla (impostazione: act.look_only).
+pt-BR: O Mike só olha em {} e não faz nada lá (ajuste: act.look_only).
+zh-Hans: Mike 只查看 {}，不在其中做任何事（设置：act.look_only）。
+zh-Hant: Mike 只查看 {}，不在其中做任何事（設定：act.look_only）。
+ja: Mike は {} を見るだけで、何もしません（設定: act.look_only）。
+ko: Mike는 {}을(를) 보기만 하고 아무것도 하지 않습니다(설정: act.look_only).
+
+> Mike doesn't read or act in {} (settings: act.never_in).
+nl: Mike leest niets en doet niets in {} (instelling: act.never_in).
+de: Mike liest nichts und macht nichts in {} (Einstellung: act.never_in).
+fr: Mike ne lit rien et n’agit pas dans {} (réglage : act.never_in).
+es: Mike no lee ni actúa en {} (ajuste: act.never_in).
+it: Mike non legge e non agisce in {} (impostazione: act.never_in).
+pt-BR: O Mike não lê nem age em {} (ajuste: act.never_in).
+zh-Hans: Mike 不读取 {}，也不在其中操作（设置：act.never_in）。
+zh-Hant: Mike 不讀取 {}，也不在其中操作（設定：act.never_in）。
+ja: Mike は {} を読んだり操作したりしません（設定: act.never_in）。
+ko: Mike는 {}을(를) 읽거나 조작하지 않습니다(설정: act.never_in).
+
+> {} is in the menus.
+nl: {} staat in de menu’s.
+de: {} ist in den Menüs.
+fr: {} se trouve dans les menus.
+es: {} está en los menús.
+it: {} è nei menu.
+pt-BR: {} está nos menus.
+zh-Hans: {} 在菜单里。
+zh-Hant: {} 在選單裡。
+ja: {} はメニューにあります。
+ko: {}은(는) 메뉴에 있습니다.
+
+> {} is in the {} menu.
+nl: {} staat in het menu {}.
+de: {} ist im Menü {}.
+fr: {} se trouve dans le menu {}.
+es: {} está en el menú {}.
+it: {} è nel menu {}.
+pt-BR: {} está no menu {}.
+zh-Hans: {} 在“{}”菜单里。
+zh-Hant: {} 在「{}」選單裡。
+ja: {1} は「{2}」メニューにあります。
+ko: {1}은(는) {2} 메뉴에 있습니다.
+
+> {} is in the {} menu, under {}.
+nl: {} staat in het menu {}, onder {}.
+de: {} ist im Menü {}, unter {}.
+fr: {} se trouve dans le menu {}, sous {}.
+es: {} está en el menú {}, en {}.
+it: {} è nel menu {}, sotto {}.
+pt-BR: {} está no menu {}, em {}.
+zh-Hans: {} 在“{}”菜单的“{}”下。
+zh-Hant: {} 在「{}」選單的「{}」下。
+ja: {1} は「{2}」メニューの「{3}」の下にあります。
+ko: {1}은(는) {2} 메뉴의 {3} 아래에 있습니다.
+
+> It is off now.
+nl: Het staat nu uit.
+de: Es ist gerade nicht verfügbar.
+fr: Elle n’est pas disponible maintenant.
+es: Ahora no está disponible.
+it: Ora non è disponibile.
+pt-BR: Agora não está disponível.
+zh-Hans: 它现在不可用。
+zh-Hant: 它現在無法使用。
+ja: 今は使えません。
+ko: 지금은 사용할 수 없습니다.
+
+> ${} of today's ${} budget is spent ({}%).
+nl: ${} van het dagbudget van ${} is op ({}%).
+de: ${} des Tagesbudgets von ${} sind verbraucht ({} %).
+fr: ${} du budget du jour de ${} sont dépensés ({} %).
+es: Se han gastado ${} del presupuesto de hoy de ${} ({} %).
+it: Spesi ${} del budget di oggi di ${} ({}%).
+pt-BR: ${} do orçamento de hoje de ${} foram gastos ({}%).
+zh-Hans: 今天的预算已用 ${}，共 ${}（{}%）。
+zh-Hant: 今天的預算已用 ${}，共 ${}（{}%）。
+ja: 今日の予算は ${} を使いました（上限 ${}、{}%）。
+ko: 오늘 예산 중 ${}을 썼습니다(전체 ${}, {}%).
+
+> ${} of this month's ${} budget is spent ({}%).
+nl: ${} van het maandbudget van ${} is op ({}%).
+de: ${} des Monatsbudgets von ${} sind verbraucht ({} %).
+fr: ${} du budget du mois de ${} sont dépensés ({} %).
+es: Se han gastado ${} del presupuesto de este mes de ${} ({} %).
+it: Spesi ${} del budget di questo mese di ${} ({}%).
+pt-BR: ${} do orçamento deste mês de ${} foram gastos ({}%).
+zh-Hans: 本月的预算已用 ${}，共 ${}（{}%）。
+zh-Hant: 本月的預算已用 ${}，共 ${}（{}%）。
+ja: 今月の予算は ${} を使いました（上限 ${}、{}%）。
+ko: 이번 달 예산 중 ${}을 썼습니다(전체 ${}, {}%).
+
+> This job has spent ${} of its ${} ({}%).
+nl: Deze taak heeft ${} van de ${} uitgegeven ({}%).
+de: Diese Aufgabe hat ${} von ${} verbraucht ({} %).
+fr: Cette tâche a dépensé ${} sur ${} ({} %).
+es: Esta tarea ha gastado ${} de ${} ({} %).
+it: Questa attività ha speso ${} su ${} ({}%).
+pt-BR: Esta tarefa gastou ${} de ${} ({}%).
+zh-Hans: 这个任务已用 ${}，共 ${}（{}%）。
+zh-Hant: 這個工作已用 ${}，共 ${}（{}%）。
+ja: この作業は ${} を使いました（上限 ${}、{}%）。
+ko: 이 작업은 ${}을 썼습니다(전체 ${}, {}%).
+
+> Today's budget of ${} is spent, so Mike asks no model until tomorrow.
+nl: Het dagbudget van ${} is op, dus Mike vraagt tot morgen niets aan een model.
+de: Das Tagesbudget von ${} ist verbraucht, deshalb fragt Mike bis morgen kein Modell.
+fr: Le budget du jour de ${} est dépensé : Mike n’interroge aucun modèle avant demain.
+es: El presupuesto de hoy de ${} se ha gastado, así que Mike no consultará ningún modelo hasta mañana.
+it: Il budget di oggi di ${} è esaurito, quindi Mike non interroga nessun modello fino a domani.
+pt-BR: O orçamento de hoje de ${} acabou, então o Mike não consulta nenhum modelo até amanhã.
+zh-Hans: 今天的预算 ${} 已用完，所以 Mike 到明天之前不会询问模型。
+zh-Hant: 今天的預算 ${} 已用完，所以 Mike 到明天之前不會詢問模型。
+ja: 今日の予算 ${} を使い切ったので、明日までモデルには尋ねません。
+ko: 오늘 예산 ${}을 다 써서 Mike는 내일까지 모델에 묻지 않습니다.
+
+> This month's budget of ${} is spent, so Mike asks no model until next month.
+nl: Het maandbudget van ${} is op, dus Mike vraagt tot volgende maand niets aan een model.
+de: Das Monatsbudget von ${} ist verbraucht, deshalb fragt Mike bis zum nächsten Monat kein Modell.
+fr: Le budget du mois de ${} est dépensé : Mike n’interroge aucun modèle avant le mois prochain.
+es: El presupuesto de este mes de ${} se ha gastado, así que Mike no consultará ningún modelo hasta el mes que viene.
+it: Il budget di questo mese di ${} è esaurito, quindi Mike non interroga nessun modello fino al mese prossimo.
+pt-BR: O orçamento deste mês de ${} acabou, então o Mike não consulta nenhum modelo até o mês que vem.
+zh-Hans: 本月的预算 ${} 已用完，所以 Mike 到下个月之前不会询问模型。
+zh-Hant: 本月的預算 ${} 已用完，所以 Mike 到下個月之前不會詢問模型。
+ja: 今月の予算 ${} を使い切ったので、来月までモデルには尋ねません。
+ko: 이번 달 예산 ${}을 다 써서 Mike는 다음 달까지 모델에 묻지 않습니다.
+
+> What it matches by itself still works.
+nl: Wat Mike zelf herkent, werkt nog.
+de: Was Mike selbst erkennt, geht weiterhin.
+fr: Ce que Mike reconnaît seul fonctionne toujours.
+es: Lo que Mike reconoce por sí mismo sigue funcionando.
+it: Ciò che Mike riconosce da solo funziona ancora.
+pt-BR: O que o Mike reconhece sozinho continua funcionando.
+zh-Hans: Mike 自己能识别的命令仍然可用。
+zh-Hant: Mike 自己能識別的指令仍然可用。
+ja: Mike が自分で分かる指示は引き続き使えます。
+ko: Mike가 스스로 알아듣는 명령은 계속 됩니다.
+
+> This job's budget of ${} is spent, so it stops here.
+nl: Het budget van ${} voor deze taak is op, dus die stopt hier.
+de: Das Budget von ${} für diese Aufgabe ist verbraucht, deshalb endet sie hier.
+fr: Le budget de ${} pour cette tâche est dépensé, elle s’arrête donc ici.
+es: El presupuesto de ${} para esta tarea se ha gastado, así que termina aquí.
+it: Il budget di ${} per questa attività è esaurito, quindi si ferma qui.
+pt-BR: O orçamento de ${} desta tarefa acabou, então ela para aqui.
+zh-Hans: 这个任务的预算 ${} 已用完，所以到此为止。
+zh-Hant: 這個工作的預算 ${} 已用完，所以到此為止。
+ja: この作業の予算 ${} を使い切ったので、ここで終わります。
+ko: 이 작업의 예산 ${}을 다 써서 여기서 멈춥니다.
+
+> I stopped.
+nl: Ik ben gestopt.
+de: Ich habe aufgehört.
+fr: Je me suis arrêté.
+es: Me he detenido.
+it: Mi sono fermato.
+pt-BR: Parei.
+zh-Hans: 我停下了。
+zh-Hant: 我停下了。
+ja: 中止しました。
+ko: 멈췄습니다.
+
+> Stopped, as you asked.
+nl: Gestopt, zoals je vroeg.
+de: Gestoppt, wie gewünscht.
+fr: Arrêté, comme demandé.
+es: Detenida, como pidió.
+it: Interrotta, come richiesto.
+pt-BR: Parada, como você pediu.
+zh-Hans: 已按你的要求停止。
+zh-Hant: 已按你的要求停止。
+ja: ご指示どおり止めました。
+ko: 요청하신 대로 멈췄습니다.
+
+> I stopped after {} model calls, the limit for a job.
+nl: Ik ben gestopt na {} modelaanroepen, het maximum voor een taak.
+de: Ich habe nach {} Modellaufrufen aufgehört, der Grenze für eine Aufgabe.
+fr: Je me suis arrêté après {} appels au modèle, la limite pour une tâche.
+es: Me he detenido tras {} llamadas al modelo, el límite de una tarea.
+it: Mi sono fermato dopo {} chiamate al modello, il limite per un’attività.
+pt-BR: Parei depois de {} chamadas ao modelo, o limite de uma tarefa.
+zh-Hans: 调用模型 {} 次后我停下了，这是一个任务的上限。
+zh-Hant: 呼叫模型 {} 次後我停下了，這是一個工作的上限。
+ja: モデルを {} 回呼び出し、作業の上限に達したので中止しました。
+ko: 모델을 {}번 호출해 작업 한도에 이르러 멈췄습니다.
+
+> I stopped after {} minutes, the limit for a job.
+nl: Ik ben gestopt na {} minuten, het maximum voor een taak.
+de: Ich habe nach {} Minuten aufgehört, der Grenze für eine Aufgabe.
+fr: Je me suis arrêté après {} minutes, la limite pour une tâche.
+es: Me he detenido tras {} minutos, el límite de una tarea.
+it: Mi sono fermato dopo {} minuti, il limite per un’attività.
+pt-BR: Parei depois de {} minutos, o limite de uma tarefa.
+zh-Hans: {} 分钟后我停下了，这是一个任务的上限。
+zh-Hant: {} 分鐘後我停下了，這是一個工作的上限。
+ja: {} 分たち、作業の上限に達したので中止しました。
+ko: {}분이 지나 작업 한도에 이르러 멈췄습니다.
+
+> I stopped at ${}, the limit for a job.
+nl: Ik ben gestopt bij ${}, het maximum voor een taak.
+de: Ich habe bei ${} aufgehört, der Grenze für eine Aufgabe.
+fr: Je me suis arrêté à ${}, la limite pour une tâche.
+es: Me he detenido en ${}, el límite de una tarea.
+it: Mi sono fermato a ${}, il limite per un’attività.
+pt-BR: Parei em ${}, o limite de uma tarefa.
+zh-Hans: 用到 ${} 时我停下了，这是一个任务的上限。
+zh-Hant: 用到 ${} 時我停下了，這是一個工作的上限。
+ja: ${} を使い、作業の上限に達したので中止しました。
+ko: ${}을 써서 작업 한도에 이르러 멈췄습니다.
+
+> I stopped: I needed an answer from you.
+nl: Ik ben gestopt: ik had een antwoord van je nodig.
+de: Ich habe aufgehört: Ich brauchte eine Antwort von Ihnen.
+fr: Je me suis arrêté : il me fallait une réponse de votre part.
+es: Me he detenido: necesitaba una respuesta suya.
+it: Mi sono fermato: mi serviva una tua risposta.
+pt-BR: Parei: precisava de uma resposta sua.
+zh-Hans: 我停下了：我需要你的回答。
+zh-Hant: 我停下了：我需要你的回答。
+ja: お返事が必要だったので、中止しました。
+ko: 답이 필요해서 멈췄습니다.
+
+> I left the suggestion for you.
+nl: Ik heb het voorstel voor je laten staan.
+de: Ich habe den Vorschlag für Sie stehen lassen.
+fr: Je vous ai laissé la suggestion.
+es: Le he dejado la sugerencia.
+it: Ti ho lasciato il suggerimento.
+pt-BR: Deixei a sugestão para você.
+zh-Hans: 我把建议留给你了。
+zh-Hant: 我把建議留給你了。
+ja: 提案を残しておきました。
+ko: 제안을 남겨 두었습니다.
+
+> {} jobs are running already: {}.
+nl: Er lopen al {} taken: {}.
+de: Es laufen schon {} Aufgaben: {}.
+fr: {} tâches sont déjà en cours : {}.
+es: Ya hay {} tareas en marcha: {}.
+it: Ci sono già {} attività in corso: {}.
+pt-BR: Já há {} tarefas em andamento: {}.
+zh-Hans: 已经有 {} 个任务在进行：{}。
+zh-Hant: 已經有 {} 個工作在進行：{}。
+ja: すでに {} 件の作業が進行中です: {}。
+ko: 이미 작업 {}개가 진행 중입니다: {}.
+
+> Stop one first.
+nl: Stop er eerst een.
+de: Stoppen Sie zuerst eine.
+fr: Arrêtez-en d’abord une.
+es: Detenga una primero.
+it: Prima interrompine una.
+pt-BR: Pare uma primeiro.
+zh-Hans: 请先停止一个。
+zh-Hant: 請先停止一個。
+ja: 先にどれかを止めてください。
+ko: 먼저 하나를 멈추세요.
+
+> Searching for “{}”
+nl: Zoekt naar “{}”
+de: Sucht nach „{}“
+fr: Recherche de « {} »
+es: Buscando “{}”
+it: Cerca “{}”
+pt-BR: Procurando “{}”
+zh-Hans: 正在搜索“{}”
+zh-Hant: 正在搜尋「{}」
+ja: 「{}」を検索しています
+ko: “{}” 검색 중
+
+> Asking {}
+nl: Vraagt {}
+de: Fragt {}
+fr: Interroge {}
+es: Consultando {}
+it: Interroga {}
+pt-BR: Consultando {}
+zh-Hans: 正在询问 {}
+zh-Hant: 正在詢問 {}
+ja: {} に問い合わせています
+ko: {}에 묻는 중
+
+> {+}?
+nl: {}?
+de: {}?
+fr: {} ?
+es: ¿{}?
+it: {}?
+pt-BR: {}?
+zh-Hans: {}？
+zh-Hant: {}？
+ja: {}？
+ko: {}?
+
+> The model at {} couldn't be reached: {}
+nl: Het model op {} is niet bereikbaar: {}
+de: Das Modell unter {} war nicht erreichbar: {}
+fr: Le modèle à l’adresse {} est injoignable : {}
+es: No se pudo contactar con el modelo en {}: {}
+it: Impossibile raggiungere il modello su {}: {}
+pt-BR: Não foi possível acessar o modelo em {}: {}
+zh-Hans: 无法连接 {} 上的模型：{}
+zh-Hant: 無法連接 {} 上的模型：{}
+ja: {} のモデルに接続できませんでした: {}
+ko: {}의 모델에 연결할 수 없습니다: {}
+
+> The model's answer broke off: {}
+nl: Het antwoord van het model brak af: {}
+de: Die Antwort des Modells brach ab: {}
+fr: La réponse du modèle s’est interrompue : {}
+es: La respuesta del modelo se cortó: {}
+it: La risposta del modello si è interrotta: {}
+pt-BR: A resposta do modelo foi interrompida: {}
+zh-Hans: 模型的回答中断了：{}
+zh-Hant: 模型的回答中斷了：{}
+ja: モデルの返答が途切れました: {}
+ko: 모델의 답이 끊겼습니다: {}
+
+> The model's server answered {}.
+nl: De server van het model antwoordde {}.
+de: Der Server des Modells antwortete {}.
+fr: Le serveur du modèle a répondu {}.
+es: El servidor del modelo respondió {}.
+it: Il server del modello ha risposto {}.
+pt-BR: O servidor do modelo respondeu {}.
+zh-Hans: 模型的服务器回应了 {}。
+zh-Hant: 模型的伺服器回應了 {}。
+ja: モデルのサーバーが {} を返しました。
+ko: 모델의 서버가 {}(으)로 응답했습니다.
+
+> The model's server answered {}: {}
+nl: De server van het model antwoordde {}: {}
+de: Der Server des Modells antwortete {}: {}
+fr: Le serveur du modèle a répondu {} : {}
+es: El servidor del modelo respondió {}: {}
+it: Il server del modello ha risposto {}: {}
+pt-BR: O servidor do modelo respondeu {}: {}
+zh-Hans: 模型的服务器回应了 {}：{}
+zh-Hant: 模型的伺服器回應了 {}：{}
+ja: モデルのサーバーが {} を返しました: {}
+ko: 모델의 서버가 {}(으)로 응답했습니다: {}
+
+> {+}?
+nl: {}?
+de: {}?
+fr: {} ?
+es: ¿{}?
+it: {}?
+pt-BR: {}?
+zh-Hans: {}？
+zh-Hant: {}？
+ja: {}？
+ko: {}?
+
+- , then 
+nl:“, daarna ”
+de:“, dann ”
+fr:“, puis ”
+es:“, luego ”
+it:“, poi ”
+pt-BR:“, depois ”
+zh-Hans: ，然后
+zh-Hant: ，然後
+ja: 、次に
+ko:“, 그다음 ”
+
+- , 
+nl:“, ”
+de:“, ”
+fr:“, ”
+es:“, ”
+it:“, ”
+pt-BR:“, ”
+zh-Hans: 、
+zh-Hant: 、
+ja: 、
+ko:“, ”
+
+-  and 
+nl:“ en ”
+de:“ und ”
+fr:“ et ”
+es:“ y ”
+it:“ e ”
+pt-BR:“ e ”
+zh-Hans: 和
+zh-Hant: 和
+ja: 、
+ko:“, ”
+
+- “{}”
+nl: “{}”
+de: „{}“
+fr: « {} »
+es: “{}”
+it: “{}”
+pt-BR: “{}”
+zh-Hans: “{}”
+zh-Hant: 「{}」
+ja: 「{}」
+ko: “{}”
+
+- menu command {}
+nl: menuopdracht {}
+de: Menübefehl {}
+fr: commande de menu {}
+es: orden de menú {}
+it: comando di menu {}
+pt-BR: comando de menu {}
+zh-Hans: 菜单命令 {}
+zh-Hant: 選單指令 {}
+ja: メニューコマンド {}
+ko: 메뉴 명령 {}
+
+- click {+}
+nl: klik {}
+de: Klick auf {}
+fr: clic sur {}
+es: clic en {}
+it: clic su {}
+pt-BR: clique em {}
+zh-Hans: 点按{}
+zh-Hant: 按一下{}
+ja: {}をクリック
+ko: {} 클릭
+
+- double-click {+}
+nl: dubbelklik {}
+de: Doppelklick auf {}
+fr: double clic sur {}
+es: doble clic en {}
+it: doppio clic su {}
+pt-BR: clique duplo em {}
+zh-Hans: 连按{}
+zh-Hant: 按兩下{}
+ja: {}をダブルクリック
+ko: {} 이중 클릭
+
+- the {}
+nl: de {}
+de: {}
+fr: {}
+es: {}
+it: {}
+pt-BR: {}
+zh-Hans: {}
+zh-Hant: {}
+ja: {}
+ko: {}
+
+- set {+} to “{}”
+nl: zet {} op “{}”
+de: {} auf „{}“ gesetzt
+fr: {} réglé sur « {} »
+es: {} cambiado a “{}”
+it: {} impostato su “{}”
+pt-BR: {} definido como “{}”
+zh-Hans: 把{}设为“{}”
+zh-Hant: 把{}設為「{}」
+ja: {}を「{}」に設定
+ko: {}를 “{}”(으)로 설정
+
+- type “{}”
+nl: typ “{}”
+de: „{}“ eingeben
+fr: saisir « {} »
+es: escribir “{}”
+it: scrivi “{}”
+pt-BR: digitar “{}”
+zh-Hans: 输入“{}”
+zh-Hant: 輸入「{}」
+ja: 「{}」を入力
+ko: “{}” 입력
+
+- press {}
+nl: druk op {}
+de: {} drücken
+fr: appuyer sur {}
+es: pulsar {}
+it: premi {}
+pt-BR: pressionar {}
+zh-Hans: 按 {}
+zh-Hant: 按 {}
+ja: {} を押す
+ko: {} 누르기
+
+- start {}
+nl: start {}
+de: {} starten
+fr: lancer {}
+es: iniciar {}
+it: avvia {}
+pt-BR: iniciar {}
+zh-Hans: 启动 {}
+zh-Hant: 啟動 {}
+ja: {} を起動
+ko: {} 시작
+
+- switch to window {}
+nl: ga naar venster {}
+de: zu Fenster {} wechseln
+fr: passer à la fenêtre {}
+es: cambiar a la ventana {}
+it: passa alla finestra {}
+pt-BR: ir para a janela {}
+zh-Hans: 切换到窗口 {}
+zh-Hant: 切換到視窗 {}
+ja: ウインドウ {} に切り替え
+ko: 윈도우 {}(으)로 전환
+
+- close window {}
+nl: sluit venster {}
+de: Fenster {} schließen
+fr: fermer la fenêtre {}
+es: cerrar la ventana {}
+it: chiudi la finestra {}
+pt-BR: fechar a janela {}
+zh-Hans: 关闭窗口 {}
+zh-Hant: 關閉視窗 {}
+ja: ウインドウ {} を閉じる
+ko: 윈도우 {} 닫기
+
+- close the window
+nl: sluit het venster
+de: Fenster schließen
+fr: fermer la fenêtre
+es: cerrar la ventana
+it: chiudi la finestra
+pt-BR: fechar a janela
+zh-Hans: 关闭窗口
+zh-Hant: 關閉視窗
+ja: ウインドウを閉じる
+ko: 윈도우 닫기
+
+- put {+}
+nl: zet {}
+de: {} setzen
+fr: placer {}
+es: poner {}
+it: metti {}
+pt-BR: colocar {}
+zh-Hans: 把{}
+zh-Hant: 把{}
+ja: {}
+ko: {}
+
+- “{}” on the left
+nl: “{}” links
+de: „{}“ links
+fr: « {} » à gauche
+es: “{}” a la izquierda
+it: “{}” a sinistra
+pt-BR: “{}” à esquerda
+zh-Hans: “{}”放到左边
+zh-Hant: 「{}」放到左邊
+ja: 「{}」を左に
+ko: “{}”을(를) 왼쪽에
+
+- “{}” on the right
+nl: “{}” rechts
+de: „{}“ rechts
+fr: « {} » à droite
+es: “{}” a la derecha
+it: “{}” a destra
+pt-BR: “{}” à direita
+zh-Hans: “{}”放到右边
+zh-Hant: 「{}」放到右邊
+ja: 「{}」を右に
+ko: “{}”을(를) 오른쪽에
+
+- “{}” at the top
+nl: “{}” bovenaan
+de: „{}“ oben
+fr: « {} » en haut
+es: “{}” arriba
+it: “{}” in alto
+pt-BR: “{}” no topo
+zh-Hans: “{}”放到上面
+zh-Hant: 「{}」放到上面
+ja: 「{}」を上に
+ko: “{}”을(를) 위에
+
+- “{}” at the bottom
+nl: “{}” onderaan
+de: „{}“ unten
+fr: « {} » en bas
+es: “{}” abajo
+it: “{}” in basso
+pt-BR: “{}” embaixo
+zh-Hans: “{}”放到下面
+zh-Hant: 「{}」放到下面
+ja: 「{}」を下に
+ko: “{}”을(를) 아래에
+
+- “{}” at the top left
+nl: “{}” linksboven
+de: „{}“ oben links
+fr: « {} » en haut à gauche
+es: “{}” arriba a la izquierda
+it: “{}” in alto a sinistra
+pt-BR: “{}” no canto superior esquerdo
+zh-Hans: “{}”放到左上角
+zh-Hant: 「{}」放到左上角
+ja: 「{}」を左上に
+ko: “{}”을(를) 왼쪽 위에
+
+- “{}” at the top right
+nl: “{}” rechtsboven
+de: „{}“ oben rechts
+fr: « {} » en haut à droite
+es: “{}” arriba a la derecha
+it: “{}” in alto a destra
+pt-BR: “{}” no canto superior direito
+zh-Hans: “{}”放到右上角
+zh-Hant: 「{}」放到右上角
+ja: 「{}」を右上に
+ko: “{}”을(를) 오른쪽 위에
+
+- “{}” at the bottom left
+nl: “{}” linksonder
+de: „{}“ unten links
+fr: « {} » en bas à gauche
+es: “{}” abajo a la izquierda
+it: “{}” in basso a sinistra
+pt-BR: “{}” no canto inferior esquerdo
+zh-Hans: “{}”放到左下角
+zh-Hant: 「{}」放到左下角
+ja: 「{}」を左下に
+ko: “{}”을(를) 왼쪽 아래에
+
+- “{}” at the bottom right
+nl: “{}” rechtsonder
+de: „{}“ unten rechts
+fr: « {} » en bas à droite
+es: “{}” abajo a la derecha
+it: “{}” in basso a destra
+pt-BR: “{}” no canto inferior direito
+zh-Hans: “{}”放到右下角
+zh-Hant: 「{}」放到右下角
+ja: 「{}」を右下に
+ko: “{}”을(를) 오른쪽 아래에
+
+- “{}” on the left third
+nl: “{}” op het linkerderde
+de: „{}“ im linken Drittel
+fr: « {} » sur le tiers gauche
+es: “{}” en el tercio izquierdo
+it: “{}” nel terzo sinistro
+pt-BR: “{}” no terço esquerdo
+zh-Hans: “{}”放到左侧三分之一
+zh-Hant: 「{}」放到左側三分之一
+ja: 「{}」を左の3分の1に
+ko: “{}”을(를) 왼쪽 3분의 1에
+
+- “{}” in the middle
+nl: “{}” in het midden
+de: „{}“ in der Mitte
+fr: « {} » au milieu
+es: “{}” en el centro
+it: “{}” al centro
+pt-BR: “{}” no meio
+zh-Hans: “{}”放到中间
+zh-Hant: 「{}」放到中間
+ja: 「{}」を中央に
+ko: “{}”을(를) 가운데에
+
+- “{}” on the right third
+nl: “{}” op het rechterderde
+de: „{}“ im rechten Drittel
+fr: « {} » sur le tiers droit
+es: “{}” en el tercio derecho
+it: “{}” nel terzo destro
+pt-BR: “{}” no terço direito
+zh-Hans: “{}”放到右侧三分之一
+zh-Hant: 「{}」放到右側三分之一
+ja: 「{}」を右の3分の1に
+ko: “{}”을(를) 오른쪽 3분의 1에
+
+- “{}” over the whole screen
+nl: “{}” over het hele scherm
+de: „{}“ auf dem ganzen Bildschirm
+fr: « {} » sur tout l’écran
+es: “{}” en toda la pantalla
+it: “{}” a tutto schermo
+pt-BR: “{}” na tela inteira
+zh-Hans: “{}”铺满整个屏幕
+zh-Hant: 「{}」鋪滿整個螢幕
+ja: 「{}」を画面全体に
+ko: “{}”을(를) 화면 전체에
+
+- “{}” back
+nl: “{}” terug
+de: „{}“ zurück
+fr: « {} » à sa place
+es: “{}” en su sitio
+it: “{}” al suo posto
+pt-BR: “{}” de volta
+zh-Hans: “{}”放回原处
+zh-Hant: 「{}」放回原處
+ja: 「{}」を元の位置に
+ko: “{}”을(를) 제자리에
+
+- scroll down
+nl: scrol omlaag
+de: nach unten scrollen
+fr: défiler vers le bas
+es: desplazar hacia abajo
+it: scorri in basso
+pt-BR: rolar para baixo
+zh-Hans: 向下滚动
+zh-Hant: 向下捲動
+ja: 下にスクロール
+ko: 아래로 스크롤
+
+- scroll up
+nl: scrol omhoog
+de: nach oben scrollen
+fr: défiler vers le haut
+es: desplazar hacia arriba
+it: scorri in alto
+pt-BR: rolar para cima
+zh-Hans: 向上滚动
+zh-Hant: 向上捲動
+ja: 上にスクロール
+ko: 위로 스크롤
+
+- use {} with {}
+nl: gebruik {} met {}
+de: {} verwenden mit {}
+fr: utiliser {} avec {}
+es: usar {} con {}
+it: usa {} con {}
+pt-BR: usar {} com {}
+zh-Hans: 使用 {}，内容为 {}
+zh-Hant: 使用 {}，內容為 {}
+ja: {} を使う（{}）
+ko: {} 사용({})
+
+- {+} ({+})
+nl: {} ({})
+de: {} ({})
+fr: {} ({})
+es: {} ({})
+it: {} ({})
+pt-BR: {} ({})
+zh-Hans: {}（{}）
+zh-Hant: {}（{}）
+ja: {}（{}）
+ko: {}({})
+
+- chooses “{}”
+nl: kiest “{}”
+de: wählt „{}“
+fr: choisit « {} »
+es: elige “{}”
+it: sceglie “{}”
+pt-BR: escolhe “{}”
+zh-Hans: 选择“{}”
+zh-Hant: 選擇「{}」
+ja: 「{}」を選びます
+ko: “{}”을(를) 선택합니다
+
+- chooses {}
+nl: kiest {}
+de: wählt {}
+fr: choisit {}
+es: elige {}
+it: sceglie {}
+pt-BR: escolhe {}
+zh-Hans: 选择 {}
+zh-Hant: 選擇 {}
+ja: {} を選びます
+ko: {}을(를) 선택합니다
+
+- fills in “{}”
+nl: vult “{}” in
+de: füllt „{}“ aus
+fr: remplit « {} »
+es: rellena “{}”
+it: compila “{}”
+pt-BR: preenche “{}”
+zh-Hans: 填写“{}”
+zh-Hant: 填寫「{}」
+ja: 「{}」に入力します
+ko: “{}”을(를) 입력합니다
+
+- presses {} ({})
+nl: drukt op {} ({})
+de: drückt {} ({})
+fr: appuie sur {} ({})
+es: pulsa {} ({})
+it: preme {} ({})
+pt-BR: pressiona {} ({})
+zh-Hans: 按 {}（{}）
+zh-Hant: 按 {}（{}）
+ja: {}（{}）を押します
+ko: {}({})을(를) 누릅니다
+
+- presses {}, which {+}
+nl: drukt op {} en {}
+de: drückt {} und {}
+fr: appuie sur {}, ce qui {}
+es: pulsa {}, lo que {}
+it: preme {}, che {}
+pt-BR: pressiona {}, o que {}
+zh-Hans: 按 {}，这会{}
+zh-Hant: 按 {}，這會{}
+ja: {} を押して、{}
+ko: {}을(를) 누르며, 그러면 {}
+
+- presses “{}”
+nl: drukt op “{}”
+de: drückt „{}“
+fr: appuie sur « {} »
+es: pulsa “{}”
+it: preme “{}”
+pt-BR: pressiona “{}”
+zh-Hans: 按“{}”
+zh-Hant: 按「{}」
+ja: 「{}」を押します
+ko: “{}”을(를) 누릅니다
+
+- types “{}” and {+}
+nl: typt “{}” en {}
+de: gibt „{}“ ein und {}
+fr: saisit « {} » et {}
+es: escribe “{}” y {}
+it: scrive “{}” e {}
+pt-BR: digita “{}” e {}
+zh-Hans: 输入“{}”并{}
+zh-Hant: 輸入「{}」並{}
+ja: 「{}」と入力し、{}
+ko: “{}”을(를) 입력하고 {}
+
+- types a command that {+} (“{}”)
+nl: typt een opdracht die {} (“{}”)
+de: gibt einen Befehl ein: Er {} („{}“)
+fr: saisit une commande qui {} (« {} »)
+es: escribe una orden que {} (“{}”)
+it: scrive un comando che {} (“{}”)
+pt-BR: digita um comando que {} (“{}”)
+zh-Hans: 输入一条命令，它会{}（“{}”）
+zh-Hant: 輸入一條指令，它會{}（「{}」）
+ja: コマンドを入力します。{}（「{}」）
+ko: 명령을 입력합니다. 그 명령은 {}(“{}”)
+
+- does {} here
+nl: doet hier {}
+de: führt hier {} aus
+fr: exécute {} ici
+es: ejecuta {} aquí
+it: esegue {} qui
+pt-BR: executa {} aqui
+zh-Hans: 在这里执行 {}
+zh-Hant: 在這裡執行 {}
+ja: ここで {} を行います
+ko: 여기서 {}을(를) 합니다
+
+- moves the files selected to the Trash
+nl: verplaatst de geselecteerde bestanden naar de prullenbak
+de: legt die ausgewählten Dateien in den Papierkorb
+fr: place les fichiers sélectionnés dans la corbeille
+es: mueve los archivos seleccionados a la papelera
+it: sposta i file selezionati nel cestino
+pt-BR: move os arquivos selecionados para o Lixo
+zh-Hans: 把选中的文件移到废纸篓
+zh-Hant: 把選取的檔案移到垃圾桶
+ja: 選択したファイルをゴミ箱に入れます
+ko: 선택한 파일을 휴지통으로 옮깁니다
+
+- may send {+}
+nl: verstuurt misschien {}
+de: sendet vielleicht {}
+fr: peut envoyer {}
+es: puede enviar {}
+it: può inviare {}
+pt-BR: pode enviar {}
+zh-Hans: 可能会发送{}
+zh-Hant: 可能會傳送{}
+ja: {}を送信するかもしれません
+ko: {}을 보낼 수 있습니다
+
+- what is in “{}”
+nl: wat er in “{}” staat
+de: den Inhalt von „{}“
+fr: ce qui est dans « {} »
+es: lo que hay en “{}”
+it: ciò che è in “{}”
+pt-BR: o que está em “{}”
+zh-Hans: “{}”中的内容
+zh-Hant: 「{}」中的內容
+ja: 「{}」の内容
+ko: “{}”의 내용
+
+- what is typed there
+nl: wat daar is getypt
+de: das dort Eingegebene
+fr: ce qui y est saisi
+es: lo que hay escrito ahí
+it: ciò che vi è scritto
+pt-BR: o que está digitado ali
+zh-Hans: 那里输入的内容
+zh-Hant: 那裡輸入的內容
+ja: そこに入力された内容
+ko: 거기에 입력된 내용
+
+- may press “{}”
+nl: drukt misschien op “{}”
+de: drückt vielleicht „{}“
+fr: peut appuyer sur « {} »
+es: puede pulsar “{}”
+it: può premere “{}”
+pt-BR: pode pressionar “{}”
+zh-Hans: 可能会按下“{}”
+zh-Hant: 可能會按下「{}」
+ja: 「{}」を押すかもしれません
+ko: “{}”을(를) 누를 수 있습니다
+
+- deletes files
+nl: bestanden verwijdert
+de: löscht Dateien
+fr: supprime des fichiers
+es: borra archivos
+it: elimina file
+pt-BR: apaga arquivos
+zh-Hans: 删除文件
+zh-Hant: 刪除檔案
+ja: ファイルを削除します
+ko: 파일을 삭제합니다
+
+- deletes folders
+nl: mappen verwijdert
+de: löscht Ordner
+fr: supprime des dossiers
+es: borra carpetas
+it: elimina cartelle
+pt-BR: apaga pastas
+zh-Hans: 删除文件夹
+zh-Hant: 刪除檔案夾
+ja: フォルダを削除します
+ko: 폴더를 삭제합니다
+
+- destroys files
+nl: bestanden vernietigt
+de: vernichtet Dateien
+fr: détruit des fichiers
+es: destruye archivos
+it: distrugge file
+pt-BR: destrói arquivos
+zh-Hans: 彻底销毁文件
+zh-Hant: 徹底銷毀檔案
+ja: ファイルを復元できない形で消します
+ko: 파일을 복구할 수 없게 지웁니다
+
+- moves files, over any of the same name
+nl: bestanden verplaatst, over bestanden met dezelfde naam heen
+de: verschiebt Dateien und überschreibt gleichnamige
+fr: déplace des fichiers en écrasant ceux du même nom
+es: mueve archivos y reemplaza los del mismo nombre
+it: sposta file sovrascrivendo quelli con lo stesso nome
+pt-BR: move arquivos por cima dos que têm o mesmo nome
+zh-Hans: 移动文件并覆盖同名文件
+zh-Hant: 移動檔案並覆蓋同名檔案
+ja: ファイルを移動し、同名のものを上書きします
+ko: 파일을 옮기고 이름이 같은 파일을 덮어씁니다
+
+- writes over a disk or a file
+nl: over een schijf of bestand heen schrijft
+de: überschreibt ein Volume oder eine Datei
+fr: écrase un disque ou un fichier
+es: sobrescribe un disco o un archivo
+it: sovrascrive un disco o un file
+pt-BR: grava por cima de um disco ou arquivo
+zh-Hans: 覆盖磁盘或文件
+zh-Hant: 覆蓋磁碟或檔案
+ja: ディスクかファイルを上書きします
+ko: 디스크나 파일을 덮어씁니다
+
+- empties files
+nl: bestanden leegmaakt
+de: leert Dateien
+fr: vide des fichiers
+es: vacía archivos
+it: svuota file
+pt-BR: esvazia arquivos
+zh-Hans: 清空文件
+zh-Hant: 清空檔案
+ja: ファイルを空にします
+ko: 파일을 비웁니다
+
+- runs as the superuser
+nl: als beheerder wordt uitgevoerd
+de: läuft mit allen Rechten
+fr: s’exécute en superutilisateur
+es: se ejecuta como superusuario
+it: viene eseguito come superutente
+pt-BR: roda como superusuário
+zh-Hans: 以超级用户身份运行
+zh-Hant: 以超級使用者身分執行
+ja: スーパーユーザーとして実行します
+ko: 슈퍼유저로 실행됩니다
+
+- makes a new file system over a disk
+nl: een nieuw bestandssysteem op een schijf zet
+de: legt ein neues Dateisystem auf einem Volume an
+fr: crée un nouveau système de fichiers sur un disque
+es: crea un sistema de archivos nuevo en un disco
+it: crea un nuovo file system su un disco
+pt-BR: cria um novo sistema de arquivos em um disco
+zh-Hans: 在磁盘上新建文件系统
+zh-Hant: 在磁碟上新建檔案系統
+ja: ディスクに新しいファイルシステムを作ります
+ko: 디스크에 새 파일 시스템을 만듭니다
+
+- pushes to another computer
+nl: naar een andere computer stuurt
+de: schickt etwas an einen anderen Computer
+fr: envoie vers un autre ordinateur
+es: envía cambios a otro ordenador
+it: invia a un altro computer
+pt-BR: envia para outro computador
+zh-Hans: 推送到另一台电脑
+zh-Hant: 推送到另一台電腦
+ja: 別のコンピュータに送ります
+ko: 다른 컴퓨터로 보냅니다
+
+- throws away changes
+nl: wijzigingen weggooit
+de: verwirft Änderungen
+fr: supprime des modifications
+es: descarta cambios
+it: scarta modifiche
+pt-BR: descarta alterações
+zh-Hans: 丢弃更改
+zh-Hant: 捨棄變更
+ja: 変更を破棄します
+ko: 변경 사항을 버립니다
+
+- deletes the files Git doesn't track
+nl: de bestanden verwijdert die Git niet volgt
+de: löscht die Dateien, die Git nicht verfolgt
+fr: supprime les fichiers que Git ne suit pas
+es: borra los archivos que Git no sigue
+it: elimina i file non tracciati da Git
+pt-BR: apaga os arquivos que o Git não rastreia
+zh-Hans: 删除 Git 未跟踪的文件
+zh-Hant: 刪除 Git 未追蹤的檔案
+ja: Git が管理していないファイルを削除します
+ko: Git이 추적하지 않는 파일을 삭제합니다
+
+- runs what comes down a pipe
+nl: uitvoert wat uit een pipe komt
+de: führt aus, was aus einer Pipe kommt
+fr: exécute ce qui arrive par un tube
+es: ejecuta lo que llega por una tubería
+it: esegue ciò che arriva da una pipe
+pt-BR: executa o que vem de um pipe
+zh-Hans: 运行从管道传来的内容
+zh-Hant: 執行從管線傳來的內容
+ja: パイプから来た内容を実行します
+ko: 파이프로 들어온 내용을 실행합니다
+
+- {} minute and ${}
+nl: {} minuut en ${}
+de: {} Minute und ${}
+fr: {} minute et ${}
+es: {} minuto y ${}
+it: {} minuto e ${}
+pt-BR: {} minuto e ${}
+zh-Hans: {} 分钟和 ${}
+zh-Hant: {} 分鐘和 ${}
+ja: {} 分と ${}
+ko: {}분과 ${}
+
+- {} minutes and ${}
+nl: {} minuten en ${}
+de: {} Minuten und ${}
+fr: {} minutes et ${}
+es: {} minutos y ${}
+it: {} minuti e ${}
+pt-BR: {} minutos e ${}
+zh-Hans: {} 分钟和 ${}
+zh-Hant: {} 分鐘和 ${}
+ja: {} 分と ${}
+ko: {}분과 ${}
+
+- those windows are closed
+nl: die vensters zijn gesloten
+de: diese Fenster sind geschlossen
+fr: ces fenêtres sont fermées
+es: esas ventanas están cerradas
+it: quelle finestre sono chiuse
+pt-BR: essas janelas estão fechadas
+zh-Hans: 那些窗口已关闭
+zh-Hant: 那些視窗已關閉
+ja: それらのウインドウは閉じています
+ko: 그 윈도우들이 닫혔습니다
+
+- “{}” is closed
+nl: “{}” is gesloten
+de: „{}“ ist geschlossen
+fr: « {} » est fermée
+es: “{}” está cerrada
+it: “{}” è chiusa
+pt-BR: “{}” está fechada
+zh-Hans: “{}”已关闭
+zh-Hant: 「{}」已關閉
+ja: 「{}」は閉じています
+ko: “{}”이(가) 닫혔습니다
+
+- I didn't see what it changed
+nl: ik zag niet wat het veranderde
+de: ich habe nicht gesehen, was es geändert hat
+fr: je n’ai pas vu ce que cela a changé
+es: no vi qué cambió
+it: non ho visto che cosa ha cambiato
+pt-BR: não vi o que mudou
+zh-Hans: 我没看到它改变了什么
+zh-Hant: 我沒看到它改變了什麼
+ja: 何が変わったか見えませんでした
+ko: 무엇이 바뀌었는지 보지 못했습니다
+
+- Undo doesn't cover it
+nl: Herstel werkt hier niet voor
+de: Widerrufen gilt dafür nicht
+fr: la commande Annuler ne le couvre pas
+es: Deshacer no lo abarca
+it: Annulla non lo copre
+pt-BR: Desfazer não cobre isso
+zh-Hans: 撤销功能不涵盖它
+zh-Hant: 還原功能不涵蓋它
+ja: 「取り消す」の対象外です
+ko: 실행 취소로 되돌릴 수 없습니다
+
+- “{}” has changed since
+nl: “{}” is daarna veranderd
+de: „{}“ hat sich seitdem geändert
+fr: « {} » a changé depuis
+es: “{}” ha cambiado desde entonces
+it: “{}” è cambiata da allora
+pt-BR: “{}” mudou desde então
+zh-Hans: “{}”之后又变了
+zh-Hant: 「{}」之後又變了
+ja: 「{}」がその後変わりました
+ko: “{}”이(가) 그 뒤에 바뀌었습니다
+
+- Undo didn't bring back what was there, so I left it
+nl: Herstel bracht niet terug wat er stond, dus ik heb het zo gelaten
+de: Widerrufen brachte nicht zurück, was da war, deshalb habe ich es so gelassen
+fr: Annuler n’a pas rétabli ce qu’il y avait, je l’ai donc laissé
+es: Deshacer no devolvió lo que había, así que lo dejé
+it: Annulla non ha ripristinato ciò che c’era, quindi l’ho lasciato così
+pt-BR: Desfazer não trouxe de volta o que havia, então deixei assim
+zh-Hans: 撤销没有恢复原来的内容，所以我没有动
+zh-Hant: 還原沒有恢復原來的內容，所以我沒有動
+ja: 取り消しても元に戻らなかったので、そのままにしました
+ko: 실행 취소로 원래 내용이 돌아오지 않아 그대로 두었습니다
+
+- Undo didn't bring back what was there; look at “{}”
+nl: Herstel bracht niet terug wat er stond; kijk even in “{}”
+de: Widerrufen brachte nicht zurück, was da war; sehen Sie in „{}“ nach
+fr: Annuler n’a pas rétabli ce qu’il y avait ; regardez « {} »
+es: Deshacer no devolvió lo que había; mire “{}”
+it: Annulla non ha ripristinato ciò che c’era; controlla “{}”
+pt-BR: Desfazer não trouxe de volta o que havia; veja “{}”
+zh-Hans: 撤销没有恢复原来的内容；请查看“{}”
+zh-Hant: 還原沒有恢復原來的內容；請查看「{}」
+ja: 取り消しても元に戻りませんでした。「{}」を確認してください
+ko: 실행 취소로 원래 내용이 돌아오지 않았습니다. “{}”을(를) 확인하세요
+
+- it was sent
+nl: het is verstuurd
+de: es wurde gesendet
+fr: c’est envoyé
+es: se ha enviado
+it: è stato inviato
+pt-BR: foi enviado
+zh-Hans: 已经发送
+zh-Hant: 已經傳送
+ja: 送信済みです
+ko: 이미 보냈습니다
+
+- it went through
+nl: het is doorgegaan
+de: es ist durchgegangen
+fr: c’est passé
+es: ya se ha tramitado
+it: è andato a buon fine
+pt-BR: já foi concluído
+zh-Hans: 已经完成交易
+zh-Hant: 已經完成交易
+ja: 手続きが済んでいます
+ko: 이미 처리되었습니다
+
+- you're signed out
+nl: je bent uitgelogd
+de: Sie sind abgemeldet
+fr: vous êtes déconnecté
+es: se ha cerrado la sesión
+it: la sessione è chiusa
+pt-BR: a sessão foi encerrada
+zh-Hans: 你已退出登录
+zh-Hant: 你已登出
+ja: サインアウト済みです
+ko: 로그아웃되었습니다
+
+- it ran in a terminal
+nl: het is in een terminal uitgevoerd
+de: es lief in einem Terminal
+fr: cela s’est exécuté dans un terminal
+es: se ejecutó en un terminal
+it: è stato eseguito in un terminale
+pt-BR: rodou em um terminal
+zh-Hans: 它是在终端里运行的
+zh-Hant: 它是在終端機裡執行的
+ja: ターミナルで実行されました
+ko: 터미널에서 실행되었습니다
+
+- {} “{}”
+nl: “{2}”
+de: „{2}“
+fr: « {2} »
+es: “{2}”
+it: “{2}”
+pt-BR: “{2}”
+zh-Hans: “{2}”
+zh-Hant: 「{2}」
+ja: 「{2}」
+ko: “{2}”
+
+- choosing “{}”
+nl: “{}” gekozen
+de: „{}“ gewählt
+fr: « {} » choisi
+es: “{}” elegido
+it: “{}” scelto
+pt-BR: “{}” escolhido
+zh-Hans: 选择“{}”
+zh-Hant: 選擇「{}」
+ja: 「{}」を選択
+ko: “{}” 선택
+
+- choosing {}
+nl: {} gekozen
+de: {} gewählt
+fr: {} choisi
+es: {} elegido
+it: {} scelto
+pt-BR: {} escolhido
+zh-Hans: 选择 {}
+zh-Hant: 選擇 {}
+ja: {} を選択
+ko: {} 선택
+
+- clicking {+}
+nl: geklikt op {}
+de: auf {} geklickt
+fr: clic sur {}
+es: clic en {}
+it: clic su {}
+pt-BR: clique em {}
+zh-Hans: 点按{}
+zh-Hant: 按一下{}
+ja: {}をクリック
+ko: {} 클릭
+
+- filling in {+}
+nl: {} ingevuld
+de: {} ausgefüllt
+fr: {} rempli
+es: {} rellenado
+it: {} compilato
+pt-BR: {} preenchido
+zh-Hans: 填写{}
+zh-Hant: 填寫{}
+ja: {}に入力
+ko: {} 입력
+
+- typing “{}”
+nl: “{}” getypt
+de: „{}“ eingegeben
+fr: « {} » saisi
+es: “{}” escrito
+it: “{}” scritto
+pt-BR: “{}” digitado
+zh-Hans: 输入“{}”
+zh-Hant: 輸入「{}」
+ja: 「{}」を入力
+ko: “{}” 입력
+
+- pressing {}
+nl: {} ingedrukt
+de: {} gedrückt
+fr: appui sur {}
+es: {} pulsado
+it: {} premuto
+pt-BR: {} pressionado
+zh-Hans: 按 {}
+zh-Hant: 按 {}
+ja: {} を押下
+ko: {} 누름
+
+- starting {}
+nl: {} gestart
+de: {} gestartet
+fr: {} lancé
+es: {} iniciado
+it: {} avviato
+pt-BR: {} iniciado
+zh-Hans: 启动 {}
+zh-Hant: 啟動 {}
+ja: {} を起動
+ko: {} 시작
+
+- switching to {+}
+nl: naar {} gegaan
+de: zu {} gewechselt
+fr: passage à {}
+es: cambio a {}
+it: passaggio a {}
+pt-BR: troca para {}
+zh-Hans: 切换到{}
+zh-Hant: 切換到{}
+ja: {}に切り替え
+ko: {}(으)로 전환
+
+- closing {+}
+nl: {} gesloten
+de: {} geschlossen
+fr: fermeture de {}
+es: cierre de {}
+it: chiusura di {}
+pt-BR: fechamento de {}
+zh-Hans: 关闭{}
+zh-Hant: 關閉{}
+ja: {}を閉じる
+ko: {} 닫기
+
+- putting {+}
+nl: geplaatst: {}
+de: {} angeordnet
+fr: placement : {}
+es: colocación: {}
+it: disposizione: {}
+pt-BR: posição: {}
+zh-Hans: {}
+zh-Hant: {}
+ja: {}
+ko: {}
+
+- scrolling
+nl: gescrold
+de: gescrollt
+fr: défilement
+es: desplazamiento
+it: scorrimento
+pt-BR: rolagem
+zh-Hans: 滚动
+zh-Hant: 捲動
+ja: スクロール
+ko: 스크롤
+
+- a window
+nl: een venster
+de: ein Fenster
+fr: une fenêtre
+es: una ventana
+it: una finestra
+pt-BR: uma janela
+zh-Hans: 一个窗口
+zh-Hant: 一個視窗
+ja: ウインドウ
+ko: 윈도우

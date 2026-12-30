@@ -36,6 +36,7 @@ pub mod open;
 pub mod overlay;
 pub mod point;
 pub mod sayings;
+pub mod retell;
 pub mod screen;
 pub mod settings;
 pub mod sound;
