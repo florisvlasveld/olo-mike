@@ -539,8 +539,16 @@ hundred calls”, and stop when the day's budget is spent. And it checks the
 line that says what a job does now: titles, a search, a menu command and the
 step of the plan, each in its turn, with replies streamed as Claude streams
 them. A job stopped while it waits for a yes ends there: until 30 December
-2026 that counted as “no”, and the job went on. All 33 checks passed, in 19 s. Whether Claude gives titles as often as
-the line needs them, and in the person's language, a stand-in can't tell.
+2026 that counted as “no”, and the job went on. All 33 checks passed, in 19 s.
+
+Two real jobs on 30 December 2026 showed how often Claude Sonnet 5.6 gives
+such titles: which of two towers is older, checked with two sources, asked
+once in English and once in Dutch by `mike chat`. The English job had three
+titles in 8.2 s and the Dutch one two in 6.7 s, all in English. The first
+search showed 1.6 to 1.7 s into the job and the first title at 4.2 to 4.4 s;
+the last two titles of each job came together, so only the later one could be
+read. One was wrong about a detail (“the ages of two Groningen towers”; one
+is in Utrecht). The jobs cost $0.086 and $0.090.
 
 ## A yes by voice
 

@@ -418,6 +418,21 @@ impl Slot<'_> {
         Ok(())
     }
 
+    /// Sets it from what `mike settings set` is given: a list may be in
+    /// brackets as the file has it, for names with spaces in them
+    /// (`["Ursula Le Guin", "Olo"]`); the rest is as the environment has it.
+    fn set_given(&mut self, s: &str) -> Result<(), String> {
+        match self {
+            Slot::Words(w, check) if s.trim_start().starts_with('[') => {
+                let words: Vec<String> = serde_json::from_str(s).map_err(|_| format!("{s} isn't a list, such as [\"Ursula Le Guin\", \"Olo\"]"))?;
+                words.iter().try_for_each(|x| (*check)(x))?;
+                **w = words;
+                Ok(())
+            }
+            _ => self.set_env(s),
+        }
+    }
+
     /// The value, as the settings file would have it.
     fn text(&self) -> String {
         match self {
@@ -670,7 +685,7 @@ impl Settings {
     }
 
     /// `text` (the settings file) with setting `name` set to `value`, as an
-    /// environment variable would write it; the rest of the file, its
+    /// environment variable or the file would write it; the rest of the file, its
     /// comments too, stays as it is. An error when the value isn't one, or
     /// the file has it in a way only a person can change.
     pub fn changed(text: &str, name: &str, value: &str) -> Result<String, String> {
@@ -678,7 +693,7 @@ impl Settings {
         let value = {
             let mut slots = scratch.slots();
             let (.., slot) = slots.iter_mut().find(|(n, ..)| *n == name).ok_or_else(|| format!("there is no setting {name}{}", suggest(name, Settings::default().slots().iter().map(|(n, ..)| (*n).to_owned()))))?;
-            slot.set_env(value)?;
+            slot.set_given(value)?;
             slot.text()
         };
         let read = |text: &str| Settings::read(Some(text), Path::new(""), &|_| None);
@@ -1250,6 +1265,12 @@ mod tests {
         for (name, wrong) in [("listen.to", "everyone"), ("listen.mood", "x"), ("budget.day", "lots"), ("listen.key", "Alt + Space")] {
             assert!(set(text, name, wrong).is_err(), "{name} {wrong}");
         }
+        // Names with spaces in them, in brackets; without, each word is one.
+        let one = "[listen]\nvocabulary = [\"Olo\"] # names\n";
+        assert_eq!(set(one, "listen.vocabulary", r#"["Ursula Le Guin", "Zoë"]"#).unwrap(), "[listen]\nvocabulary = [\"Ursula Le Guin\", \"Zoë\"] # names\n");
+        assert_eq!(set(one, "act.never_in", "[]").unwrap(), format!("{one}\n[act]\nnever_in = []\n"));
+        assert_eq!(set("", "listen.languages", "en nl").unwrap(), "[listen]\nlanguages = [\"en\", \"nl\"]\n");
+        assert!(set(one, "listen.vocabulary", "[Ursula]").is_err() && set(one, "act.never_in", r#"[""]"#).is_err());
         // A list over several lines is the person's to change.
         assert!(set("[listen]\nvocabulary = [\n  \"Olo\",\n]\n", "listen.vocabulary", "Mike").is_err());
     }

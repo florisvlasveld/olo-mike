@@ -283,9 +283,14 @@ chosen and measured.
 
 Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 `$MIKE_CONFIG_HOME/mike` or `$XDG_CONFIG_HOME/mike` when one of them is set.
-Every setting has a default, so the file holds only what you change. The
-window's settings and `mike settings set NAME VALUE` change one line of it
-and leave the rest, your comments too:
+Every setting has a default, so the file holds only what you change. File ▸
+Mike Settings… has the ones you are most likely to change: how Mike listens
+and speaks, the names it should know, the apps it stays out of, what it asks
+before and what it may spend. That window and `mike settings set NAME VALUE`
+change one line of the file and leave the rest, your comments too. A list
+with spaces in its names goes in brackets (`mike settings set
+listen.vocabulary '["Ursula Le Guin", "Olo"]'`), and a list you wrote over
+several lines is left for you to change:
 
 ```toml
 [models]

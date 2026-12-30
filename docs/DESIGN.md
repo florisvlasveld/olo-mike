@@ -195,10 +195,11 @@ when Floris says so.
   asks. While the model thinks, the line has the short title Claude gives of
   that (“Comparing the two sources”: `thinking.display` is `titles`, in
   beta). Titles come only on a stream and not always, so after 2 s without
-  one the line falls back to the step of the plan. The thinking itself is
-  never sent, and its summary only comes once it is over. For this the
-  worker's replies are streamed, and one that breaks off halfway is asked for
-  again once, which the SDK doesn't do by itself. The operator's replies
+  one the line falls back to the step of the plan. They are in English, as
+  Mike's own words are, also when the person speaks Dutch. The thinking
+  itself is never sent, and its summary only comes once it is over. For this
+  the worker's replies are streamed, and one that breaks off halfway is asked
+  for again once, which the SDK doesn't do by itself. The operator's replies
   aren't streamed.
 - **The worker's tools for the person:** `plan` (a short checklist the
   overlay shows and ticks), `progress` (one line of what it does now),
@@ -539,7 +540,10 @@ pointer movement of theirs pauses Mike.
 ### Settings
 
 `~/.config/mike/settings.toml`; every setting has a default, and `mike
-settings` prints the ones in effect and where each came from.
+settings` prints the ones in effect and where each came from. The window's
+Mike Settings has those a person is most likely to change, on four tabs
+(Listening, Speaking, Permissions, Budget), and writes each to its own line
+of the file.
 
 | Group | Settings |
 | --- | --- |

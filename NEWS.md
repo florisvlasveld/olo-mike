@@ -1,6 +1,6 @@
 # What changed
 
-## See what a job is doing
+## See what a job is doing, and more settings in the window
 
 - While Mike works on a job, one line says what it is doing: the menu command
   it chooses, what it searches for, or in a few words what it is thinking
@@ -9,6 +9,9 @@
 - A job that waits for your answer says so there and in the window.
 - “Stop” also ends a job that is asking you whether it may do something. It
   only took that as a “no” and went on.
+- Mike Settings has tabs, and more to set: the languages you speak, names Mike
+  should know, the apps it stays out of, what it asks you before, and a budget
+  for a month and for a job. The rest is still in the settings file.
 
 ## Easier to interrupt
 
