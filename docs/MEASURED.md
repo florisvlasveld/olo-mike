@@ -209,6 +209,29 @@ This is synthetic speech: flite's pauses and endings aren't a person's.
 silence, so it can be tried with a real voice; that will say more than
 this.
 
+## Hearing a name
+
+On 29 December 2026, for the app's later name and for answering only to it:
+is a name at the start of a sentence written down right? 18 names, each in
+six synthetic recordings: flite's slt, rms and awb, Hark's English Piper
+voice, and its Dutch one twice (“Alto, open the report.”, “Alto, wat staat
+er op mijn scherm?”). `hark bench` wrote them down with Cohere Transcribe 2
+Nano. A name counts when the first word is that name, whatever its
+capitals.
+
+| Right | Names (what was heard instead) |
+| --- | --- |
+| 6 of 6 | Alto, Presto, Cicero, Maestro, Roger, Echo |
+| 5 of 6 | Hark (Park), Pronto (Fronto), Dixit (Dicks) |
+| 4 of 6 | Sesame (Ze, Cesame), Otto (Auto, Alto) |
+| 2 of 6 | Parlo, Juno, Aloud |
+| 1 of 6 | Figaro, Verbo |
+| 0 of 6 | Voce, Bosun |
+
+Six recordings of synthetic voices only rule out the worst. How often a
+name is heard when nobody said it wasn't tried (“also” or Dutch “al” for
+Alto).
+
 ## A yes by voice
 
 On 29 December 2026, on an Agent Screen of its own with StyledEdit's

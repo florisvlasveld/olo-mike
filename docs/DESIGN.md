@@ -231,6 +231,50 @@ was done, what was found, for ten minutes after the last command or until
 “no, by someone else” and “put that in the other mail” work. It isn't
 written anywhere but the journal.
 
+### When Hark listens
+
+Designed on 30 December 2026, not built yet. Today Enter begins every
+command, and `mode` only says how one ends. A new setting, `listen.to`,
+says what begins one:
+
+| `listen.to` | The microphone | What Hark takes as a command |
+| --- | --- | --- |
+| `key` (the default) | Open from the key until the command has ended | What is said in between |
+| `name` | Open all the time | What starts with Hark's name |
+| `anything` | Open all the time | Everything that is said |
+
+- **No wake-word model.** Silero VAD hears that someone speaks, the
+  end-of-turn model hears when they have finished, and the speech model
+  writes it down on this computer, as it does now. In `name`, Hark then
+  checks whether the words start with its name, with or without “hey”, and
+  takes the name off before the fast path sees them.
+- **Words without the name are dropped at once.** They aren't shown, kept,
+  written in the journal or sent anywhere, and `keep_audio` doesn't keep
+  their sound. Nothing is sent ahead to Claude before the name was heard.
+- **What needs no name:** a yes or a no to Hark's question, the answer to a
+  job's question, a follow-up within 8 s of Hark's reply, and “stop” while
+  a job runs.
+- **The name is a setting,** `listen.name`, “Hark” for now, so another one
+  can be tried without a build. Hark was heard as “Park” once in six
+  synthetic recordings ([MEASURED.md](MEASURED.md)).
+- **`anything` is for someone alone in a room,** not for a call or with a
+  video on. What the fast path doesn't know goes to Claude with the text of
+  the screen, so whatever is said nearby can leave the computer and cost
+  money. The budgets hold as always.
+- **Switching is quick:** by voice (“only listen to your name”, “listen to
+  everything”, “wait for the key”) and, once there is one, from Hark's icon
+  in Deskbar. A switch lasts until Hark quits; it starts again with what
+  the settings say.
+- **The microphone mark stays on while the microphone is open,** smaller
+  while Hark waits than while it takes a command.
+- **Hark's own voice is no command.** Olo's voice service removes it from
+  the microphone; without that service, Hark doesn't listen while it
+  speaks.
+- **The key stays the default,** because Olo's rule is that idle costs
+  nothing. An open microphone costs Silero's 4 ms of model time for each
+  second of sound, and the end-of-turn and speech models whenever someone
+  talks.
+
 ### Telling the person
 
 - **The overlay**, an Olo window on a layer of its own (the kit's
@@ -260,8 +304,8 @@ written anywhere but the journal.
 - **The microphone mark shows whenever the microphone is open,** and
   nowhere else does Hark listen. When commands end by themselves
   (`--auto`), it also opens by itself for a yes or a no, after the
-  question, for at most 8 s. There is no wake word: it would keep the
-  microphone open, and Olo's rule is that idle costs nothing.
+  question, for at most 8 s. It stays open only when the person chooses
+  that ([When Hark listens](#when-hark-listens)).
 
 ### Longer tasks, stopping and steering
 
@@ -281,9 +325,9 @@ written anywhere but the journal.
   are a new command or meant for a job. Meant for a job, they are added to
   its conversation (“The person adds: no, the other file”) before its next
   call, so they take effect within one step.
-- **Listening during a job:** with Enter, the next Enter starts new words;
-  with `--auto`, the microphone stays open and the end-of-turn model ends
-  each utterance.
+- **Listening during a job:** the next Enter starts new words, and with
+  `--auto` the end-of-turn model ends them. When Hark answers to its name
+  or to anything, no Enter is needed.
 
 ### Where Hark acts
 
@@ -310,7 +354,9 @@ pointer movement of theirs pauses Hark.
   time, input, output, cache read and cache write tokens, cost); each MCP
   call (server, tool, time, size of the result, success); the number of web
   searches; errors.
-- **Not written down:** keys and tokens, ever; sound, unless `--keep`;
+- **Not written down:** keys and tokens, ever; sound, unless `--keep` or
+  `keep_audio`; words that weren't meant for Hark (when it answers to its
+  name);
   screen text, MCP results and web pages, unless `log_contents` is on;
   anything a server marks sensitive. Lines older than `keep_days` (30) are
   dropped when Hark starts.
@@ -332,7 +378,7 @@ settings` prints the ones in effect and where each came from.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads` |
+| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`; designed, not built: `to` (key, name, anything), `name` |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
@@ -467,5 +513,10 @@ The overlay writes back, on the same connection:
   tell once Hark is used.
 - Whether the operator tells a command from work for the worker reliably,
   and from words meant to steer a running job.
+- How well Hark's name is heard in a real voice, and how often Hark answers
+  when nobody spoke to it.
+- What an open microphone costs the battery over a day with people talking.
+- Whether a yes should count when Hark listens to anything: it can come
+  from a call or a video.
 - Which voice on this computer starts fast enough and sounds good enough
   in Dutch.
