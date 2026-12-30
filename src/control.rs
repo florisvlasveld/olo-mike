@@ -1,5 +1,5 @@
 //! Words that steer Hark itself rather than the screen: stop, wait, go on,
-//! yes, no, put it in, another one, start over, and what it listens to. They count only as the
+//! yes, no, put it in, another one, undo that, start over, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch.
 
@@ -17,6 +17,8 @@ pub enum Control {
     Accept,
     Another,
     StartOver,
+    /// Take back what Hark did last. (“Undo” alone is the app's own.)
+    Undo,
     /// What Hark listens to from now on.
     Listen(ListenTo),
 }
@@ -49,6 +51,27 @@ const WORDS: &[(Control, &[&str])] = &[
         ],
     ),
     (Control::Another, &["another one", "another", "a different one", "something else", "next", "next one", "try again", "een andere", "nog een", "iets anders", "volgende", "probeer opnieuw"]),
+    (
+        Control::Undo,
+        &[
+            "undo that",
+            "undo it",
+            "undo what you did",
+            "undo what you just did",
+            "undo the last thing",
+            "undo the last thing you did",
+            "take that back",
+            "take it back",
+            "reverse that",
+            "maak dat ongedaan",
+            "maak het ongedaan",
+            "doe dat ongedaan",
+            "draai dat terug",
+            "draai het terug",
+            "zet het terug",
+            "zet dat terug",
+        ],
+    ),
     (Control::StartOver, &["start over", "new conversation", "forget that", "begin opnieuw", "opnieuw beginnen", "nieuw gesprek"]),
     (
         Control::Listen(ListenTo::Name),
@@ -121,6 +144,9 @@ mod tests {
         assert_eq!(control("Stop, please."), Some(Control::Stop));
         assert_eq!(control("Doe maar."), Some(Control::Yes));
         assert_eq!(control("Zet het erin, alsjeblieft."), Some(Control::Accept));
+        assert_eq!(control("Undo that, please."), Some(Control::Undo));
+        assert_eq!(control("Maak dat ongedaan."), Some(Control::Undo));
+        assert_eq!(control("Undo."), None);
         assert_eq!(control("Another one."), Some(Control::Another));
         assert_eq!(control("Only listen to your name."), Some(Control::Listen(ListenTo::Name)));
         assert_eq!(control("Listen to the last recording."), None);

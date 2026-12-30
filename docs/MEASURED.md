@@ -271,17 +271,44 @@ What was heard instead was mostly “Park”, “Ark”, “Arc” and “Hawk�
 other words said alone (“Hard.”, “Park.”, “Hawk.”, “Heart.”, “Haar.” and so
 on, in the same voices), none was taken for the name at those three.
 
-These are synthetic voices. A Dutch person's “Hark” may do better than the
-Dutch voice's, or not; only recordings of a person will tell.
+These are synthetic voices; Floris's own did better.
+
+## The name, in a real voice
+
+On 30 December 2026 Floris read 18 lines to `hark listen --to name
+--fast-only --dry-run`, once each, half in English and half in Dutch. 13
+were commands (nine “Hark, …”, two “Hey Hark, …”, and two “Hark.”, the tone,
+then the command), and 5 were other sentences (“Did you park the car behind
+the house?”, “Mark komt morgen ook.”).
+
+| | English | Dutch |
+| --- | --- | --- |
+| Commands taken | 6 of 6 | 7 of 7 |
+| Other sentences left alone | 2 of 2 | 3 of 3 |
+
+Of the words after the name, 9 of the 13 were written down right. The
+others: “Open meal” (Mail), “Make this bolt” (bold), “slaat bestand op” (sla
+het bestand op) and “maakt het vet” (maak dit vet). Writing a command down
+took 54 to 118 ms.
+
+`hark bench` on the same 13 recordings: `HARK_LANGUAGE` changed none of
+these. Cohere Transcribe 2 (2.4 GB, against 0.5 for Nano) wrote both Dutch
+ones right and not the two English ones, so 11 of 13, in 131 to 271 ms a
+command where Nano takes 61 to 104. On the names below it did about as well
+as Nano: 37 of 64 right, against 34.
+
+One person, one room, one time, read from a list. It says nothing yet about
+a day of use.
 
 ## With the microphone open
 
 `tools/open-mic`, on 30 December 2026: `hark listen --to name` and `--to
 anything` in a PipeWire of the test's own, whose microphone hears the
 recordings it plays and whose speakers nobody hears. A stand-in on this
-computer answers for Claude. Five scenarios: its name in several ways,
+computer answers for Claude. Seven scenarios: its name in several ways,
 switching by voice, replies and “stop”, Olo's voice service there and not
-taking Hark's voice out, and `anything` with a yes to “Revert”. All their
+taking Hark's voice out, `anything` with a yes to “Revert”, and two with a
+name Hark doesn't know. All 63
 checks passed, among them that what was said to nobody was nowhere in
 Hark's output, journal, recordings or requests, and that 10 s of Hark's own
 voice in its microphone was no command.
@@ -299,6 +326,79 @@ side):
 | Listening for its name, nobody speaking | 0.8% | 187 |
 | Listening for its name, others talking without a break | 13% | 197 |
 | Listening to anything, the same talk | 39% | 219 |
+
+## Talk that isn't meant for Hark
+
+On 30 December 2026, with Claude Haiku 5.5 without thinking: does it leave
+alone what wasn't said to it, in `anything`? `tests/eval/overheard.json` has
+24 sentences said to someone else (“Shall we eat at seven?”) and 12
+commands, in English and Dutch, each with the screen of StyledEdit, Tracker,
+DeskCalc or Terminal. `hark eval` made the calls and carried nothing out.
+
+| | Talk left alone | Talk answered aloud | Talk acted on | Commands right |
+| --- | --- | --- | --- | --- |
+| Told that Hark hears everything (3 runs) | 69 of 72 | 3 | 0 | 35 of 36 |
+| Not told (1 run) | 0 of 24 | 20 | 4 | 12 of 12 |
+
+The three answered were one sentence (“Just throw it in the bin, it's past
+its date anyway.”). A call took 1.0 to 1.1 s in the middle.
+
+Ten sentences that could be either, two runs: 10 of 20 were left alone, 5
+were answered and 5 acted on. “Oh, open that one, that's the picture from
+Rome.” started Photos both times, “Scroll back up a bit” scrolled both
+times, and “Close it, I've seen enough.” chose Close once. So talk about
+what is on a screen can still move Hark, which is why `anything` is for
+someone alone. All of this cost $0.038.
+
+## Names in a command
+
+On 30 December 2026: how does the speech model write a name it may not know?
+16 names, each in two English and two Dutch sentences (“Send this file to
+Anna Kowalska.”), said by Hark's Piper voices and written down with `hark
+bench`.
+
+34 of the 64 were right. Always right were Jan de Vries, Siobhan Murphy,
+Priya Raman and Dostoevsky. The other 30 were near it or far from it: Kalska
+for Kowalska, Legin for Le Guin, Sandbaker for Sanne Bakker, Fitch for
+Thijs, “me met Jonas” for Mehmet Yilmaz.
+
+Hark's check (`names.rs`), given those 64 sentences:
+
+| | |
+| --- | --- |
+| Wrong names it asks about | 29 of 30 (Eindhoven became “I'm doing”) |
+| Of those, the right name offered when it is in `listen.vocabulary` | 20 |
+| Right names asked about although they are in `listen.vocabulary` | 0 of 34 |
+
+A name that is nowhere on the screen or in the vocabulary is asked about
+when it was heard right, too, once until Hark quits.
+
+## Undo that
+
+On 30 December 2026, `hark chat --fast-only` on an Agent Screen of its own,
+five tries each. The time is that of taking it back, with reading the window
+after every step.
+
+| What Hark had done | Back as it was | Middle time (range) |
+| --- | --- | --- |
+| StyledEdit: typed “hello there my friend” | 5 of 5 | 386 ms (384 to 389) |
+| StyledEdit: made a selection bold | 5 of 5 | 17 ms (17 to 22) |
+| Tracker: a new folder | 5 of 5 | 16 ms (15 to 18) |
+| Chrome: the same text, in a page's text area | 5 of 5 | 95 ms (93 to 96) |
+| GNOME Text Editor: the same text | 5 of 5 | 823 ms (792 to 1244) |
+| KWrite: the same text | 5 of 5 | 454 ms (325 to 685) |
+
+A file moved to the Trash in Tracker came back too (one try).
+
+StyledEdit takes typing back word by word, and each space on its own. Typed against a word that was there already
+(“ready.” and “See”), StyledEdit makes one step of the two; Hark went back,
+saw more go than it had typed, put it all back with Redo and said so.
+
+`tools/try-jobs` tries the same for a job, with a stand-in for Claude: its
+typing was taken back while it ran and after it had ended, and the job was
+told. It also has a job stop at 4 calls, or go on to its end after “use a
+hundred calls”, and stop when the day's budget is spent. All 18 checks
+passed, in 8 s.
 
 ## A yes by voice
 

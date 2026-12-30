@@ -245,7 +245,7 @@ named!(ListenTo { "key" => Key, "name" => Name, "anything" => Anything });
 named!(ListenMode { "enter" => Enter, "auto" => Auto });
 named!(Effort { "low" => Low, "medium" => Medium, "high" => High, "xhigh" => XHigh, "max" => Max });
 named!(ActOn { "agent-screen" => AgentScreen, "take-and-give" => TakeAndGive });
-named!(Guarded { "send" => Send, "delete" => Delete, "pay" => Pay, "sign-out" => SignOut, "mcp-write" => McpWrite, "shell" => Shell });
+named!(Guarded { "send" => Send, "delete" => Delete, "pay" => Pay, "sign-out" => SignOut, "mcp-write" => McpWrite, "shell" => Shell, "name" => Name });
 named!(Overlay { "full" => Full, "minimal" => Minimal, "off" => Off });
 named!(Speech { "always" => Always, "answers" => Answers, "off" => Off });
 

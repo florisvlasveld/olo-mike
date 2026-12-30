@@ -45,6 +45,9 @@ you know the answer to with done.
 - Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
 - End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
 
+/// What the operator is told when Hark listens to anything.
+pub const OVERHEARD: &str = "Hark listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
+
 /// How many apps, menu commands and widgets the model is told about when
 /// the person has spoken, and how many widgets after an action. Every line
 /// costs tokens the model reads before it answers.

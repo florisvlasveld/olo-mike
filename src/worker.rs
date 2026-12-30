@@ -22,6 +22,7 @@ use crate::brain::{self, Acting, Tokens};
 use crate::claude::{self, Usage};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::screen::{Action, Desk, Screen, Wait};
+use crate::undo::{self, Watched};
 
 /// What the operator hands over.
 #[derive(Debug, Clone)]
@@ -44,7 +45,7 @@ pub struct Spec {
 }
 
 /// When a job stops by itself.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     pub calls: u32,
     pub seconds: u64,
@@ -80,6 +81,18 @@ pub struct ExtResult {
     pub sensitive: bool,
     pub ms: u64,
     pub bytes: usize,
+}
+
+/// What a job works with beside its task.
+#[derive(Clone)]
+pub struct Around {
+    pub toolbox: Option<Arc<dyn Toolbox>>,
+    /// What Hark does on the screen, for “undo that”.
+    pub did: undo::Log,
+    /// Given a job and what it has spent so far, what the person is told
+    /// when the day's or the month's budget is spent; None while there is
+    /// some left.
+    pub over_budget: Arc<dyn Fn(u64, f64) -> Option<String> + Send + Sync>,
 }
 
 /// The person's MCP servers, as the worker uses them.
@@ -121,7 +134,7 @@ Steps that send, delete, pay or sign out wait for the person's yes; they are ask
 pub const MAX_JOBS: usize = 3;
 
 /// Starts a job in the background; its id.
-pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, toolbox: Option<Arc<dyn Toolbox>>) -> Result<u64, String> {
+pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> Result<u64, String> {
     let running = jobs.list();
     if running.len() >= MAX_JOBS {
         let titles: Vec<String> = running.iter().map(|(id, title, ..)| format!("{id} ({title})")).collect();
@@ -130,8 +143,8 @@ pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, toolbox: Option<Arc
     let session = claude::session()?;
     let client = claude::worker_client()?;
     let (tx, rx) = unbounded_channel();
-    let id = jobs.add(&spec.title, tx);
-    let job = Job::new(id, spec, jobs.clone(), events.clone(), toolbox, rx);
+    let id = jobs.add(&spec.title, spec.limits, tx);
+    let job = Job::new(id, spec, jobs.clone(), events.clone(), around, rx);
     let jobs = jobs.clone();
     session.runtime().spawn(async move {
         let _ = events.send(Event::Started { job: id, title: job.spec.title.clone() });
@@ -148,6 +161,7 @@ struct Job {
     jobs: Jobs,
     events: Sender<Event>,
     toolbox: Option<Arc<dyn Toolbox>>,
+    around: Around,
     input: UnboundedReceiver<Input>,
     /// Words the person said for the job, not yet given to the model.
     words: Vec<String>,
@@ -169,13 +183,14 @@ enum Next {
 }
 
 impl Job {
-    fn new(id: u64, spec: Spec, jobs: Jobs, events: Sender<Event>, toolbox: Option<Arc<dyn Toolbox>>, input: UnboundedReceiver<Input>) -> Job {
+    fn new(id: u64, spec: Spec, jobs: Jobs, events: Sender<Event>, around: Around, input: UnboundedReceiver<Input>) -> Job {
         Job {
             id,
             spec,
             jobs,
             events,
-            toolbox,
+            toolbox: around.toolbox.clone(),
+            around,
             input,
             words: Vec::new(),
             started: Instant::now(),
@@ -219,6 +234,10 @@ impl Job {
         let ext = self.toolbox.as_ref().map(|t| t.tools()).unwrap_or_default();
         let mut params = self.request(&ext)?;
         loop {
+            // What was said while a tool ran, before the limits it may raise.
+            if !self.caught_up().await {
+                return Ok((How::Stopped, "Stopped, as you asked.".into()));
+            }
             if let Some(over) = self.over_limit() {
                 return Ok((How::Limit, over));
             }
@@ -278,7 +297,7 @@ impl Job {
         } else if self.dollars >= l.dollars {
             Some(format!("I stopped at ${:.2}, the limit for a job.", l.dollars))
         } else {
-            None
+            (self.around.over_budget)(self.id, self.dollars).map(|why| format!("I stopped. {why}"))
         }
     }
 
@@ -372,6 +391,7 @@ impl Job {
                 i = self.input.recv() => match i {
                     None | Some(Input::Stop) => return Ok(None),
                     Some(Input::Words(w)) => self.words.push(w),
+                    Some(Input::Limits(l)) => self.limit(l),
                     Some(Input::Pause) => {
                         if !self.paused().await {
                             return Ok(None);
@@ -399,6 +419,30 @@ impl Job {
         Ok(Some(reply))
     }
 
+    /// Takes in what waits from the person; false when they stop the job.
+    async fn caught_up(&mut self) -> bool {
+        while let Ok(i) = self.input.try_recv() {
+            match i {
+                Input::Stop => return false,
+                Input::Words(w) => self.words.push(w),
+                Input::Limits(l) => self.limit(l),
+                Input::Pause => {
+                    if !self.paused().await {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    /// What the person now lets the job take, which it is told too.
+    fn limit(&mut self, limits: Limits) {
+        self.spec.limits = limits;
+        self.words.push(format!("You may take {} in all.", crate::limits::told(&limits)));
+    }
+
     /// Waits while paused; false when the person stops the job instead.
     async fn paused(&mut self) -> bool {
         self.jobs.set_paused(self.id, true);
@@ -408,6 +452,7 @@ impl Job {
                 Some(Input::Resume) => break true,
                 None | Some(Input::Stop) => break false,
                 Some(Input::Words(w)) => self.words.push(w),
+                Some(Input::Limits(l)) => self.limit(l),
                 Some(_) => {}
             }
         };
@@ -429,6 +474,7 @@ impl Job {
                         break None;
                     }
                 }
+                Ok(Some(Input::Limits(l))) => self.limit(l),
                 Ok(Some(i)) => {
                     let fits = match (&waiting, &i) {
                         (Waiting::Answer, Input::Words(_)) => true,
@@ -503,15 +549,17 @@ impl Job {
     /// Puts accepted text where the person was: their window in front, then
     /// typed where its cursor is (the app's Undo takes it back).
     async fn put_in(&mut self, window: u64, text: String) -> Result<(), String> {
-        let screen = self.spec.screen.clone();
+        let (screen, did, of) = (self.spec.screen.clone(), self.around.did.clone(), format!("job {}", self.id));
         let done = tokio::task::spawn_blocking(move || {
-            let desk = Screen::new(&screen);
+            let screen = Screen::new(&screen);
+            let desk = Watched::new(&screen, &did, of, None);
             desk.act(&Action::Focus { window }, Wait::Quick)?;
             // What the field holds already decides what goes between it and
             // the suggestion.
             let before = desk.context().ok().and_then(|c| c.focused.and_then(|t| t.nodes.into_iter().rev().find(|n| n.focused).and_then(|n| n.value)));
             let text = format!("{}{text}", joint(before.as_deref().unwrap_or(""), &text));
             desk.act(&Action::Type { text }, Wait::Settled)?;
+            let _ = desk.context();
             Ok::<_, String>(())
         })
         .await
@@ -528,8 +576,10 @@ impl Job {
         let mut approved = false;
         loop {
             let (screen, name2, args2) = (self.spec.screen.clone(), name.to_owned(), args.clone());
+            let (did, of) = (self.around.did.clone(), format!("job {}", self.id));
             let ran = tokio::task::spawn_blocking(move || {
-                let desk = Screen::new(&screen);
+                let screen = Screen::new(&screen);
+                let desk = Watched::new(&screen, &did, of, None);
                 let mut acting = Acting::new(&desk)?;
                 let mut asked = None;
                 let mut confirm = |a: &Action, why: &str| {

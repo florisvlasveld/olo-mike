@@ -69,6 +69,14 @@ for at most 8 seconds; otherwise press Enter, say it, press Enter, or type
 twice. In `hark chat` the next line is the answer, and `hark hear FILE
 --answer yes.wav` takes it from a sound file.
 
+“Undo that” takes back what Hark did last, all of it, with the app's own
+Undo, and says what can't be taken back, such as a mail that was sent.
+“Undo” alone is the app's own command.
+
+When a job is about someone whose name is neither on the screen nor in
+`vocabulary`, Hark first asks whether it heard the name right (“Did you say
+“Tom Varinga”?”).
+
 `--dry-run` decides without acting, `--fast-only` never asks a model,
 `--screen NAME` picks another screen. Each command prints what was heard,
 which path decided, what was done and how long each part took, and is
@@ -125,6 +133,8 @@ in”; “another one” asks for a different one and “no” leaves it out. �
 ends a job, “wait” and “go on” pause it, and when it asks you something,
 your next words are the answer. A job ends at 60 model calls, 10 minutes or
 $0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
+Say so when one may take more: “… and take up to twenty minutes”, or while
+it runs, “give it another ten minutes” or “you can spend a dollar”.
 
 `hark chat` is a conversation typed rather than spoken: each line is taken
 as heard, with jobs running beside it. `hark job WORDS…` gives the words
@@ -135,7 +145,9 @@ ones above cost between $0.03 and $0.12 ([docs/MEASURED.md](docs/MEASURED.md)).
 `hark eval` compares models on the commands in `tests/eval/commands.json`.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
 stops it there (2 unless you say). `tests/eval/routing.json` checks which
-requests the model hands to the worker, answers or does itself.
+requests the model hands to the worker, answers or does itself, and
+`tests/eval/overheard.json` whether it leaves alone what was said to
+someone else.
 
 ## The overlay
 
@@ -192,11 +204,12 @@ worker_effort = "medium"
 mode = "auto"    # commands end by themselves, as with --auto
 to = "key"       # or "name" or "anything", as with --to
 name = "Hark"    # what it answers to, one to three words
+vocabulary = ["Ursula Le Guin"]  # names you say often
 microphone = "default"  # or a PipeWire source's name (wpctl status -n)
 
 [act]
 never_in = ["Passwords"]  # apps Hark never reads or acts in
-ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell"]
+ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell", "name"]
 
 [privacy]
 keep_audio = true  # recordings, in ~/.local/state/hark/sound for keep_days
@@ -232,8 +245,9 @@ commands, jobs and suggestions alike. `ask_before` is what Hark asks about:
 leave one out and it goes ahead without asking. With `mcp-write` left out,
 the tools a server's own `ask` list names still ask. A microphone that is
 named but isn't there gives no sound; Hark never takes another instead.
-`vocabulary` works only with a speech model that takes words to listen for
-(Parakeet Ultra, not Cohere Transcribe).
+Names in `vocabulary` need no question, and are offered when Hark heard
+something near them. A speech model that takes words to listen for (Parakeet
+Ultra, not Cohere Transcribe) gets them too.
 
 `hark settings` prints every setting in effect and where it came from, and
 never a key or a token. `hark cost [today|week|month|all] [--by
@@ -257,4 +271,9 @@ cargo test --release
 tools/make-speech        # the spoken commands in tests/speech, again
 tools/make-pauses        # the ones with pauses, in tests/speech/pauses
 target/release/hark bench tests/speech/*.wav
+tools/open-mic           # an open microphone, end to end, in a sound system of its own
+tools/try-jobs           # jobs, their limits and “undo that”, on an Agent Screen
 ```
+
+The last two put a stand-in in Claude's place, so they cost nothing. Each
+says at its top which Agent Screens it needs.

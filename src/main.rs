@@ -56,7 +56,8 @@ use hark::open::{self, By, Expect, Meant, Open, Start, Step, Then};
 use hark::overlay::{Microphone, Overlay as Bar, Update};
 use hark::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out};
 use hark::settings::{ListenMode, ListenTo, Named, Speech};
-use hark::{fast, guard, mic, sound};
+use hark::undo::Watched;
+use hark::{fast, guard, mic, names, sound};
 use hark_voice::{Lang, Tone};
 
 struct Options {
@@ -606,7 +607,7 @@ fn listen(o: &Options) -> Result<(), String> {
     let mic = mic::Mic::open(Some(settings.listen.microphone.as_str()).filter(|m| *m != "default"))?;
     let ear = ear.join().map_err(|_| "loading the speech model panicked".to_owned())??;
     if !ear.takes_words && !settings.listen.vocabulary.is_empty() {
-        eprintln!("hark: this speech model takes no words to listen for, so listen.vocabulary does nothing with it");
+        eprintln!("hark: this speech model takes no words to listen for, so listen.vocabulary only helps to check the names it writes down");
     }
     *live.out.to.lock().unwrap() = Some(to);
     let mut l = Listener { o, screen, brain, model_path, live, mic, ear, keys: Keys::start(), keep, way, by_itself, models: None, n: 0 };
@@ -1069,7 +1070,11 @@ fn command(
 ) {
     let dry = Dry(screen);
     let plain: &dyn Desk = if o.dry_run { &dry } else { screen };
-    let shown = Shown { desk: plain, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
+    // What a dry run does isn't done, so there is nothing to take back.
+    let of = live.next_command();
+    live.did.saw(&ctx);
+    let watched = Watched::new(plain, &if o.dry_run { Default::default() } else { live.did.clone() }, &of, Some(ctx.clone()));
+    let shown = Shown { desk: &watched, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
     let desk: &dyn Desk = &shown;
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
     let mut entry = Entry { said: heard.text.clone(), language: heard.language.clone(), recording, by: by.map(|b| b.name().to_owned()), ..Default::default() };
@@ -1084,22 +1089,46 @@ fn command(
     // The guard's question: shown, asked the way `yes` does, and kept with
     // its answer for the journal.
     let mut asked = Vec::new();
-    let mut confirm = |action: &Action, reason: &str| {
-        // “chooses File ▸ Move to Trash…” ends its sentence already.
-        let what = reason.trim_end_matches('…');
-        let question = format!("This {what}. Go ahead?");
-        live.out.show(Update::Ask { id: 0, question: format!("This {what}. {}", live.out.yes_or_no()) });
-        let answer = yes(&question);
+    let mut ask = |question: &str, shown: &str, about: String| {
+        live.out.show(Update::Ask { id: 0, question: format!("{shown} {}", live.out.yes_or_no()) });
+        let answer = yes(question);
         live.out.show(Update::AskGone);
         match &answer {
             Answer { yes: true, .. } => println!("  yes"),
             Answer { note: None, .. } => println!("  no"),
             Answer { note: Some(why), .. } => println!("  held back: {why}"),
         }
-        asked.push(journal::Asked { question: format!("{}: it {reason}", action.describe()), yes: answer.yes, note: answer.note });
+        asked.push(journal::Asked { question: about, yes: answer.yes, note: answer.note });
         answer.yes
     };
-    if let Some(what) = live.steer(&heard.text) {
+    // Names that may have been misheard. What was typed is as it was meant.
+    let unsure = if heard.ms > 0 && hark::settings::get().act.ask_before.contains(&hark::settings::Guarded::Name) { live.unsure(&heard.text, &ctx) } else { Vec::new() };
+    let mut confirm = |action: &Action, reason: &str| {
+        // “chooses File ▸ Move to Trash…” ends its sentence already.
+        let what = reason.trim_end_matches('…');
+        let what = if unsure.is_empty() { format!("This {what}.") } else { format!("This {what}, and I don't know the name {}.", names::listed(&unsure.iter().map(|u| u.heard.clone()).collect::<Vec<_>>())) };
+        let yes = ask(&format!("{what} Go ahead?"), &what, format!("{}: it {reason}", action.describe()));
+        if yes {
+            live.knows(unsure.iter().map(|u| u.heard.clone()));
+        }
+        yes
+    };
+    if control::control(&heard.text) == Some(Control::Undo) {
+        ms.decide = decide.elapsed().as_millis() as u64;
+        entry.path = "undo".into();
+        let act = Instant::now();
+        let job = live.did.last_job();
+        came = if o.dry_run { "A dry run undoes nothing.".into() } else { hark::undo::undo(&live.did, plain) };
+        // A job that goes on would build on what is no longer there.
+        if let Some(job) = job.filter(|_| came.starts_with("Undone")) {
+            live.jobs.send(job, Input::Words(format!("I had what you did on the screen undone. {came} Don't do it again unless I ask.")));
+        }
+        ms.act = act.elapsed().as_millis() as u64;
+        println!("hark   {came}");
+        live.out.tone(if came.starts_with("Undone") { Tone::Done } else { Tone::Failed });
+        live.out.say(&came, false);
+        entry.actions.push(came.clone());
+    } else if let Some(what) = live.steer(&heard.text) {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "steer".into();
         println!("hark   {what}");
@@ -1149,6 +1178,9 @@ fn command(
                 }
             }
             live.out.tone(if entry.error.is_none() && entry.path == "fast" { Tone::Done } else { Tone::Failed });
+            if !o.dry_run && !done.is_empty() {
+                live.look_after(&o.screen);
+            }
             came = if done.is_empty() { "Nothing was done.".into() } else { format!("Done: {}.", done.join(", then ")) };
         } else if let Some((job, Waiting::Verdict(_))) = live.jobs.waiting() {
             // Words about a suggestion that waits (“a shorter one”) go to its job.
@@ -1173,7 +1205,7 @@ fn command(
             let mut brain = Brain::from_env();
             brain.notes = live.notes();
             if by == Some(By::Anything) {
-                brain.notes = format!("{}\n\n{OVERHEARD}", brain.notes);
+                brain.notes = format!("{}\n\n{}", brain.notes, hark::brain::OVERHEARD);
             }
             println!("model  {} at {} effort", brain.model, brain.effort);
             // The screen sent ahead must be in the cache before the call reads it.
@@ -1196,15 +1228,31 @@ fn command(
                     entry.calls = out.calls.clone();
                     let mut said = out.said.clone().unwrap_or_default();
                     if let Some(h) = &out.hand_off {
-                        if o.dry_run {
-                            println!("job    (dry run) would hand over: {} ({:?})", h.title, h.kind);
+                        // A job about the wrong person costs money and may
+                        // look right: a name that is new is said back first.
+                        let right = unsure.is_empty() || {
+                            let as_heard = names::listed(&unsure.iter().map(|u| u.heard.clone()).collect::<Vec<_>>());
+                            let meant = names::listed(&unsure.iter().map(|u| u.meant.clone().unwrap_or(u.heard.clone())).collect::<Vec<_>>());
+                            let question = if meant == as_heard { format!("Did you say {as_heard}?") } else { format!("Did you mean {meant}?") };
+                            ask(&question, &format!("I heard “{}”. {question}", heard.text.trim()), format!("the name {as_heard}{}", if meant == as_heard { String::new() } else { format!(", or {meant}") }))
+                        };
+                        if !right {
+                            entry.path = "refused".into();
+                            said = "Then I start nothing. Say it again, please.".into();
+                            println!("hark   {said}");
+                            live.out.say(&said, true);
+                        } else if o.dry_run {
+                            println!("job    (dry run) would hand over: {} ({:?})", names::mended(&h.title, &unsure), h.kind);
                         } else {
-                            match live.start_job(o, &heard.text, h, &ctx) {
-                                Ok(id) => {
+                            live.knows(unsure.iter().map(|u| u.meant.clone().unwrap_or(u.heard.clone())));
+                            let h = &HandOff { task: names::mended(&h.task, &unsure), title: names::mended(&h.title, &unsure), kind: h.kind };
+                            match live.start_job(o, &names::mended(&heard.text, &unsure), h, &ctx) {
+                                Ok((id, limits)) => {
                                     println!("job    {id}: {}", h.title);
-                                    live.out.say(&h.title, false);
+                                    let limits = limits.map(|l| format!(" It may take {}.", hark::limits::told(&l))).unwrap_or_default();
+                                    live.out.say(&format!("{}{}{limits}", h.title, if limits.is_empty() { "" } else { "." }), false);
                                     entry.job = Some(id);
-                                    said = format!("Handed to job {id}: {}.", h.title);
+                                    said = format!("Handed to job {id}: {}.{limits}", h.title);
                                 }
                                 Err(e) => {
                                     println!("failed {e}");
@@ -1256,9 +1304,6 @@ fn command(
     journal::add(entry);
 }
 
-/// What the operator is told when Hark listens to anything.
-const OVERHEARD: &str = "Hark listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
-
 /// `hark job WORDS… [--do] [--accept]`: hands the words to the worker, as
 /// the operator would, and follows it. A question is answered on the
 /// terminal; `--accept` puts each suggestion in, where the screen's focused
@@ -1269,7 +1314,10 @@ fn job(o: &Options) -> Result<(), String> {
     let (live, rx) = Live::new(true);
     let kind = if o.do_job { hark::jobs::Kind::Do } else { hark::jobs::Kind::Find };
     let h = HandOff { task: said.clone(), title: said.chars().take(40).collect(), kind };
-    live.start_job(o, &said, &h, &ctx)?;
+    let (_, limits) = live.start_job(o, &said, &h, &ctx)?;
+    if let Some(l) = limits {
+        println!("It may take {}.", hark::limits::told(&l));
+    }
     follow(&live, &rx, o.accept);
     Ok(())
 }
@@ -1591,9 +1639,15 @@ struct Live {
     conversation: Arc<Mutex<Conversation>>,
     servers: Arc<Mutex<Option<Arc<Servers>>>>,
     /// What the journal says was spent today and this month.
-    ledger: Mutex<hark::cost::Ledger>,
+    ledger: Arc<Mutex<hark::cost::Ledger>>,
     /// What each running job has spent so far (not in the journal yet).
     spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>,
+    /// What Hark did on the screen, for “undo that”.
+    did: hark::undo::Log,
+    /// Names the person said yes to since Hark started.
+    names: Mutex<Vec<String>>,
+    /// How many commands there have been.
+    commands: std::sync::atomic::AtomicU64,
     out: Out,
 }
 
@@ -1607,7 +1661,10 @@ impl Live {
             events,
             conversation: Default::default(),
             servers: Default::default(),
-            ledger: Mutex::new(hark::cost::Ledger::open(hark::settings::get())),
+            ledger: Arc::new(Mutex::new(hark::cost::Ledger::open(hark::settings::get()))),
+            did: Default::default(),
+            names: Default::default(),
+            commands: Default::default(),
             spend: Default::default(),
             out: Out::default(),
         };
@@ -1642,9 +1699,7 @@ impl Live {
     /// What the budgets say about asking a model now, counting what the
     /// running jobs have spent.
     fn budget(&self) -> hark::cost::Check {
-        let running: f64 = self.spend.lock().unwrap().values().sum();
-        let spent = self.ledger.lock().unwrap().spent(journal::now()).and(running);
-        hark::cost::check(&hark::settings::get().budget, &spent)
+        checked(&self.ledger, &self.spend)
     }
 
     /// Today's spending on the overlay, from 80% of the day's budget.
@@ -1720,8 +1775,9 @@ impl Live {
         notes.join("\n\n")
     }
 
-    /// Starts the worker on what the operator handed over.
-    fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<u64, String> {
+    /// Starts the worker on what the operator handed over: the job, and its
+    /// limits when the person set them (“take up to twenty minutes”).
+    fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<(u64, Option<hark::worker::Limits>), String> {
         let s = hark::settings::get();
         let place = ctx.focused_window().map(|w| Place {
             window: w.id,
@@ -1729,6 +1785,13 @@ impl Live {
             title: w.title.clone(),
             field: ctx.focused.as_ref().and_then(|t| t.nodes.iter().rev().find(|n| n.focused)).map(|n| format!("{} “{}”", n.role, n.name.clone().unwrap_or_default())),
         });
+        let limits = hark::worker::Limits {
+            calls: s.limits.job_calls,
+            seconds: u64::from(s.limits.job_minutes) * 60,
+            dollars: s.budget.job,
+            searches: if s.web.search { i64::from(s.web.searches_per_job) } else { 0 },
+        };
+        let set = hark::limits::within(said).map(|l| l.apply(limits));
         let spec = hark::worker::Spec {
             said: said.to_owned(),
             task: h.task.clone(),
@@ -1739,14 +1802,50 @@ impl Live {
             conversation: self.conversation.lock().unwrap().text(),
             model: std::env::var("HARK_WORKER").unwrap_or_else(|_| s.models.worker.clone()),
             effort: std::env::var("HARK_WORKER_EFFORT").unwrap_or_else(|_| s.models.worker_effort.name().to_owned()),
-            limits: hark::worker::Limits {
-                calls: s.limits.job_calls,
-                seconds: u64::from(s.limits.job_minutes) * 60,
-                dollars: s.budget.job,
-                searches: if s.web.search { i64::from(s.web.searches_per_job) } else { 0 },
-            },
+            limits: set.unwrap_or(limits),
         };
-        hark::worker::start(spec, &self.jobs, self.events.clone(), self.toolbox())
+        let (ledger, spend) = (self.ledger.clone(), self.spend.clone());
+        let around = hark::worker::Around {
+            toolbox: self.toolbox(),
+            did: self.did.clone(),
+            over_budget: Arc::new(move |job, dollars| {
+                // Its last call may not have been counted yet.
+                spend.lock().unwrap().insert(job, dollars);
+                Some(checked(&ledger, &spend)).filter(|c| matches!(c, hark::cost::Check::Refuse(_))).map(|c| c.to_string())
+            }),
+        };
+        Ok((hark::worker::start(spec, &self.jobs, self.events.clone(), around)?, set))
+    }
+
+    /// A name for each command's actions, for “undo that”.
+    fn next_command(&self) -> String {
+        format!("command {}", self.commands.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
+    }
+
+    /// Reads the screen once what a command did shows, in the background,
+    /// for “undo that”. The next command reads it too, if it comes sooner.
+    fn look_after(&self, screen: &str) {
+        let (did, screen) = (self.did.clone(), Screen::new(screen));
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            if let Ok(ctx) = screen.context() {
+                did.saw(&ctx);
+            }
+        });
+    }
+
+    /// Names in `said` that Hark may have misheard.
+    fn unsure(&self, said: &str, ctx: &Context) -> Vec<names::Unsure> {
+        let s = hark::settings::get();
+        let sure = self.names.lock().unwrap();
+        let more = s.listen.vocabulary.iter().chain(sure.iter()).chain(s.mcp.keys()).chain([&s.listen.name]).map(String::as_str);
+        names::unsure(said, &names::Known::new(ctx, more))
+    }
+
+    /// The person said yes to these names: Hark doesn't ask again until it
+    /// quits.
+    fn knows(&self, names: impl Iterator<Item = String>) {
+        self.names.lock().unwrap().extend(names);
     }
 
     /// When the whole of what was said steers Hark or a job (“stop”, “doe
@@ -1812,6 +1911,16 @@ impl Live {
                 _ => {}
             }
         }
+        // “Take twenty minutes”: for the job that is running, unless its
+        // question is what that answers.
+        if !matches!(waiting, Some((_, Waiting::Answer)))
+            && let (Some(job), Some(said)) = (self.jobs.newest(), hark::limits::whole(said))
+        {
+            return Some(match self.jobs.limit(job, &said) {
+                Some(l) => format!("Job {job} may take {}{} in all.", hark::limits::told(&l), if said.calls.is_some() { format!(", with {} model calls,", l.calls) } else { String::new() }),
+                None => format!("Job {job} has ended."),
+            });
+        }
         if let Some((job, Waiting::Answer)) = waiting {
             self.answered(job);
             return to_job(&self.jobs, job, said, "Told");
@@ -1824,6 +1933,13 @@ impl Live {
         self.out.show(Update::AskGone);
         self.out.show(Update::Job(hark::overlay::Job { id: job, state: Some(hark::overlay::JobState::Running), ..Default::default() }));
     }
+}
+
+/// What the budgets say, counting what the running jobs have spent.
+fn checked(ledger: &Mutex<hark::cost::Ledger>, spend: &Mutex<std::collections::HashMap<u64, f64>>) -> hark::cost::Check {
+    let running: f64 = spend.lock().unwrap().values().sum();
+    let spent = ledger.lock().unwrap().spent(journal::now()).and(running);
+    hark::cost::check(&hark::settings::get().budget, &spent)
 }
 
 fn to_job(jobs: &Jobs, job: u64, said: &str, what: &str) -> Option<String> {

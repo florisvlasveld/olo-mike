@@ -146,6 +146,8 @@ pub enum Input {
     Pause,
     Resume,
     Stop,
+    /// What it may take from now on.
+    Limits(crate::worker::Limits),
 }
 
 /// A job Hark knows of: its title, how to reach it, and what it waits for.
@@ -154,6 +156,7 @@ pub struct Handle {
     pub input: UnboundedSender<Input>,
     pub waiting: Waiting,
     pub paused: bool,
+    pub limits: crate::worker::Limits,
 }
 
 /// What a job waits for from the person, so their words go to it.
@@ -177,11 +180,11 @@ struct Registry {
 }
 
 impl Jobs {
-    pub fn add(&self, title: &str, input: UnboundedSender<Input>) -> u64 {
+    pub fn add(&self, title: &str, limits: crate::worker::Limits, input: UnboundedSender<Input>) -> u64 {
         let mut r = self.0.lock().unwrap();
         r.next += 1;
         let id = r.next;
-        r.running.insert(id, Handle { title: title.to_owned(), input, waiting: Waiting::Nothing, paused: false });
+        r.running.insert(id, Handle { title: title.to_owned(), input, waiting: Waiting::Nothing, paused: false, limits });
         id
     }
 
@@ -205,6 +208,15 @@ impl Jobs {
         if let Some(h) = self.0.lock().unwrap().running.get_mut(&job) {
             h.paused = paused;
         }
+    }
+
+    /// Changes what `job` may take as the person `said`: its limits now, or
+    /// None when it has ended.
+    pub fn limit(&self, job: u64, said: &crate::limits::Said) -> Option<crate::worker::Limits> {
+        let mut r = self.0.lock().unwrap();
+        let h = r.running.get_mut(&job)?;
+        h.limits = said.apply(h.limits);
+        h.input.send(Input::Limits(h.limits)).ok().map(|()| h.limits)
     }
 
     /// Sends `input` to `job`; false when it has ended.

@@ -16,7 +16,7 @@ nothing on it.
 --screen is an Agent Screen with StyledEdit in front, --alert one with
 StyledEdit's “Revert to the last saved version?” open (for `anything`).
 
-The scenarios run side by side and each says what it checked. What was said
+The scenarios run three at a time and each says what it checked. What was said
 to nobody in particular must be nowhere: not in what Hark prints, its
 journal, its recordings or a request to the model.
 """
@@ -104,6 +104,11 @@ CLIPS = {
     "hark-quote": ("piper", "Hark, find a quote about patience."),
     "hark-yes": ("piper", "Hark, yes."),
     "click-revert": ("piper", "Click revert."),
+    # Written down as “Tom Varinga”: flite says a sentence the same each
+    # time, Piper a little differently.
+    "hark-tom": ("rms", "Hark, find what Tom Wieringa wrote about patience."),
+    "no": ("piper", "No."),
+    "hark-twenty": ("piper", "Hark, take twenty minutes for this."),
 }
 LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
 
@@ -146,7 +151,9 @@ class Claude(http.server.BaseHTTPRequestHandler):
         text = json.dumps(body["messages"], ensure_ascii=False)
         self.server.asked.append(json.dumps(body, ensure_ascii=False))
         # Only the words now said, not the conversation before them.
-        said = text.rsplit("The person said: “", 1)[-1].lower()
+        said = text.rsplit("The person said: “", 1)[-1]
+        wrote = re.search(r"what (.+?) wrote", said)
+        said = said.lower()
         if "sonnet" in body["model"]:
             # The worker: a job that goes on until it is stopped.
             time.sleep(45)
@@ -155,6 +162,8 @@ class Claude(http.server.BaseHTTPRequestHandler):
             name, args = "done", {"message": LONG_ANSWER}
         elif "twice" in said:
             name, args = "done", {"message": "A hundred and ninety-two."}
+        elif wrote:
+            name, args = "hand_off", {"task": f"Find what {wrote[1]} wrote about patience.", "title": f"{wrote[1]} on patience", "kind": "find"}
         elif "quote" in said:
             name, args = "hand_off", {"task": "Find a quote about patience.", "title": "A quote about patience", "kind": "find"}
         else:
@@ -174,7 +183,7 @@ SCENES = []
 class Scene:
     """One Hark with its own sound, model and journal."""
 
-    def __init__(self, name, clips, args, *hark, mic="mic", screen=None, dry=True):
+    def __init__(self, name, clips, args, *hark, mic="mic", screen=None, dry=True, listen=""):
         self.name, self.clips, self.verbose = name, clips, args.verbose
         self.dir = Path(tempfile.mkdtemp(prefix=f"hark-{name}-", dir="/var/tmp"))
         self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
@@ -191,12 +200,12 @@ class Scene:
             "DBUS_SESSION_BUS_ADDRESS": f"unix:path={d}/no-bus", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={d}/no-bus",
         }
         try:
-            self.open(args, hark, mic, screen or args.screen, dry)
+            self.open(args, hark, mic, screen or args.screen, dry, listen)
         except BaseException:
             self.end()
             raise
 
-    def open(self, args, hark, mic, screen, dry):
+    def open(self, args, hark, mic, screen, dry, listen):
         d = str(self.dir)
         self.start(["pipewire", "-c", d + "/pipewire.conf"], self.sound)
         self.until(lambda: (self.dir / REMOTE).exists(), "PipeWire's socket")
@@ -208,7 +217,7 @@ class Scene:
         (self.dir / "config/hark").mkdir(parents=True)
         overlay = "full" if args.overlay else "off"
         (self.dir / "config/hark/settings.toml").write_text(
-            f'[listen]\nmicrophone = "{mic}"\n[feedback]\noverlay = "{overlay}"\nspeech = "answers"\n[privacy]\nkeep_audio = true\n'
+            f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\n[privacy]\nkeep_audio = true\n'
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HARK_", "ANTHROPIC_"))}
         env |= {
@@ -392,8 +401,11 @@ def replies(clips, args):
         s.wait("^time")
         time.sleep(12)
         s.ignores("“Scroll down.” long after the reply", "scroll")
+        with s.came:
+            before = len(s.lines)
         s.takes("work handed over", "hark-quote", "^job ")
-        s.wait(r" s  job 1: ")
+        # (The job's first line and the command's last come in either order.)
+        s.until(lambda: all(any(re.search(p, l) for _, l in s.lines[before:]) for p in ("^time", r" s  job 1: ")), "the job to start")
         s.ignores("others talking while the job runs", "salary")
         s.takes("“Stop.” stops the job", "stop", "Stopping job")
         s.wait("^time")
@@ -451,6 +463,60 @@ def anything(clips, args):
     return s
 
 
+def names(clips, args):
+    """A name it doesn't know is said back before a job starts."""
+    s = Scene("names", clips, args, "--to", "name", dry=False)
+    try:
+        s.wait("The microphone is open")
+        time.sleep(1)  # (The microphone may still be being linked.)
+        s.takes("an unknown name is asked about", "hark-tom", "Did you say “Tom V")
+        time.sleep(3)
+        s.takes("“No.” starts nothing", "no", "Then I start nothing")
+        s.wait("^time")
+        s.check("and asks the worker nothing", not [a for a in s.model.asked if "sonnet" in a])
+        time.sleep(3.5)
+        s.takes("the same again asks again", "hark-tom", "Did you say “Tom V")
+        time.sleep(3)
+        s.takes("“Yes.” starts it", "yes", "^job ")
+        s.wait("^time")
+        s.takes("“Hark, take twenty minutes for this.”", "hark-twenty", "Job 1 may take 20 minutes")
+        s.wait("^time")
+        # Heard the same, it is known now; heard a little differently, the
+        # one said yes to is offered.
+        s.play("hark-tom")
+        got = s.wait("^job |Did you ")
+        s.check("the name said yes to is known, or offered", got and "Did you say" not in got[1])
+        if got and "Did you mean" in got[1]:
+            time.sleep(3)
+            s.takes("“Yes.” starts that", "yes", "^job ")
+        s.wait("^time")
+        s.quit()
+        asked = [(j["path"], [q["yes"] for q in j.get("asked", [])]) for j in s.journal() if j["kind"] == "command"]
+        s.check(f"the journal has the questions: {asked}", asked[:3] == [("refused", [False]), ("model", [True]), ("steer", [])] and asked[3:] in ([("model", [])], [("model", [True])]))
+    finally:
+        s.end()
+    return s
+
+
+def vocabulary(clips, args):
+    """A name in `listen.vocabulary` is offered in place of what was heard."""
+    s = Scene("vocabulary", clips, args, "--to", "name", dry=False, listen='vocabulary = ["Tom Wieringa"]\n')
+    try:
+        s.wait("The microphone is open")
+        time.sleep(1)  # (The microphone may still be being linked.)
+        s.takes("the name as it is spelt is offered", "hark-tom", "Did you mean “Tom Wieringa”")
+        time.sleep(3)
+        s.takes("“Yes.” starts it under that name", "yes", "^job .*Tom Wieringa")
+        s.wait("^time")
+        s.until(lambda: [a for a in s.model.asked if "sonnet" in a], "the worker's request")
+        work = [a for a in s.model.asked if "sonnet" in a][0]
+        s.check("and the worker gets only that name", "Tom Wieringa wrote" in work and "Varinga" not in work)
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
 def cost(clips, args):
     """What listening costs: processor time over 20 s, four Harks side by side."""
     cases = {
@@ -496,7 +562,10 @@ def cost(clips, args):
     return all_of_them[0]
 
 
-SCENARIOS = {"name": by_name, "switch": switching, "replies": replies, "service": service, "anything": anything}
+# The longest first. Each has a speech model of its own that takes most of the
+# cores for a moment: with seven at once Hark misses words, so three.
+SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary}
+AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}
 
@@ -523,7 +592,7 @@ def main():
     clips = Path(tempfile.mkdtemp(prefix="hark-clips-", dir="/var/tmp"))
     try:
         make_clips(clips)
-        with ThreadPoolExecutor() as pool:
+        with ThreadPoolExecutor(AT_ONCE) as pool:
             runs = {n: pool.submit((SCENARIOS | MEASURES)[n], clips, args) for n in args.scenarios or SCENARIOS}
         for name, run in runs.items():
             print(f"\n{name}: {(SCENARIOS | MEASURES)[name].__doc__}")

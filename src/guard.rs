@@ -120,6 +120,16 @@ fn asks(action: &Action, ctx: &Context, ask_before: &[Guarded]) -> Option<String
     risk(action, ctx).filter(|r| r.kinds.iter().any(|k| ask_before.contains(k))).map(|r| r.what)
 }
 
+/// What `action` does of what the guard knows, asked about or not.
+pub fn kinds(action: &Action, ctx: &Context) -> Vec<Guarded> {
+    risk(action, ctx).map(|r| r.kinds).unwrap_or_default()
+}
+
+/// Whether what is typed now goes to a terminal.
+pub fn in_terminal(ctx: &Context) -> bool {
+    ctx.focused_window().is_some_and(|w| TERMINALS.contains(&w.app_id.to_lowercase().as_str()))
+}
+
 fn risk(action: &Action, ctx: &Context) -> Option<Risk> {
     let risk = |kinds: Vec<Guarded>, what: String| (!kinds.is_empty()).then_some(Risk { what, kinds });
     match action {
@@ -160,8 +170,7 @@ fn risk(action: &Action, ctx: &Context) -> Option<Risk> {
         // as part of the text or pressed after it. What a later Return
         // runs can't be read, so the command is judged as it is typed.
         Action::Type { text } => {
-            let w = ctx.focused_window()?;
-            if !TERMINALS.contains(&w.app_id.to_lowercase().as_str()) {
+            if !in_terminal(ctx) {
                 return None;
             }
             let what = shell_danger(text)?;

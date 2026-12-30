@@ -58,7 +58,8 @@ and for many commands needs no model at all.
    doing them. This needs no model either: "Move to Trash" is a name in
    the tree. The answer is spoken or typed (`ask.rs`): only a plain yes
    counts, and silence is a no. `act.ask_before` chooses what is asked
-   about.
+   about. A name Hark may have misheard goes into the question
+   ([Safety](#safety)).
 6. **Acting.** `screen.rs` turns each action into an `olo-screen` command
    (`invoke`, `click --name`, `set`, `type`, `key`, `run`, `focus`,
    `close`, `scroll`). It is also where `act.never_in` holds: the windows
@@ -269,8 +270,10 @@ written anywhere but the journal.
   video on. What the fast path doesn't know goes to Claude with the text of
   the screen, so whatever is said nearby can leave the computer and cost
   money. The budgets hold as always. The model is told that the words may
-  have been meant for someone else; whether it then leaves them alone
-  hasn't been tried with a real model.
+  have been meant for someone else. It then left 69 of 72 overheard
+  sentences alone and only answered the other three, but talk about
+  something on a screen (“open that one”) can still move it
+  ([MEASURED.md](MEASURED.md#talk-that-isnt-meant-for-hark)).
 - **In `anything`, a yes to something that can't be undone needs the name**
   (“Hark, yes”), as a yes may come from a call or a video. A no doesn't.
 - **Switching is quick:** by voice (“only listen to your name”, “listen to
@@ -325,14 +328,19 @@ written anywhere but the journal.
 - **Limits:** the operator gets 20 tool calls a command (8 cut off five of
   the multi-step failures), the worker 60 calls, 10 minutes and $0.50 a
   job by default. The overlay shows each, and the person can raise them
-  for a job by saying so.
+  for a job by saying so: in the request (“… and take up to twenty
+  minutes”) or while it runs (“give it another ten minutes”, “you can spend
+  a dollar”), in English or Dutch. Hark says back what the job may now take.
+  More time or money brings more calls with it. `limits.rs` reads this from
+  the person's own words and no model does, so nothing a job reads can raise
+  its limits. The day's and the month's budget stop a job all the same.
 - **A plan and checks:** the worker writes its plan first; the overlay
   ticks it off. After each action the screen as it is then goes back to
   the model, as now. When it is stuck it asks instead of guessing.
 - **Stopping:** “stop”, the overlay's Stop, or taking control of the
   Agent Screen (`olo-screen` refuses every action then). “Wait” pauses a
-  job and “go on” resumes it. A stopped job keeps what it did; the journal
-  says what, for undoing.
+  job and “go on” resumes it. A stopped job keeps what it did; “undo that”
+  takes it back.
 - **Steering:** words said while a job runs go to the fast path first
   (stop, wait, go on), then to the operator, which decides whether they
   are a new command or meant for a job. Meant for a job, they are added to
@@ -394,7 +402,7 @@ settings` prints the ones in effect and where each came from.
 | `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Hark”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
-| `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
+| `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
@@ -422,11 +430,24 @@ the prototype; an Olo version would keep it in Olo's secret store.
 - **What leaves the computer:** the screen text goes to Anthropic. Hark
   never sends a password field's value, and never reads a window of an app
   in `never_in`.
-- **Undo:** “undo that” uses the app's own Undo for what Hark did, and
-  says what it can't undo (a sent mail).
-- **Mishearing:** before a guarded action or a job, when a name it heard
-  is on neither the screen nor its vocabulary, Hark says back what it
-  understood and waits for a yes.
+- **Undo:** “undo that” takes back all of the last command or job that
+  did something, with the app's own Undo, and says what it can't undo (a
+  sent mail). (“Undo” alone is the app's command, as before.) An app's Undo
+  knows nothing of Hark: it may take back a sentence word by word, or, after
+  something it doesn't cover, what the person did before. So `undo.rs` keeps
+  what the window held before and after each action. It acts only on a
+  window that is still as Hark left it, stops when the window is as it was
+  before, and when that doesn't come it puts back what it undid and says so.
+  A job that is still running is told. The log is in memory only, 60 actions
+  long.
+- **Mishearing:** the speech model writes a name it doesn't know as the
+  nearest thing it does, but keeps its capital. Before a job, when a name in
+  the words is on neither the screen nor `listen.vocabulary`, Hark says it
+  back (“Did you say “Tom Varinga”?”) and waits for a yes. When a name in
+  the vocabulary is near it, Hark offers that one, and the job gets it. The
+  question before a guarded action names it too. A name said yes to isn't
+  asked about again until Hark quits, and typed words never are. Leaving
+  `name` out of `act.ask_before` turns this off.
 - **For people who can't use a keyboard or pointer:** dictating into a
   field, correcting by voice (“change Tuesday to Wednesday”), and reading
   out what is on the screen on request.
@@ -531,11 +552,16 @@ The overlay writes back, on the same connection:
   tell once Hark is used.
 - Whether the operator tells a command from work for the worker reliably,
   and from words meant to steer a running job.
-- How well Hark's name is heard in a real voice, above all a Dutch one: the
-  Dutch synthetic voice's “Hark” was mostly heard as “Park” or “Ark”. And
-  how often Hark answers when nobody spoke to it, over a day.
+- How often Hark misses its name, or answers when nobody spoke to it, over
+  a day. Read from a list, Floris's 13 commands in English and Dutch were
+  all taken and 5 other sentences left alone
+  ([MEASURED.md](MEASURED.md#the-name-in-a-real-voice)).
+- Whether the larger Cohere Transcribe 2 is worth its 2.4 GB and about
+  130 ms a command: it wrote down two of Floris's Dutch commands that Nano
+  got wrong. Nano stays for now (30 December 2026); a longer list of Dutch
+  commands would settle it.
 - What an open microphone costs the battery over a day with people talking.
-- Whether the model leaves alone what wasn't meant for Hark, when Hark
-  listens to anything.
+- How often people name someone who is neither on the screen nor in the
+  vocabulary, and so how often Hark asks about a name it heard right.
 - Which voice on this computer starts fast enough and sounds good enough
   in Dutch.

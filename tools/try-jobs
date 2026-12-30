@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+"""Tries jobs, their limits and “undo that” end to end, by typing to `hark chat`.
+
+    tools/try-jobs [SCENARIO ...] [--screen NAME] [--hark PROGRAM] [-v]
+
+A stand-in on this computer answers for Claude, so nothing is sent anywhere
+and nothing costs money; each Hark has settings and a journal of its own.
+--screen is an Agent Screen with StyledEdit in front. `undo` types in that
+document and takes it back again; the others do nothing on the screen.
+"""
+
+import argparse
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Claude(http.server.BaseHTTPRequestHandler):
+    """The operator hands over what has “quote” or “line” in it; the worker
+    does what its scenario says, step by step."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, body):
+        data = json.dumps(body).encode()
+        try:
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except OSError:
+            pass
+
+    def do_GET(self):
+        self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        s = self.server
+        if body.get("max_tokens") == 0:
+            name, args, used = "done", {"message": ""}, 0
+        elif "sonnet" in body["model"]:
+            s.worker.append(json.dumps(body["messages"], ensure_ascii=False))
+            time.sleep(s.slow)
+            step = len(s.worker) - 1
+            name, args = s.steps[step] if step < len(s.steps) else ("done", {"said": "All steps done."})
+            used = s.tokens
+        else:
+            said = json.dumps(body["messages"], ensure_ascii=False).rsplit("The person said: “", 1)[-1].lower()
+            kind = "do" if "line" in said else "find"
+            hand = {"task": "Find a quote.", "title": "A quote", "kind": kind}
+            name, args, used = ("hand_off", hand, 0) if "quote" in said or "line" in said else ("done", {"message": "Hm."}, 0)
+        self.reply(
+            {
+                "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+                "content": [{"type": "tool_use", "id": f"toolu_{time.monotonic_ns()}", "name": name, "input": args}],
+                "stop_reason": "tool_use", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
+            }
+        )
+
+
+def progress(n):
+    return [("progress", {"now": f"step {i + 1}", "steps_done": i}) for i in range(n)]
+
+
+class Chat:
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1):
+        self.name, self.args, self.checks, self.at = name, args, [], 0
+        self.dir = Path(tempfile.mkdtemp(prefix=f"hark-{name}-", dir="/var/tmp"))
+        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
+        self.model.daemon_threads = True
+        self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
+        threading.Thread(target=self.model.serve_forever, daemon=True).start()
+        (self.dir / "config/hark").mkdir(parents=True)
+        (self.dir / "config/hark/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("HARK_", "ANTHROPIC_"))}
+        env |= {
+            "HARK_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_API_KEY": "stand-in",
+            "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+        }
+        self.lines, self.came = [], threading.Condition()
+        self.hark = subprocess.Popen([str(args.hark), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.hark.stdout:
+            with self.came:
+                self.lines.append(line.rstrip("\n"))
+                self.came.notify_all()
+            if self.args.verbose:
+                print(f"[{self.name}] {line}", end="", flush=True)
+
+    def say(self, words):
+        self.hark.stdin.write(words + "\n")
+        self.hark.stdin.flush()
+
+    def wait(self, pattern, within=8):
+        end = time.monotonic() + within
+        with self.came:
+            while True:
+                for i in range(self.at, len(self.lines)):
+                    if re.search(pattern, self.lines[i]):
+                        self.at = i + 1
+                        return self.lines[i]
+                if not self.came.wait(max(0.0, end - time.monotonic())) and time.monotonic() >= end:
+                    return None
+
+    def check(self, what, ok):
+        self.checks.append((what, bool(ok)))
+
+    def shows(self, what, pattern, within=8):
+        self.check(what, self.wait(pattern, within))
+
+    def end(self):
+        try:
+            self.hark.stdin.close()
+            self.hark.wait(12)
+        except (OSError, subprocess.TimeoutExpired):
+            self.hark.kill()
+        self.model.shutdown()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def limits(args):
+    """A job stops at its limit, unless the person gives it more."""
+    few = "[limits]\njob_calls = 4\n"
+    s = Chat("limits", args, progress(8), few)
+    more = Chat("more", args, progress(8), few)
+    first = Chat("first", args, progress(6), few)
+    try:
+        s.say("Find a quote about patience.")
+        more.say("Find a quote about patience.")
+        first.say("Find a quote about patience, and take up to twenty minutes.")
+        more.wait("step 1")
+        more.say("Use a hundred calls.")
+        s.shows("without more it stops at 4 calls", "I stopped after 4 model calls")
+        s.check("(4 were made)", len(s.model.worker) == 4)
+        s.checks += [("“Use a hundred calls” is taken in", bool(more.wait("Job 1 may take .*100 model calls")))]
+        s.checks += [("and the job goes on past 4 to its end", bool(more.wait("All steps done")) and len(more.model.worker) == 9)]
+        s.checks += [("the worker is told", any("You may take" in w for w in more.model.worker))]
+        s.checks += [("“take up to twenty minutes” in the request counts", bool(first.wait("It may take 20 minutes|Handed|job    1")) and bool(first.wait("All steps done")) and len(first.model.worker) == 7)]
+    finally:
+        for c in (s, more, first):
+            c.end()
+    return s
+
+
+def budget(args):
+    """The day's budget stops a job that has some of its own left."""
+    # Sonnet's price is $10 a million output tokens: $0.01 a call.
+    s = Chat("budget", args, progress(8), "[budget]\nday = 0.03\n", tokens=1000)
+    try:
+        s.say("Find a quote about patience.")
+        s.shows("it stops at the day's budget", r"I stopped\. Today's budget of \$0\.03 is spent")
+        s.check(f"after 3 calls ({len(s.model.worker)})", len(s.model.worker) == 3)
+        s.say("Take twenty minutes for this.")
+        s.shows("and saying more afterwards starts nothing", "asks no model|has ended")
+    finally:
+        s.end()
+    return s
+
+
+def undo(args):
+    """What a job did on the screen, taken back while it runs and after."""
+    typed = ("type_text", {"text": "By a job of Hark's. "})
+
+    def text():
+        out = subprocess.run(["olo-screen", "tree", args.screen, "--json"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+        return next(n.get("value") for t in json.loads(out) if t["focused"] for n in t["nodes"] if n["role"] in ("TextInput", "MultilineTextInput"))
+
+    before = text()
+    s = Chat("undo", args, [typed, *progress(6)], slow=0.4)
+    try:
+        s.say("Put a line together for the top of this letter, and check it twice.")
+        s.wait("step 1")
+        s.check("the job typed", "By a job of Hark's." in text())
+        s.say("Undo that.")
+        s.shows("“Undo that” while it runs", "^hark   Undone: typing “By a job of Hark's.”")
+        s.check("the document is as it was", text() == before)
+        s.shows("the job goes on", "All steps done")
+        s.check("and is told", any("had what you did on the screen undone" in w for w in s.model.worker))
+        s.say("Undo that.")
+        s.shows("once is enough", "haven't done anything to undo")
+        s.model.worker.clear()
+        s.say("Put a line together for the top of this letter, and check it twice.")
+        s.shows("another job", "All steps done")
+        s.say("Undo that.")
+        s.shows("“Undo that” after it has ended", "^hark   Undone: typing")
+        s.check("the document is as it was", text() == before)
+    finally:
+        s.end()
+    return s
+
+
+SCENARIOS = {"limits": limits, "budget": budget, "undo": undo}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("scenarios", nargs="*", choices=[[], *SCENARIOS])
+    p.add_argument("--screen", default="hark-open")
+    p.add_argument("--hark", default=ROOT / "target/release/hark")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args()
+    started, failed = time.monotonic(), 0
+    with ThreadPoolExecutor() as pool:
+        runs = {n: pool.submit(SCENARIOS[n], args) for n in args.scenarios or SCENARIOS}
+    for name, run in runs.items():
+        print(f"\n{name}: {SCENARIOS[name].__doc__}")
+        if run.exception():
+            failed += 1
+            print(f"  BROKE  {run.exception()!r}")
+            continue
+        for what, ok in run.result().checks:
+            failed += not ok
+            print(f"  {'ok    ' if ok else 'FAILED'} {what}")
+    print(f"\n{failed} failed, in {time.monotonic() - started:.0f} s")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

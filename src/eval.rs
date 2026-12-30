@@ -15,6 +15,10 @@ use crate::screen::{App, Context};
 
 #[derive(Debug, Deserialize)]
 struct Cases {
+    /// The words may have been said to someone else, as when Hark listens to
+    /// anything.
+    #[serde(default)]
+    overheard: bool,
     cases: Vec<Case>,
 }
 
@@ -136,7 +140,7 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                     eprintln!("stopped: ${spent:.2} spent of a ${budget:.2} budget");
                     return Ok(results);
                 }
-                let brain = Brain { model: c.model.clone(), effort: "low".into(), ..Brain::from_env() };
+                let brain = Brain { model: c.model.clone(), effort: "low".into(), notes: if cases.overheard { crate::brain::OVERHEARD.into() } else { String::new() }, ..Brain::from_env() };
                 // Sent ahead and finished, as while the person still speaks.
                 let warmed = if c.warm { Some(session.prewarm(&brain, c.thinking_off, &ctx)) } else { None };
                 let (warm_ms, warm_cost) = match &warmed {
