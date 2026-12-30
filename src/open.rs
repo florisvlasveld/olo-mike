@@ -272,16 +272,37 @@ pub enum Meant {
     Command(String, By),
     /// Its name and nothing else: the next words are for it.
     Called,
+    /// Mike should stop talking, and do nothing else.
+    Hush,
     /// A yes that needs Mike's name to count.
     YesWithoutName,
     /// Not for Mike.
     Nothing,
 }
 
+impl Then {
+    /// Whether “stop” needs no name now: it is for the job that runs, or
+    /// for what Mike is saying.
+    pub fn takes_stop(&self) -> bool {
+        self.job_runs || self.over_mike
+    }
+
+    /// Whether `text` is such a “stop”.
+    pub fn is_stop(&self, text: &str) -> bool {
+        self.takes_stop() && matches!(control::control(text), Some(Control::Stop | Control::StopAll))
+    }
+}
+
 /// What `text`, the whole of an utterance, is to Mike.
 pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
+    // With no job to stop, “stop” over Mike's voice is about its voice.
+    let hush = |words: &str| !then.job_runs && then.is_stop(words);
     if let Some(rest) = called(text, name).or_else(|| then.named.then(|| without_name(text, name))) {
-        return if has_words(rest) { Meant::Command(rest.to_owned(), By::Name) } else { Meant::Called };
+        return match has_words(rest) {
+            true if hush(rest) => Meant::Hush,
+            true => Meant::Command(rest.to_owned(), By::Name),
+            false => Meant::Called,
+        };
     }
     if !has_words(text) {
         return Meant::Nothing;
@@ -289,7 +310,8 @@ pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
     let command = |by| Meant::Command(text.trim().to_owned(), by);
     match then.expected {
         Some(by @ (By::Name | By::Key)) => command(by),
-        _ if then.job_runs && matches!(control::control(text), Some(Control::Stop | Control::StopAll)) => command(By::Stop),
+        _ if hush(text) => Meant::Hush,
+        _ if then.is_stop(text) => command(By::Stop),
         _ if then.over_mike => Meant::Nothing,
         // A yes may come from a call or a video.
         _ if then.to == ListenTo::Anything && then.wants_yes && ask::answer(text) == Some(true) => Meant::YesWithoutName,
@@ -305,20 +327,20 @@ pub fn judge(text: &str, name: &str, then: &Then) -> Meant {
 pub enum Start {
     /// It begins with the name.
     Named,
-    /// It can't be told yet, or it may become “stop” for a job.
+    /// It can't be told yet, or it may become a “stop” that needs no name.
     Perhaps,
     /// It isn't for Mike.
     No,
 }
 
 /// What `text`, the start of an utterance that Mike didn't expect, says of
-/// the rest, when Mike listens to its name.
-pub fn begins(text: &str, name: &str, job_runs: bool) -> Start {
+/// the rest, when only the name counts, and “stop” if `takes_stop`.
+pub fn begins(text: &str, name: &str, takes_stop: bool) -> Start {
     if called(text, name).is_some() {
         return Start::Named;
     }
     let only_greeting = words(text).all(|(_, w)| GREETINGS.contains(&w.as_str()));
-    if only_greeting || (job_runs && control::may_stop(text)) { Start::Perhaps } else { Start::No }
+    if only_greeting || (takes_stop && control::may_stop(text)) { Start::Perhaps } else { Start::No }
 }
 
 /// Whether `text` is as long as the name said alone, and may be the name
@@ -442,8 +464,9 @@ mod tests {
         assert_eq!(judge("Miss Jones, save it.", "Miss Moneypenny", &then(ListenTo::Name)), Meant::Nothing);
     }
 
-    /// Without the name: “stop” only while a job runs, anything only when
-    /// Mike expects words, and over Mike's own voice only its name or “stop”.
+    /// Without the name: “stop” only while a job runs or Mike speaks,
+    /// anything only when Mike expects words, and over Mike's own voice only
+    /// its name or “stop”.
     #[test]
     fn what_needs_no_name() {
         let name = then(ListenTo::Name);
@@ -456,6 +479,25 @@ mod tests {
             assert_eq!(judge("Stop.", "Mike", &over), command("Stop.", By::Stop));
             assert_eq!(judge("Mike, another one.", "Mike", &over), command("another one.", By::Name));
         }
+    }
+
+    /// “Stop” over Mike's voice ends its talking and is no command, which
+    /// would be answered (“Nothing is running.”). A job is stopped by it.
+    #[test]
+    fn stop_over_its_voice_hushes_it() {
+        for to in [ListenTo::Name, ListenTo::Anything] {
+            let over = Then { over_mike: true, ..then(to) };
+            for said in ["Stop.", "Hou op.", "Mike, stop.", "Never mind."] {
+                assert_eq!(judge(said, "Mike", &over), Meant::Hush, "{said}");
+            }
+            for said in ["Stop the car.", "Yes.", "Scroll down."] {
+                assert_eq!(judge(said, "Mike", &over), Meant::Nothing, "{said}");
+            }
+            assert_eq!(judge("Mike, stop the recording.", "Mike", &over), command("stop the recording.", By::Name));
+            assert_eq!(judge("Mike, stop.", "Mike", &Then { job_runs: true, ..over }), command("stop.", By::Name));
+        }
+        // Mike silent and no job: nothing to stop.
+        assert_eq!(judge("Stop.", "Mike", &then(ListenTo::Name)), Meant::Nothing);
     }
 
     /// Listening to anything, a yes that could come from a video doesn't let
@@ -475,7 +517,8 @@ mod tests {
     }
 
     /// The first second of an utterance drops what isn't for Mike, but
-    /// waits when it may still be: only “hey” so far, or a “stop” for a job.
+    /// waits when it may still be: only “hey” so far, or a “stop” that
+    /// needs no name.
     #[test]
     fn the_start_tells_early() {
         assert_eq!(begins("Hey Mike, what is-", "Mike", false), Start::Named);

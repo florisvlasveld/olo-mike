@@ -110,6 +110,8 @@ CLIPS = {
     # time, Piper a little differently.
     "mike-tom": ("rms", "Mike, find what Tom Wieringa wrote about patience."),
     "no": ("piper", "No."),
+    # Long enough to tell its name from the end of the sentence.
+    "mike-long": ("piper", "Mike, scroll down a little bit further on this page, so that I can read the rest of the letter."),
     "mike-twenty": ("piper", "Mike, take twenty minutes for this."),
 }
 LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
@@ -272,6 +274,27 @@ class Scene:
                 with wave.open(str(f)) as w:
                     loud.append(max(map(abs, array.array("h", w.readframes(w.getnframes()))), default=0) / 32768)
             return loud
+
+        return end
+
+    def side_by_side(self, mic):
+        """Records the microphone `mic` and the speakers in one file, so that
+        the two can be compared in time. The function it gives ends that and
+        says, for each, when it was heard: the times in seconds of every
+        10 ms that wasn't silent."""
+        f = self.dir / "both.wav"
+        rec = self.start(["pw-record", "--target", "0", "-P", "node.name=both", "--format", "s16", "--rate", "48000", "--channels", "2", "--channel-map", "FL,FR", f], self.sound)
+        self.until(lambda: "both:input_FR" in self.link("-i"), "the recorder")
+        self.link(f"{mic}:capture_MONO", "both:input_FL")
+        self.link("speakers:monitor_MONO", "both:input_FR")
+
+        def end():
+            rec.send_signal(signal.SIGINT)
+            rec.wait(5)
+            with wave.open(str(f)) as w:
+                sound = array.array("h", w.readframes(w.getnframes()))
+            step = 480
+            return [[i / 48000 for i in range(0, len(sound) // 2, step) if max(map(abs, sound[2 * i + side : 2 * (i + step) : 2]), default=0) > 160] for side in (0, 1)]
 
         return end
 
@@ -521,6 +544,61 @@ def anything(clips, args):
     return s
 
 
+def hush(clips, args, to="name"):
+    """Mike interrupted while it speaks: “stop” with no job running, its name
+    at the start of a sentence, and talk that isn't for it."""
+    s = Scene(f"hush-{to}", clips, args, "--to", to, mic="olo_voice")
+
+    def over_its_voice(clip):
+        """Asks for the long answer, says `clip` over it, and gives when the
+        clip began and ended and each moment Mike was heard."""
+        s.settle()
+        s.play("mike-sum")
+        s.check("a question, answered aloud", s.wait("^said .*ninety-six"))
+        s.wait("^time")
+        time.sleep(1.5)
+        end = s.side_by_side("olo_voice")
+        time.sleep(0.3)
+        s.play(clip)
+        time.sleep(1.5)
+        said, spoke = end()
+        if not s.check(f"“{CLIPS[clip][1]}” was heard over Mike's voice", said and spoke and spoke[0] < said[0]):
+            return 0, 0, [0]
+        return said[0], said[-1], spoke
+
+    try:
+        s.wait("The microphone is open")
+        s.until(lambda: "speakers:monitor_MONO" in s.link("-o"), "the speakers")
+        time.sleep(1)  # (The microphone may still be being linked.)
+        _, ended, spoke = over_its_voice("bike")
+        s.check("other talk doesn't stop it", spoke[-1] > ended + 1)
+        # (Mike says the rest of that answer first, else.)
+        s.play("stop")
+        s.check("“Stop.” does", s.wait("stopped talking", 3))
+        for _ in range(3):
+            _, ended, spoke = over_its_voice("stop")
+            s.check(f"“Stop.” stops it, {(spoke[-1] - ended) * 1000:.0f} ms after the word", spoke[-1] < ended + 1)
+        for _ in range(2):
+            began, ended, spoke = over_its_voice("mike-long")
+            # (The tones that follow the sentence are Mike's too.)
+            last = max(t for t in [began, *spoke] if t < ended)
+            s.check(f"its name stops it, {(last - began) * 1000:.0f} ms into a sentence of {(ended - began) * 1000:.0f}", last < ended - 1)
+            s.wait("^time")
+        with s.came:
+            said = [l for _, l in s.lines]
+        s.check("“Stop.” is answered with nothing", not [l for l in said if "Nothing is running" in l])
+        s.quit()
+        s.check("and is no command in the journal", not [j for j in s.journal() if j["said"].lower().startswith("stop")])
+    finally:
+        s.end()
+    return s
+
+
+def hush_anything(clips, args):
+    """The same, listening to anything."""
+    return hush(clips, args, "anything")
+
+
 def names(clips, args):
     """A name it doesn't know is said back before a job starts."""
     s = Scene("names", clips, args, "--to", "name", dry=False)
@@ -626,6 +704,21 @@ def window(clips, args):
         s.check("the key held and nothing said", s.wait(r'"notice":"I heard nobody speak. The microphone is'))
         wish({"say": "scroll down"})
         s.check("words typed", s.wait(r'"did":.*"said":"scroll down"'))
+        # While Mike waits for the key, Escape and words typed end its talk.
+        for what, wishes in [("Escape", "cancel"), ("a command typed", {"say": "scroll down"})]:
+            s.settle()
+            wish({"say": "what is twelve times eight"})
+            s.wait(r'"did":.*ninety-six')
+            time.sleep(1)
+            end = s.heard_at("speakers")
+            before = end()[0]
+            wish(wishes)
+            time.sleep(1)  # (The tone for what was done has gone by then.)
+            end = s.heard_at("speakers")
+            time.sleep(0.5)
+            left = end()[0]
+            s.check(f"{what} stops an answer ({before:.2f}, then {left:.3f})", before > 0.05 and left < 0.001)
+        s.settle()
         wish({"say": "find a quote about patience"})
         job = s.wait(r'"job":.*"id":(\d+)')
         s.check("a job shows", job)
@@ -744,7 +837,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset}
+SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}

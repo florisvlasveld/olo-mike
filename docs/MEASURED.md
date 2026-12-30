@@ -442,6 +442,29 @@ side):
 | Listening for its name, others talking without a break | 13% | 197 |
 | Listening to anything, the same talk | 39% | 219 |
 
+## Interrupting Mike
+
+`tools/open-mic hush hush-anything`, on 30 December 2026: Mike reads out an
+answer of about 10 s, in a PipeWire of the test's own, and a synthetic voice
+speaks over it. The microphone and the speakers are recorded in one file, and
+the time is that of the last sound of Mike's voice. The microphone stands in
+for Olo's voice service and hears nothing of Mike. No real room or echo was
+part of it.
+
+| Said over Mike's voice | Listening to its name | Listening to anything |
+| --- | --- | --- |
+| “Stop.”, no job running: silent after the word | 250, 260 and 550 ms | 220, 250 and 280 ms |
+| “Mike, scroll down a little…” (4.7 s): silent after it began | 1.60 and 1.66 s | 1.60 and 1.62 s |
+
+“Bike to the shop for me, please.” didn't stop it. The Mike before this
+change, listening to its name, spoke on after “Stop.” each time. Other
+programs kept the computer busy meanwhile (a load of 9 to 25 on 9 cores). In
+an earlier run, just after a build, “stop” took 390 to 1090 ms.
+
+While Mike waits for the key, Escape and a command typed silence it too
+(`tools/open-mic window`: from 0.6 of full volume to nothing, looked at a
+second later).
+
 ## Talk that isn't meant for Mike
 
 On 30 December 2026, with Claude Haiku 5.5 without thinking: does it leave

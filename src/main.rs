@@ -1054,8 +1054,10 @@ impl Listener<'_> {
         self.live.out.tell(Told { did: Some(Did { said: said.to_owned(), came, failed: true, path: String::new(), ms: None, cost: None }), ..Told::default() });
     }
 
-    /// Does what was typed, as if heard.
+    /// Does what was typed, as if heard. What Mike was saying ends, as it
+    /// does for words said.
     fn typed(&mut self, words: String) {
+        self.live.out.quiet();
         let start = Instant::now();
         match Ahead::start(&self.o.screen, self.model_path.then_some(&self.brain)).done() {
             Ok((ctx, read, warming)) => self.act(&[], &Heard { text: words, language: None, ms: 0 }, ctx, Timings { read, ..Default::default() }, start, warming, None),
@@ -1123,7 +1125,6 @@ impl Listener<'_> {
             match self.keys.typed() {
                 Some(Typed::Quit) => break false,
                 Some(Typed::Words(w)) => {
-                    out.quiet();
                     out.answered();
                     (called, now_said) = (None, None);
                     self.typed(w);
@@ -1131,7 +1132,6 @@ impl Listener<'_> {
                     open.reset();
                 }
                 Some(Typed::Cancel) => {
-                    out.quiet();
                     open.reset();
                     (called, now_said) = (None, None);
                     out.show(Update::Idle);
@@ -1193,10 +1193,11 @@ impl Listener<'_> {
                     }
                     Step::Early => {
                         let Some(u) = &mut now_said else { continue };
-                        if to == ListenTo::Name && u.then.expected.is_none() {
+                        // Over Mike's voice its name counts in `anything` too.
+                        if u.then.expected.is_none() && (to == ListenTo::Name || u.then.over_mike) {
                             let sound = open.sound().to_vec();
                             let text = self.ear.hear(&sound)?.text;
-                            let start = open::begins(&text, name, u.then.job_runs);
+                            let start = open::begins(&text, name, u.then.takes_stop());
                             match if start == Start::No && name_alone(&mut self.ear, &mut open, &sound, &text, name, 3)? { Start::Named } else { start } {
                                 Start::Named => {
                                     (u.then.named, u.shown, u.next) = (true, true, open::next_word(&text, name));
@@ -1204,6 +1205,8 @@ impl Listener<'_> {
                                     out.show(Update::Listening { words: String::new() });
                                 }
                                 Start::Perhaps => continue,
+                                // (The whole of it may still have the name.)
+                                Start::No if to == ListenTo::Anything => continue,
                                 Start::No => {
                                     now_said = None;
                                     others += 1;
@@ -1231,6 +1234,7 @@ impl Listener<'_> {
                             // Words Mike waits for shouldn't wait long
                             // themselves, and an answer or “stop” not at all.
                             let times = match u.then.expected {
+                                None if u.then.is_stop(&heard.text) => 0,
                                 None => 3,
                                 Some(_) if mike::ask::answer(&heard.text).is_none() && mike::control::control(&heard.text).is_none() => 1,
                                 Some(_) => 0,
@@ -1240,6 +1244,15 @@ impl Listener<'_> {
                         heard.text = open::with_name(&heard.text, name, u.next.as_deref());
                         let (words, by) = match open::judge(&heard.text, name, &u.then) {
                             Meant::Command(words, by) => (words, by),
+                            Meant::Hush => {
+                                mine += 1;
+                                out.quiet();
+                                println!("mike   stopped talking");
+                                if u.shown {
+                                    out.show(Update::Idle);
+                                }
+                                continue;
+                            }
                             Meant::Called => {
                                 out.quiet();
                                 (called, tone_due) = (Some(Expect::after(By::Name, ended)), true);
@@ -2098,7 +2111,11 @@ impl Live {
                 Wish::Key(false) => Typed::Up { held: false },
                 Wish::Say(words) if words.trim().is_empty() => return,
                 Wish::Say(words) => Typed::Words(words.trim().to_owned()),
-                Wish::Cancel => Typed::Cancel,
+                Wish::Cancel => {
+                    // At once, also while Mike is busy or waits for the key.
+                    out.quiet();
+                    Typed::Cancel
+                }
                 Wish::ListenTo(to) => {
                     let Some(to) = ListenTo::named(&to) else { return };
                     out.listen_to(to);

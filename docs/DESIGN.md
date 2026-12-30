@@ -273,9 +273,9 @@ written anywhere but the journal.
   their sound. Nothing is sent ahead to Claude before the name was heard.
   When the microphone shuts, Mike says how many things it heard and how
   many it took, and nothing else about them.
-- **What needs no name:** “stop” while a job runs, and what is said within
-  8 s of something Mike asked, answered or offered. An action that is
-  simply done opens no 8 s. Later, a job's question or suggestion needs the
+- **What needs no name:** “stop” while a job runs or Mike speaks, and what is
+  said within 8 s of something Mike asked, answered or offered. An action that
+  is simply done opens no 8 s. Later, a job's question or suggestion needs the
   name too (“Mike, put it in”). Enter takes the next words without it.
 - **The name is a setting,** `listen.name`, “Mike” unless changed. (The app
   was called Hark until 30 December 2026, and the first names were compared
@@ -297,9 +297,16 @@ written anywhere but the journal.
 - **The microphone mark stays on while the microphone is open,** smaller
   while Mike waits than while it takes a command.
 - **Mike's own voice is no command.** Olo's voice service removes it from
-  the microphone, and while Mike speaks only its name or “stop” (while a
-  job runs) counts. When the service isn't removing it, Mike doesn't listen
-  while it speaks.
+  the microphone, and while Mike speaks only its name or “stop” counts.
+  When the service isn't removing it, Mike doesn't listen while it speaks.
+- **Interrupting Mike:** the key, its name, “stop”, Escape in its window (in
+  full screen that goes back instead) and a command typed each end what it is
+  saying. The name does so once the first 1.2 s of the sentence have been
+  written down, in `anything` too. With no job running, “stop” (also “Mike,
+  stop”) over its voice does nothing else: it isn't answered, shown or put in
+  the journal. While a job runs it stops the job as well, because work that
+  goes wrong has to be easy to stop. How soon Mike is silent is in
+  [MEASURED.md](MEASURED.md#interrupting-mike).
 - **The key stays the default,** because Olo's rule is that idle costs
   nothing. An open microphone took 0.8% of a core in a quiet room and 13%
   while others talked without a break

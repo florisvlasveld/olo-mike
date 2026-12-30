@@ -125,11 +125,11 @@ speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
 picks another way, see `mike endpoint`).
 
 With `--to name` the microphone stays open and Mike takes what starts with
-its name: “Mike, open Mail”, or “Mike”, a tone, and then the command.
-Other talk is written down on this computer to look for the name, then
-dropped: it isn't shown, kept or sent. For 8 seconds after Mike has asked,
-answered or offered something you can go on without the name, and “stop”
-works while a job runs. `--to anything` takes everything it hears as said
+its name: “Mike, open Mail”, or “Mike”, a tone, and then the command. Other
+talk is written down on this computer to look for the name, then dropped: it
+isn't shown, kept or sent. For 8 seconds after Mike has asked, answered or
+offered something you can go on without the name, and “stop” works while a
+job runs or Mike speaks. `--to anything` takes everything it hears as said
 to it, so use it alone in a room: what the fast path doesn't know goes to
 the model, whoever said it, and there a yes counts only as “Mike, yes”. Say
 “only listen to your name”, “listen to everything” or “wait for the key” to
@@ -256,11 +256,14 @@ Mike hears and does) or `off`.
 
 ## Hearing Mike
 
-While it listens, Mike plays short soft taps (listening, stopped, done, needs
-your yes, failed) and says answers, questions and suggestions aloud, in
-the language you spoke, with Piper's voices on this computer. Pressing
-Enter to speak stops it talking. Fetch the two default voices once (126
-MB, checked against their SHA-256):
+While it listens, Mike plays short soft taps (listening, stopped, done,
+needs your yes, failed) and says answers, questions and suggestions aloud,
+in the language you spoke, with Piper's voices on this computer. The key you
+speak with stops it talking, and so do Escape in its window (in full screen
+it goes back instead) and a command you type. While the microphone is open,
+its name or “stop” does too, if Olo's voice service takes Mike's own voice
+out of the microphone. Fetch the two default voices once (126 MB, checked
+against their SHA-256):
 
 ```sh
 mike voices fetch
