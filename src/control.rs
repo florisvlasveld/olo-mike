@@ -1,7 +1,9 @@
 //! Words that steer Hark itself rather than the screen: stop, wait, go on,
-//! yes, no, put it in, another one, start over. They count only as the
+//! yes, no, put it in, another one, start over, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch.
+
+use crate::settings::ListenTo;
 
 /// What the person meant.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -15,6 +17,8 @@ pub enum Control {
     Accept,
     Another,
     StartOver,
+    /// What Hark listens to from now on.
+    Listen(ListenTo),
 }
 
 const WORDS: &[(Control, &[&str])] = &[
@@ -46,6 +50,22 @@ const WORDS: &[(Control, &[&str])] = &[
     ),
     (Control::Another, &["another one", "another", "a different one", "something else", "next", "next one", "try again", "een andere", "nog een", "iets anders", "volgende", "probeer opnieuw"]),
     (Control::StartOver, &["start over", "new conversation", "forget that", "begin opnieuw", "opnieuw beginnen", "nieuw gesprek"]),
+    (
+        Control::Listen(ListenTo::Name),
+        &[
+            "listen to your name",
+            "only listen to your name",
+            "listen only to your name",
+            "listen for your name",
+            "only listen for your name",
+            "answer to your name",
+            "luister naar je naam",
+            "luister alleen naar je naam",
+            "luister alleen nog naar je naam",
+        ],
+    ),
+    (Control::Listen(ListenTo::Anything), &["listen to everything", "listen to anything", "listen to everything i say", "luister naar alles", "luister naar alles wat ik zeg"]),
+    (Control::Listen(ListenTo::Key), &["wait for the key", "stop listening", "wacht op de toets", "stop met luisteren", "luister niet meer"]),
 ];
 
 /// Words said to no one in particular, left out before matching.
@@ -69,7 +89,22 @@ pub fn control(said: &str) -> Option<Control> {
             break;
         }
     }
-    WORDS.iter().find(|(_, words)| words.contains(&s.as_str())).map(|(c, _)| *c)
+    let is = |s: &str| WORDS.iter().find(|(_, words)| words.contains(&s)).map(|(c, _)| *c);
+    is(&s).or_else(|| {
+        // Listening to less is let through with a word before it that was
+        // misheard (“Finally listen to your name” for “Only…”): the way out
+        // of listening to anything has to work, and a mistake costs little.
+        let (first, rest) = s.split_once(' ')?;
+        is(rest).filter(|c| matches!(c, Control::Listen(ListenTo::Name | ListenTo::Key)) && !["don't", "not", "never", "niet", "nooit"].contains(&first))
+    })
+}
+
+/// Whether words begun like `said` may turn out to be a stop: its first
+/// word begins one (“Stop every…”).
+pub fn may_stop(said: &str) -> bool {
+    let first = |s: &str| s.split(|c: char| !(c.is_alphanumeric() || c == '\'')).find(|w| !w.is_empty()).map(str::to_lowercase);
+    let Some(word) = first(said) else { return false };
+    WORDS.iter().filter(|(c, _)| matches!(c, Control::Stop | Control::StopAll)).flat_map(|(_, w)| *w).any(|w| first(w).as_ref() == Some(&word))
 }
 
 #[cfg(test)]
@@ -87,5 +122,11 @@ mod tests {
         assert_eq!(control("Doe maar."), Some(Control::Yes));
         assert_eq!(control("Zet het erin, alsjeblieft."), Some(Control::Accept));
         assert_eq!(control("Another one."), Some(Control::Another));
+        assert_eq!(control("Only listen to your name."), Some(Control::Listen(ListenTo::Name)));
+        assert_eq!(control("Listen to the last recording."), None);
+        // Heard wrong, but only towards listening to less.
+        assert_eq!(control("Finally listen to your name."), Some(Control::Listen(ListenTo::Name)));
+        assert_eq!(control("Don't listen to your name."), None);
+        assert_eq!(control("Finally listen to everything."), None);
     }
 }

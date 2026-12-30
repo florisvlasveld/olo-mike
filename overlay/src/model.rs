@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::protocol::{self, JobState, Line, Standing, State};
+use crate::protocol::{self, JobState, Line, Microphone, Standing, State};
 
 /// How long a done line shows before it fades.
 pub const DONE_FOR: Duration = Duration::from_secs(3);
@@ -123,6 +123,8 @@ pub struct Budget {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     pub status: Option<Status>,
+    /// A microphone that stays open, and the connection whose it is.
+    pub microphone: Option<(u64, Microphone)>,
     /// In the order they came.
     pub jobs: Vec<Job>,
     pub suggestions: Vec<Suggestion>,
@@ -162,6 +164,13 @@ impl Model {
             };
             if let Some(text) = text {
                 status.text = text;
+            }
+        }
+        if let Some(m) = line.microphone {
+            match m {
+                Some(m) => self.microphone = Some((owner, m)),
+                // (Only the Hark that opened it shuts it.)
+                None => self.microphone = self.microphone.take().filter(|(o, _)| *o != owner),
             }
         }
         if let Some(job) = line.job {
@@ -285,6 +294,7 @@ impl Model {
     /// suggestions and question, its status line unless it fades by itself).
     pub fn disconnected(&mut self, owner: u64) {
         self.status = self.status.take().filter(|s| s.owner != owner || s.until.is_some());
+        self.microphone = self.microphone.take().filter(|(o, _)| *o != owner);
         self.jobs.retain(|j| j.owner != owner);
         self.suggestions.retain(|s| s.owner != owner);
         self.ask = self.ask.take().filter(|(o, _)| *o != owner);
@@ -345,6 +355,27 @@ mod tests {
         assert!(m.suggestions.is_empty() && m.jobs.is_empty());
         m.apply(line(r#"{"state": "idle"}"#), t, 1);
         assert!(m.status.is_none());
+    }
+
+    /// An open microphone shows until its own Hark shuts it or goes, and a
+    /// word for it that this overlay doesn't know still shows it as open.
+    #[test]
+    fn an_open_microphone_shows_until_its_hark_shuts_it() {
+        let t = Instant::now();
+        let mut m = Model::default();
+        m.apply(line(r#"{"microphone": "waiting"}"#), t, 1);
+        assert_eq!(m.microphone, Some((1, Microphone::Waiting)));
+        m.apply(line(r#"{"state": "idle"}"#), t, 1);
+        m.apply(line(r#"{"microphone": null}"#), t, 2);
+        m.disconnected(2);
+        assert_eq!(m.microphone, Some((1, Microphone::Waiting)));
+        m.apply(line(r#"{"microphone": "dictating"}"#), t, 1);
+        assert_eq!(m.microphone, Some((1, Microphone::Open)));
+        m.apply(line(r#"{"microphone": null}"#), t, 1);
+        assert_eq!(m.microphone, None);
+        m.apply(line(r#"{"microphone": "open"}"#), t, 1);
+        m.disconnected(1);
+        assert_eq!(m.microphone, None);
     }
 
     /// A job's line keeps what a later line leaves out, its clock counts

@@ -3,8 +3,13 @@
 //! processed one when it runs: echo cancelled, noise suppressed, level
 //! evened out), asking for 16 kHz mono
 //! f32, which PipeWire converts to. The stream is inactive except while
-//! recording, so a waiting Hark wakes for nothing.
+//! recording, so a Hark that waits for the key wakes for nothing. When
+//! Hark listens to its name or to anything, it records all the time and
+//! takes the sound out as it comes ([`Mic::take`]).
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -30,6 +35,8 @@ pub struct Mic {
     /// When the first sound of a recording came, to see how long the stream
     /// takes to start.
     first: Arc<Mutex<Option<Instant>>>,
+    /// What the speakers play is taken out of the sound.
+    echo_free: Arc<AtomicBool>,
     started: Instant,
     thread: Option<JoinHandle<()>>,
 }
@@ -44,21 +51,22 @@ impl Mic {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let came = Arc::new(Condvar::new());
         let first = Arc::new(Mutex::new(None));
+        let echo_free = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("hark-mic".into())
             .spawn({
-                let (recording, heard, came, first) = (recording.clone(), heard.clone(), came.clone(), first.clone());
+                let (recording, heard, came, first, echo_free) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone());
                 let source = source.map(str::to_owned);
                 move || {
-                    if let Err(e) = run(source, rx, recording, heard, came, first, &ready_tx) {
+                    if let Err(e) = run(source, rx, recording, heard, came, first, echo_free, &ready_tx) {
                         let _ = ready_tx.send(Err(e));
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
         ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "PipeWire didn't answer in 5 s".to_owned())??;
-        Ok(Mic { tx, recording, heard, came, first, started: Instant::now(), thread: Some(thread) })
+        Ok(Mic { tx, recording, heard, came, first, echo_free, started: Instant::now(), thread: Some(thread) })
     }
 
     /// Starts a recording.
@@ -76,6 +84,24 @@ impl Mic {
         let heard = self.heard.lock().unwrap();
         let (heard, _) = self.came.wait_timeout_while(heard, within, |h| h.len() <= from).unwrap();
         heard.get(from..).map(<[f32]>::to_vec).unwrap_or_default()
+    }
+
+    /// The sound that came since it was last taken, once there are `least`
+    /// samples, or what there is after `within`.
+    pub fn take(&self, least: usize, within: Duration) -> Vec<f32> {
+        let heard = self.heard.lock().unwrap();
+        let (mut heard, _) = self.came.wait_timeout_while(heard, within, |h| h.len() < least).unwrap();
+        std::mem::take(&mut *heard)
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.recording.load(Ordering::Acquire)
+    }
+
+    /// Whether Hark's own voice is taken out of what it records: the sound
+    /// comes from Olo's voice service, which now cancels echo.
+    pub fn cancels_echo(&self) -> bool {
+        self.echo_free.load(Ordering::Acquire)
     }
 
     /// Ends the recording: what was heard, and how long the stream took to
@@ -106,6 +132,7 @@ fn run(
     heard: Arc<Mutex<Vec<f32>>>,
     came: Arc<Condvar>,
     first: Arc<Mutex<Option<Instant>>>,
+    echo_free: Arc<AtomicBool>,
     ready: &mpsc::Sender<Result<(), String>>,
 ) -> Result<(), String> {
     pw::init();
@@ -159,6 +186,39 @@ fn run(
     stream
         .connect(spa::utils::Direction::Input, None, pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS | pw::stream::StreamFlags::INACTIVE, &mut params)
         .map_err(|e| e.to_string())?;
+    // Which nodes there are and what feeds Hark, to know about echo.
+    let registry = core.get_registry_rc().map_err(|e| e.to_string())?;
+    let graph = Rc::new(RefCell::new(Graph::default()));
+    let me = Rc::new(Cell::new(None));
+    let _graph = registry
+        .add_listener_local()
+        .global({
+            let (graph, stream, me, echo_free) = (graph.clone(), stream.clone(), me.clone(), echo_free.clone());
+            move |g| {
+                let Some(props) = g.props else { return };
+                let number = |k: &str| props.get(k).and_then(|v| v.parse().ok());
+                match g.type_ {
+                    pw::types::ObjectType::Node => {
+                        graph.borrow_mut().nodes.insert(g.id, props.get("node.name").unwrap_or_default().to_owned());
+                    }
+                    pw::types::ObjectType::Link => {
+                        if let (Some(from), Some(to)) = (number("link.output.node"), number("link.input.node")) {
+                            graph.borrow_mut().links.insert(g.id, (from, to));
+                        }
+                    }
+                    _ => return,
+                }
+                me.set(Some(stream.node_id()));
+                echo_free.store(graph.borrow().echo_free(stream.node_id()), Ordering::Release);
+            }
+        })
+        .global_remove(move |id| {
+            let mut graph = graph.borrow_mut();
+            if graph.nodes.remove(&id).is_some() | graph.links.remove(&id).is_some() {
+                echo_free.store(me.get().is_some_and(|me| graph.echo_free(me)), Ordering::Release);
+            }
+        })
+        .register();
     let _rx = rx.attach(mainloop.loop_(), {
         let (mainloop, stream) = (mainloop.clone(), stream.clone());
         move |msg| match msg {
@@ -171,6 +231,28 @@ fn run(
     let _ = ready.send(Ok(()));
     mainloop.run();
     Ok(())
+}
+
+/// Olo's voice service's microphone, and the node through which it hears
+/// what the speakers play, there only while it cancels echo
+/// (`apps/voice/src/engine.rs` in Olo).
+const VOICE_SERVICE: &str = "olo_voice";
+const ECHO_REFERENCE: &str = "olo_voice.echo_reference";
+
+/// PipeWire's nodes by name, and its links from one node to another.
+#[derive(Default)]
+struct Graph {
+    nodes: HashMap<u32, String>,
+    links: HashMap<u32, (u32, u32)>,
+}
+
+impl Graph {
+    /// Whether all that node `me` records comes from the voice service,
+    /// which cancels echo now.
+    fn echo_free(&self, me: u32) -> bool {
+        let mut feeds = self.links.values().filter(|(_, to)| *to == me).map(|(from, _)| self.nodes.get(from).is_some_and(|n| n == VOICE_SERVICE)).peekable();
+        feeds.peek().is_some() && feeds.all(|service| service) && self.nodes.values().any(|n| n == ECHO_REFERENCE)
+    }
 }
 
 fn format_param() -> Result<Vec<u8>, String> {
@@ -188,4 +270,23 @@ fn format_param() -> Result<Vec<u8>, String> {
     .map_err(|e| format!("{e:?}"))?
     .0
     .into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hark takes its own voice for a person's unless it is sure that the
+    /// service takes it out: another microphone, or the service with echo
+    /// cancellation off, isn't enough.
+    #[test]
+    fn only_the_voice_service_cancelling_echo_counts() {
+        let graph = |nodes: &[(u32, &str)], links: &[(u32, u32)]| Graph { nodes: nodes.iter().map(|(id, n)| (*id, n.to_string())).collect(), links: links.iter().enumerate().map(|(i, l)| (100 + i as u32, *l)).collect() };
+        let all = [(1, "olo_voice"), (2, "olo_voice.echo_reference"), (3, "headset"), (9, "hark")];
+        assert!(graph(&all, &[(1, 9)]).echo_free(9));
+        assert!(!graph(&all, &[]).echo_free(9), "not linked yet");
+        assert!(!graph(&all, &[(3, 9), (1, 8)]).echo_free(9), "another microphone");
+        assert!(!graph(&all, &[(1, 9), (3, 9)]).echo_free(9), "two at once");
+        assert!(!graph(&[(1, "olo_voice"), (9, "hark")], &[(1, 9)]).echo_free(9), "echo cancellation off");
+    }
 }

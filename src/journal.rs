@@ -38,6 +38,10 @@ pub struct Entry {
     pub said: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// How it came to count as a command when the microphone was open:
+    /// "name", "key", "reply", "stop" or "anything" ([`crate::open::By`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     /// "fast", "model", "none" (nothing matched and no model), "refused".
     pub path: String,
     pub actions: Vec<String>,

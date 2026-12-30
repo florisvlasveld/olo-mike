@@ -28,7 +28,7 @@ use std::{
 #[allow(dead_code)]
 mod protocol;
 
-pub use protocol::{Answer, Budget, Event, Job, JobState, Rect, Source, Suggestion, socket_path};
+pub use protocol::{Answer, Budget, Event, Job, JobState, Microphone, Rect, Source, Suggestion, socket_path};
 use protocol::{Ask, Line, Standing, State};
 
 /// What Hark tells the overlay. Each replaces what it names on the
@@ -49,6 +49,8 @@ pub enum Update {
     Acting {
         doing: String,
     },
+    /// Whether the microphone stays open, and for what.
+    Microphone(Option<Microphone>),
     /// What came of it; the line fades after a few seconds.
     Done {
         said: String,
@@ -99,6 +101,7 @@ impl Update {
             Update::Listening { words } => status(State::Listening, Some(words), None, None),
             Update::Deciding { words } => status(State::Deciding, Some(words), None, None),
             Update::Acting { doing } => status(State::Acting, None, Some(doing), None),
+            Update::Microphone(m) => Line { microphone: Some(*m), ..Line::default() },
             Update::Done { said } => status(State::Done, None, None, Some(said)),
             Update::Failed { said } => status(State::Failed, None, None, Some(said)),
             Update::Job(job) => Line { job: Some(job.clone()), ..Line::default() },
@@ -378,6 +381,9 @@ mod tests {
         let lines = [
             (Update::Idle, r#"{"state":"idle"}"#),
             (Update::Listening { words: "find a quote by".into() }, r#"{"state":"listening","words":"find a quote by"}"#),
+            (Update::Microphone(Some(Microphone::Waiting)), r#"{"microphone":"waiting"}"#),
+            (Update::Microphone(Some(Microphone::Open)), r#"{"microphone":"open"}"#),
+            (Update::Microphone(None), r#"{"microphone":null}"#),
             (Update::Deciding { words: "find a quote by Ursula Le Guin".into() }, r#"{"state":"deciding","words":"find a quote by Ursula Le Guin"}"#),
             (Update::Acting { doing: "Click Send in Mailroom".into() }, r#"{"state":"acting","doing":"Click Send in Mailroom"}"#),
             (Update::Done { said: "Saved notes.md".into() }, r#"{"state":"done","said":"Saved notes.md"}"#),

@@ -16,14 +16,14 @@ use std::time::{Duration, Instant};
 
 use transcribe_cpp::{Model, TurnOptions, TurnSession, TurnSessionOptions, VadSession, VadSessionOptions};
 
-const RATE: usize = 16_000;
+pub(crate) const RATE: usize = 16_000;
 /// A frame is speech at this probability or above, silence below `QUIET`,
 /// and between the two it keeps what it was (Silero's own rule).
-const SPEECH: f32 = 0.5;
-const QUIET: f32 = 0.35;
+pub(crate) const SPEECH: f32 = 0.5;
+pub(crate) const QUIET: f32 = 0.35;
 /// Threads for each model: enough for 40 ms of sound in well under 40 ms,
 /// without taking every core from the speech model and the apps.
-const THREADS: i32 = 2;
+pub(crate) const THREADS: i32 = 2;
 /// Smart Turn hears at most the last 8 seconds.
 const SMART_TURN_HEARS: usize = 8 * RATE;
 
@@ -73,7 +73,7 @@ pub fn find(file: &str) -> Option<PathBuf> {
 
 /// The models, loaded once.
 pub struct Models {
-    vad: Model,
+    pub(crate) vad: Model,
     smart_turn: Option<Model>,
     sava: Option<Model>,
 }
@@ -97,6 +97,8 @@ pub struct Ender {
     heard: Vec<f32>,
     /// Speech has been heard.
     speech: bool,
+    /// Samples of speech in all.
+    spoken: usize,
     /// Samples of silence since the last speech.
     quiet: usize,
     /// Smart Turn was asked in this silence.
@@ -117,12 +119,27 @@ impl Ender {
             Way::SmartTurn { .. } => Some(models.smart_turn.as_ref().ok_or(format!("{SMART_TURN} is in neither model folder"))?.turn_session_with(&turn_options).map_err(|e| e.to_string())?),
             Way::Sava { .. } => Some(models.sava.as_ref().ok_or(format!("{SAVA} is in neither model folder"))?.turn_session_with(&turn_options).map_err(|e| e.to_string())?),
         };
-        Ok(Ender { way, vad, turn, frame, heard: Vec::new(), speech: false, quiet: 0, asked: false, turn_p: 0.0, compute: Duration::ZERO })
+        Ok(Ender { way, vad, turn, frame, heard: Vec::new(), speech: false, spoken: 0, quiet: 0, asked: false, turn_p: 0.0, compute: Duration::ZERO })
     }
 
     /// Whether any speech has been heard.
     pub fn began(&self) -> bool {
         self.speech
+    }
+
+    /// How many samples of it were speech.
+    pub fn spoken(&self) -> usize {
+        self.spoken
+    }
+
+    /// All the sound it was fed.
+    pub fn sound(&self) -> &[f32] {
+        &self.heard
+    }
+
+    /// The same, taken out of it.
+    pub fn take_sound(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.heard)
     }
 
     /// Takes the next sound (16 kHz mono); true once the command has ended.
@@ -132,6 +149,7 @@ impl Ender {
         for p in self.vad.stream_feed(pcm).map_err(|e| e.to_string())?.probs {
             if p >= SPEECH {
                 (self.speech, self.quiet, self.asked) = (true, 0, false);
+                self.spoken += self.frame;
             } else if p < QUIET && self.speech {
                 self.quiet += self.frame;
             }

@@ -87,6 +87,11 @@ pub struct Settings {
 
 #[derive(Debug, Clone)]
 pub struct Listen {
+    /// What begins a command: the key, Hark's name, or anything said. With
+    /// the last two the microphone stays open.
+    pub to: ListenTo,
+    /// The name Hark answers to.
+    pub name: String,
     /// `enter`: Enter starts a command and Enter ends it. `auto`: Hark
     /// hears when it has ended, the way `end` says.
     pub mode: ListenMode,
@@ -236,6 +241,7 @@ macro_rules! named {
     };
 }
 
+named!(ListenTo { "key" => Key, "name" => Name, "anything" => Anything });
 named!(ListenMode { "enter" => Enter, "auto" => Auto });
 named!(Effort { "low" => Low, "medium" => Medium, "high" => High, "xhigh" => XHigh, "max" => Max });
 named!(ActOn { "agent-screen" => AgentScreen, "take-and-give" => TakeAndGive });
@@ -247,6 +253,8 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             listen: Listen {
+                to: ListenTo::Key,
+                name: "Hark".into(),
                 mode: ListenMode::Enter,
                 end: "sava:0.5:1200".into(),
                 microphone: "default".into(),
@@ -519,6 +527,19 @@ fn not_empty(s: &str) -> Result<(), String> {
     if s.trim().is_empty() { Err("it can't be empty".into()) } else { Ok(()) }
 }
 
+/// A name to answer to: a word or a few, that isn't already something Hark
+/// is told (“Stop”) or said before a name (“Hey”).
+fn spoken_name(s: &str) -> Result<(), String> {
+    let letters = s.split_whitespace().all(|w| w.chars().all(char::is_alphanumeric));
+    if s.trim().is_empty() || !letters || s.split_whitespace().count() > 3 {
+        Err(format!("“{s}” isn't a name of one to three words"))
+    } else if crate::control::control(s).is_some() || crate::open::called(s, s).is_none() {
+        Err(format!("“{s}” already means something to Hark"))
+    } else {
+        Ok(())
+    }
+}
+
 fn model(s: &str) -> Result<(), String> {
     if s.is_empty() || s.contains(char::is_whitespace) { Err(format!("“{s}” isn't a model's name, such as claude-haiku-5-5")) } else { Ok(()) }
 }
@@ -644,6 +665,8 @@ impl Settings {
     fn slots(&mut self) -> Vec<(&'static str, Option<&'static str>, Slot<'_>)> {
         let Settings { listen: l, models: m, limits: n, act: a, feedback: f, web: w, privacy: p, budget: b, .. } = self;
         vec![
+            ("listen.to", None, Slot::One(&mut l.to)),
+            ("listen.name", None, Slot::Text(&mut l.name, spoken_name)),
             ("listen.mode", None, Slot::One(&mut l.mode)),
             ("listen.end", None, Slot::Text(&mut l.end, end_way)),
             ("listen.microphone", None, Slot::Text(&mut l.microphone, not_empty)),
@@ -1109,6 +1132,23 @@ mod tests {
 
     fn env(vars: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
         move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+    }
+
+    /// Hark waits for the key unless told otherwise, and a name it couldn't
+    /// tell from something else it is told isn't taken.
+    #[test]
+    fn when_hark_listens() {
+        let read = |text: &str| Settings::read(Some(text), Path::new("/x/settings.toml"), &env(&[]));
+        let s = read("");
+        assert_eq!((s.listen.to, s.listen.name.as_str()), (ListenTo::Key, "Hark"));
+        let s = read("[listen]\nto = \"name\"\nname = \"Miss Robin\"\n");
+        assert_eq!((s.listen.to, s.listen.name.as_str(), s.problems.len()), (ListenTo::Name, "Miss Robin", 0));
+        for wrong in ["", "Hey", "Stop", "Hark!", "one two three four"] {
+            let s = read(&format!("[listen]\nname = \"{wrong}\"\n"));
+            assert_eq!((s.listen.name.as_str(), s.problems.len()), ("Hark", 1), "{wrong}");
+        }
+        let s = read("[listen]\nto = \"everyone\"\n");
+        assert_eq!((s.listen.to, s.problems.len()), (ListenTo::Key, 1));
     }
 
     /// A person sets the model in the file and later runs Hark with

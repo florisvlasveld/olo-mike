@@ -25,6 +25,15 @@ pub fn answer(said: &str) -> Option<bool> {
     })
 }
 
+/// The same when Hark listens to anything, where a yes may come from a call
+/// or a video: a yes counts only with Hark's `name` before it, a no as it is.
+pub fn answer_by_name(said: &str, name: &str) -> Option<bool> {
+    match crate::open::called(said, name) {
+        Some(rest) => answer(rest),
+        None => answer(said).filter(|yes| !yes),
+    }
+}
+
 /// What came of a question.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
@@ -42,7 +51,12 @@ impl Answer {
 /// Hears the person with `hear` until they say yes or no, twice at most
 /// (it is told when it is the second time). Silence is a no, and so are
 /// words that are neither, the second time.
-pub fn settle(mut hear: impl FnMut(bool) -> Result<Option<String>, String>) -> Answer {
+pub fn settle(hear: impl FnMut(bool) -> Result<Option<String>, String>) -> Answer {
+    settle_by(answer, hear)
+}
+
+/// [`settle`], with what counts as an answer given.
+pub fn settle_by(answer: impl Fn(&str) -> Option<bool>, mut hear: impl FnMut(bool) -> Result<Option<String>, String>) -> Answer {
     let mut words = String::new();
     for again in [false, true] {
         match hear(again) {
@@ -74,6 +88,14 @@ mod tests {
         }
         for neither in ["", "Yes, but not that one.", "No, do it.", "Put it in.", "Scroll down.", "Yesterday."] {
             assert_eq!(answer(neither), None, "{neither}");
+        }
+    }
+
+    /// With a video on, only a yes that names Hark lets a deletion through.
+    #[test]
+    fn a_yes_may_need_the_name() {
+        for (said, means) in [("Yes.", None), ("Ja, doe maar.", None), ("Hark, yes.", Some(true)), ("Hey Hark, go ahead.", Some(true)), ("No.", Some(false)), ("Hark, no.", Some(false)), ("Hark.", None)] {
+            assert_eq!(answer_by_name(said, "Hark"), means, "{said}");
         }
     }
 

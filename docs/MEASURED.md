@@ -232,6 +232,74 @@ Six recordings of synthetic voices only rule out the worst. How often a
 name is heard when nobody said it wasn't tried (“also” or Dutch “al” for
 Alto).
 
+## The name, early
+
+On 30 December 2026: how much of a sentence must Hark hear to know that it
+starts with its name? `target/release/examples/name early` wrote down 65
+synthetic recordings (flite's slt, rms, awb and kal16, Hark's English and
+Dutch Piper voices) cut at four lengths, and whole. In 36 the sentence
+starts with “Hark” or “Hey Hark”; 29 are others, many with a word like it
+(“Park the car”, “Mark, can you…”, “It was hard to…”).
+
+| Sound after the speech begins | Name heard, of 36 | Name heard in the others, of 29 | Middle time to write it down |
+| --- | --- | --- | --- |
+| 0.8 s | 27 | 0 | 60 ms |
+| 1.0 s | 31 | 0 | 67 ms |
+| 1.2 s (what Hark uses) | 32 | 0 | 75 ms |
+| 1.5 s | 31 | 0 | 81 ms |
+| All of it | 32 | 0 | 109 ms |
+
+With 100, 300 or 600 ms of silence between “Hark.” and “Open Mail.” (96
+recordings, English voices), the name was heard at 1.2 s in 86, and in the
+whole in 73. The speech model sometimes leaves the name out of the whole
+(“Open mail.”); Hark then goes by the start, and takes no other word for
+the name.
+
+## The name, alone
+
+`target/release/examples/name alone` on “Hark.” said 48 times, with the
+silence round it cut at several lengths. (The Piper voices say it a little
+differently each time.)
+
+| Voice | 300 ms left on each side | 100 ms | Any of 100, 64 and 32 ms (what Hark uses) |
+| --- | --- | --- | --- |
+| Piper, English | 8 of 16 | 15 | 15 |
+| flite, four voices at four speeds | 6 of 16 | 11 | 14 |
+| Piper, Dutch | 1 of 16 | 1 | 2 |
+
+What was heard instead was mostly “Park”, “Ark”, “Arc” and “Hawk”. Of 131
+other words said alone (“Hard.”, “Park.”, “Hawk.”, “Heart.”, “Haar.” and so
+on, in the same voices), none was taken for the name at those three.
+
+These are synthetic voices. A Dutch person's “Hark” may do better than the
+Dutch voice's, or not; only recordings of a person will tell.
+
+## With the microphone open
+
+`tools/open-mic`, on 30 December 2026: `hark listen --to name` and `--to
+anything` in a PipeWire of the test's own, whose microphone hears the
+recordings it plays and whose speakers nobody hears. A stand-in on this
+computer answers for Claude. Five scenarios: its name in several ways,
+switching by voice, replies and “stop”, Olo's voice service there and not
+taking Hark's voice out, and `anything` with a yes to “Revert”. All their
+checks passed, among them that what was said to nobody was nowhere in
+Hark's output, journal, recordings or requests, and that 10 s of Hark's own
+voice in its microphone was no command.
+
+“Hark, scroll down.”, ten times, without a model: the action came 94 ms
+(74 to 123) after Hark had told that the sentence was over, 84 of them to
+write it down; and 169 ms (130 to 186) after the recording had been played.
+
+What listening costs (`tools/open-mic cost`, 20 s each, four Harks side by
+side):
+
+| Hark | Processor time | Wakeups a second |
+| --- | --- | --- |
+| Waiting for the key | 0.0% of a core | 0 |
+| Listening for its name, nobody speaking | 0.8% | 187 |
+| Listening for its name, others talking without a break | 13% | 197 |
+| Listening to anything, the same talk | 39% | 219 |
+
 ## A yes by voice
 
 On 29 December 2026, on an Agent Screen of its own with StyledEdit's

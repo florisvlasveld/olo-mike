@@ -233,9 +233,9 @@ written anywhere but the journal.
 
 ### When Hark listens
 
-Designed on 30 December 2026, not built yet. Today Enter begins every
-command, and `mode` only says how one ends. A new setting, `listen.to`,
-says what begins one:
+`listen.to` says what begins a command (`mode` only says how one ends);
+`hark listen --to` says it for one run. Designed and built on 30 December
+2026, in `src/open.rs`:
 
 | `listen.to` | The microphone | What Hark takes as a command |
 | --- | --- | --- |
@@ -245,22 +245,34 @@ says what begins one:
 
 - **No wake-word model.** Silero VAD hears that someone speaks, the
   end-of-turn model hears when they have finished, and the speech model
-  writes it down on this computer, as it does now. In `name`, Hark then
-  checks whether the words start with its name, with or without “hey”, and
-  takes the name off before the fast path sees them.
+  writes it down on this computer, as it does after the key. In `name`,
+  Hark writes down the first 1.2 s of what someone says and checks whether
+  it starts with its name, with or without “hey”. The name comes off before
+  the fast path sees the words.
+- **The name alone** (“Hark.”) makes Hark play its tone and take the next
+  words within 8 s. The speech model often hears another word in a name
+  with silence round it (“Hawk”, “Hard”), so a lone word is heard again
+  with the silence cut off.
 - **Words without the name are dropped at once.** They aren't shown, kept,
   written in the journal or sent anywhere, and `keep_audio` doesn't keep
   their sound. Nothing is sent ahead to Claude before the name was heard.
-- **What needs no name:** a yes or a no to Hark's question, the answer to a
-  job's question, a follow-up within 8 s of Hark's reply, and “stop” while
-  a job runs.
+  When the microphone shuts, Hark says how many things it heard and how
+  many it took, and nothing else about them.
+- **What needs no name:** “stop” while a job runs, and what is said within
+  8 s of something Hark asked, answered or offered. An action that is
+  simply done opens no 8 s. Later, a job's question or suggestion needs the
+  name too (“Hark, put it in”). Enter takes the next words without it.
 - **The name is a setting,** `listen.name`, “Hark” for now, so another one
   can be tried without a build. Hark was heard as “Park” once in six
   synthetic recordings ([MEASURED.md](MEASURED.md)).
 - **`anything` is for someone alone in a room,** not for a call or with a
   video on. What the fast path doesn't know goes to Claude with the text of
   the screen, so whatever is said nearby can leave the computer and cost
-  money. The budgets hold as always.
+  money. The budgets hold as always. The model is told that the words may
+  have been meant for someone else; whether it then leaves them alone
+  hasn't been tried with a real model.
+- **In `anything`, a yes to something that can't be undone needs the name**
+  (“Hark, yes”), as a yes may come from a call or a video. A no doesn't.
 - **Switching is quick:** by voice (“only listen to your name”, “listen to
   everything”, “wait for the key”) and, once there is one, from Hark's icon
   in Deskbar. A switch lasts until Hark quits; it starts again with what
@@ -268,12 +280,13 @@ says what begins one:
 - **The microphone mark stays on while the microphone is open,** smaller
   while Hark waits than while it takes a command.
 - **Hark's own voice is no command.** Olo's voice service removes it from
-  the microphone; without that service, Hark doesn't listen while it
-  speaks.
+  the microphone, and while Hark speaks only its name or “stop” (while a
+  job runs) counts. When the service isn't removing it, Hark doesn't listen
+  while it speaks.
 - **The key stays the default,** because Olo's rule is that idle costs
-  nothing. An open microphone costs Silero's 4 ms of model time for each
-  second of sound, and the end-of-turn and speech models whenever someone
-  talks.
+  nothing. An open microphone took 0.8% of a core in a quiet room and 13%
+  while others talked without a break
+  ([MEASURED.md](MEASURED.md#with-the-microphone-open)).
 
 ### Telling the person
 
@@ -378,7 +391,7 @@ settings` prints the ones in effect and where each came from.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`; designed, not built: `to` (key, name, anything), `name` |
+| `listen` | `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Hark”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Hark says so), `screen` (the Agent Screen's name), `never_in` (apps Hark never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell) |
@@ -465,6 +478,7 @@ names; anything not sent stays.
 {"ask": {"id": 9, "question": "Which of the two mails?"}}
 {"highlight": {"x": 120, "y": 340, "w": 200, "h": 28}}
 {"budget": {"spent_today": 0.82, "day": 1.0}}
+{"microphone": "waiting"}
 ```
 
 The overlay writes back, on the same connection:
@@ -479,6 +493,10 @@ The overlay writes back, on the same connection:
 - `{"answer": null}`, `{"ask": null}` and `{"budget": null}` take each
   away; `{"job": {"id": 3, "state": "ended"}}` takes a job's row away and
   `{"suggestion": {"id": 7, "state": "gone"}}` a card.
+- `microphone` is `waiting` while it stays open for Hark's name, `open`
+  while the next words are for Hark, and `null` when it is shut. The mark
+  sits at the end of the status line, or alone where that line would be. A
+  word the overlay doesn't know counts as `open`.
 - Each connection owns the jobs, suggestions and question it sent, and
   gets the clicks on them. When it ends, they go; what fades by itself
   fades as it would.
@@ -513,10 +531,11 @@ The overlay writes back, on the same connection:
   tell once Hark is used.
 - Whether the operator tells a command from work for the worker reliably,
   and from words meant to steer a running job.
-- How well Hark's name is heard in a real voice, and how often Hark answers
-  when nobody spoke to it.
+- How well Hark's name is heard in a real voice, above all a Dutch one: the
+  Dutch synthetic voice's “Hark” was mostly heard as “Park” or “Ark”. And
+  how often Hark answers when nobody spoke to it, over a day.
 - What an open microphone costs the battery over a day with people talking.
-- Whether a yes should count when Hark listens to anything: it can come
-  from a call or a video.
+- Whether the model leaves alone what wasn't meant for Hark, when Hark
+  listens to anything.
 - Which voice on this computer starts fast enough and sounds good enough
   in Dutch.

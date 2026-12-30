@@ -3,7 +3,8 @@
 //! The way from a voice to an action:
 //!
 //! 1. [`mic`] records while the person holds the key (or [`sound`] reads a
-//!    file), 16 kHz mono.
+//!    file), 16 kHz mono. With the microphone open, [`open`] tells what is
+//!    said to Hark from what isn't.
 //! 2. [`ear`] writes down what was said, on this computer.
 //! 3. [`fast`] matches it against what the screen shows (menu commands,
 //!    buttons, windows, apps) with no model. A sure match is one action.
@@ -28,6 +29,7 @@ pub mod jobs;
 pub mod journal;
 pub mod mcp;
 pub mod mic;
+pub mod open;
 pub mod overlay;
 pub mod screen;
 pub mod settings;

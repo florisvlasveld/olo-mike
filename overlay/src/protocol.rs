@@ -34,6 +34,18 @@ pub enum State {
     Failed,
 }
 
+/// A microphone that stays open between commands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Microphone {
+    /// Hark waits for its name, or for someone to speak.
+    Waiting,
+    /// The next words are for Hark. (So is anything this overlay doesn't
+    /// know: an open microphone is never shown as less.)
+    #[serde(other)]
+    Open,
+}
+
 /// One line from Hark. Every field is optional: a line names what it
 /// changes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -49,6 +61,9 @@ pub struct Line {
     /// What came of it (done, failed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
+    /// The microphone stays open between commands; `null`: it is shut.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub microphone: Option<Option<Microphone>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<Job>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

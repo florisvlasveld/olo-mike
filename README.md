@@ -49,6 +49,18 @@ speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
 picks another way, see `hark endpoint`). It needs
 `silero-vad-v6.2-F32.gguf` and `sava-Q8_0.gguf` in either model folder.
 
+With `--to name` the microphone stays open and Hark takes what starts with
+its name: “Hark, open Mail”, or “Hark”, a tone, and then the command.
+Other talk is written down on this computer to look for the name, then
+dropped: it isn't shown, kept or sent. For 8 seconds after Hark has asked,
+answered or offered something you can go on without the name, and “stop”
+works while a job runs. `--to anything` takes everything it hears as said
+to it, so use it alone in a room: what the fast path doesn't know goes to
+the model, whoever said it, and there a yes counts only as “Hark, yes”. Say
+“only listen to your name”, “listen to everything” or “wait for the key” to
+switch until Hark quits. Enter still takes your next words, and `q` with
+Enter quits.
+
 Before Hark sends, deletes, pays, signs out or runs a shell command that
 can't be undone, it asks. While it listens, say “yes” or “no”: with
 `--auto` the microphone opens by itself once the question has been said,
@@ -178,6 +190,8 @@ worker_effort = "medium"
 
 [listen]
 mode = "auto"    # commands end by themselves, as with --auto
+to = "key"       # or "name" or "anything", as with --to
+name = "Hark"    # what it answers to, one to three words
 microphone = "default"  # or a PipeWire source's name (wpctl status -n)
 
 [act]

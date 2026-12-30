@@ -1,0 +1,544 @@
+#!/usr/bin/python3
+"""Tries `hark listen` with its microphone open, end to end, without a person,
+their microphone or their speakers.
+
+    tools/open-mic [SCENARIO ...] [--screen NAME] [--alert NAME] [--hark PROGRAM]
+                   [--overlay] [-v]
+
+Each scenario has a PipeWire and WirePlumber of its own, under a name that
+only it uses, with a microphone (`mic`, or `olo_voice` where Hark should take
+it for Olo's voice service) that hears what is played into `talk`, and
+speakers nobody hears. Synthetic voices speak; a stand-in on this computer
+answers for Claude, so nothing is sent anywhere and nothing costs money. Hark
+runs with --dry-run where it could act: it reads the Agent Screen and does
+nothing on it.
+
+--screen is an Agent Screen with StyledEdit in front, --alert one with
+StyledEdit's “Revert to the last saved version?” open (for `anything`).
+
+The scenarios run side by side and each says what it checked. What was said
+to nobody in particular must be nowhere: not in what Hark prints, its
+journal, its recordings or a request to the model.
+"""
+
+import argparse
+import http.server
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SAY = ROOT / "target/release/examples/say"
+REMOTE = "hark-open-mic"
+
+PIPEWIRE = """
+context.properties = { core.daemon = true core.name = %(remote)s default.clock.rate = 48000 }
+context.spa-libs = {
+    audio.convert.* = audioconvert/libspa-audioconvert
+    audio.adapt = audioconvert/libspa-audioconvert
+    support.* = support/libspa-support
+}
+context.modules = [
+    { name = libpipewire-module-protocol-native }
+    { name = libpipewire-module-metadata }
+    { name = libpipewire-module-spa-node-factory }
+    { name = libpipewire-module-client-node }
+    { name = libpipewire-module-access }
+    { name = libpipewire-module-adapter }
+    { name = libpipewire-module-link-factory }
+    { name = libpipewire-module-loopback args = {
+        node.description = "Test Microphone"
+        capture.props = { node.name = talk media.class = Audio/Sink audio.position = [ MONO ] priority.session = 5 }
+        playback.props = { node.name = %(mic)s media.class = Audio/Source audio.position = [ MONO ] }
+    } }
+]
+context.objects = [
+    { factory = metadata args = { metadata.name = default } }
+    { factory = spa-node-factory
+      args = { factory.name = support.node.driver node.name = Dummy-Driver priority.driver = 20000 } }
+    { factory = adapter args = { factory.name = support.null-audio-sink node.name = speakers
+      media.class = Audio/Sink audio.position = [ MONO ] priority.session = 1000 } }
+    %(echo)s
+]
+"""
+ECHO_REFERENCE = """{ factory = adapter args = { factory.name = support.null-audio-sink node.name = olo_voice.echo_reference
+      media.class = Audio/Sink audio.position = [ MONO ] priority.session = 1 } }"""
+# WirePlumber's policy alone: it links streams, and knows no hardware.
+WIREPLUMBER = """
+wireplumber.profiles = { %(remote)s = { inherits = [ policy, mixin.systemwide-session, mixin.stateless ] } }
+"""
+
+# Said to nobody in particular, in voices of their own.
+OTHERS = {
+    "hard": ("rms", "It was hard to open the mail this morning."),
+    "park": ("rms", "Park the car behind the house, please."),
+    "long": ("rms", "So I told them that the meeting had moved, and then we all went for lunch, and after that nobody remembered what we had agreed, which was a pity because it was a good plan."),
+    "hard-alone": ("rms", "Hard."),
+    "salary": ("rms", "Her salary goes up in January."),
+}
+CLIPS = {
+    **OTHERS,
+    "scroll": ("piper", "Scroll down."),
+    "yes": ("piper", "Yes."),
+    "stop": ("piper", "Stop."),
+    # Heard as “Hard” with silence round it, and right without.
+    "hark": ("kal16", "Hark."),
+    "hark-scroll": ("piper", "Hark, scroll down."),
+    "hark-save": ("piper", "Hey Hark, save the file."),
+    "hark-mail": ("piper", "Hark, open Mail."),
+    "open-mail": ("piper", "Open Mail."),
+    "hark-everything": ("piper", "Hark, listen to everything."),
+    "name-only": ("piper", "Only listen to your name."),
+    "hark-sum": ("piper", "Hark, what is twelve times eight?"),
+    "twice": ("piper", "And what is twice that?"),
+    "hark-quote": ("piper", "Hark, find a quote about patience."),
+    "hark-yes": ("piper", "Hark, yes."),
+    "click-revert": ("piper", "Click revert."),
+}
+LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
+
+
+def make_clips(folder):
+    def make(item):
+        name, (voice, text) = item
+        out = folder / f"{name}.wav"
+        cmd = [SAY, "--lang", "en", "--out", out, text] if voice == "piper" else ["flite", "-voice", voice, "-t", text, "-o", out]
+        subprocess.run([str(c) for c in cmd], check=True, capture_output=True)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(make, CLIPS.items()))
+
+
+class Claude(http.server.BaseHTTPRequestHandler):
+    """Stands in for Claude: answers by the words it is asked."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, body):
+        data = json.dumps(body).encode()
+        try:
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except OSError:
+            pass
+
+    def do_GET(self):
+        self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        text = json.dumps(body["messages"], ensure_ascii=False)
+        self.server.asked.append(json.dumps(body, ensure_ascii=False))
+        # Only the words now said, not the conversation before them.
+        said = text.rsplit("The person said: “", 1)[-1].lower()
+        if "sonnet" in body["model"]:
+            # The worker: a job that goes on until it is stopped.
+            time.sleep(45)
+            name, args = "done", {"said": "Nothing."}
+        elif "twelve" in said or "12" in said:
+            name, args = "done", {"message": LONG_ANSWER}
+        elif "twice" in said:
+            name, args = "done", {"message": "A hundred and ninety-two."}
+        elif "quote" in said:
+            name, args = "hand_off", {"task": "Find a quote about patience.", "title": "A quote about patience", "kind": "find"}
+        else:
+            name, args = "done", {"message": ""}
+        self.reply(
+            {
+                "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+                "content": [{"type": "tool_use", "id": f"toolu_{len(self.server.asked)}", "name": name, "input": args}],
+                "stop_reason": "tool_use", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+        )
+
+
+SCENES = []
+
+
+class Scene:
+    """One Hark with its own sound, model and journal."""
+
+    def __init__(self, name, clips, args, *hark, mic="mic", screen=None, dry=True):
+        self.name, self.clips, self.verbose = name, clips, args.verbose
+        self.dir = Path(tempfile.mkdtemp(prefix=f"hark-{name}-", dir="/var/tmp"))
+        self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
+        self.came = threading.Condition()
+        self.began = time.monotonic()
+        SCENES.append(self)
+        (self.dir / "wireplumber/wireplumber.conf.d").mkdir(parents=True)
+        (self.dir / "wireplumber/wireplumber.conf.d/test.conf").write_text(WIREPLUMBER % {"remote": REMOTE})
+        (self.dir / "pipewire.conf").write_text(PIPEWIRE % {"remote": REMOTE, "mic": mic, "echo": ECHO_REFERENCE if mic == "olo_voice" else ""})
+        d = str(self.dir)
+        self.sound = {
+            "PATH": os.environ["PATH"], "HOME": d, "XDG_RUNTIME_DIR": d, "XDG_CONFIG_HOME": d, "XDG_STATE_HOME": d, "XDG_DATA_HOME": d,
+            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE,
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={d}/no-bus", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={d}/no-bus",
+        }
+        try:
+            self.open(args, hark, mic, screen or args.screen, dry)
+        except BaseException:
+            self.end()
+            raise
+
+    def open(self, args, hark, mic, screen, dry):
+        d = str(self.dir)
+        self.start(["pipewire", "-c", d + "/pipewire.conf"], self.sound)
+        self.until(lambda: (self.dir / REMOTE).exists(), "PipeWire's socket")
+        self.start(["wireplumber", "-p", REMOTE], self.sound)
+        self.until(lambda: "talk:playback_MONO" in self.link("-i") and f"{mic}:" in self.link("-o"), "the microphone")
+        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
+        self.model.daemon_threads, self.model.asked = True, []
+        threading.Thread(target=self.model.serve_forever, daemon=True).start()
+        (self.dir / "config/hark").mkdir(parents=True)
+        overlay = "full" if args.overlay else "off"
+        (self.dir / "config/hark/settings.toml").write_text(
+            f'[listen]\nmicrophone = "{mic}"\n[feedback]\noverlay = "{overlay}"\nspeech = "answers"\n[privacy]\nkeep_audio = true\n'
+        )
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("HARK_", "ANTHROPIC_"))}
+        env |= {
+            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "HARK_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state",
+            "ANTHROPIC_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+        }
+        self.hark = self.start([args.hark, "listen", *(["--dry-run"] if dry else []), "--screen", screen, *hark], env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def start(self, cmd, env, **io):
+        p = subprocess.Popen([str(c) for c in cmd], env=env, start_new_session=True, **({"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} | io))
+        self.procs.append(p)
+        return p
+
+    def link(self, *args):
+        return subprocess.run(["pw-link", *args], env=self.sound, capture_output=True, text=True).stdout
+
+    def until(self, there, what, within=10):
+        end = time.monotonic() + within
+        while not there():
+            if time.monotonic() > end:
+                raise RuntimeError(f"{self.name}: waited {within} s for {what}")
+            time.sleep(0.05)
+
+    def read(self):
+        for line in self.hark.stdout:
+            with self.came:
+                self.lines.append((time.monotonic(), line.rstrip("\n")))
+                self.came.notify_all()
+            if self.verbose:
+                print(f"[{self.name} {time.monotonic() - self.began:5.1f}] {line}", end="", flush=True)
+
+    def play(self, clip):
+        """Says a clip; returns once it has been said."""
+        if self.verbose:
+            print(f"[{self.name} {time.monotonic() - self.began:5.1f}]    (someone says: {CLIPS[clip][1]})", flush=True)
+        subprocess.run(["pw-cat", "-p", "--target", "talk", str(self.clips / f"{clip}.wav")], env=self.sound, check=True, capture_output=True)
+        return time.monotonic()
+
+    def wait(self, pattern, within=12):
+        """The next line that has `pattern`, from where the last wait ended."""
+        end = time.monotonic() + within
+        with self.came:
+            while True:
+                for i in range(self.at, len(self.lines)):
+                    if re.search(pattern, self.lines[i][1]):
+                        self.at = i + 1
+                        return self.lines[i]
+                if not self.came.wait(max(0.0, end - time.monotonic())) and time.monotonic() >= end:
+                    return None
+
+    def check(self, what, ok):
+        self.checks.append((what, bool(ok)))
+        return ok
+
+    def takes(self, what, clip, pattern, within=12):
+        said = self.play(clip)
+        got = self.wait(pattern, within)
+        self.check(what, got)
+        return got and got[0] - said
+
+    def ignores(self, what, clip, quiet=1.6):
+        """Says a clip that must change nothing."""
+        with self.came:
+            before = len(self.lines)
+        self.play(clip)
+        time.sleep(quiet)
+        with self.came:
+            new = [l for _, l in self.lines[before:]]
+            self.at = len(self.lines)
+        self.check(what + (f" (but: {new})" if new else ""), not new)
+
+    def journal(self):
+        f = self.dir / "state/hark/commands.jsonl"
+        return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+
+    def quit(self):
+        if self.hark.poll() is None:
+            self.hark.stdin.write("q\n")
+            self.hark.stdin.flush()
+        try:
+            self.check("q quits it", self.hark.wait(10) == 0)
+        except subprocess.TimeoutExpired:
+            self.check("q quits it", False)
+
+    def nowhere(self):
+        """What was said to nobody left no trace."""
+        kept = "\n".join([l for _, l in self.lines] + self.model.asked + [json.dumps(j, ensure_ascii=False) for j in self.journal()]).lower()
+        words = ["behind the house", "this morning", "lunch", "salary"]
+        self.check("what was said to nobody is nowhere", not [w for w in words if w in kept])
+        sound = list((self.dir / "state/hark").rglob("*.wav"))
+        self.check(f"a recording for each command and no more ({len(sound)})", len(sound) == len([j for j in self.journal() if j.get("kind") == "command"]))
+
+    def end(self):
+        for p in reversed(self.procs):
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGTERM)
+        for p in self.procs:
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+        if self.model:
+            self.model.shutdown()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def by_name(clips, args):
+    """Its name, its name alone, Enter, and everything else left alone."""
+    s = Scene("name", clips, args, "--to", "name", "--fast-only")
+    try:
+        s.wait("The microphone is open")
+        s.ignores("others talking", "hard")
+        s.takes("“Hark, scroll down.”", "hark-scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        s.ignores("“Park the car…”", "park")
+        s.takes("“Hey Hark, save the file.”", "hark-save", "^done .*save")
+        s.wait("^time")
+        s.ignores("a command without the name, just after one", "scroll")
+        s.play("hark")
+        time.sleep(0.7)
+        s.takes("“Hark.”, then “Open Mail.”", "open-mail", "^done .*mail")
+        s.wait("^time")
+        s.play("hark")
+        time.sleep(3)
+        s.play("hark")
+        time.sleep(1.5)
+        s.takes("its name twice, then “Open Mail.”", "open-mail", "^done .*mail")
+        s.wait("^time")
+        s.ignores("another word alone", "hard-alone")
+        s.ignores("“Yes.” to nobody", "yes")
+        s.ignores("ten seconds of talk", "long")
+        s.hark.stdin.write("\n")
+        s.hark.stdin.flush()
+        time.sleep(0.5)
+        s.takes("Enter, then “Scroll down.”", "scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        s.quit()
+        s.check("the journal says why each counted", [j.get("by") for j in s.journal()] == ["name"] * 4 + ["key"])
+        s.nowhere()
+    finally:
+        s.end()
+    return s
+
+
+def switching(clips, args):
+    """From the name to anything and back, by voice."""
+    s = Scene("switch", clips, args, "--to", "name", "--fast-only")
+    try:
+        s.wait("The microphone is open")
+        s.takes("“Hark, listen to everything.”", "hark-everything", "Hark takes everything")
+        s.takes("“Scroll down.” counts now", "scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        s.takes("“Only listen to your name.”", "name-only", "to what starts with")
+        s.ignores("“Scroll down.” counts no more", "scroll")
+        s.takes("“Hark, scroll down.”", "hark-scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        s.ignores("others talking", "park")
+        s.quit()
+        s.nowhere()
+    finally:
+        s.end()
+    return s
+
+
+def replies(clips, args):
+    """Replies, Hark's own voice in the microphone, and stopping a job."""
+    # (Not a dry run, which starts no job; nothing said here acts on the screen.)
+    s = Scene("replies", clips, args, "--to", "name", dry=False)
+    try:
+        s.wait("The microphone is open")
+        s.until(lambda: "speakers:monitor_MONO" in s.link("-o"), "the speakers")
+        s.link("speakers:monitor_MONO", "talk:playback_MONO")
+        time.sleep(1)  # (A new link interrupts the sound for a moment.)
+        s.takes("a question, answered aloud", "hark-sum", "^said .*ninety-six")
+        s.wait("^time")
+        # Its voice comes back through the microphone: about 10 s of it.
+        time.sleep(12)
+        s.check("Hark's own voice is no command", len(s.model.asked) == 1 and len(s.journal()) == 1)
+        s.takes("“And what is twice that?” without the name", "twice", "^said .*ninety-two")
+        s.wait("^time")
+        time.sleep(12)
+        s.ignores("“Scroll down.” long after the reply", "scroll")
+        s.takes("work handed over", "hark-quote", "^job ")
+        s.wait(r" s  job 1: ")
+        s.ignores("others talking while the job runs", "salary")
+        s.takes("“Stop.” stops the job", "stop", "Stopping job")
+        s.wait("^time")
+        s.quit()
+        s.check("the journal says why each counted", [j.get("by") for j in s.journal() if j["kind"] == "command"] == ["name", "reply", "name", "stop"])
+        s.nowhere()
+    finally:
+        s.end()
+    return s
+
+
+def service(clips, args):
+    """With Olo's voice service taking out Hark's voice, and failing to."""
+    s = Scene("service", clips, args, "--to", "name", mic="olo_voice")
+    try:
+        s.wait("The microphone is open")
+        s.takes("a question, answered aloud", "hark-sum", "^said .*ninety-six")
+        s.wait("^time")
+        time.sleep(1.5)
+        s.takes("“Hark, scroll down.” over Hark's voice", "hark-scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        # As if the service took nothing out: Hark hears all it says.
+        s.until(lambda: "speakers:monitor_MONO" in s.link("-o"), "the speakers")
+        s.link("speakers:monitor_MONO", "talk:playback_MONO")
+        time.sleep(1)  # (A new link interrupts the sound for a moment.)
+        s.takes("a question, answered aloud, all of it heard", "hark-sum", "^said .*ninety-six")
+        s.wait("^time")
+        time.sleep(13)
+        s.check("Hark's own voice is no command even then", len(s.model.asked) == 2 and len(s.journal()) == 3)
+        s.quit()
+        s.nowhere()
+    finally:
+        s.end()
+    return s
+
+
+def anything(clips, args):
+    """Anything said, but a yes only with the name."""
+    s = Scene("anything", clips, args, "--to", "anything", screen=args.alert)
+    try:
+        s.wait("The microphone is open")
+        s.takes("“Click revert.” asks first", "click-revert", "Go ahead")
+        time.sleep(4.5)
+        s.takes("“Yes.” from anyone isn't enough", "yes", "Hark, yes")
+        time.sleep(3.5)
+        s.takes("“Hark, yes.” is", "hark-yes", "^done .*[Rr]evert")
+        s.wait("^time")
+        s.takes("what the model takes as talk", "hard", "^time")
+        s.check("it was asked", len(s.model.asked) == 1 and "may have been said to someone else" in s.model.asked[0])
+        s.quit()
+        by = [(j.get("by"), j["path"]) for j in s.journal()]
+        s.check(f"the journal: {by}", by == [("anything", "fast"), ("anything", "model")])
+    finally:
+        s.end()
+    return s
+
+
+def cost(clips, args):
+    """What listening costs: processor time over 20 s, four Harks side by side."""
+    cases = {
+        "waiting for the key": (["--to", "key"], False),
+        "its name, nobody speaking": (["--to", "name"], False),
+        "its name, others talking": (["--to", "name"], True),
+        "anything, others talking": (["--to", "anything"], True),
+    }
+
+    def one(item):
+        what, (hark, talk) = item
+        s = Scene("cost", clips, args, *hark, "--fast-only")
+        try:
+            s.wait("Press Enter|The microphone is open", 20)
+            time.sleep(3)
+            tasks = Path(f"/proc/{s.hark.pid}/task")
+
+            def used():
+                ticks = [int(x) for x in Path(f"/proc/{s.hark.pid}/stat").read_text().rsplit(")", 1)[1].split()[11:13]]
+                status = "".join((t / "status").read_text() for t in tasks.iterdir())
+                return sum(ticks) / os.sysconf("SC_CLK_TCK"), sum(int(n) for n in re.findall(r"^voluntary_ctxt_switches:\s+(\d+)", status, re.M))
+
+            began, before, spoken = time.monotonic(), used(), 0.0
+            while time.monotonic() - began < 20:
+                if not talk:
+                    time.sleep(0.2)
+                    continue
+                for clip in OTHERS:
+                    t = time.monotonic()
+                    s.play(clip)
+                    spoken += time.monotonic() - t
+                    time.sleep(0.7)
+            took, after = time.monotonic() - began, used()
+            s.checks = [(f"{what}: {(after[0] - before[0]) / took * 100:.1f}% of a core, {(after[1] - before[1]) / took:.0f} wakeups a second, over {took:.0f} s with {spoken:.0f} s of speech", True)]
+            s.quit()
+        finally:
+            s.end()
+        return s
+
+    with ThreadPoolExecutor() as pool:
+        all_of_them = list(pool.map(one, cases.items()))
+    all_of_them[0].checks = [c for s in all_of_them for c in s.checks]
+    return all_of_them[0]
+
+
+SCENARIOS = {"name": by_name, "switch": switching, "replies": replies, "service": service, "anything": anything}
+# Asked for by name: a figure rather than a check, and best run alone.
+MEASURES = {"cost": cost}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("scenarios", nargs="*", choices=[[], *SCENARIOS, *MEASURES])
+    p.add_argument("--screen", default="hark-open")
+    p.add_argument("--alert", default="hark-alert")
+    p.add_argument("--hark", default=ROOT / "target/release/hark")
+    p.add_argument("--overlay", action="store_true")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args()
+    started, failed = time.monotonic(), 0
+
+    def stopped(*_):
+        for s in SCENES:
+            s.end()
+        shutil.rmtree(clips, ignore_errors=True)
+        os._exit(1)
+
+    signal.signal(signal.SIGTERM, stopped)
+    signal.signal(signal.SIGINT, stopped)
+    clips = Path(tempfile.mkdtemp(prefix="hark-clips-", dir="/var/tmp"))
+    try:
+        make_clips(clips)
+        with ThreadPoolExecutor() as pool:
+            runs = {n: pool.submit((SCENARIOS | MEASURES)[n], clips, args) for n in args.scenarios or SCENARIOS}
+        for name, run in runs.items():
+            print(f"\n{name}: {(SCENARIOS | MEASURES)[name].__doc__}")
+            if run.exception():
+                failed += 1
+                print(f"  BROKE  {run.exception()!r}")
+                continue
+            for what, ok in run.result().checks:
+                failed += not ok
+                print(f"  {'ok    ' if ok else 'FAILED'} {what}")
+    finally:
+        shutil.rmtree(clips, ignore_errors=True)
+    print(f"\n{failed} failed, in {time.monotonic() - started:.0f} s")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

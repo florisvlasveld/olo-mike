@@ -37,7 +37,7 @@ use olo_kit::{
 use crate::{
     highlight::{self, Highlight},
     model::{self, Chosen, Model},
-    protocol::{Event, JobState, Rect, Source, State},
+    protocol::{Event, JobState, Microphone, Rect, Source, State},
     server::Heard,
 };
 
@@ -82,6 +82,10 @@ pub const ZONE: i32 = -1;
 /// How long the bar stays out of the way after the last highlight
 /// under it.
 const ASIDE_FOR: Duration = Duration::from_secs(3);
+/// The mark of a microphone that stays open while Hark waits, and the
+/// room round it in its own panel.
+const SMALL_MARK: f32 = 12.0;
+const SMALL_PAD: f32 = 4.0;
 /// The most lines of a suggestion's or an answer's text; the rest is cut
 /// with "…" (agents read it whole).
 const TEXT_LINES: usize = 8;
@@ -329,7 +333,11 @@ impl View for Bar {
 /// A panel, laid out: what it shows and where its parts go, relative to
 /// its top left.
 enum Panel {
-    Status { state: State, words: String, until: Option<Instant> },
+    /// What Hark does now; at its end a small mark while the microphone
+    /// stays open (a listening line has its own).
+    Status { state: State, words: String, until: Option<Instant>, open: bool },
+    /// The microphone stays open and there's no line to say so.
+    Microphone(Microphone),
     Jobs { rows: Vec<JobRow>, more: usize },
     Card(Card),
     Budget { spent: f64, day: f64, until: Instant },
@@ -342,7 +350,7 @@ impl Panel {
             Panel::Status { until, .. } => *until,
             Panel::Card(c) => c.until,
             Panel::Budget { until, .. } => Some(*until),
-            Panel::Jobs { .. } => None,
+            Panel::Jobs { .. } | Panel::Microphone(_) => None,
         }
     }
 }
@@ -696,10 +704,18 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
             State::Listening | State::Deciding => heard(&s.text, room),
             _ => s.text.trim().to_owned(),
         };
-        let width = even(TEXT_X + width_of(&words, style::PLAIN_SIZE, false) + PAD).min(WIDE);
-        let (key, panel) = lay(key_of(("status", format!("{:?}", s.state), &words, width.to_bits(), s.until)), &mut || Panel::Status { state: s.state, words: words.clone(), until: s.until });
+        let open = model.microphone.is_some() && s.state != State::Listening;
+        let mark = if open { m::MARK_GAP + SMALL_MARK } else { 0.0 };
+        let width = even(TEXT_X + width_of(&words, style::PLAIN_SIZE, false) + mark + PAD).min(WIDE);
+        let (key, panel) = lay(key_of(("status", format!("{:?}", s.state), &words, width.to_bits(), s.until, open)), &mut || Panel::Status { state: s.state, words: words.clone(), until: s.until, open });
         let rings = if matches!(s.state, State::Deciding | State::Acting) { vec![((PAD + (MARK - RING) / 2.0, (ROW - RING) / 2.0), None)] } else { Vec::new() };
         stack.push(Stacked { key, panel, w: width, h: ROW, buttons: Vec::new(), rings });
+    } else if let Some((_, mark)) = model.microphone {
+        // (In the status line's place, so that the line comes and goes
+        // without moving anything.)
+        let side = if mark == Microphone::Waiting { SMALL_MARK + 2.0 * SMALL_PAD } else { ROW };
+        let (key, panel) = lay(key_of(("microphone", format!("{mark:?}"))), &mut || Panel::Microphone(mark));
+        stack.push(Stacked { key, panel, w: side, h: side, buttons: Vec::new(), rings: Vec::new() });
     }
 
     *laid = kept;
@@ -760,7 +776,8 @@ fn paint_panel(g: &mut olo_kit::Painter, r: Bounds<Pixels>, panel: &Panel) {
         let p = theme::palette();
         panel_back(g, r, &p);
         match panel {
-            Panel::Status { state, words, .. } => paint_status(g, r, *state, words, &p),
+            Panel::Status { state, words, open, .. } => paint_status(g, r, *state, words, *open, &p),
+            Panel::Microphone(mark) => paint_microphone(g, r, *mark, &p),
             Panel::Jobs { rows, more } => paint_jobs(g, r, rows, *more, &p, now),
             Panel::Card(c) => paint_card(g, r, c, &p),
             Panel::Budget { spent, day, .. } => paint_budget(g, r, *spent, *day, &p),
@@ -778,7 +795,19 @@ fn mark_at(g: &olo_kit::Painter, r: Bounds<Pixels>, mid: Pixels) -> Bounds<Pixel
     style::snap_centred(g, point(r.left() + px(PAD + MARK / 2.0), mid), MARK, MARK)
 }
 
-fn paint_status(g: &mut olo_kit::Painter, r: Bounds<Pixels>, state: State, words: &str, p: &Palette) {
+/// The mark of a microphone that stays open: small and quiet while Hark
+/// waits, as a listening line's while the next words are for it.
+fn paint_microphone(g: &mut olo_kit::Painter, r: Bounds<Pixels>, mark: Microphone, p: &Palette) {
+    let (side, ink, value) = match mark {
+        Microphone::Waiting => (SMALL_MARK, style::secondary_text(p), "Waiting"),
+        Microphone::Open => (MARK, style::c(p.panel_text), "Open"),
+    };
+    let b = style::snap_centred(g, r.center(), side, side);
+    microphone(g, b, ink);
+    agent::record(g, agent::Node { role: "Status", name: Some("Microphone".into()), value: Some(value.into()), bounds: r, enabled: true, ..Default::default() });
+}
+
+fn paint_status(g: &mut olo_kit::Painter, r: Bounds<Pixels>, state: State, words: &str, open: bool, p: &Palette) {
     let mid = style::snap_coord(g, r.center().y);
     let mark = mark_at(g, r, mid);
     let (name, ink) = match state {
@@ -797,11 +826,17 @@ fn paint_status(g: &mut olo_kit::Painter, r: Bounds<Pixels>, state: State, words
         _ => {}
     }
     let x = r.left() + px(TEXT_X);
-    style::label_fit(g, x, mid, Align::Left, words.to_owned(), style::PLAIN_SIZE, font(false), ink, r.right() - px(PAD) - x);
+    let mut right = r.right() - px(PAD);
+    if open {
+        let b = style::snap_centred(g, point(right - px(SMALL_MARK / 2.0), mid), SMALL_MARK, SMALL_MARK);
+        microphone(g, b, style::secondary_text(p));
+        right -= px(SMALL_MARK + m::MARK_GAP);
+    }
+    style::label_fit(g, x, mid, Align::Left, words.to_owned(), style::PLAIN_SIZE, font(false), ink, right - x);
     agent::record(g, agent::Node { role: "Status", name: Some(name.into()), value: Some(words.to_owned().into()), bounds: r, enabled: true, ..Default::default() });
 }
 
-/// A microphone filling the square `b`, in `ink`: a round-ended head in
+/// A microphone filling the square `b` (`MARK` or `SMALL_MARK` wide), in `ink`: a round-ended head in
 /// a cradle on a stand. Laid out in device pixels, every straight edge on
 /// one, at every scale. (Olo's microphone icon is an illustration: at 16
 /// pixels it read as a smudge, and as less in the dark look.)
@@ -811,12 +846,13 @@ fn microphone(g: &mut olo_kit::Painter, b: Bounds<Pixels>, ink: Hsla) {
     let side = dev(f32::from(b.size.width));
     // A stroke; the head's width (the stroke-wide stem centred under it:
     // the difference even) and height; the gap round the head; the stem.
-    let t = (1.25 * s + 0.25).floor().max(1.0);
-    let mut hw = dev(6.0);
+    let k = f32::from(b.size.width) / MARK;
+    let t = (1.25 * k * s + 0.25).floor().max(1.0);
+    let mut hw = dev(6.0 * k);
     if (hw - t) % 2.0 != 0.0 {
         hw += 1.0;
     }
-    let (hh, gap, stem) = (dev(9.0), dev(1.0).max(1.0), dev(1.5).max(1.0));
+    let (hh, gap, stem) = (dev(9.0 * k), dev(k).max(1.0), dev(1.5 * k).max(1.0));
     // All of it, from the head's top to the base's foot, centred.
     let tall = hh + gap + t + stem + t;
     let (x0, y0) = ((f32::from(b.left()) * s).round(), (f32::from(b.top()) * s).round());
