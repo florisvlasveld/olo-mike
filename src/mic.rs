@@ -37,6 +37,8 @@ pub struct Mic {
     first: Arc<Mutex<Option<Instant>>>,
     /// What the speakers play is taken out of the sound.
     echo_free: Arc<AtomicBool>,
+    /// What the microphone is called.
+    called: Arc<Mutex<Option<String>>>,
     started: Instant,
     thread: Option<JoinHandle<()>>,
 }
@@ -52,21 +54,22 @@ impl Mic {
         let came = Arc::new(Condvar::new());
         let first = Arc::new(Mutex::new(None));
         let echo_free = Arc::new(AtomicBool::new(false));
+        let called = Arc::new(Mutex::new(None));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("hark-mic".into())
             .spawn({
-                let (recording, heard, came, first, echo_free) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone());
+                let (recording, heard, came, first, echo_free, called) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone(), called.clone());
                 let source = source.map(str::to_owned);
                 move || {
-                    if let Err(e) = run(source, rx, recording, heard, came, first, echo_free, &ready_tx) {
+                    if let Err(e) = run(source, rx, recording, heard, came, first, echo_free, called, &ready_tx) {
                         let _ = ready_tx.send(Err(e));
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
         ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "PipeWire didn't answer in 5 s".to_owned())??;
-        Ok(Mic { tx, recording, heard, came, first, echo_free, started: Instant::now(), thread: Some(thread) })
+        Ok(Mic { tx, recording, heard, came, first, echo_free, called, started: Instant::now(), thread: Some(thread) })
     }
 
     /// Starts a recording.
@@ -104,6 +107,12 @@ impl Mic {
         self.echo_free.load(Ordering::Acquire)
     }
 
+    /// What the person's desktop calls the microphone Hark hears, the one
+    /// behind Olo's voice service when it comes from there.
+    pub fn called(&self) -> Option<String> {
+        self.called.lock().unwrap().clone()
+    }
+
     /// Ends the recording: what was heard, and how long the stream took to
     /// bring its first sound.
     pub fn stop(&mut self) -> (Vec<f32>, Option<u64>) {
@@ -133,6 +142,7 @@ fn run(
     came: Arc<Condvar>,
     first: Arc<Mutex<Option<Instant>>>,
     echo_free: Arc<AtomicBool>,
+    called: Arc<Mutex<Option<String>>>,
     ready: &mpsc::Sender<Result<(), String>>,
 ) -> Result<(), String> {
     pw::init();
@@ -193,13 +203,15 @@ fn run(
     let _graph = registry
         .add_listener_local()
         .global({
-            let (graph, stream, me, echo_free) = (graph.clone(), stream.clone(), me.clone(), echo_free.clone());
+            let (graph, stream, me, echo_free, called) = (graph.clone(), stream.clone(), me.clone(), echo_free.clone(), called.clone());
             move |g| {
                 let Some(props) = g.props else { return };
                 let number = |k: &str| props.get(k).and_then(|v| v.parse().ok());
                 match g.type_ {
                     pw::types::ObjectType::Node => {
-                        graph.borrow_mut().nodes.insert(g.id, props.get("node.name").unwrap_or_default().to_owned());
+                        let name = props.get("node.name").unwrap_or_default();
+                        graph.borrow_mut().nodes.insert(g.id, name.to_owned());
+                        graph.borrow_mut().called.insert(g.id, props.get("node.description").unwrap_or(name).to_owned());
                     }
                     pw::types::ObjectType::Link => {
                         if let (Some(from), Some(to)) = (number("link.output.node"), number("link.input.node")) {
@@ -210,10 +222,15 @@ fn run(
                 }
                 me.set(Some(stream.node_id()));
                 echo_free.store(graph.borrow().echo_free(stream.node_id()), Ordering::Release);
+                // (The last one known stays while nothing is linked.)
+                if let Some(name) = graph.borrow().microphone(stream.node_id()) {
+                    *called.lock().unwrap() = Some(name.to_owned());
+                }
             }
         })
         .global_remove(move |id| {
             let mut graph = graph.borrow_mut();
+            graph.called.remove(&id);
             if graph.nodes.remove(&id).is_some() | graph.links.remove(&id).is_some() {
                 echo_free.store(me.get().is_some_and(|me| graph.echo_free(me)), Ordering::Release);
             }
@@ -238,15 +255,30 @@ fn run(
 /// (`apps/voice/src/engine.rs` in Olo).
 const VOICE_SERVICE: &str = "olo_voice";
 const ECHO_REFERENCE: &str = "olo_voice.echo_reference";
+/// The node through which the service hears the microphone itself.
+const VOICE_INPUT: &str = "olo_voice.microphone";
 
 /// PipeWire's nodes by name, and its links from one node to another.
 #[derive(Default)]
 struct Graph {
     nodes: HashMap<u32, String>,
+    /// What each is called for a person.
+    called: HashMap<u32, String>,
     links: HashMap<u32, (u32, u32)>,
 }
 
 impl Graph {
+    /// What the microphone that `me` records is called: the one the voice
+    /// service hears, when the sound comes from there.
+    fn microphone(&self, me: u32) -> Option<&str> {
+        let feeds = |to: u32| self.links.values().find(|(_, t)| *t == to).map(|(from, _)| *from);
+        let mut from = feeds(me)?;
+        if self.nodes.get(&from).is_some_and(|n| n == VOICE_SERVICE) {
+            from = feeds(*self.nodes.iter().find(|(_, n)| *n == VOICE_INPUT)?.0)?;
+        }
+        self.called.get(&from).map(String::as_str)
+    }
+
     /// Whether all that node `me` records comes from the voice service,
     /// which cancels echo now.
     fn echo_free(&self, me: u32) -> bool {
@@ -281,12 +313,17 @@ mod tests {
     /// cancellation off, isn't enough.
     #[test]
     fn only_the_voice_service_cancelling_echo_counts() {
-        let graph = |nodes: &[(u32, &str)], links: &[(u32, u32)]| Graph { nodes: nodes.iter().map(|(id, n)| (*id, n.to_string())).collect(), links: links.iter().enumerate().map(|(i, l)| (100 + i as u32, *l)).collect() };
+        let graph = |nodes: &[(u32, &str)], links: &[(u32, u32)]| Graph { nodes: nodes.iter().map(|(id, n)| (*id, n.to_string())).collect(), links: links.iter().enumerate().map(|(i, l)| (100 + i as u32, *l)).collect(), called: nodes.iter().map(|(id, n)| (*id, format!("The {n}"))).collect() };
         let all = [(1, "olo_voice"), (2, "olo_voice.echo_reference"), (3, "headset"), (9, "hark")];
         assert!(graph(&all, &[(1, 9)]).echo_free(9));
         assert!(!graph(&all, &[]).echo_free(9), "not linked yet");
         assert!(!graph(&all, &[(3, 9), (1, 8)]).echo_free(9), "another microphone");
         assert!(!graph(&all, &[(1, 9), (3, 9)]).echo_free(9), "two at once");
         assert!(!graph(&[(1, "olo_voice"), (9, "hark")], &[(1, 9)]).echo_free(9), "echo cancellation off");
+        // The microphone behind the service is the one to name.
+        let nodes = [(1, "olo_voice"), (2, "olo_voice.microphone"), (3, "headset"), (4, "desk"), (9, "hark")];
+        assert_eq!(graph(&nodes, &[(3, 2), (1, 9)]).microphone(9), Some("The headset"));
+        assert_eq!(graph(&nodes, &[(3, 2), (4, 9)]).microphone(9), Some("The desk"));
+        assert_eq!(graph(&nodes, &[(1, 9)]).microphone(9), None, "the service hears none yet");
     }
 }

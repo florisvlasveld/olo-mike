@@ -12,6 +12,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::arrange::Placed;
 use crate::guard;
 use crate::screen::{Acted, Action, Context, Desk, Wait};
 use crate::settings::Guarded;
@@ -77,6 +78,8 @@ struct Did {
     after: Option<Seen>,
     /// Why no Undo takes it back.
     for_good: Option<&'static str>,
+    /// Where the windows it moved were.
+    was: Vec<Placed>,
 }
 
 /// What Hark has done, newest last; shared with the jobs.
@@ -157,8 +160,12 @@ impl Desk for Watched<'_> {
             // In another window than the one that was read, there is
             // nothing to compare.
             let here = named.is_none() || named == window;
+            let was = match action {
+                Action::Arrange { places } => places.iter().filter_map(|p| ctx.windows.iter().find(|w| w.id == p.window)).filter_map(Placed::as_it_is).collect(),
+                _ => Vec::new(),
+            };
             let app = ctx.focused_window().map(|w| crate::screen::clean(&w.title)).unwrap_or_default();
-            self.log.add(Did { of: self.of.clone(), action: action.clone(), doing: doing(action, &ctx), window: named.or(window), app, before: before.filter(|_| here), after: None, for_good: for_good(action, &ctx) });
+            self.log.add(Did { of: self.of.clone(), action: action.clone(), doing: doing(action, &ctx), window: named.or(window), app, before: before.filter(|_| here), after: None, for_good: for_good(action, &ctx), was });
         }
         Ok(acted)
     }
@@ -192,6 +199,7 @@ fn doing(action: &Action, ctx: &Context) -> String {
         Action::Run { program } => format!("starting {}", program.first().map_or("an app", String::as_str)),
         Action::Focus { window } => format!("switching to {}", title(Some(*window))),
         Action::Close { window } => format!("closing {}", title(*window)),
+        Action::Arrange { places } => format!("putting {}", crate::arrange::describe(places)),
         Action::Scroll { .. } => "scrolling".into(),
     }
 }
@@ -255,6 +263,14 @@ pub fn undo(log: &Log, desk: &dyn Desk) -> String {
 fn take_back(did: &Did, desk: &dyn Desk) -> Went {
     if let Some(why) = did.for_good {
         return Went::No(why.into());
+    }
+    if matches!(did.action, Action::Arrange { .. }) {
+        let open = desk.context().map(|c| c.windows).unwrap_or_default();
+        let places: Vec<Placed> = did.was.iter().filter(|p| open.iter().any(|w| w.id == p.window)).cloned().collect();
+        if places.is_empty() {
+            return Went::No("those windows are closed".into());
+        }
+        return desk.act(&Action::Arrange { places }, Wait::Quick).map_or_else(Went::No, |_| Went::Back);
     }
     let harmless = matches!(did.action, Action::Run { .. } | Action::Focus { .. } | Action::Scroll { .. });
     if harmless {

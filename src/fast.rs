@@ -470,6 +470,11 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     if let Some(dy) = scroll(&u) {
         return Some(Plan { action: Action::Scroll { dy }, then: Vec::new(), score: 1.0, why: format!("scroll {}", if dy > 0 { "down" } else { "up" }) });
     }
+    // “Put them side by side”, “zet Mail links”.
+    if let Some(places) = crate::arrange::said(&u, ctx, |name| window_called(name, ctx)) {
+        let why = format!("windows: {}", crate::arrange::describe(&places));
+        return Some(Plan { action: Action::Arrange { places }, then: Vec::new(), score: 1.0, why });
+    }
     if let Some(end) = sayings::end(&u) {
         return to_end(end, ctx);
     }
@@ -1232,6 +1237,15 @@ fn widget_things(ctx: &Context, pick: Pick, double: Double, skip: &[String]) -> 
 /// The windows, each as `act` on it.
 fn window_things(ctx: &Context, act: impl Fn(&Window) -> Action) -> Vec<Thing> {
     ctx.windows.iter().map(|w| Thing { names: window_names(w, &ctx.apps), kinds: WINDOW_KINDS, action: act(w), why: format!("window “{}”", w.title), enabled: true, behind: false }).collect()
+}
+
+/// The one window with this very name.
+fn window_called<'c>(name: &[String], ctx: &'c Context) -> Option<&'c Window> {
+    let mut all = Vec::new();
+    find(&readings(name), window_things(ctx, |w| Action::Focus { window: w.id }), &mut all);
+    all.retain(|c| !c.fuzzy);
+    let Action::Focus { window } = choose(all, None)?.action else { return None };
+    ctx.windows.iter().find(|w| w.id == window)
 }
 
 /// The apps with no window, as started.

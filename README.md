@@ -69,7 +69,9 @@ target/release/hark chat
 The usual menu commands work in plain Dutch and English without a model:
 “sla het bestand op”, “maak hier een nieuwe map aan”, “sort these by date”,
 “zet regelnummers aan”, “maak dit vet” with something selected, “ga naar
-het einde”.
+het einde”. So do windows: “put them side by side” takes the two in front,
+“zet Datebook links en Mailroom rechts” the ones it names, and “maximize”
+the one in use. “Undo that” puts them back.
 
 `hark listen --auto` needs no second Enter: it hears when you've finished
 speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`

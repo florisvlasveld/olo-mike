@@ -330,6 +330,13 @@ written anywhere but the journal.
   person speaks (Olo's voice service removes Hark's own voice from the
   microphone), and leaves long text to a card. A setting chooses always,
   answers only or never.
+- **When nobody spoke,** Hark says so, and which microphone it listened
+  to. A tap ends after 8 s in which the voice detector (Silero) found no
+  speech, and such a recording never reaches the speech model, which can
+  find words where there are none: on 30 December 2026 Olo listened to an
+  empty headset jack, and Hark twice wrote down “So, this is the first time
+  that we have.” Without the detector (commands ended with Enter) only a
+  recording that is all but silent is left out.
 - **The microphone mark shows whenever the microphone is open,** and
   nowhere else does Hark listen. When commands end by themselves
   (`--auto`), it also opens by itself for a yes or a no, after the
@@ -612,6 +619,17 @@ A window writes what the person wants:
 ```
 
 `hark press` sends a tap, for a shortcut kept elsewhere.
+
+## Windows beside each other
+
+“Put them side by side” is an action of its own (`src/arrange.rs`,
+`arrange_windows` for the model): each window gets a part of the screen, a
+half, a quarter, a third or all of it, with the 8 points round it that
+Olo's Zoom leaves. Hark places them with `olo-screen place`. Olo's own
+tiling has shortcuts, but they differ from one keyboard profile to another.
+“Them” is the two windows in front; the one further left stays on the left.
+A window that others cover comes to the front, and the one in use stays the
+one in use. Undo puts each back where it was.
 
 ## Open questions
 

@@ -176,7 +176,7 @@ fn risk(action: &Action, ctx: &Context) -> Option<Risk> {
             let what = shell_danger(text)?;
             risk(vec![Guarded::Shell], format!("types a command that {what} (“{}”)", text.trim()))
         }
-        Action::Run { .. } | Action::Focus { .. } | Action::Close { .. } | Action::Scroll { .. } => None,
+        Action::Run { .. } | Action::Focus { .. } | Action::Close { .. } | Action::Arrange { .. } | Action::Scroll { .. } => None,
     }
 }
 

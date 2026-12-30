@@ -281,6 +281,18 @@ On 30 December 2026, 40 more, recorded and written down the same way:
 
 Alto was right in 6 of 6 again and Hark in 4 of 6 (Arc, Park).
 
+And 50 more the same day, most of them short, as Vea, Liz and Sol are:
+
+| Right | Names |
+| --- | --- |
+| 6 of 6 | Gus, Ida, Ike, Leo, Max, Porter, Skipper, Starling, Usher, Zoe |
+| 5 of 6 | Ada, Amy, Dot, Lex, Pax, Rio, Switchboard, Ted |
+| 4 of 6 | Eli, Eva, Fennec, Footman, Foreman, Handbell, Ivy, Ned, Ora, Otis, Val |
+| 3 of 6 or fewer | Ace, Ari, Bea, Bellhop, Earshot, Fay, Hal, Ivo, Jay, Joost, Kees, Kit, Nell, Pim, Roz, Tess, Uma, Una, Vox, Wren, Zed |
+
+Of the names of three letters most fail: the speech model has little to go
+by, and writes “Fay” as “Faye” or “Kit” as “Get”.
+
 ## The name, early
 
 On 30 December 2026: how much of a sentence must Hark hear to know that it

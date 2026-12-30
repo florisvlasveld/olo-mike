@@ -648,18 +648,29 @@ fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(hark::endpoi
                 break (How::Said, Instant::now());
             }
         }
-        if !by_key && begin.is_some_and(|b| began.elapsed() >= b) && !ender.began() {
+        if !held && began.elapsed() >= begin.unwrap_or(open::EXPECTS) && !ender.began() {
             break (How::Nobody, Instant::now());
         }
     };
-    if how == How::Said && !by_key && ender.as_ref().is_some_and(|e| !e.began()) {
-        how = How::Nobody;
-    }
-    println!("(ended)");
     let (mut sound, first) = mic.stop();
     if let Some(e) = failed {
         return Err(e);
     }
+    // Asked for words, the speech model can find some where there are none.
+    if how == How::Said {
+        let nobody = match ender.as_mut().filter(|e| !e.began()) {
+            // (The last of it hasn't been fed yet.)
+            Some(e) => {
+                e.feed(sound.get(fed..).unwrap_or_default())?;
+                !e.began()
+            }
+            None => ender.is_none() && sound.iter().all(|s| s.abs() < 0.001),
+        };
+        if nobody {
+            how = How::Nobody;
+        }
+    }
+    println!("(ended)");
     sound.drain(..skip.min(sound.len()));
     out.tone(Tone::Stopped);
     Ok(Taken { sound, how, first, ended })
@@ -972,6 +983,10 @@ impl Listener<'_> {
                 match how {
                     How::Said => println!("(too short to hear)"),
                     How::Typed(w) => self.typed(w),
+                    How::Nobody => {
+                        self.nobody(&taken.sound);
+                        return Ok(true);
+                    }
                     _ => println!("(cancelled)"),
                 }
                 self.live.out.show(Update::Idle);
@@ -990,6 +1005,17 @@ impl Listener<'_> {
         let timings = Timings { sound: taken.first.unwrap_or(0), hear: heard.ms, read, ..Default::default() };
         self.act(&sound, &heard, ctx, timings, taken.ended, warming, None);
         Ok(true)
+    }
+
+    /// The key was used and nobody spoke, or the microphone didn't hear it:
+    /// the person is told which one that is.
+    fn nobody(&self, sound: &[f32]) {
+        let loudest = sound.iter().fold(0f32, |most, s| most.max(s.abs()));
+        let through = self.mic.called().map(|m| format!(" The microphone is “{m}”; if that is the wrong one, right-click the speaker in Deskbar and choose another.")).unwrap_or_default();
+        println!("(nobody spoke in {:.1} s; the loudest was {:.0} dB){through}", sound.len() as f32 / sound::RATE as f32, 20.0 * loudest.max(1e-6).log10());
+        self.live.out.tone(Tone::Failed);
+        self.live.out.show(Update::Failed { said: "I heard nobody speak.".into() });
+        self.live.out.notice(&format!("I heard nobody speak.{through}"));
     }
 
     /// The screen can't be read, so nothing can be done on it. It may come
@@ -1399,7 +1425,7 @@ fn command(
         ms.decide = decide.elapsed().as_millis() as u64;
         // In front of an app the person keeps Hark out of, whose window the
         // screen left unread, only going elsewhere is left.
-        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })));
+        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. })));
         if let Some(app) = ctx.kept_out().filter(|_| !leaves) {
             entry.path = "kept out".into();
             came = keeps_out(app);

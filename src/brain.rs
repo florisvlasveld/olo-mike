@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::guard;
+use crate::arrange::{Part, Placed};
 use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, window_line};
 
 /// The model's instructions, the same in every request. With the tools,
@@ -388,6 +389,16 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
         tool("start_app", "Start an app, by its name under Apps.", json!({"name": text})),
         tool("switch_to", "Bring a window to the front and focus it, by its id.", json!({"window": {"type": "integer"}})),
         tool("close_window", "Close a window, by its id, or the focused one when null.", json!({"window": {"type": ["integer", "null"]}})),
+        tool(
+            "arrange_windows",
+            "Put windows on parts of the screen: two side by side (left and right), one over the whole screen (full), three in thirds. Give all of them in one call.",
+            json!({"places": {"type": "array", "items": {
+                "type": "object",
+                "properties": {"window": {"type": "integer", "description": "Its id"}, "part": {"type": "string", "enum": Part::NAMES}},
+                "required": ["window", "part"],
+                "additionalProperties": false
+            }}}),
+        ),
         tool("scroll", "Scroll the focused window: a few lines, or with far, most of a window.", json!({"direction": {"type": "string", "enum": ["up", "down"]}, "far": {"type": "boolean"}})),
         tool(
             "hand_off",
@@ -482,6 +493,18 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         }
         "switch_to" => Action::Focus { window: args["window"].as_u64().ok_or("switch_to needs window.")? },
         "close_window" => Action::Close { window: args["window"].as_u64() },
+        "arrange_windows" => {
+            let mut places = Vec::new();
+            for p in args["places"].as_array().into_iter().flatten() {
+                let w = ctx.windows.iter().find(|w| Some(w.id) == p["window"].as_u64()).ok_or_else(|| format!("There is no window {}: its id is listed under Windows.", p["window"]))?;
+                let part = p["part"].as_str().and_then(Part::named).ok_or_else(|| format!("part is one of {}.", Part::NAMES.join(", ")))?;
+                places.push(Placed::new(w, part));
+            }
+            if places.is_empty() {
+                return Err("arrange_windows needs places.".into());
+            }
+            Action::Arrange { places }
+        }
         "scroll" => {
             let far = if args["far"].as_bool().unwrap_or(false) { SCROLL_FAR } else { SCROLL };
             Action::Scroll { dy: if args["direction"] == "up" { -far } else { far } }
@@ -1163,6 +1186,20 @@ mod tests {
 
     /// StyledEdit's text field has no name, and models call it by its role:
     /// Hark finds it by its role alone, as olo-screen can.
+    #[test]
+    fn windows_go_where_the_model_says() {
+        let window = |id: u64, title: &str| crate::screen::Window { id, title: title.into(), ..Default::default() };
+        let ctx = Context { windows: vec![window(7, "Datebook"), window(8, "Mailroom")], ..Default::default() };
+        let asks = |places: Value| action_for("arrange_windows", &json!({ "places": places }), &ctx);
+        match asks(json!([{"window": 8, "part": "left"}, {"window": 7, "part": "bottom-right"}])) {
+            Ok(ToolCall::Act(a)) => assert_eq!(a.describe(), "put “Mailroom” on the left and “Datebook” at the bottom right"),
+            other => panic!("{other:?}"),
+        }
+        assert!(asks(json!([{"window": 9, "part": "left"}])).unwrap_err().contains("no window 9"));
+        assert!(asks(json!([{"window": 7, "part": "here"}])).unwrap_err().contains("top-left"));
+        assert!(asks(json!([])).is_err());
+    }
+
     #[test]
     fn finds_a_field_without_a_name_by_its_role() {
         let ctx = Fake::new("styled-edit").ctx.into_inner();

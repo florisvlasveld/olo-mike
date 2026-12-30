@@ -7,6 +7,7 @@
 //! Everything Hark decides is an [`Action`] on a [`Desk`]. The real desk
 //! is a [`Screen`]; tests use one of their own.
 
+use crate::arrange::Placed;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
@@ -16,7 +17,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 /// A window, as `olo-screen windows` lists it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct Window {
     pub id: u64,
     pub app_id: String,
@@ -28,6 +29,14 @@ pub struct Window {
     /// Where the app draws, inside its tab and border, in screen points.
     #[serde(default)]
     pub content: Option<Rect>,
+    /// All of it, with its tab and border.
+    #[serde(default)]
+    pub frame: Option<Rect>,
+    #[serde(default)]
+    pub workspace: u32,
+    /// How many windows lie over it.
+    #[serde(default)]
+    pub stack: u32,
     /// Its open menus, dropdowns and tooltips. While a GTK or Qt app's
     /// menu is open, `olo-screen` says no window has the focus.
     #[serde(default)]
@@ -38,7 +47,7 @@ pub struct Window {
     pub kept_out: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Default)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -518,6 +527,10 @@ pub enum Action {
     Close {
         window: Option<u64>,
     },
+    /// Windows put on a part of the screen, or back.
+    Arrange {
+        places: Vec<Placed>,
+    },
     /// Pixels, as on a touchpad, over the focused window (positive: down).
     Scroll {
         dy: i32,
@@ -542,6 +555,7 @@ impl Action {
             Action::Focus { window } => format!("switch to window {window}"),
             Action::Close { window: Some(w) } => format!("close window {w}"),
             Action::Close { window: None } => "close the window".into(),
+            Action::Arrange { places } => format!("put {}", crate::arrange::describe(places)),
             Action::Scroll { dy } => format!("scroll {}", if *dy > 0 { "down" } else { "up" }),
         }
     }
@@ -609,7 +623,7 @@ impl KeptOut {
     /// from its window reads nothing in it and does nothing there.
     fn refuses(&self, action: &Action, windows: &[Window]) -> Option<String> {
         let named = match action {
-            Action::Run { .. } | Action::Focus { .. } => return None,
+            Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
             Action::Invoke { window, .. } | Action::Close { window } => *window,
             Action::Click { target, .. } | Action::Set { target, .. } => target.window,
             Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
@@ -680,6 +694,18 @@ impl Screen {
         let mut windows: Vec<Window> = serde_json::from_str(&self.read(&["windows"])?).map_err(|e| format!("windows: {e}"))?;
         self.kept_out.hide(&mut windows);
         Ok(windows)
+    }
+
+    /// How large the screen is, in points.
+    fn size(&self) -> Result<(f64, f64), String> {
+        #[derive(Deserialize)]
+        struct Listed {
+            name: String,
+            width: f64,
+            height: f64,
+        }
+        let all: Vec<Listed> = serde_json::from_str(&self.olo_screen(&["list".into()], None, Wait::Quick)?).map_err(|e| format!("list: {e}"))?;
+        all.iter().find(|s| s.name == self.name).map(|s| (s.width, s.height)).ok_or_else(|| format!("there is no screen “{}”", self.name))
     }
 
     fn olo_screen(&self, args: &[String], stdin: Option<&str>, wait: Wait) -> Result<String, String> {
@@ -834,6 +860,24 @@ impl Desk for Screen {
                     a.extend(["--window".into(), w.to_string()]);
                 }
                 runs.push((a, None));
+            }
+            Action::Arrange { places } => {
+                let windows = self.windows()?;
+                let size = self.size()?;
+                let there = |p: &Placed| windows.iter().find(|w| w.id == p.window).ok_or(format!("There is no window {} (“{}”) any more.", p.window, clean(&p.title)));
+                let front = Context::spoken_to(&windows).map(|w| w.id);
+                for p in places {
+                    let at = crate::arrange::place(there(p)?, p.to, size).ok_or("olo-screen doesn't say where that window is")?;
+                    runs.push((vec!["place".into(), name.clone(), at.x.to_string(), at.y.to_string(), format!("{}x{}", at.width, at.height), "--window".into(), p.window.to_string()], None));
+                }
+                // One that is put away, or that another window lies over,
+                // comes to the front; the one in use stays the one in use.
+                let over = |w: &Window| w.minimized || windows.iter().any(|o| !o.minimized && o.workspace == w.workspace && o.stack < w.stack && !places.iter().any(|p| p.window == o.id));
+                if places.iter().any(|p| there(p).is_ok_and(over)) {
+                    let mut raise: Vec<u64> = places.iter().map(|p| p.window).collect();
+                    raise.sort_by_key(|id| Some(*id) == front);
+                    runs.extend(raise.into_iter().map(|id| (vec!["focus".into(), name.clone(), "--window".into(), id.to_string()], None)));
+                }
             }
             Action::Scroll { dy } => {
                 let mut a = vec!["scroll".into(), name, "0".into(), dy.to_string()];
