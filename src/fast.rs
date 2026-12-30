@@ -691,9 +691,9 @@ fn sounds(said: &[String], ctx: &Context) -> Option<Cand> {
         return None;
     }
     let one_word = |names: &[(String, f32)]| names.iter().any(|(n, fit)| *fit >= 0.96 && !n.contains(' ') && consonants(n) == like && n.chars().count().abs_diff(word.chars().count()) <= 1);
-    let mut apps = ctx.apps.iter().filter(|a| one_word(&app_names(a)));
+    let mut apps = ctx.apps.iter().filter(|a| one_word(&app_names(a, &ctx.apps)));
     let app = apps.next().filter(|_| apps.next().is_none())?;
-    let mut windows = ctx.windows.iter().filter(|w| same_app(w, app));
+    let mut windows = ctx.windows.iter().filter(|w| same_app(w, app, &ctx.apps));
     let action = match (windows.next(), windows.next()) {
         (None, _) => Action::Run { program: app.program.clone() },
         (Some(w), None) => Action::Focus { window: w.id },
@@ -1252,32 +1252,42 @@ fn window_called<'c>(name: &[String], ctx: &'c Context) -> Option<&'c Window> {
 fn app_things(ctx: &Context) -> Vec<Thing> {
     ctx.apps
         .iter()
-        .filter(|a| !ctx.windows.iter().any(|w| same_app(w, a)))
-        .map(|a| Thing { names: app_names(a), kinds: WINDOW_KINDS, action: Action::Run { program: a.program.clone() }, why: format!("app {}", a.name), enabled: true, behind: false })
+        .filter(|a| !ctx.windows.iter().any(|w| same_app(w, a, &ctx.apps)))
+        .map(|a| Thing { names: app_names(a, &ctx.apps), kinds: WINDOW_KINDS, action: Action::Run { program: a.program.clone() }, why: format!("app {}", a.name), enabled: true, behind: false })
         .collect()
 }
 
 /// A window by its title, by its app's id ("styled-edit") and by its app.
+/// Quick Add's goes by Tickbox's id, and isn't what “Tickbox” means.
 fn window_names(w: &Window, apps: &[App]) -> Vec<(String, f32)> {
     let mut names = vec![(key(&w.title), 1.0)];
     if let Some(s) = stem(&w.title) {
         names.push((key(s), 0.94));
     }
-    names.push((key(w.app_id.rsplit('.').next().unwrap_or(&w.app_id)), 1.0));
+    if !apps.iter().any(|a| says(w, a) == 3 && same_program(w, a)) {
+        names.push((key(w.app_id.rsplit('.').next().unwrap_or(&w.app_id)), 1.0));
+    }
     let bin = w.app_id.replace('.', "-");
     names.extend(ALIASES.iter().filter(|(p, _)| *p == bin).flat_map(|(_, a)| a.iter().map(|a| ((*a).to_owned(), 0.94))));
-    for a in apps.iter().filter(|a| same_app(w, a)) {
-        names.extend(app_names(a));
+    for a in apps.iter().filter(|a| same_app(w, a, apps)) {
+        names.extend(app_names(a, apps));
     }
     names
 }
 
 /// An app by its name, its program's ("olo-deskcalc" is "deskcalc"), its
-/// name without "Olo", and what people call it.
-fn app_names(a: &App) -> Vec<(String, f32)> {
+/// name without "Olo", and what people call it. Of several that start one
+/// program, its name is only that of the one it starts by itself: “tickbox”
+/// is Tickbox and not its Quick Add.
+fn app_names(a: &App, apps: &[App]) -> Vec<(String, f32)> {
     let name = key(&a.name);
-    let bin = a.program.first().map_or("", |p| p.rsplit('/').next().unwrap_or(p));
-    let mut names = vec![(key(bin.strip_prefix("olo-").unwrap_or(bin)), 0.96)];
+    let bin = a.bin();
+    let mut names = Vec::new();
+    if a.program.len() == 1 || !apps.iter().any(|b| b.bin() == bin && b.program != a.program) {
+        names.push((key(bin.strip_prefix("olo-").unwrap_or(bin)), 0.96));
+    }
+    // “Quick Add”, of Tickbox Quick Add beside Tickbox.
+    names.extend(apps.iter().filter(|b| b.bin() == bin && b.program != a.program).filter_map(|b| name.strip_prefix(&key(&b.name))?.strip_prefix(' ')).map(|rest| (rest.to_owned(), 0.9)));
     if let Some(short) = name.strip_prefix("olo ") {
         names.push((short.to_owned(), 0.96));
     }
@@ -1289,10 +1299,33 @@ fn app_names(a: &App) -> Vec<(String, f32)> {
 /// Whether window `w` is app `a`'s: Olo's `olo.styled-edit` is
 /// `olo-styled-edit`; another's app id is its program or names it, or
 /// names the desktop entry that starts it (GNOME Calculator's windows go
-/// by `org.gnome.Calculator`, Olo's Chrome's by `google-chrome`).
-fn same_app(w: &Window, a: &App) -> bool {
+/// by `org.gnome.Calculator`, Olo's Chrome's by `google-chrome`). Where
+/// several of `apps` start that program, it is the one that it says most
+/// surely.
+fn same_app(w: &Window, a: &App, apps: &[App]) -> bool {
+    same_program(w, a) && !apps.iter().any(|b| b.program != a.program && says(w, b) > says(w, a) && same_program(w, b))
+}
+
+/// How surely `w` says that it is `a`'s: its title has the name of what was
+/// started in another way than usual (Quick Add), it goes by the desktop
+/// entry, or `a` is the program without more.
+fn says(w: &Window, a: &App) -> u8 {
+    let (title, name) = (key(&w.title), key(&a.name));
+    let titled = !title.is_empty() && (name == title || name.ends_with(&format!(" {title}")));
+    match a.program.len() {
+        2.. if titled => 3,
+        _ if a.id.eq_ignore_ascii_case(&w.app_id) => 2,
+        1 => 1,
+        _ => 0,
+    }
+}
+
+fn same_program(w: &Window, a: &App) -> bool {
     let id = w.app_id.to_lowercase();
-    let Some(bin) = a.program.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_lowercase()) else { return false };
+    let bin = a.bin().to_lowercase();
+    if bin.is_empty() {
+        return false;
+    }
     bin == id.replace('.', "-")
         || bin == id
         || id.rsplit('.').next() == Some(bin.as_str())
@@ -1386,7 +1419,7 @@ pub(crate) mod tests {
     }
 
     fn olo_apps() -> Vec<App> {
-        OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect()
+        OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect()
     }
 
     fn invoke(command: &str) -> Option<Action> {
@@ -1671,5 +1704,36 @@ pub(crate) mod tests {
         assert!(windows.iter().all(|w| !w.focused));
         assert_eq!(Context::spoken_to(&windows).map(|w| w.id), Some(3));
         check_on("KWrite's File menu", &saved("qt-kwrite-menu"), &[("Click New.", click("MenuItem", "New", 3, false)), ("Save all.", click("MenuItem", "Save All", 3, false))]);
+    }
+
+    /// One program with an entry for each way to start it: Tickbox and its
+    /// Quick Add (whose window has Tickbox's app id), and what Flatpak
+    /// starts. On 30 December 2026 “Open Tickbox” started Quick Add.
+    #[test]
+    fn apps_that_share_a_program() {
+        let app = |name: &str, id: &str, program: &[&str]| App { name: name.into(), id: id.into(), program: program.iter().map(|p| (*p).to_owned()).collect() };
+        let apps = vec![
+            app("Tickbox Quick Add", "me.Tickbox.QuickAdd", &["/opt/bin/tickbox", "--quick"]),
+            app("Tickbox", "me.Tickbox", &["/opt/bin/tickbox"]),
+            app("Zed", "dev.zed.Zed", &["/usr/bin/flatpak", "run", "--branch=stable", "dev.zed.Zed"]),
+            app("Length", "org.x.Length", &["/usr/bin/flatpak", "run", "org.x.Length"]),
+        ];
+        let run = |i: usize| Some(Action::Run { program: apps[i].program.clone() });
+        let window = |id: u64, title: &str, app_id: &str| Window { id, title: title.into(), app_id: app_id.into(), focused: id == 1, ..Default::default() };
+        let on = |windows: Vec<Window>| Context { apps: apps.clone(), windows, ..Default::default() };
+        let focus = |window| Some(Action::Focus { window });
+        check_on("nothing open", &on(vec![]), &[("Open Tickbox.", run(1)), ("Open Tickbox Quick Add.", run(0)), ("Open Quick Add.", run(0)), ("Open Zed.", run(2)), ("Open Length.", run(3))]);
+        for title in ["Quick Add", "Tickbox Quick Add"] {
+            check_on("Quick Add open", &on(vec![window(1, title, "me.Tickbox")]), &[("Open Tickbox.", run(1)), ("Close Quick Add.", Some(Action::Close { window: Some(1) }))]);
+        }
+        let mut office = olo_apps();
+        office.extend([app("LibreOffice", "startcenter", &["libreoffice"]), app("LibreOffice Calc", "calc", &["libreoffice", "--calc"]), app("LibreOffice Writer", "writer", &["libreoffice", "--writer"])]);
+        let start = |p: &[&str]| Some(Action::Run { program: p.iter().map(|p| (*p).to_owned()).collect() });
+        check_on(
+            "LibreOffice",
+            &Context { apps: office, ..Default::default() },
+            &[("Open LibreOffice.", start(&["libreoffice"])), ("Open LibreOffice Calc.", start(&["libreoffice", "--calc"])), ("Open Writer.", start(&["libreoffice", "--writer"])), ("Open the calculator.", start(&["olo-deskcalc"]))],
+        );
+        check_on("Tickbox and Zed open", &on(vec![window(1, "Inbox", "me.Tickbox"), window(2, "main.rs", "dev.zed.Zed")]), &[("Open Tickbox.", focus(1)), ("Open Quick Add.", run(0)), ("Open Zed.", focus(2)), ("Open Length.", run(3))]);
     }
 }

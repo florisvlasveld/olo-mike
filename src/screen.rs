@@ -404,12 +404,29 @@ pub const CHROME_KEYS: &[KeyCommand] = &[
     k("Redo", "Shift+Cmd+Z", &["opnieuw doen"]),
 ];
 
-/// A program that can be started: its name as people say it, and its
-/// command line.
-#[derive(Debug, Clone)]
+/// A program that can be started: its name as people say it, its command
+/// line, and the desktop entry that has them (`org.gnome.Calculator`; none
+/// for Olo's own).
+#[derive(Debug, Clone, Default)]
 pub struct App {
     pub name: String,
     pub program: Vec<String>,
+    pub id: String,
+}
+
+impl App {
+    /// The name of its program, without where it is. Flatpak starts every
+    /// app of its own, so there it is the end of the app's id: “Zed” for
+    /// `flatpak run … dev.zed.Zed`.
+    pub fn bin(&self) -> &str {
+        let last = |p: &'_ str, by: char| p.rfind(by).map_or(0, |i| i + 1);
+        let Some(first) = self.program.first() else { return "" };
+        let bin = &first[last(first, '/')..];
+        match self.program.iter().skip(1).filter(|w| !w.starts_with('-')).nth(1) {
+            Some(app) if bin == "flatpak" => &app[last(app, '.')..],
+            _ => bin,
+        }
+    }
 }
 
 /// What is on the screen when the person speaks: the windows, the focused

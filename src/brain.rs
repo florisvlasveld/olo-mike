@@ -1077,7 +1077,7 @@ mod tests {
     impl Fake {
         fn new(app: &str) -> Fake {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-            let apps = vec![App { name: "StyledEdit".into(), program: vec!["olo-styled-edit".into()] }];
+            let apps = vec![App { name: "StyledEdit".into(), program: vec!["olo-styled-edit".into()], ..Default::default() }];
             let ctx = Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), apps).unwrap();
             Fake { ctx: RefCell::new(ctx), done: RefCell::new(Vec::new()) }
         }

@@ -118,7 +118,7 @@ pub fn fits(action: &Value, expect: &[serde_json::Map<String, Value>]) -> bool {
 fn context(fixtures: &Path, app: &str) -> Result<Context, String> {
     // Every Olo app, the same on every computer: the answers don't depend on
     // what this one has installed.
-    let apps = crate::apps::OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect();
+    let apps = crate::apps::OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect();
     Context::from_files(&fixtures.join("windows-all.json"), &fixtures.join(format!("tree-{app}.json")), &fixtures.join(format!("menus-{app}.json")), apps)
 }
 

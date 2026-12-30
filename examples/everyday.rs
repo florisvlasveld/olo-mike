@@ -23,7 +23,7 @@ fn main() {
         let mut slowest = 0;
         for c in all["cases"].as_array().expect("cases") {
             let (app, said) = (c["app"].as_str().unwrap_or(""), c["said"].as_str().unwrap_or(""));
-            let apps = OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect();
+            let apps = OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect();
             let mut ctx = Context::from_files(&fixtures.join("windows-all.json"), &fixtures.join(format!("tree-{app}.json")), &fixtures.join(format!("menus-{app}.json")), apps).expect("the screen");
             let expect: Vec<_> = c["expect"].as_array().into_iter().flatten().filter_map(Value::as_object).cloned().collect();
             for e in &mut ctx.menus.entries {

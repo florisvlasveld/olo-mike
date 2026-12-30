@@ -43,22 +43,39 @@ pub const OLO_APPS: &[(&str, &str)] = &[
 
 /// Olo's apps that are installed, then the others with a desktop entry.
 pub fn installed() -> Vec<App> {
+    listed(&app_dirs())
+}
+
+/// Those with an entry in `dirs`, after Olo's own. One program can have
+/// several entries (Tickbox and its Quick Add, LibreOffice's Writer and
+/// Calc, and all that Flatpak starts), and each of them is an app here. The
+/// same entry in a later folder, or Olo's own app in one, isn't another.
+fn listed(dirs: &[PathBuf]) -> Vec<App> {
     let path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     let on_path = |bin: &str| path.iter().any(|d| d.join(bin).is_file());
-    let mut apps: Vec<App> = OLO_APPS.iter().filter(|(bin, _)| on_path(bin)).map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()] }).collect();
-    for dir in app_dirs() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for e in entries.flatten() {
-            let p = e.path();
+    let mut apps: Vec<App> = OLO_APPS.iter().filter(|(bin, _)| on_path(bin)).map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        files.sort();
+        for p in files {
             if p.extension().is_some_and(|x| x == "desktop")
                 && let Some(app) = parse(&p)
-                && !apps.iter().any(|a| a.name.eq_ignore_ascii_case(&app.name) || a.program.first() == app.program.first())
+                && !in_their_chrome(&app)
+                && !apps.iter().any(|a| a.name.eq_ignore_ascii_case(&app.name) || (a.bin() == app.bin() && a.program[1..] == app.program[1..]))
             {
                 apps.push(app);
             }
         }
     }
     apps
+}
+
+/// Whether it is a web app that the person installed in their Chrome.
+/// Started on an Agent Screen it would open in the Chrome that they have
+/// running, on their own screen.
+fn in_their_chrome(app: &App) -> bool {
+    app.program.iter().any(|w| w.starts_with("--app-id="))
 }
 
 fn app_dirs() -> Vec<PathBuf> {
@@ -92,10 +109,12 @@ fn parse(path: &Path) -> Option<App> {
     if hidden {
         return None;
     }
-    // Field codes (%U, %f…) stand for files the person opens: none here.
-    let program: Vec<String> = exec?.split_whitespace().filter(|w| !w.starts_with('%')).map(|w| w.trim_matches('"').to_owned()).collect();
+    // Field codes (%U, %f…) stand for files the person opens: none here,
+    // nor the marks (@@u … @@) that Flatpak has round them.
+    let program: Vec<String> = exec?.split_whitespace().filter(|w| !w.starts_with('%') && !w.starts_with("@@")).map(|w| w.trim_matches('"').to_owned()).collect();
     let name = name?;
-    (!program.is_empty()).then_some(App { name, program })
+    let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    (!program.is_empty()).then_some(App { name, program, id })
 }
 
 /// The program of the app whose windows go by `app_id`: a GTK or Qt app's
@@ -113,10 +132,44 @@ pub fn program_of(app_id: &str) -> Option<String> {
     if let Some(known) = read.lock().ok()?.get(app_id) {
         return known.clone();
     }
-    let found = app_dirs().into_iter().find_map(|d| parse(&d.join(format!("{app_id}.desktop")))).and_then(|a| a.program.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_owned()));
+    let found = app_dirs().into_iter().find_map(|d| parse(&d.join(format!("{app_id}.desktop")))).map(|a| a.bin().to_owned());
     read.lock().ok()?.insert(app_id.to_owned(), found.clone());
     found
 }
 
 /// Olo's programs whose windows go by another app's id.
 const WINDOW_IDS: &[(&str, &str)] = &[("olo-chrome", "google-chrome")];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every entry is an app, also where several start one program, and
+    /// whichever the folder happens to give first.
+    #[test]
+    fn each_entry_is_an_app() {
+        let dir = std::env::temp_dir().join(format!("apps-{}", std::process::id()));
+        let own = dir.join("own");
+        let all = dir.join("all");
+        for d in [&own, &all] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let entry = |dir: &Path, id: &str, name: &str, exec: &str| std::fs::write(dir.join(format!("{id}.desktop")), format!("[Desktop Entry]\nName={name}\nExec={exec}\n[Desktop Action New]\nName=New\nExec=x\n")).unwrap();
+        entry(&own, "me.Tickbox", "Tickbox", "/opt/bin/tickbox");
+        entry(&own, "me.Tickbox.QuickAdd", "Tickbox Quick Add", "/opt/bin/tickbox --quick");
+        entry(&own, "chrome-abc-Default", "Gmail", "/opt/google/chrome/google-chrome --profile-directory=Default --app-id=abc");
+        entry(&all, "me.Tickbox", "Tickbox", "/usr/bin/tickbox");
+        entry(&all, "tickbox-old", "Tickbox Classic", "tickbox %U");
+        entry(&all, "dev.zed.Zed", "Zed", "/usr/bin/flatpak run --branch=stable --command=zed-wrapper --file-forwarding dev.zed.Zed @@u %U @@");
+        entry(&all, "org.x.Length", "Length", "/usr/bin/flatpak run --branch=stable org.x.Length");
+        entry(&all, "calc", "LibreOffice Calc", "libreoffice --calc %U");
+        entry(&all, "writer", "LibreOffice Writer", "libreoffice --writer %U");
+        let apps: Vec<App> = listed(&[own, all]).into_iter().filter(|a| !a.id.is_empty()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let found: Vec<(&str, &str, usize)> = apps.iter().map(|a| (a.name.as_str(), a.bin(), a.program.len())).collect();
+        assert_eq!(
+            found,
+            [("Tickbox Quick Add", "tickbox", 2), ("Tickbox", "tickbox", 1), ("LibreOffice Calc", "libreoffice", 2), ("Zed", "Zed", 6), ("Length", "Length", 4), ("LibreOffice Writer", "libreoffice", 2)]
+        );
+    }
+}
