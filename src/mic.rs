@@ -39,6 +39,8 @@ pub struct Mic {
     echo_free: Arc<AtomicBool>,
     /// What the microphone is called.
     called: Arc<Mutex<Option<String>>>,
+    /// The source it was told to record from isn't there now.
+    away: Arc<AtomicBool>,
     started: Instant,
     thread: Option<JoinHandle<()>>,
 }
@@ -46,7 +48,8 @@ pub struct Mic {
 impl Mic {
     /// Opens the source named `source` (a PipeWire node's name), or the
     /// default one with `None`. A source named that isn't there gives no
-    /// sound: Mike never listens to another microphone instead.
+    /// sound until it is ([`Mic::is_away`]): Mike never listens to another
+    /// microphone instead.
     pub fn open(source: Option<&str>) -> Result<Mic, String> {
         let (tx, rx) = pw::channel::channel::<Msg>();
         let recording = Arc::new(AtomicBool::new(false));
@@ -55,21 +58,22 @@ impl Mic {
         let first = Arc::new(Mutex::new(None));
         let echo_free = Arc::new(AtomicBool::new(false));
         let called = Arc::new(Mutex::new(None));
+        let away = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("mike-mic".into())
             .spawn({
-                let (recording, heard, came, first, echo_free, called) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone(), called.clone());
+                let (recording, heard, came, first, echo_free, called, away) = (recording.clone(), heard.clone(), came.clone(), first.clone(), echo_free.clone(), called.clone(), away.clone());
                 let source = source.map(str::to_owned);
                 move || {
-                    if let Err(e) = run(source, rx, recording, heard, came, first, echo_free, called, &ready_tx) {
+                    if let Err(e) = run(source, rx, recording, heard, came, first, echo_free, called, away, &ready_tx) {
                         let _ = ready_tx.send(Err(e));
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
         ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "PipeWire didn't answer in 5 s".to_owned())??;
-        Ok(Mic { tx, recording, heard, came, first, echo_free, called, started: Instant::now(), thread: Some(thread) })
+        Ok(Mic { tx, recording, heard, came, first, echo_free, called, away, started: Instant::now(), thread: Some(thread) })
     }
 
     /// Starts a recording.
@@ -113,6 +117,11 @@ impl Mic {
         self.called.lock().unwrap().clone()
     }
 
+    /// Whether the microphone it was told to use isn't connected.
+    pub fn is_away(&self) -> bool {
+        self.away.load(Ordering::Acquire)
+    }
+
     /// Ends the recording: what was heard, and how long the stream took to
     /// bring its first sound.
     pub fn stop(&mut self) -> (Vec<f32>, Option<u64>) {
@@ -143,6 +152,7 @@ fn run(
     first: Arc<Mutex<Option<Instant>>>,
     echo_free: Arc<AtomicBool>,
     called: Arc<Mutex<Option<String>>>,
+    away: Arc<AtomicBool>,
     ready: &mpsc::Sender<Result<(), String>>,
 ) -> Result<(), String> {
     pw::init();
@@ -160,10 +170,17 @@ fn run(
     };
     if let Some(source) = &source {
         props.insert(*pw::keys::TARGET_OBJECT, source.as_str());
+        // (Lingering, it waits for that one, and is linked to it again.)
         props.insert("node.dont-fallback", "true");
-        props.insert("node.dont-reconnect", "true");
+        props.insert("node.linger", "true");
         props.insert("node.dont-move", "true");
     }
+    // (Until it is seen.)
+    away.store(source.is_some(), Ordering::Release);
+    let is_away = {
+        let source = source.clone();
+        move |graph: &Graph| source.as_ref().is_some_and(|s| !graph.nodes.values().any(|n| n == s))
+    };
     let stream = pw::stream::StreamRc::new(core.clone(), "Mike", props).map_err(|e| e.to_string())?;
     let _listener = stream
         .add_local_listener_with_user_data(())
@@ -203,7 +220,7 @@ fn run(
     let _graph = registry
         .add_listener_local()
         .global({
-            let (graph, stream, me, echo_free, called) = (graph.clone(), stream.clone(), me.clone(), echo_free.clone(), called.clone());
+            let (graph, stream, me, echo_free, called, away, is_away) = (graph.clone(), stream.clone(), me.clone(), echo_free.clone(), called.clone(), away.clone(), is_away.clone());
             move |g| {
                 let Some(props) = g.props else { return };
                 let number = |k: &str| props.get(k).and_then(|v| v.parse().ok());
@@ -220,6 +237,7 @@ fn run(
                     }
                     _ => return,
                 }
+                away.store(is_away(&graph.borrow()), Ordering::Release);
                 me.set(Some(stream.node_id()));
                 echo_free.store(graph.borrow().echo_free(stream.node_id()), Ordering::Release);
                 // (The last one known stays while nothing is linked.)
@@ -233,6 +251,7 @@ fn run(
             graph.called.remove(&id);
             if graph.nodes.remove(&id).is_some() | graph.links.remove(&id).is_some() {
                 echo_free.store(me.get().is_some_and(|me| graph.echo_free(me)), Ordering::Release);
+                away.store(is_away(&graph), Ordering::Release);
             }
         })
         .register();
@@ -245,7 +264,19 @@ fn run(
             Msg::Quit => mainloop.quit(),
         }
     });
-    let _ = ready.send(Ok(()));
+    // (Ready once all that is there now has been named.)
+    let named = core.sync(0).map_err(|e| e.to_string())?;
+    let _core = core
+        .add_listener_local()
+        .done({
+            let ready = ready.clone();
+            move |id, seq| {
+                if id == pw::core::PW_ID_CORE && seq == named {
+                    let _ = ready.send(Ok(()));
+                }
+            }
+        })
+        .register();
     mainloop.run();
     Ok(())
 }

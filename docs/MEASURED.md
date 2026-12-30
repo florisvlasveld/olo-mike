@@ -381,6 +381,12 @@ alone in the Dutch voice. No person has been recorded saying it yet.
 `tools/open-mic`, the same day: 75 of 77 checks passed in the whole run, and
 the two that didn't, one missed “Mike, yes.”, passed when that part ran alone.
 
+Later that day, with a scenario for a headset chosen for Mike alone, 88 of 89
+passed; the other, “Open Mail.” heard as “and mail.” while two more Mikes ran,
+passed in the three runs before. In the headset Mike's answer peaked at 0.91 of
+full scale, before it was disconnected and after it was back, and at 0.000 in
+the speakers all the time.
+
 ## The name, in a real voice
 
 On 30 December 2026 Floris read 18 lines to `hark listen --to name

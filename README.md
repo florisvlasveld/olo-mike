@@ -73,6 +73,11 @@ name, or anything.
   the whole of yours, in an orange frame with a strip above it, so you
   can't take it for your own. Escape goes back. Take Control sends your
   pointer and keys to it.
+- **Another microphone or speaker:** Mike uses the ones Olo uses. In
+  File ▸ Mike Settings… you can choose others for Mike alone, such as a
+  headset. While one you chose isn't connected Mike hears or says nothing,
+  and never takes another instead. Olo takes noise and echo out of its own
+  input only.
 - **Closing the window** leaves Mike running, with an icon in Deskbar that
   opens it again. Quit (⌘Q) ends it.
 
@@ -283,7 +288,10 @@ mode = "auto"    # commands end by themselves, as with --auto
 to = "key"       # or "name" or "anything", as with --to
 name = "Mike"    # what it answers to, one to three words
 vocabulary = ["Ursula Le Guin"]  # names you say often
-microphone = "default"  # or a PipeWire source's name (wpctl status -n)
+microphone = "default"  # the one Olo uses, or a PipeWire source's name (wpctl status -n)
+
+[feedback]
+speaker = "default"  # the one Olo uses, or a PipeWire sink's name
 
 [act]
 never_in = ["Passwords"]  # apps Mike never reads or acts in
@@ -321,8 +329,9 @@ can start such an app and switch to or from its window, but reads nothing
 in it, does nothing there, and tells no model its titles; that holds for
 commands, jobs and suggestions alike. `ask_before` is what Mike asks about:
 leave one out and it goes ahead without asking. With `mcp-write` left out,
-the tools a server's own `ask` list names still ask. A microphone that is
-named but isn't there gives no sound; Mike never takes another instead.
+the tools a server's own `ask` list names still ask. A microphone or
+speaker that is named but isn't there gives no sound until it is; Mike never
+takes another instead.
 Names in `vocabulary` need no question, and are offered when Mike heard
 something near them. A speech model that takes words to listen for (Parakeet
 Ultra, not Cohere Transcribe) gets them too.

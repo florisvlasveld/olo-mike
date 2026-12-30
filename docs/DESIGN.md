@@ -385,6 +385,13 @@ it never outlives the window's program.
   it says “Mike’s screen, not yours”, what Mike does, and has Talk, Take
   Control and Exit Full Screen. Escape leaves, unless the person has taken
   control: then it is the screen's.
+- **The microphone and the speaker** are Olo's unless others are chosen in
+  Mike Settings, from the list that Olo's Sound preferences show. One that
+  was chosen and isn't connected is waited for: Mike hears or says nothing
+  meanwhile, says that the microphone is missing, and never takes another
+  instead. (Mike would otherwise listen, or speak, where the person
+  didn't expect it.) With a speaker of its own Mike doesn't count on Olo's
+  echo cancellation, which takes out what Olo's own output plays.
 - **New settings** are read when Mike starts, so the window starts it again
   after a change, once nothing is going on. The shortcut and what it
   listens to change at once.
@@ -496,7 +503,7 @@ settings` prints the ones in effect and where each came from.
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
-| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate` |
+| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |

@@ -4,8 +4,13 @@
 //! for 10 ms a buffer, so a stop is heard within a buffer or two.
 //!
 //! Speech plays in the order it was said; a tone plays at once, over it.
+//!
+//! An output that was chosen and isn't connected is waited for: nothing
+//! plays meanwhile, and what is said then has failed at once.
 
-use std::collections::VecDeque;
+use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -95,7 +100,11 @@ struct Playlist {
     quiet: u32,
     /// Why the stream can't play, once it can't.
     broken: Option<String>,
+    /// The output it was told to play into isn't there now.
+    away: bool,
 }
+
+const AWAY: &str = "the chosen output isn't connected";
 
 impl Playlist {
     fn idle(&self) -> bool {
@@ -170,7 +179,8 @@ impl Player {
     /// Opens a stream at `rate` to `target` (a PipeWire node's name), or to
     /// the default output. With a target it plays nowhere else: not on the
     /// default output when the target is missing, and not wherever the
-    /// person moves streams.
+    /// person moves streams. A target that goes away and comes back (a
+    /// headset) is played into again.
     pub fn open(rate: u32, target: Option<&str>) -> Result<Player, String> {
         let (tx, rx) = pw::channel::channel::<Msg>();
         let list = Arc::new(Mutex::new(Playlist {
@@ -185,6 +195,7 @@ impl Player {
             active: false,
             quiet: 0,
             broken: None,
+            away: false,
         }));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -219,8 +230,8 @@ impl Player {
     /// and stays awake until the job's sound has come.
     pub fn begin(&self, job: &Arc<Job>) {
         let mut list = self.list();
-        if let Some(why) = &list.broken {
-            job.finish(Err(why.clone()));
+        if let Some(why) = list.broken.as_deref().or(list.away.then_some(AWAY)) {
+            job.finish(Err(why.to_owned()));
             return;
         }
         list.making.push(job.clone());
@@ -230,7 +241,8 @@ impl Player {
     /// One sentence of a job.
     pub fn push(&self, job: &Arc<Job>, sound: Vec<f32>) {
         let mut list = self.list();
-        if job.stopped.load(Ordering::Acquire) || list.broken.is_some() {
+        // (Ended: the output went away while it was being made.)
+        if job.ended().is_some() || list.broken.is_some() {
             return;
         }
         list.speech.push_back(Chunk { job: job.clone(), sound, last: false });
@@ -253,14 +265,16 @@ impl Player {
         }
     }
 
-    pub fn tone(&self, sound: Vec<f32>) {
+    /// Plays a tone; whether it can be heard.
+    pub fn tone(&self, sound: Vec<f32>) -> bool {
         let mut list = self.list();
-        if list.broken.is_some() {
-            return;
+        if list.broken.is_some() || list.away {
+            return false;
         }
         list.tone = sound;
         list.tone_at = 0;
         self.wake(&mut list);
+        true
     }
 
     /// Stops `job`, or all speech with `None`: what plays fades out in the
@@ -303,8 +317,9 @@ fn run(rate: u32, target: Option<String>, list: Arc<Mutex<Playlist>>, rx: pw::ch
     };
     if let Some(target) = &target {
         props.insert(*pw::keys::TARGET_OBJECT, target.as_str());
+        // (Lingering, it waits for that output, and is linked to it again.)
         props.insert("node.dont-fallback", "true");
-        props.insert("node.dont-reconnect", "true");
+        props.insert("node.linger", "true");
         props.insert("node.dont-move", "true");
     }
     let stream = pw::stream::StreamRc::new(core.clone(), "Mike's voice", props).map_err(|e| e.to_string())?;
@@ -374,7 +389,49 @@ fn run(rate: u32, target: Option<String>, list: Arc<Mutex<Playlist>>, rx: pw::ch
             Msg::Quit => mainloop.quit(),
         }
     });
-    let _ = ready.send(Ok(()));
+    // Whether the chosen output is there: nothing asks the stream for sound
+    // while it isn't, so what waits to be played would wait for ever.
+    let there = Rc::new(RefCell::new(HashSet::new()));
+    let registry = core.get_registry_rc().map_err(|e| e.to_string())?;
+    let _nodes = target.map(|target| {
+        list.lock().unwrap_or_else(|e| e.into_inner()).away = true;
+        let (seen, back, stream, gone) = (there.clone(), list.clone(), stream.clone(), list.clone());
+        registry
+            .add_listener_local()
+            .global(move |g| {
+                if g.type_ == pw::types::ObjectType::Node && g.props.and_then(|p| p.get("node.name")) == Some(target.as_str()) {
+                    seen.borrow_mut().insert(g.id);
+                    back.lock().unwrap_or_else(|e| e.into_inner()).away = false;
+                }
+            })
+            .global_remove(move |id| {
+                if !there.borrow_mut().remove(&id) || !there.borrow().is_empty() {
+                    return;
+                }
+                let mut list = gone.lock().unwrap_or_else(|e| e.into_inner());
+                for job in list.stop(None) {
+                    job.finish(Err(AWAY.to_owned()));
+                }
+                (list.away, list.active) = (true, false);
+                list.tone.clear();
+                list.fade.clear();
+                let _ = stream.set_active(false);
+            })
+            .register()
+    });
+    // (Ready once all that is there now has been named.)
+    let named = core.sync(0).map_err(|e| e.to_string())?;
+    let _core = core
+        .add_listener_local()
+        .done({
+            let ready = ready.clone();
+            move |id, seq| {
+                if id == pw::core::PW_ID_CORE && seq == named {
+                    let _ = ready.send(Ok(()));
+                }
+            }
+        })
+        .register();
     mainloop.run();
     Ok(())
 }

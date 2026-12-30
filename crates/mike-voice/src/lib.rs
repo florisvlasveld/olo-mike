@@ -72,7 +72,8 @@ pub struct Options {
     /// isn't loaded.
     pub voices: Vec<(Lang, String)>,
     /// The PipeWire node to play into, by name. `None` plays on the default
-    /// output; with a name, Mike plays nowhere else.
+    /// output; with a name, Mike plays nowhere else, and waits for it while
+    /// it isn't there.
     pub target: Option<String>,
     /// Threads that make speech: 4 made it fastest for the CPU they take.
     pub threads: usize,
@@ -247,9 +248,10 @@ impl Voice {
         speaking
     }
 
-    /// Plays `tone` now, over any speech.
-    pub fn tone(&self, tone: Tone) {
-        self.player.tone(tone.sound(self.rate, self.tone_peak));
+    /// Plays `tone` now, over any speech; false when it can't be heard, its
+    /// output not being connected.
+    pub fn tone(&self, tone: Tone) -> bool {
+        self.player.tone(tone.sound(self.rate, self.tone_peak))
     }
 
     /// Stops all speech, said and still to say, as when the person speaks.

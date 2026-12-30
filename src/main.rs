@@ -590,6 +590,10 @@ enum How {
 /// without the key and ends when nobody has begun to speak by then.
 /// `meanwhile` is started once the microphone is open.
 fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoint::Way, &mike::endpoint::Models)>, begin: Option<Duration>, meanwhile: impl FnOnce()) -> Result<Taken, String> {
+    if mic.is_away() {
+        meanwhile();
+        return Ok(Taken { sound: Vec::new(), how: How::Nobody, first: None, ended: Instant::now() });
+    }
     // Mike stops speaking when the person is about to. The microphone
     // hears the tone that says so (90 ms, and the output's delay), so
     // the start of the recording is left out when one played.
@@ -1010,12 +1014,34 @@ impl Listener<'_> {
     /// The key was used and nobody spoke, or the microphone didn't hear it:
     /// the person is told which one that is.
     fn nobody(&self, sound: &[f32]) {
+        if self.mic.is_away() {
+            return self.no_microphone();
+        }
         let loudest = sound.iter().fold(0f32, |most, s| most.max(s.abs()));
-        let through = self.mic.called().map(|m| format!(" The microphone is “{m}”; if that is the wrong one, right-click the speaker in Deskbar and choose another.")).unwrap_or_default();
+        let through = self.mic.called().map(|m| {
+            let chosen = mike::settings::get().listen.microphone != "default";
+            format!(" The microphone is “{m}”; if that is the wrong one, {} and choose another.", if chosen { "open Mike's settings" } else { "right-click the speaker in Deskbar" })
+        }).unwrap_or_default();
         println!("(nobody spoke in {:.1} s; the loudest was {:.0} dB){through}", sound.len() as f32 / sound::RATE as f32, 20.0 * loudest.max(1e-6).log10());
         self.live.out.tone(Tone::Failed);
         self.live.out.show(Update::Failed { said: "I heard nobody speak.".into() });
         self.live.out.notice(&format!("I heard nobody speak.{through}"));
+    }
+
+    /// The microphone that Mike's settings name isn't connected.
+    fn no_microphone(&self) {
+        let said = "The microphone chosen in Mike's settings isn't connected.";
+        println!("({said})");
+        self.live.out.tone(Tone::Failed);
+        self.live.out.show(Update::Failed { said: said.into() });
+        self.live.out.notice(&format!("{said} Mike hears nothing until it is, or until you choose another there."));
+    }
+
+    /// Whether the microphone hears what Mike says and plays. Olo's voice
+    /// service takes out what its own output plays; an output chosen for
+    /// Mike alone may be another.
+    fn hears_itself(&self) -> bool {
+        !self.mic.cancels_echo() || mike::settings::get().feedback.speaker != "default"
     }
 
     /// The screen can't be read, so nothing can be done on it, with what was
@@ -1062,7 +1088,7 @@ impl Listener<'_> {
         if !self.mic.is_recording() {
             self.mic.start();
             open.reset();
-        } else if !self.mic.cancels_echo() {
+        } else if self.hears_itself() {
             self.mic.take(0, Duration::ZERO);
             open.reset();
         }
@@ -1087,7 +1113,13 @@ impl Listener<'_> {
         let mut now_said: Option<Utterance> = None;
         let mut spoke: Option<Instant> = None;
         let (mut mine, mut others) = (0, 0);
+        let mut away = false;
         let go_on = loop {
+            let gone = self.mic.is_away();
+            if gone && !away {
+                self.no_microphone();
+            }
+            away = gone;
             match self.keys.typed() {
                 Some(Typed::Quit) => break false,
                 Some(Typed::Words(w)) => {
@@ -1130,7 +1162,7 @@ impl Listener<'_> {
             // Where nothing takes Mike's own sounds out of the microphone's,
             // it doesn't listen while it makes them.
             let just = |t: Option<Instant>| t.is_some_and(|t| t.elapsed() < RINGS);
-            if !self.mic.cancels_echo() && (just(spoke) || (just(out.toned()) && !open.speaking())) {
+            if self.hears_itself() && (just(spoke) || (just(out.toned()) && !open.speaking())) {
                 open.reset();
                 if now_said.take().is_some_and(|u| u.shown) {
                     out.show(Update::Idle);
@@ -1693,7 +1725,7 @@ impl Out {
             return;
         }
         let pick = |lang, name: &str| if name.is_empty() || name == "default" { mike_voice::default_voice(lang).to_owned() } else { name.to_owned() };
-        let options = mike_voice::Options { voices: vec![(Lang::En, pick(Lang::En, &f.voice_en)), (Lang::Nl, pick(Lang::Nl, &f.voice_nl))], speed: f.speech_rate as f32, ..Default::default() };
+        let options = mike_voice::Options { voices: vec![(Lang::En, pick(Lang::En, &f.voice_en)), (Lang::Nl, pick(Lang::Nl, &f.voice_nl))], speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
         let voice = self.voice.clone();
         std::thread::spawn(move || match mike_voice::Voice::load(&options) {
             Ok(v) => {
@@ -1707,8 +1739,8 @@ impl Out {
     fn tone(&self, tone: Tone) -> bool {
         if mike::settings::get().feedback.sounds
             && let Some(v) = self.voice.get()
+            && v.tone(tone)
         {
-            v.tone(tone);
             *self.toned.lock().unwrap() = Some(Instant::now());
             return true;
         }

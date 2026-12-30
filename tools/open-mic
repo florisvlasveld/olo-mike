@@ -23,6 +23,7 @@ journal, its recordings or a request to the model.
 """
 
 import argparse
+import array
 import http.server
 import json
 import os
@@ -184,10 +185,11 @@ SCENES = []
 class Scene:
     """One Mike with its own sound, model and journal."""
 
-    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen=""):
+    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False):
         self.name, self.clips, self.verbose = name, clips, args.verbose
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
+        self.headset, self.worn = headset, []
         self.came = threading.Condition()
         self.began = time.monotonic()
         SCENES.append(self)
@@ -215,10 +217,15 @@ class Scene:
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
         self.model.daemon_threads, self.model.asked = True, []
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
+        speaker = "default"
+        if self.headset:
+            # Chosen for Mike alone: the system's own stay the ones above.
+            mic, speaker = "headset-mic", "headset"
+            self.connect()
         (self.dir / "config/mike").mkdir(parents=True)
         overlay = "full" if args.overlay else "off"
         (self.dir / "config/mike/settings.toml").write_text(
-            f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\n[privacy]\nkeep_audio = true\n'
+            f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\nspeaker = "{speaker}"\n[privacy]\nkeep_audio = true\n'
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
         env |= {
@@ -232,6 +239,41 @@ class Scene:
         p = subprocess.Popen([str(c) for c in cmd], env=env, start_new_session=True, **({"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} | io))
         self.procs.append(p)
         return p
+
+    def connect(self):
+        """The headset is there: what is said into `headset-talk` is what its
+        microphone hears."""
+        ends = [("headset-talk", "headset-mic", "Audio/Source"), ("headset", "headset-end", "Stream/Output/Audio")]
+        self.worn = [
+            self.start(["pw-loopback", "-c", "1", "-m", "[ MONO ]", "-i", f"node.name={into} media.class=Audio/Sink priority.session=1", "-o", f"node.name={out} media.class={kind} node.autoconnect=false priority.session=1"], self.sound)
+            for into, out, kind in ends
+        ]
+        self.until(lambda: "headset-mic:" in self.link("-o") and "headset:" in self.link("-i"), "the headset")
+
+    def disconnect(self):
+        for p in self.worn:
+            p.terminate()
+            p.wait(5)
+        self.until(lambda: "headset" not in self.link("-io"), "the headset to go")
+
+    def heard_at(self, *sinks):
+        """Records what comes out of `sinks` until the function it gives is
+        called, which says how loud each was (0 to 1)."""
+        files = {k: self.dir / f"{k}.wav" for k in sinks}
+        recorders = [self.start(["pw-record", "--target", k, "-P", "stream.capture.sink=true", "--format", "s16", "--channels", "1", f], self.sound) for k, f in files.items()]
+        time.sleep(0.5)
+
+        def end():
+            for r in recorders:
+                r.send_signal(signal.SIGINT)
+                r.wait(5)
+            loud = []
+            for f in files.values():
+                with wave.open(str(f)) as w:
+                    loud.append(max(map(abs, array.array("h", w.readframes(w.getnframes()))), default=0) / 32768)
+            return loud
+
+        return end
 
     def link(self, *args):
         return subprocess.run(["pw-link", *args], env=self.sound, capture_output=True, text=True).stdout
@@ -251,11 +293,11 @@ class Scene:
             if self.verbose:
                 print(f"[{self.name} {time.monotonic() - self.began:5.1f}] {line}", end="", flush=True)
 
-    def play(self, clip):
+    def play(self, clip, into="talk"):
         """Says a clip; returns once it has been said."""
         if self.verbose:
             print(f"[{self.name} {time.monotonic() - self.began:5.1f}]    (someone says: {CLIPS[clip][1]})", flush=True)
-        subprocess.run(["pw-cat", "-p", "--target", "talk", str(self.clips / f"{clip}.wav")], env=self.sound, check=True, capture_output=True)
+        subprocess.run(["pw-cat", "-p", "--target", into, str(self.clips / f"{clip}.wav")], env=self.sound, check=True, capture_output=True)
         return time.monotonic()
 
     def wait(self, pattern, within=12):
@@ -602,6 +644,59 @@ def window(clips, args):
     return s
 
 
+def headset(clips, args):
+    """A microphone and an output chosen for Mike, which go away and come back."""
+    s = Scene("headset", clips, args, "--to", "name", headset=True)
+
+    def typed(words):
+        s.mike.stdin.write(words + "\n")
+        s.mike.stdin.flush()
+
+    def scrolls(what):
+        s.settle()
+        s.play("mike-scroll", "headset-talk")
+        s.check(what, s.wait("^done .*[Ss]croll", 8))
+
+    def asks():
+        # (Not over Mike's own sound: it doesn't listen then.)
+        s.settle(1.0)
+        s.play("mike-sum", "headset-talk")
+        s.check("a question is answered", s.wait("ninety-six"))
+        time.sleep(2.5)
+
+    try:
+        s.wait("The microphone is open")
+        time.sleep(1.5)
+        end = s.heard_at("headset", "speakers")
+        scrolls("“Mike, scroll down.” into the headset")
+        asks()
+        there, elsewhere = end()
+        s.check(f"in the headset ({there:.2f}) and not from the speakers ({elsewhere:.3f})", there > 0.2 and elsewhere < 0.001)
+        s.settle()
+        s.disconnect()
+        s.check("gone, Mike says so once", s.wait("The microphone chosen in Mike's settings isn't connected", 5))
+        end = s.heard_at("speakers")
+        s.ignores("what the other microphone hears isn't taken", "mike-scroll")
+        typed("what is twelve times eight")
+        s.check("typed, a question is answered", s.wait("ninety-six"))
+        typed("scroll down")
+        s.check("and the next command isn't kept waiting", s.wait("^done .*[Ss]croll", 4))
+        time.sleep(1)
+        s.check(f"with nothing from the speakers ({(loud := end()[0]):.3f})", loud < 0.001)
+        s.settle()
+        s.connect()
+        time.sleep(1.5)
+        end = s.heard_at("headset", "speakers")
+        scrolls("back again, “Mike, scroll down.” into the headset")
+        asks()
+        there, elsewhere = end()
+        s.check(f"in the headset ({there:.2f}) and not from the speakers ({elsewhere:.3f})", there > 0.2 and elsewhere < 0.001)
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
 def cost(clips, args):
     """What listening costs: processor time over 20 s, four Mikes side by side."""
     cases = {
@@ -649,7 +744,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window}
+SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}
@@ -677,8 +772,15 @@ def main():
     clips = Path(tempfile.mkdtemp(prefix="mike-clips-", dir="/var/tmp"))
     try:
         make_clips(clips)
+        names, runs = args.scenarios or list(SCENARIOS), {}
         with ThreadPoolExecutor(AT_ONCE) as pool:
-            runs = {n: pool.submit((SCENARIOS | MEASURES)[n], clips, args) for n in args.scenarios or SCENARIOS}
+            # (One Mike at a time can be steered on a screen, the first there:
+            # the window's comes when no other is.)
+            if "window" in names:
+                runs["window"] = pool.submit(window, clips, args)
+                while not (runs["window"].done() or any(s.name == "window" and s.at for s in SCENES)):
+                    time.sleep(0.05)
+            runs |= {n: pool.submit((SCENARIOS | MEASURES)[n], clips, args) for n in names if n != "window"}
         for name, run in runs.items():
             print(f"\n{name}: {(SCENARIOS | MEASURES)[name].__doc__}")
             if run.exception():

@@ -11,6 +11,8 @@ use olo_kit::{
     widgets::{Button, CheckBox, LinkButton, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_width, inline_error, text_field},
 };
 
+use olo_system::audio;
+
 use crate::{core, hub::hub, keys};
 
 /// Mike's settings as it reads them.
@@ -51,8 +53,27 @@ const DEFAULT_KEY: &str = "Alt+Space";
 const SPEECH: [(&str, &str); 3] = [("answers", "Answers only"), ("always", "Everything it does"), ("off", "Nothing")];
 const OVERLAY: [(&str, &str); 3] = [("full", "Everything it hears and does"), ("minimal", "Only what it asks"), ("off", "Nothing")];
 
+/// The sound devices to choose from for one of Mike's settings: what the
+/// setting would say, and what the menu does. Olo's own choice is first,
+/// named; one that was chosen and isn't connected is last.
+fn devices(all: &[audio::Device], chosen: &str) -> Vec<(String, String)> {
+    let olo = all.iter().find(|d| d.is_default).map_or("Same as Olo".to_owned(), |d| format!("Same as Olo ({})", d.description));
+    let mut choices = vec![(SAME.to_owned(), olo)];
+    choices.extend(all.iter().map(|d| (d.name.clone(), d.description.clone())));
+    if !choices.iter().any(|(name, _)| name == chosen) {
+        let what = if chosen.starts_with("bluez_") { "Bluetooth device" } else { chosen };
+        choices.push((chosen.to_owned(), format!("{what}, not connected")));
+    }
+    choices
+}
+
+/// What the settings call the device Olo uses.
+const SAME: &str = "default";
+
 #[derive(Clone)]
 pub enum Msg {
+    /// The sound devices there are now; none when Olo's sound can't be asked.
+    Devices(Option<audio::Devices>),
     Record,
     /// The keys pressed, and whether Mike can have them.
     Recorded(Option<(String, bool)>),
@@ -71,6 +92,10 @@ pub struct Dialog {
     day: Child<TextField>,
     ends: bool,
     speech: usize,
+    /// The devices there are, and those chosen, as the settings name them.
+    there: audio::Devices,
+    microphone: String,
+    speaker: String,
     overlay: usize,
     sounds: bool,
     keep: bool,
@@ -101,7 +126,12 @@ impl Dialog {
                 }
             });
         }
+        cx.work(|| audio::devices().ok(), Msg::Devices);
+        let device = |name: &str| Some(was.text(name)).filter(|d| !d.is_empty()).unwrap_or_else(|| SAME.into());
         Dialog {
+            there: audio::Devices::default(),
+            microphone: device("listen.microphone"),
+            speaker: device("feedback.speaker"),
             key: was.text("listen.key"),
             recording: false,
             name,
@@ -130,6 +160,8 @@ impl Dialog {
         let mut changes: Vec<(&'static str, String)> = vec![
             ("listen.key", self.key.clone()),
             ("listen.name", name),
+            ("listen.microphone", self.microphone.clone()),
+            ("feedback.speaker", self.speaker.clone()),
             ("feedback.speech", SPEECH[self.speech].0.into()),
             ("feedback.overlay", OVERLAY[self.overlay].0.into()),
             ("feedback.sounds", self.sounds.to_string()),
@@ -156,6 +188,7 @@ impl View for Dialog {
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
+            Msg::Devices(there) => self.there = there.unwrap_or_default(),
             Msg::Record if !self.recording => {
                 self.recording = true;
                 // (Its own keys come back to it while they are recorded.)
@@ -217,6 +250,10 @@ impl View for Dialog {
         } else {
             "Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Mike can have."
         };
+        let microphones = devices(&self.there.inputs, &self.microphone);
+        let speakers = devices(&self.there.outputs, &self.speaker);
+        let named = |all: &[(String, String)]| all.iter().map(|(_, said)| SharedString::from(said.clone())).collect::<Vec<_>>();
+        let at = |all: &[(String, String)], chosen: &str| all.iter().position(|(name, _)| name == chosen).unwrap_or(0);
         let choices = |all: &[(&'static str, &'static str)]| all.iter().map(|(_, said)| SharedString::from(*said)).collect::<Vec<_>>();
         let mut col = div()
             .p(px(m::WINDOW_INSET))
@@ -237,6 +274,21 @@ impl View for Dialog {
             }))))
             .child(TextControl::new(cx, &self.name).label("Name:").divider(DIVIDER))
             .child(under().child(StringView::new("What Mike answers to when it listens for its name.").dim(true).wrap(true)))
+            .child(MenuField::new("microphone", named(&microphones), at(&microphones, &self.microphone)).label("Listens to:").divider(DIVIDER).on_change(cx.listener({
+                let microphones = microphones.clone();
+                move |v: &mut Dialog, i: &usize, cx| {
+                    v.microphone = microphones[*i].0.clone();
+                    cx.invalidate();
+                }
+            })))
+            .children((self.microphone != SAME).then(|| under().child(StringView::new("Olo takes noise and echo out of its own input only, not out of this one.").dim(true).wrap(true))))
+            .child(MenuField::new("speaker", named(&speakers), at(&speakers, &self.speaker)).label("Speaks through:").divider(DIVIDER).on_change(cx.listener({
+                let speakers = speakers.clone();
+                move |v: &mut Dialog, i: &usize, cx| {
+                    v.speaker = speakers[*i].0.clone();
+                    cx.invalidate();
+                }
+            })))
             .child(MenuField::new("speech", choices(&SPEECH), self.speech).label("Says aloud:").divider(DIVIDER).on_change(cx.listener(|v: &mut Dialog, i: &usize, cx| {
                 v.speech = *i;
                 cx.invalidate();
@@ -273,5 +325,23 @@ impl View for Dialog {
                 .child(Button::new("Save").default(true).enabled(!self.saving && !self.recording).min_width(bw).on_click(cx.msg(Msg::Save))),
         )
         .into_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Olo's choice comes first and says which that is, and a device that
+    /// was chosen stays in the list while it isn't connected.
+    #[test]
+    fn a_chosen_device_stays_listed_when_it_is_away() {
+        let device = |name: &str, description: &str, is_default| audio::Device { name: name.into(), description: description.into(), volume: audio::Volume { level: 1.0, muted: false }, channels: 2, is_default, bluetooth: None, private: false };
+        let there = [device("alsa_output.built-in", "Speakers", true), device("bluez_output.AA", "Headphones", false)];
+        let said = |chosen| devices(&there, chosen).into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+        assert_eq!(said(SAME), ["Same as Olo (Speakers)", "Speakers", "Headphones"]);
+        assert_eq!(said("bluez_output.AA").len(), 3);
+        assert_eq!(said("bluez_output.BB").last().unwrap(), "Bluetooth device, not connected");
+        assert_eq!(devices(&[], "usb-desk"), [("default".into(), "Same as Olo".into()), ("usb-desk".into(), "usb-desk, not connected".to_string())]);
     }
 }
