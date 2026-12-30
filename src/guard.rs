@@ -66,7 +66,7 @@ const PICKED: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption"
 /// File managers, by their windows' app ids in lower case: Delete moves
 /// the files selected to the Trash (Tracker's does, though its menu gives
 /// Move to Trash ⌘⌫).
-const FILE_MANAGERS: &[&str] = &["olo.tracker", "org.gnome.nautilus", "org.kde.dolphin", "nemo", "thunar", "org.xfce.thunar", "pcmanfm", "pcmanfm-qt", "caja", "io.elementary.files"];
+pub(crate) const FILE_MANAGERS: &[&str] = &["olo.tracker", "org.gnome.nautilus", "org.kde.dolphin", "nemo", "thunar", "org.xfce.thunar", "pcmanfm", "pcmanfm-qt", "caja", "io.elementary.files"];
 /// Terminals, by their windows' app ids in lower case: a line typed there
 /// runs as a command when Return follows it.
 const TERMINALS: &[&str] = &[

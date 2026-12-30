@@ -13,8 +13,9 @@ answers for Claude, so nothing is sent anywhere and nothing costs money. Hark
 runs with --dry-run where it could act: it reads the Agent Screen and does
 nothing on it.
 
---screen is an Agent Screen with StyledEdit in front, --alert one with
-StyledEdit's “Revert to the last saved version?” open (for `anything`).
+--screen is an Agent Screen with StyledEdit in front, its text changed (Save
+is off otherwise) and Mail not open; --alert one with StyledEdit's “Revert to
+the last saved version?” open (for `anything`). Compile nothing meanwhile.
 
 The scenarios run three at a time and each says what it checked. What was said
 to nobody in particular must be nowhere: not in what Hark prints, its

@@ -44,6 +44,11 @@ target/release/hark say "click refresh" --dry-run
 target/release/hark chat
 ```
 
+The usual menu commands work in plain Dutch and English without a model:
+“sla het bestand op”, “maak hier een nieuwe map aan”, “sort these by date”,
+“zet regelnummers aan”, “maak dit vet” with something selected, “ga naar
+het einde”.
+
 `hark listen --auto` needs no second Enter: it hears when you've finished
 speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
 picks another way, see `hark endpoint`). It needs
@@ -147,7 +152,8 @@ It calls each model about 50 times, which costs money: `--budget DOLLARS`
 stops it there (2 unless you say). `tests/eval/routing.json` checks which
 requests the model hands to the worker, answers or does itself, and
 `tests/eval/overheard.json` whether it leaves alone what was said to
-someone else.
+someone else. `cargo run --release --example everyday -- FILE… --misses`
+says how many of a file's commands need no model, which costs nothing.
 
 ## The overlay
 

@@ -12,6 +12,7 @@
 
 use std::collections::HashSet;
 
+use crate::sayings;
 use crate::screen::{Action, App, Context, MenuEntry, Node, TAKES_TEXT, Window};
 
 /// What the fast path is sure of: an action, and any that must follow it.
@@ -49,7 +50,7 @@ const MARGIN: f32 = 0.08;
 const PART: f32 = 0.86;
 
 /// Words that open a request ("OK, save it"), dropped when more follows.
-const OPENERS: &[&str] = &["hey", "hi", "ok", "okay", "oke", "oké", "alright", "so", "well", "um", "uh", "uhm", "er", "erm", "ehm", "euh", "eh", "oh", "nou", "hé"];
+const OPENERS: &[&str] = &["hey", "hi", "ok", "okay", "oke", "oké", "alright", "so", "well", "um", "uh", "uhm", "er", "erm", "ehm", "euh", "eh", "oh", "nou", "hé", "oeps", "oops", "whoops"];
 /// Words that only make a request polite, wherever they stand. Names lose
 /// them too, so "not now" still names a button “Not Now”.
 const FILLER: &[&str] = &["please", "pls", "plz", "now", "just", "thanks", "alsjeblieft", "alstublieft", "aub", "graag", "even", "nu", "eens", "maar", "effe"];
@@ -74,6 +75,11 @@ const FILLER2: &[(&str, &str)] = &[
 const ARTICLES: &[&str] = &["the", "a", "an", "this", "that", "de", "het", "een", "dit", "dat", "deze"];
 /// The first word of a question.
 const QUESTION: &[&str] = &["what", "whats", "how", "why", "where", "when", "who", "which", "wat", "hoe", "waarom", "waar", "wanneer", "wie", "welke", "welk"];
+/// What "write a …" asks to have made up, in both languages.
+const COMPOSED: &[&str] = &[
+    "paragraph", "sentence", "text", "email", "mail", "message", "reply", "answer", "letter", "note", "summary", "story", "poem", "list", "draft", "introduction", "intro", "conclusion", "speech", "invitation", "alinea", "zin", "tekst", "mailtje", "bericht", "berichtje", "antwoord", "brief", "notitie", "samenvatting",
+    "verhaal", "verhaaltje", "gedicht", "lijst", "lijstje", "inleiding", "conclusie", "toespraak", "uitnodiging",
+];
 /// Words that join two commands: what has one is two actions, unless the
 /// name it matched has the word too ("Header & Footer…").
 const AND: &[&str] = &["and", "then", "en", "dan", "daarna", "also", "ook"];
@@ -454,11 +460,18 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     if let Some(plan) = search(said, ctx) {
         return Some(plan);
     }
+    // “Slaat bestand op”, as the speech model may write “sla bestand op”.
+    if let Some(first) = all.first_mut() {
+        *first = sayings::imperative(first).to_owned();
+    }
     // `soft` keeps the articles a key may need ("command A"); names are
     // compared with `u`.
     let (soft, u) = (strip(&all, false), strip(&all, true));
     if let Some(dy) = scroll(&u) {
         return Some(Plan { action: Action::Scroll { dy }, then: Vec::new(), score: 1.0, why: format!("scroll {}", if dy > 0 { "down" } else { "up" }) });
+    }
+    if let Some(end) = sayings::end(&u) {
+        return to_end(end, ctx);
     }
     let (verb, rest) = split_verb(&u);
     if verb == Some(Verb::Type) {
@@ -471,10 +484,24 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     // "Open in Terminal", "Go to Documents", "Go back".
     let whole = readings(&u);
     find(&whole, commands(ctx), &mut cands);
+    if let Some(rest) = sayings::wished(&u) {
+        let before = cands.len();
+        find(&readings(rest), commands(ctx), &mut cands);
+        let named: Vec<Cand> = cands.drain(before..).filter(|c| !sayings::not_wished(&c.name)).collect();
+        cands.extend(named);
+    }
+    // Or as people say it, in English or Dutch: “sla het bestand op”.
+    let saying = meant(&u, ctx);
+    // “Sluit het programma af” is Quit, where it is said and not only like
+    // Close.
+    let quits = saying.as_ref().is_some_and(|c| c.why.ends_with("Quit"));
+    let said_so = saying.is_some();
+    cands.extend(saying);
     // A button said by its whole name, or by a verb that is one's
     // ("Start", "Open File…").
     find(&whole, widget_things(ctx, Pick::Buttons, Double::No, &labels(ctx)), &mut cands);
     match verb {
+        Some(Verb::Close) if quits => {}
         Some(Verb::Close) => {
             let window = rest.iter().any(|w| WINDOW_KINDS.contains(&w.as_str()));
             let mut x: Vec<String> = rest.into_iter().filter(|w| !WINDOWISH.contains(&w.as_str())).collect();
@@ -557,7 +584,9 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             }
             let read = readings(&x);
             let mut things = window_things(ctx, |w| Action::Focus { window: w.id });
-            things.extend(widget_things(ctx, Pick::Open, Double::Items, &[]));
+            // “Open a new tab” is the menu's New Tab, not its button too.
+            let skip = if said_so { labels(ctx) } else { Vec::new() };
+            things.extend(widget_things(ctx, Pick::Open, Double::Items, &skip));
             let before = cands.len();
             find(&read, things, &mut cands);
             // An app is started only when no window of that name is open:
@@ -568,6 +597,10 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             }
             if cands.len() == before {
                 find_part(&read, widget_things(ctx, Pick::Open, Double::Items, &[]), &mut cands);
+            }
+            // Nothing here is called that, and one app sounds like it.
+            if cands.is_empty() {
+                cands.extend(sounds(&x, ctx));
             }
         }
         Some(Verb::Switch) => {
@@ -585,6 +618,98 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     }
     let joined = u.iter().find(|w| AND.contains(&w.as_str()));
     choose(cands, joined.map(String::as_str))
+}
+
+/// How sure a command is that was said another way than by its name: less
+/// than its own name, and more than a name only like it.
+const SAID: f32 = 0.97;
+
+/// The command that `said` means by one of the [`sayings`], if the app in
+/// front has it, off or not.
+fn meant(said: &[String], ctx: &Context) -> Option<Cand> {
+    let all = sayings::meant(said);
+    if all.is_empty() {
+        return None;
+    }
+    let things = commands(ctx);
+    let manager = ctx.focused_window().is_some_and(|w| crate::guard::FILE_MANAGERS.contains(&w.app_id.to_lowercase().as_str()));
+    // Copy is on while something is selected.
+    let selected = ctx.menus.entries.iter().any(|e| e.enabled && e.command == "copy");
+    for m in all {
+        let Some(t) = m.labels.iter().find_map(|l| things.iter().find(|t| t.names.iter().any(|(n, _)| n == l))) else { continue };
+        let on = ctx.menus.entries.iter().any(|e| e.checked && matches!(&t.action, Action::Invoke { command, .. } if *command == e.command));
+        if (m.selected && !selected) || m.to == Some(on) || (m.files && !manager) {
+            return None;
+        }
+        // Its name here is what was said, so that a word like “en” in it
+        // (“zoek en vervang”) joins no second command.
+        return Some(Cand { action: t.action.clone(), why: t.why.clone(), enabled: t.enabled, score: SAID, fuzzy: false, name: said.join(" "), behind: false });
+    }
+    None
+}
+
+/// To the end (or the start) of the text the keyboard is in, else of the
+/// page or the list in front. Neither in a field of one line or in a
+/// terminal, where the keys do something else.
+fn to_end(end: bool, ctx: &Context) -> Option<Plan> {
+    let tree = ctx.focused.as_ref()?;
+    let has = |roles: &[&str]| tree.nodes.iter().any(|n| roles.contains(&n.role.as_str()));
+    // StyledEdit doesn't say that its text has more than one line: it is
+    // high, then.
+    let lines = |n: &Node| n.role == "MultilineTextInput" || (n.role == "TextInput" && n.height >= 100.0);
+    let text = match tree.nodes.iter().find(|n| n.focused) {
+        Some(n) if lines(n) => true,
+        Some(n) if TAKES_TEXT.contains(&n.role.as_str()) => return None,
+        Some(_) => false,
+        // Olo's apps don't all say where their focus is.
+        None => tree.app_id.starts_with("olo.") && tree.nodes.iter().any(lines),
+    };
+    if crate::guard::in_terminal(ctx) || !(text || !ctx.key_commands().is_empty() || has(&["ListItem", "Row", "TreeItem"])) {
+        return None;
+    }
+    let key = match (text, end) {
+        (true, true) => "Cmd+Down",
+        (true, false) => "Cmd+Up",
+        (false, true) => "End",
+        (false, false) => "Home",
+    };
+    Some(Plan { action: Action::Key { chords: vec![key.into()] }, then: Vec::new(), score: 1.0, why: format!("key {key}, to the {}", if end { "end" } else { "start" }) })
+}
+
+/// The one app whose name sounds like the one word said (“open meal” for
+/// Mail): its window if it has one, else the app itself. Only to open it,
+/// which does no harm when it was another word after all.
+fn sounds(said: &[String], ctx: &Context) -> Option<Cand> {
+    let [word] = said else { return None };
+    let like = consonants(word);
+    if like.len() < 2 || KINDS.contains(&word.as_str()) {
+        return None;
+    }
+    let one_word = |names: &[(String, f32)]| names.iter().any(|(n, fit)| *fit >= 0.96 && !n.contains(' ') && consonants(n) == like && n.chars().count().abs_diff(word.chars().count()) <= 1);
+    let mut apps = ctx.apps.iter().filter(|a| one_word(&app_names(a)));
+    let app = apps.next().filter(|_| apps.next().is_none())?;
+    let mut windows = ctx.windows.iter().filter(|w| same_app(w, app));
+    let action = match (windows.next(), windows.next()) {
+        (None, _) => Action::Run { program: app.program.clone() },
+        (Some(w), None) => Action::Focus { window: w.id },
+        // Which of its windows isn't said.
+        _ => return None,
+    };
+    Some(Cand { action, why: format!("app {}, which “{word}” sounds like", app.name), enabled: true, score: PART, fuzzy: true, name: word.clone(), behind: false })
+}
+
+/// The consonants of `word` in order, for words that differ in a vowel's
+/// sound alone: “meal” and “mail” are both “ml”.
+fn consonants(word: &str) -> String {
+    let w = word.replace("wh", "w").replace("ck", "k");
+    let mut out = String::new();
+    for c in w.chars().filter(|c| !"aeiouyàáâäèéêëìíîïòóôöùúûü".contains(*c)) {
+        if !out.ends_with(c) {
+            out.push(c);
+        }
+    }
+    // A word that starts with a vowel isn't like one that doesn't.
+    if w.starts_with(|c| "aeiou".contains(c)) { format!("a{out}") } else { out }
 }
 
 /// "Search for X", where the window has one field to search with: X in
@@ -890,12 +1015,15 @@ fn scroll(u: &[String]) -> Option<i32> {
 /// hello and press enter").
 fn typed(said: &str) -> Option<String> {
     let verbs: Vec<&str> = VERBS.iter().filter(|(p, v)| *v == Verb::Type && !p.contains(' ')).map(|(p, _)| *p).collect();
-    let (_, text) = said_after(said, &verbs)?;
+    let (verb, text) = said_after(said, &verbs)?;
     let w = words(&text);
     let two = w.windows(2).any(|p| AND.contains(&p[0].as_str()) && COMMANDS.contains(&p[1].as_str()));
+    // "Write a short paragraph thanking Ben" asks for words, and doesn't
+    // say them.
+    let composed = matches!(verb, "write" | "schrijf") && ARTICLES.contains(&w.first().map_or("", String::as_str)) && w.iter().take(5).any(|x| COMPOSED.contains(&x.as_str()));
     // "Type in the search field …" names a place as well: the model's.
     let into = w.first().is_some_and(|x| x.as_str() == "in" || x.as_str() == "into");
-    (!text.is_empty() && !two && !into).then_some(text)
+    (!text.is_empty() && !two && !into && !composed).then_some(text)
 }
 
 /// The words said after one of `phrases` that opens what was said (after
@@ -1371,6 +1499,78 @@ pub(crate) mod tests {
                 ("Copy.", None),
             ],
         );
+    }
+
+    /// The commands of Floris's test on 30 December 2026 that the fast path
+    /// left to the model, as said and as the speech model wrote them.
+    #[test]
+    fn everyday_dutch_and_english() {
+        let mut ctx = screen("styled-edit");
+        let app = |bin: &str| Some(Action::Run { program: vec![bin.into()] });
+        let said: &[(&str, Option<Action>)] = &[
+            ("Sla het bestand op.", invoke("save")),
+            ("slaat bestand op.", invoke("save")),
+            ("Selecteer alles.", invoke("select-all")),
+            ("Ga naar het einde van de tekst.", press("Cmd+Down")),
+            ("Go to the top.", press("Cmd+Up")),
+            ("Zoek en vervang.", invoke("replace")),
+            ("Open meal.", app("olo-mail")),
+            // Two words sound like nothing, nor does a word like no app's.
+            ("Open meal plan.", None),
+            ("Open mouth.", None),
+            // Only opened, never closed, by a sound.
+            ("Close meal.", None),
+            // Two actions, or none.
+            ("Sla het bestand op en sluit het.", None),
+            ("Ik heb het bestand al opgeslagen.", None),
+            ("Doe het raam dicht.", None),
+            // Said to someone in the room as well as not.
+            ("I want to close the window.", None),
+            ("I want to print this.", invoke("print")),
+            ("Vet!", None),
+            ("Write a short poem about snow.", None),
+            ("Kopieer het bestand.", None),
+        ];
+        check_on("styled-edit", &ctx, said);
+        // With nothing selected, what is to be bold is the model's to say.
+        let bold = ["Make this bold.", "Make this bolt.", "Maak dit vet.", "maakt het vet.", "Kun je dit vet maken?"];
+        check_on("nothing selected", &ctx, &bold.map(|b| (b, None)));
+        let set = |ctx: &mut Context, command: &str, checked: bool| {
+            let e = ctx.menus.entries.iter_mut().find(|e| e.command == command).unwrap();
+            (e.enabled, e.checked) = (true, checked);
+        };
+        set(&mut ctx, "copy", false);
+        check_on("some text selected", &ctx, &bold.map(|b| (b, invoke("bold"))));
+        // What is bold already would lose it.
+        set(&mut ctx, "bold", true);
+        check_on("bold text selected", &ctx, &bold.map(|b| (b, None)));
+        // A switch only goes the way that was said.
+        set(&mut ctx, "wrap", true);
+        check_on("lines wrapped", &ctx, &[("Zet regelafbreking uit.", invoke("wrap")), ("Zet regelafbreking aan.", None)]);
+    }
+
+    /// In a list the end is a key of its own, “Open terminal” is Terminal,
+    /// and a terminal has no end to go to.
+    #[test]
+    fn everyday_in_other_apps() {
+        check("tracker", &[
+            ("Ga naar het einde.", press("End")),
+            ("Scroll helemaal naar boven.", press("Home")),
+            ("Open terminal.", Some(Action::Focus { window: 4 })),
+            ("Open hier een terminal.", invoke("terminal")),
+            ("Nieuwe map maken.", invoke("new-folder")),
+            ("Take pictures.", None),
+            ("Put it on the list.", None),
+        ]);
+        // A Dutch way to say it is asked about like the command's name.
+        let mut ctx = screen("tracker");
+        ctx.menus.entries.iter_mut().find(|e| e.command == "trash").unwrap().enabled = true;
+        for said in ["Move to trash.", "Gooi dit weg.", "Verwijder dit bestand.", "Naar de prullenbak ermee."] {
+            let plan = plan(said, &ctx).unwrap_or_else(|| panic!("{said:?}"));
+            assert_eq!(Some(plan.action.clone()), invoke("trash"), "{said:?}");
+            assert!(crate::guard::risky(&plan.action, &ctx).is_some(), "{said:?}");
+        }
+        check("terminal", &[("Ga naar het einde.", None), ("Open a new tab.", invoke("new-tab")), ("Sluit het tabblad.", invoke("close"))]);
     }
 
     /// Wikipedia's BeOS article in Olo's Chrome: links inside list items

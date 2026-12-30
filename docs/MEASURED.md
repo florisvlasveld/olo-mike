@@ -65,6 +65,44 @@ Four of them for real, while the model comparison below ran beside them:
 | “Open styled edit.” (running, so a switch) | 263 ms | focus, 74 ms | 338 ms |
 | “Scroll down.” | 99 ms | scroll, 235 ms | 337 ms |
 
+## Everyday commands, without a model
+
+On 30 December 2026 the fast path learned what people say for the usual
+menu commands (`src/sayings.rs`). To measure that fairly, a Claude agent
+that was told not to open Hark's code wrote two sets of sentences for the
+saved screens of StyledEdit, Tracker, Terminal and DeskCalc: each has 60
+Dutch and 40 English commands, and 30 or 40 other sentences that must do
+nothing (“Ik heb het bestand al opgeslagen”). `cargo run --release
+--example everyday -- tests/eval/everyday.json` plans them all without
+doing anything, and takes something to be selected.
+
+| | First set | Second set |
+| --- | --- | --- |
+| Right before the sayings | 1 of 100 | 2 of 100 |
+| Right, the first time the set was used | 46 of 100 | **68 of 100** |
+| Right after its misses were read and used | 93 of 100 | 92 of 100 |
+| Wrong, the first time / at the end | 1 / 0 | 0 / 0 |
+| Other sentences acted on | 0 of 30 | 0 of 40 |
+
+68 is the number to go by: the list had learned from the first set by then
+and not yet from the second. The third row says only that the misses were
+fixed. (For the first two numbers of the first set, nothing was selected.)
+The rest go to the model as before. None of the 26 sentences in
+`tests/eval/overheard.json` that must do nothing did anything. A plan takes
+at most 1.4 ms on the saved screens, and took 0 to 4 ms on a live one.
+
+Floris's 13 commands (below), in the words the speech model wrote: 7 needed
+no model before, 11 do now, and 13 with something selected, as “make this
+bold” and “maak dit vet” are left to the model when nothing is.
+
+On an Agent Screen, 17 commands were carried out and their effect read back
+from the app or the file, in StyledEdit (to the end and the start, save,
+select all, bold, italic, copy, wrapping) and Tracker (new folder, list
+view, sorting, hidden files), and by opening StyledEdit and Mail: 17 of 17.
+That run found what the saved screens hadn't shown: StyledEdit gives its
+text as a field of one line, so “ga naar het einde” did nothing at first.
+Save is off in a file without changes, and goes to the model then.
+
 ## The model path: which Claude
 
 `hark eval --runs 2 --budget 2` on 29 December 2026: 23 commands with
@@ -298,7 +336,8 @@ command where Nano takes 61 to 104. On the names below it did about as well
 as Nano: 37 of 64 right, against 34.
 
 One person, one room, one time, read from a list. It says nothing yet about
-a day of use.
+a day of use. (What Hark makes of the slips now is under “Everyday
+commands, without a model”.)
 
 ## With the microphone open
 

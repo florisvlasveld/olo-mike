@@ -39,8 +39,13 @@ and for many commands needs no model at all.
    the screen offers: the focused app's menu commands, the focused
    window's widgets, the windows, the apps. "Save", "export to PDF", "click
    Refresh", "open Mail", "press seven", "scroll down" each become one
-   action in well under a millisecond. It is built for precision: when it
-   isn't sure, the model path takes the command.
+   action in a few milliseconds at most. It is built for precision: when it
+   isn't sure, the model path takes the command. Olo's menus are in English
+   and few people know them word for word, so `sayings.rs` lists what people
+   say for the usual commands in English and Dutch: "sla het bestand op",
+   "make this bold", "zet regelnummers aan". What was said must fit a saying
+   from its first word to its last, so talk that only has a command's words
+   in it fits none.
 4. **The model path.** `brain.rs` gives a model the words and the screen
    as text (the windows, the focused window's widgets without coordinates,
    the enabled menu commands, the app names) and a tool for each kind of
@@ -98,7 +103,15 @@ misses show how much the fast path covers.
   5.5, Sonnet 5.6 and Opus 5.6 chose about as well, each in about a second;
   Haiku costs a 35th of Opus (docs/MEASURED.md).
 - **Precision over recall in the fast path.** A wrong action costs more
-  than the model path's time.
+  than the model path's time. So "make this bold" needs something selected
+  and never takes bold away, "zet … aan" does nothing to what is on
+  already, and a wish ("I want to close the window") closes and deletes
+  nothing. The guard judges the command that was found, not the words for
+  it, so "gooi dit weg" is asked about as "Move to Trash" is.
+- **A sound is enough to open an app, and nothing more.** The speech model
+  writes "mail" as "meal". "Open" and one word that nothing here is called
+  opens the one app whose consonants are the same, as opening the wrong app
+  does no harm. "Close meal" closes nothing.
 
 ## What a version in Olo would need
 
@@ -548,8 +561,9 @@ The overlay writes back, on the same connection:
 - How well real Dutch is understood. The synthetic Dutch voice
   (espeak-ng) was misheard, with or without `HARK_LANGUAGE=nl`, but it is
   hard to understand for people too. Recordings of a person are needed.
-- How much of what a person says the fast path covers. The journal will
-  tell once Hark is used.
+- How much of what a person says the fast path covers. Of 100 everyday
+  commands it hadn't been tuned to, it did 68 (docs/MEASURED.md), but a
+  model wrote those. The journal will tell once Hark is used.
 - Whether the operator tells a command from work for the worker reliably,
   and from words meant to steer a running job.
 - How often Hark misses its name, or answers when nobody spoke to it, over
