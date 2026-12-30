@@ -1,5 +1,13 @@
 # What changed
 
+## Full screen in your display's own size
+
+- In full screen Mike's screen has the size of your display, and is just as
+  sharp. Back in the window it is 1440×900 again, and windows that would
+  stick out are moved in.
+- A screen that is already running keeps its size until you stop and start
+  it once, in the Screen menu above it.
+
 ## The first Mike
 
 Say what to do, and an Olo screen does it. Mike listens on your own computer,

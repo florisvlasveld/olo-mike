@@ -707,6 +707,25 @@ came with its two sources and the worker's note, “No.” said aloud took the
 card away, and the row went when the job ended. Clicking Bold through the
 fast path drew the outline right round the button for its 600 ms.
 
+## Full screen, at the display's size
+
+On 30 December 2026, on Agent Screens as large as the two displays here: a
+laptop's (1728×1080 points at 175%) and one on HDMI (2560×1440 at 150%).
+Mike's screen takes that size less the line. `olo-screen` with StyledEdit in
+front, 24 times each in three rounds, median:
+
+| Mike's screen | Pixels | The tree | A key, with what it answers |
+| --- | --- | --- | --- |
+| 1440×900 at 100% | 1.3 million | 1.9 ms | 303 ms |
+| 1720×1072 at 175% | 5.6 million | 2.0 ms | 319 ms |
+| 2552×1432 at 150% | 8.2 million | 1.9 ms | 327 ms |
+
+The change of size itself took app_server 1 to 6 ms (five changes). Its
+memory went from 104 MB to 163 MB at the largest; what it takes of the
+graphics memory wasn't measured. A picture of the display and one of Mike's
+screen were the same in every pixel inside the line, on both, below the
+strip.
+
 ## Searching the web
 
 Floris's first spoken test, on 29 December: “Look up the weather in

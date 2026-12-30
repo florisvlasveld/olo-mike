@@ -70,8 +70,11 @@ name, or anything.
   back. You can also drag its edge to make it wider or put it away. Mike
   remembers how you left it.
 - **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Mike's screen on
-  the whole of yours, with an orange line round it so that you can't take
-  it for your own. A strip over its top says what Mike does and has the
+  the whole of yours, in your display's own size and just as sharp, with an
+  orange line round it so that you can't take it for your own. Back in its
+  window it is 1440×900 again. (A screen that an older Mike or `olo-screen`
+  started keeps its size until you stop and start it, in the Screen menu
+  above it.) A strip over its top says what Mike does and has the
   buttons. It goes away by itself and comes back when you move the pointer
   or Mike asks something. Escape goes back. Take Control sends your pointer
   and keys to Mike's screen, and then you get the strip by moving the

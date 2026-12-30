@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     core::{Core, Said},
     feed::{Entry, Feed, Phase},
+    fit,
     keys::{Pressed, Shortcut},
     settings::Values,
     view::Msg,
@@ -97,6 +98,9 @@ pub fn end() {
         }
         hub.shortcut.set("");
         hub.core.stop();
+        if fit::want(None) {
+            fit::settle(hub.core.screen());
+        }
     }
 }
 

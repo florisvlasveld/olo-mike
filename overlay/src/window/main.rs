@@ -10,6 +10,7 @@
 
 mod core;
 mod feed;
+mod fit;
 mod hub;
 mod kept;
 mod keys;
@@ -98,6 +99,10 @@ fn main() -> ExitCode {
             }
         }
     }
+    // SAFETY: nothing else runs yet that reads or sets the environment.
+    // (For each way this program starts the screen: `olo-screen`, and the
+    // pane's Start Screen.)
+    unsafe { std::env::set_var(fit::RESIZABLE, "1") };
     if instance::forward(APP_ID, &[]) {
         return ExitCode::SUCCESS;
     }

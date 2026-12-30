@@ -87,3 +87,15 @@ Filed as six issues and a comment, with Floris, one at a time.
 
 All filed on 29 December 2026, but for #328 and #330 the day after;
 [TOOLKITS.md](TOOLKITS.md) has the screens each was met on.
+
+## Not sent yet
+
+**A running Agent Screen's size.** app_server can change it
+(`OLO_HEADLESS_RESIZE=1`, then `ConfigureOutput`), and that works well for
+showing an Agent Screen on the whole of a display, pixel for pixel. But
+`olo-screen start` has no option for it, and `Screen`'s `width`, `height`
+and `scale` stay what they were at the start. So `olo-screen` refuses clicks
+past the old size (`in_sight`) and `--crop` cuts at the wrong place. Mike
+sets the variable itself and writes the new size in the screen's file. A
+command of Olo's own would be better, such as `olo-screen size NAME WxH
+[--scale N]`.

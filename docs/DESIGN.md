@@ -381,8 +381,23 @@ it never outlives the window's program.
 - **Closed, it stays,** with an icon in Deskbar, because the shortcut has
   to work from any app. Quit ends Mike too.
 - **Full screen** shows Mike's screen on the whole of the person's. Both
-  are Olo desktops, so an orange line of 3 points stays round it. On a
-  display of another shape there is black at two sides.
+  are Olo desktops, so an orange line of 4 points stays round it (whole
+  pixels at 125, 150 and 175%).
+- **Mike's screen has the display's size then** (`fit.rs`): its points and
+  its scale, less the line, so each of its pixels is one of the display's.
+  In the window it has the size it was started with, 1440×900, because a
+  larger one can't be read there. app_server changes a headless screen's
+  size in a few milliseconds, with its programs running, if that screen was
+  started with `OLO_HEADLESS_RESIZE=1`; the window sets that. `olo-screen`
+  doesn't know of it and goes by the size in its own file
+  (`olo-screens/NAME.json` in the runtime folder), so the window writes the
+  new one there. A screen started without it keeps its size, with black at
+  two sides on a display of another shape, and the strip says what to do.
+- **Windows come along.** Olo keeps a window's middle on a screen that gets
+  smaller, but Mike can't click what sticks out. Leaving full screen, the
+  window's program moves such a window in, or scales it with the screen if
+  it is larger than half of it, so that two halves stay halves. In full
+  screen again they go back, unless they were moved in between.
 - **The strip in full screen** lies over the top of the picture. It says
   “Mike’s screen, not yours” and what Mike does, and has Talk, Take Control
   and Exit Full Screen. It shows for 4 s at first, while the pointer moves,

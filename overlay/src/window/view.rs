@@ -17,14 +17,15 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, style, theme,
+    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, scale_factor, style, theme,
     widgets::{ArrowButton, BBox, Button, Front, LinkButton, Panes, ScrollView, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
     when,
 };
-use olo_screen_pane::{LocalScreenSource, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
+use olo_screen_pane::{LocalScreenSource, ScreenInfo, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
 
 use crate::{
     feed::{Entry, Kind, ListensTo, Phase, dollars},
+    fit::{self, Fit},
     hub::hub,
     kept::Kept,
     keys,
@@ -55,7 +56,8 @@ const RING: f32 = 14.0;
 /// Full screen: the line round it that says it isn't the person's own
 /// screen, and the room the pane keeps round its picture, which is cut off
 /// there (`PictureWell::paint`).
-const EDGE: f32 = 3.0;
+/// (4 points are whole pixels at 100, 125, 150, 175 and 200%.)
+const EDGE: f32 = 4.0;
 const PANE_KEEPS: f32 = 2.0 + m::SPACING;
 /// How long the strip stays: as full screen starts, after the pointer last
 /// moved, and after it left the strip while the person controls the screen.
@@ -127,6 +129,8 @@ pub struct Mike {
     /// Full screen, as the last body found it, and what has the keyboard
     /// then: there is no field to have it.
     full: bool,
+    /// Mike's screen has the display's size then, and so its shape.
+    fills: bool,
     focus: FocusHandle,
     /// The strip while it shows, what it says, and until when it stays; a
     /// timer for that runs.
@@ -195,7 +199,7 @@ impl Mike {
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false }
+        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -244,7 +248,13 @@ impl Mike {
     /// Shows the screen as it runs now.
     fn bind(&mut self, screen: Option<&screens::Screen>, cx: &mut Cx<Self>) {
         let launch = screen.map(screens::Screen::launch_identity);
-        if launch == self.bound && launch.is_some() {
+        if launch == self.bound && let Some(screen) = screen {
+            self.pane.update(cx, |p, cx| {
+                let (size, scale) = (Some((screen.width, screen.height)), screen.scale);
+                if let Some(info) = p.info().filter(|i| i.size != size || i.scale != scale) {
+                    p.update_info(ScreenInfo { size, scale, ..info.clone() }, cx);
+                }
+            });
             return;
         }
         let first = self.bound.is_none() && launch.is_none();
@@ -315,7 +325,9 @@ impl Mike {
             p.set_size(wide, 1.0, cx);
             p.info().and_then(|i| i.size).filter(|s| s.0 > 0 && s.1 > 0).map(|s| s.0 as f32 / s.1 as f32)
         });
-        let (left, top, w, h) = placed(wide, tall, shape);
+        self.fit(Some(Fit::filling(wide - 2.0 * EDGE, tall - 2.0 * EDGE, scale_factor())), cx);
+        // (Its first picture of the new size is on its way.)
+        let (left, top, w, h) = placed(wide, tall, shape.filter(|_| !self.fills));
         let orange = style::c(theme::palette().hue(Hue::Orange));
         // (A display of another shape has room left over, which is black. A
         // few points from rounding belong to the line.)
@@ -357,6 +369,14 @@ impl Mike {
             .into_element()
     }
 
+    /// Mike's screen should have this size from now on.
+    fn fit(&self, to: Option<Fit>, cx: &mut Cx<Self>) {
+        if fit::want(to) {
+            let name = hub().core.screen().to_owned();
+            cx.work(move || fit::settle(&name).map(Box::new), Msg::Screen);
+        }
+    }
+
     /// What the strip says now, and whether Mike waits for the person in it.
     fn strip_says(&self, cx: &Cx<Self>) -> (Says, bool) {
         let controlling = self.pane.read(cx).controlling();
@@ -372,7 +392,11 @@ impl Mike {
             (.., Some((State::Listening | State::Deciding, text))) => format!("“{text}”"),
             (.., Some((_, text))) => text,
             _ if controlling => "Your pointer and keys go to this screen.".into(),
-            _ => feed.now.jobs.first().map_or(String::new(), |j| if j.now.is_empty() { j.name() } else { j.now.clone() }),
+            _ => match feed.now.jobs.first() {
+                Some(j) => if j.now.is_empty() { j.name() } else { j.now.clone() },
+                None if fit::refused() => "It can have this display’s size once it has been stopped and started.".into(),
+                None => String::new(),
+            },
         };
         let offer = |label, does| Offer { label, enabled: true, does };
         let mut buttons = Vec::new();
@@ -699,6 +723,15 @@ fn placed(wide: f32, tall: f32, shape: Option<f32>) -> (f32, f32, f32, f32) {
     (((wide - w) / 2.0).round(), ((tall - h) / 2.0).round(), w, h)
 }
 
+/// Closed in full screen, the window leaves the screen as it was.
+impl Drop for Mike {
+    fn drop(&mut self) {
+        if fit::want(None) {
+            std::thread::spawn(|| fit::settle(hub().core.screen()));
+        }
+    }
+}
+
 impl View for Mike {
     type Message = Msg;
 
@@ -733,12 +766,15 @@ impl View for Mike {
                 }
                 self.looks = self.looks.wrapping_add(1);
                 let name = core.screen().to_owned();
-                cx.work(move || screens::get(&name).ok().map(Box::new), Msg::Screen);
+                cx.work(move || fit::settle(&name).map(Box::new), Msg::Screen);
                 return;
             }
             Msg::Screen(screen) => {
                 self.bind(screen.as_deref(), cx);
-                return;
+                let fills = screen.as_deref().is_some_and(fit::fills);
+                if std::mem::replace(&mut self.fills, fills) == fills {
+                    return;
+                }
             }
             Msg::Talk => core.tap(),
             Msg::ListenTo(to) => {
@@ -901,6 +937,7 @@ impl View for Mike {
             self.focus.focus_if_none(cx);
             return self.full_screen(wide, tall, cx);
         }
+        self.fit(None, cx);
         if was {
             self.end_strip(cx);
             self.strip_until = Instant::now();
