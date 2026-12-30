@@ -54,7 +54,7 @@ https://github.com/benmyles/olo/issues/154#issuecomment-8199998092
 
 ## Bugs met in `olo-screen` and the Chrome extension
 
-Filed as four issues and a comment, with Floris, one at a time.
+Filed as six issues and a comment, with Floris, one at a time.
 
 1. **Apps on an Agent Screen take over the person's own work.** Filed
    on 29 December 2026 as https://github.com/benmyles/olo/issues/319,
@@ -81,24 +81,9 @@ Filed as four issues and a comment, with Floris, one at a time.
    https://github.com/benmyles/olo/issues/320#issuecomment-8200295372
 5. **`--index` against `--visible-only`, and slow quick answers**:
    https://github.com/benmyles/olo/issues/322
+6. **The voice service falls back to an empty headset jack** when the
+   microphone in use goes away, so programs that listen to it hear nothing:
+   https://github.com/benmyles/olo/issues/330
 
-All filed on 29 December 2026, but for #328 the day after;
+All filed on 29 December 2026, but for #328 and #330 the day after;
 [TOOLKITS.md](TOOLKITS.md) has the screens each was met on.
-
-## Not filed yet: the voice service falls back to an empty headset jack
-
-> **Voice service: when the microphone in use goes away, it takes the first
-> other input, even a headset jack with nothing in it**
->
-> On a MacBook Pro (J314, Fedora Asahi, Olo 2026.12.29) my AirPods
-> disconnected. The voice service then took
-> `alsa_input.platform-sound.HiFi__Headset__source`, the headset jack, though
-> nothing was plugged in: ALSA's `Headset Mic Jack` was off, and PipeWire's
-> route `[In] Headset` had `available: no`. Every program that listens to
-> `olo_voice` got silence until I chose the built-in microphone by hand. It
-> happened twice that day.
->
-> `apps/voice/src/main.rs` takes the first input that isn't its own
-> (`d.inputs.iter().find(|i| i.name != NODE)`) once the last one is gone.
-> Leaving out inputs whose active port isn't available would do, or going
-> back to the microphone chosen before.
