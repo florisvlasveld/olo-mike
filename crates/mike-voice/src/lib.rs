@@ -1,5 +1,5 @@
-//! Mike's voice: speech made on this computer, in English and Dutch, and
-//! short tones, played through PipeWire and stopped at once when the
+//! Mike's voice: speech made on this computer, in the languages of [`Lang`],
+//! and short tones, played through PipeWire and stopped at once when the
 //! person speaks. See docs/DESIGN.md, "Telling the person", and README.md
 //! for the voices, how they were chosen, and what they cost.
 //!
@@ -37,29 +37,40 @@ pub use tone::Tone;
 use piper::Piper;
 use player::{Job, Player};
 
-/// A language Mike speaks.
+/// A language Mike speaks. (Not Chinese, Japanese or Korean: Piper's voices
+/// for the first two take sounds that espeak-ng doesn't make, and the one
+/// for the last may not be used for just anything; README.md.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lang {
     En,
     Nl,
+    De,
+    Fr,
+    Es,
+    It,
+    Pt,
 }
 
 impl Lang {
+    pub const ALL: &[Lang] = &[Lang::En, Lang::Nl, Lang::De, Lang::Fr, Lang::Es, Lang::It, Lang::Pt];
+
     /// "en" or "nl", as speech to text names them.
     pub fn code(self) -> &'static str {
         match self {
             Lang::En => "en",
             Lang::Nl => "nl",
+            Lang::De => "de",
+            Lang::Fr => "fr",
+            Lang::Es => "es",
+            Lang::It => "it",
+            Lang::Pt => "pt",
         }
     }
 
     /// The language a code such as "nl" or "en-GB" names.
     pub fn from_code(code: &str) -> Option<Lang> {
-        match code.get(..2)?.to_ascii_lowercase().as_str() {
-            "en" => Some(Lang::En),
-            "nl" => Some(Lang::Nl),
-            _ => None,
-        }
+        let code = code.get(..2)?.to_ascii_lowercase();
+        Lang::ALL.iter().copied().find(|l| l.code() == code)
     }
 }
 

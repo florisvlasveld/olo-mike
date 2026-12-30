@@ -787,3 +787,31 @@ in Dutch and spoken with the English voice: the speech model names no
 language, so Mike kept its default. It now tells Dutch from English by the
 words it is about to say. Haiku also began that answer with “done:”, which
 was spoken; Mike now leaves such a prefix out.
+
+## Commands in eight more languages
+
+Two sets of sentences in German, French, Spanish, Italian, Portuguese,
+Chinese, Japanese and Korean, each written by a model that hadn't seen the
+lists (`tests/eval/languages.json`, `tests/eval/languages-2.json`), planned
+without a model and without doing anything by `examples/everyday.rs` with all
+ten languages on, 30 December 2026. No native speaker has read the sets.
+
+| Set | Commands right | Left to the model | Wrong | Other sentences left alone |
+| --- | --- | --- | --- | --- |
+| first, before the lists were mended | 115 of 240 | 125 | 0 | 80 of 80 |
+| first, after | 229 of 240 | 11 | 0 | 80 of 80 |
+| second, before | 110 of 160 | 49 | 1 | 120 of 120 |
+| second, after | 147 of 160 | 13 | 0 | 120 of 120 |
+
+Only the rows “before” say how well it does with words it hasn't met: about
+half of the first set and two thirds of the second. The lists were mended
+from both sets afterwards. In the second, Chinese did worst (9 of 20) and
+Korean best (17 of 20). The one wrong was “Quero abrir outro arquivo”, which
+made a new document instead of opening one; English and Dutch had the same
+fault. The sets for English and Dutch come out as before with the other
+languages on.
+
+The slowest plan took 15.1 ms in the eight languages and 6.0 ms in English and
+Dutch; with only English and Dutch on, 1.5 ms. Reading all of Olo's catalogs
+took 167 ms, once, and one or two 17 ms. That is done when Mike starts to
+listen.

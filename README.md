@@ -127,7 +127,8 @@ mike say "click refresh" --dry-run
 mike chat
 ```
 
-The usual menu commands work in plain Dutch and English without a model:
+The usual menu commands work without a model in plain English, Dutch, German,
+French, Spanish, Italian, Portuguese, Chinese, Japanese and Korean:
 “sla het bestand op”, “maak hier een nieuwe map aan”, “sort these by date”,
 “zet regelnummers aan”, “maak dit vet” with something selected, “ga naar
 het einde”. “Where is Export?” or “waar zit Opslaan?” does nothing: Mike says
@@ -180,6 +181,11 @@ Mike looks for Cohere Transcribe 2 Nano (528 MB) in
 `~/.local/share/mike/models`, then for the models Carbon keeps in
 `~/.local/share/carbon/models`. `MIKE_STT_MODEL` names another GGUF file
 that transcribe.cpp reads. `MIKE_LANGUAGE=nl` tells it you speak Dutch.
+
+Commands work in the languages of the setting `listen.languages`
+(`MIKE_LANGUAGE=en,de` for one run): English and Dutch unless you choose others. “Stop” and “no” count in all of them.
+Nobody who grew up with them has checked the eight newer languages yet: a wrong
+or odd word is a line to mend in [data/speech](data/speech).
 
 ```sh
 mkdir -p ~/.local/share/mike/models
@@ -284,8 +290,8 @@ in the language you spoke, with Piper's voices on this computer. The key you
 speak with stops it talking, and so do Escape in its window (in full screen
 it goes back instead) and a command you type. While the microphone is open,
 its name or “stop” does too, if Olo's voice service takes Mike's own voice
-out of the microphone. Fetch the two default voices once (126 MB, checked
-against their SHA-256):
+out of the microphone. Fetch the voices for the languages you speak once
+(63 MB each, checked against their SHA-256):
 
 ```sh
 mike voices fetch
@@ -294,8 +300,10 @@ mike voices fetch
 `mike voices` lists the voices it knows. It needs espeak-ng's library
 (`espeak-ng` on Fedora) for the phonemes; without it, or without the
 voices, Mike shows what it would have said. `[feedback]` in the settings
-sets `speech` (always, answers, off), `sounds`, `voice_en`, `voice_nl` and
-`speech_rate`. `mike chat`, `say` and `hear` stay silent.
+sets `speech` (always, answers, off), `sounds`, `speech_rate` and a voice for each
+language (`voice_en`, `voice_nl`, `voice_de`, `voice_fr`, `voice_es`,
+`voice_it`, `voice_pt`). There is none for Chinese, Japanese and Korean, so Mike
+shows its answers in those and says nothing. `mike chat`, `say` and `hear` stay silent.
 [crates/mike-voice](crates/mike-voice/README.md) says how the voice was
 chosen and measured.
 

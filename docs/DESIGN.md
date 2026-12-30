@@ -46,7 +46,12 @@ and for many commands needs no model at all.
    say for the usual commands in English and Dutch: "sla het bestand op",
    "make this bold", "zet regelnummers aan". What was said must fit a saying
    from its first word to its last, so talk that only has a command's words
-   in it fits none.
+   in it fits none. The other languages are data, a file each in
+   `data/speech`: `tongue.rs` turns what was said into an English line that the
+   fast path knows, so each command is judged once, in one place. Chinese,
+   Japanese and Korean are read a character at a time. `tongue.rs` also looks
+   labels up in Olo's own catalogs, so "save the file" works with Olo in
+   German, and "Speichere das" in English.
 4. **The model path.** `brain.rs` gives a model the words and the screen
    as text (the windows, the focused window's widgets without coordinates,
    the enabled menu commands, the app names) and a tool for each kind of
@@ -368,7 +373,7 @@ written anywhere but the journal.
   needs your yes, and failed. They are soft low taps that die away at once.
   The first ones were steady sine notes, which Floris found too much like
   beeps.
-- **Speech:** a voice on this computer, in English and Dutch, made in the
+- **Speech:** a voice on this computer, in seven languages, made in the
   process (no other program run), for answers, questions and anything said
   in hands-free use. It aims to start within about 200 ms, stops when the
   person speaks (Olo's voice service removes Mike's own voice from the
@@ -567,11 +572,11 @@ of the file.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
-| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en`, `voice_nl`, `speech_rate`, `speaker` |
+| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
@@ -610,6 +615,9 @@ the prototype; an Olo version would keep it in Olo's secret store.
   labels: each it asks about in English should be asked about in the others.
   No native speaker has read the lists yet. Where one word is
   both Delete and Clear, as in German and Spanish, it asks once too often.
+- **“Stop” and “no” count in every language,** whatever `listen.languages`
+  says. The other words that steer Mike count only in the languages spoken, and
+  a question is never a yes.
 - **An Agent Screen is no sandbox.** It runs as the person, with their files
   and network; Olo keeps a history of it with pictures, which Mike's own
   privacy settings don't change.

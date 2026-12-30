@@ -1,0 +1,42 @@
+[styled-edit]
+保存して。 = save
+ファイルを保存してください。 = save
+これを保存してもらえますか？ = save
+別名で保存して。 = save-as
+この文書を印刷して。 = print
+PDFで書き出して。 = export:pdf
+太字にして。 = bold
+テキストを斜体にしてください。 = italic
+元に戻して。 = undo
+これをコピーして。 = copy
+ここに貼り付けて。 = paste
+すべて選択。 = select-all
+検索と置換。 = replace
+電卓を開いて。 = show DeskCalc
+メールを開いてください。 = open Mail
+ターミナルに切り替えて。 = show Terminal
+ウィンドウを閉じて。 = close
+エンターを押して。 = press Enter
+こんにちはと入力して。 = type こんにちは
+ファイルはもう保存しました。 = -
+ファイルの保存はどうやるの？ = -
+この文書を要約してくれる？ = -
+保存しないで。 = -
+別のファイルを開いて。 = -
+[tracker]
+新しいフォルダを作って。 = new-folder
+新規フォルダ。 = new-folder
+ゴミ箱に入れて。 = trash
+名前を変更して。 = rename
+日付順に並べ替えて。 = sort-modified
+隠しファイルを表示して。 = hidden
+ダウンロードを開いて。 = go-place:/home/person/Downloads
+戻って。 = back
+リスト表示にして。 = view-list
+鍵はどこ？ = -
+一番大きいファイルはどれ？ = -
+[terminal]
+新しいタブを開いて。 = new-tab
+文字を大きくして。 = bigger
+[deskcalc]
+関数電卓にして。 = keypad-scientific

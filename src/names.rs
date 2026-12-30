@@ -13,10 +13,15 @@ use crate::screen::Context;
 const NO_NAMES: &[&str] = &[
     "i", "i'm", "i'll", "i've", "i'd", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september",
     "october", "november", "december", "christmas", "easter", "english", "dutch", "german", "french", "spanish", "italian", "polish", "european", "american", "british", "nederlands", "nederlandse", "engels",
-    "engelse", "duits", "duitse", "frans", "franse", "spaans", "spaanse", "mr", "mrs", "ms", "dr", "internet", "web", "google", "wikipedia", "youtube", "kerst", "pasen", "mevrouw", "meneer",
+    "engelse", "duits", "duitse", "frans", "franse", "spaans", "spaanse", "mr", "mrs", "ms", "dr", "internet", "web", "google", "wikipedia", "youtube", "kerst", "pasen", "mevrouw", "meneer", "noël", "pâques", "navidad", "natale", "pasqua", "natal", "páscoa",
+];
+/// What a name comes after. In German, where every noun has a capital, a
+/// name of one word is known by this alone.
+const TITLES: &[&str] = &[
+    "herr", "herrn", "frau", "familie", "doktor", "dr", "professor", "mr", "mrs", "ms", "mevrouw", "meneer", "madame", "monsieur", "mme", "señor", "señora", "signor", "signora", "senhor", "senhora",
 ];
 /// Small words inside a name.
-const INSIDE: &[&str] = &["de", "den", "der", "van", "von", "la", "le", "da", "di", "du", "ter", "ten", "te", "het", "'t", "el", "al", "bin", "of"];
+const INSIDE: &[&str] = &["de", "den", "der", "van", "von", "la", "le", "da", "di", "du", "ter", "ten", "te", "het", "'t", "el", "al", "bin", "of", "des", "del", "della", "dos", "das", "do", "zu"];
 
 /// The words Mike can take as heard right, and names a misheard one may be.
 #[derive(Debug, Clone, Default)]
@@ -91,19 +96,23 @@ pub struct Unsure {
 }
 
 /// The names in `said` that hold a word Mike doesn't know. A sentence's
-/// first word has its capital anyway, so it counts as none.
+/// first word has its capital anyway, so it counts as none. In German a
+/// word alone is one only after a title, or near a name Mike knows.
 pub fn unsure(said: &str, known: &Known) -> Vec<Unsure> {
+    let german = crate::tongue::language_of(said) == Some("de");
     let mut found: Vec<Unsure> = Vec::new();
     let mut name: Vec<&str> = Vec::new();
     // Small words that belong to the name if another capital follows.
     let mut inside: Vec<&str> = Vec::new();
     let mut starts = true;
-    let close = |name: &mut Vec<&str>, inside: &mut Vec<&str>, found: &mut Vec<Unsure>| {
+    let (mut last_word, mut titled) = (String::new(), false);
+    let close = |name: &mut Vec<&str>, inside: &mut Vec<&str>, found: &mut Vec<Unsure>, titled: bool| {
         inside.clear();
         let words = std::mem::take(name);
         let strange = |w: &&str| w.chars().next().is_some_and(char::is_uppercase) && !known.has(w);
         let heard = words.join(" ");
-        if !words.iter().any(&strange) || found.iter().any(|u| u.heard == heard) {
+        let noun = german && words.len() == 1 && !titled && known.near(&heard).is_none();
+        if noun || !words.iter().any(&strange) || found.iter().any(|u| u.heard == heard) {
             return;
         }
         if let Some(whole) = known.near(&heard).filter(|_| words.len() > 1) {
@@ -119,22 +128,26 @@ pub fn unsure(said: &str, known: &Known) -> Vec<Unsure> {
         // “PDF”, “A4”
         let letters = word.chars().filter(|c| c.is_alphabetic()).count();
         let short = word.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) && letters <= 5 || word.chars().any(|c| c.is_ascii_digit());
-        if capital && !starts && !short && !NO_NAMES.contains(&word.to_lowercase().as_str()) {
+        if capital && !starts && !short && !NO_NAMES.contains(&word.to_lowercase().as_str()) && !TITLES.contains(&word.to_lowercase().as_str()) {
+            if name.is_empty() {
+                titled = TITLES.contains(&last_word.as_str());
+            }
             name.append(&mut inside);
             name.push(word);
         } else if !name.is_empty() && INSIDE.contains(&word.to_lowercase().as_str()) {
             inside.push(word);
         } else {
-            close(&mut name, &mut inside, &mut found);
+            close(&mut name, &mut inside, &mut found, titled);
         }
         // A comma ends a name, a full stop a sentence too.
         let last = part.chars().last();
         if last.is_some_and(|c| ".!?:,;".contains(c)) {
-            close(&mut name, &mut inside, &mut found);
+            close(&mut name, &mut inside, &mut found, titled);
         }
         starts = last.is_some_and(|c| ".!?:".contains(c));
+        last_word = word.to_lowercase();
     }
-    close(&mut name, &mut inside, &mut found);
+    close(&mut name, &mut inside, &mut found, titled);
     found
 }
 
@@ -216,6 +229,11 @@ mod tests {
             ("Export it to PDF on Monday. Then I'm done.", vec![]),
             ("Write a reply. Thank Marek for it.", vec!["Marek"]),
             ("find a quote about patience", vec![]),
+            // German has a capital on every noun.
+            ("Schick den Bericht über das Budget an Anna Kalska.", vec!["Anna Kalska"]),
+            ("Such die Datei und sag Herrn Kalska, dass sie fertig ist.", vec!["Kalska"]),
+            ("Fass das Dokument zusammen und leg die Datei auf den Schreibtisch.", vec![]),
+            ("Envoie le rapport à Anne Kalska, s'il te plaît.", vec!["Anne Kalska"]),
         ] {
             assert_eq!(heard(said, &[]), names, "{said}");
         }

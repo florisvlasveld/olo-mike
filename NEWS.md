@@ -1,5 +1,18 @@
 # What changed
 
+## Mike understands ten languages
+
+- The commands that need no model now work in German, French, Spanish, Italian,
+  Portuguese, Chinese, Japanese and Korean too, besides English and Dutch: “Speichere
+  das unter einem anderen Namen”, “ファイルを保存して”. So do yes, no, stop, undo and
+  the other words that steer Mike.
+- Mike speaks German, French, Spanish, Italian and Portuguese once you have
+  fetched their voices (`mike voices fetch`). It has no voice for Chinese,
+  Japanese and Korean yet and shows its answers in those.
+- No native speaker has checked the words. If one is wrong or odd, please say so.
+- “Open another file” no longer makes a new document.
+- “Open meal room” opens Mailroom: two words may sound like one app.
+
 ## Mike asks before Return sends, and shows you where things are
 
 - Mike asks before it presses Return where that may send a message or press a
@@ -7,8 +20,7 @@
   Transfer.
 - What Mike asks about it now also knows in German, French, Spanish, Italian,
   Portuguese, Chinese, Japanese and Korean: “Papierkorb leeren” and “送信” wait
-  for your yes as Send does. The commands that need no model are still in
-  English and Dutch only.
+  for your yes as Send does.
 - Ask “Where is Export?” and Mike puts a mark round it, and does nothing else.
   The mark leads you through the menus. Say “got it” to take it away.
 - Tell Mike once what it should always keep to, such as “Use Mailroom for

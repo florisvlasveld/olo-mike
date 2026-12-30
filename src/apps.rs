@@ -76,7 +76,11 @@ fn listed(dirs: &[PathBuf]) -> Vec<App> {
 /// no longer Mail. Any other instruction is for the models alone.
 pub fn instructed(apps: &mut [App], instructions: &str) {
     const SMALL: &[&str] = &["my", "the", "all", "always", "please", "i", "mijn", "de", "het", "alle", "altijd", "ik", "graag"];
-    for sentence in instructions.split(['.', ';', '\n', '!']) {
+    let sentences = instructions.split(['.', ';', '\n', '!', '。', '；']);
+    // “Benutze immer Thunderbird für E-Mails” is “use Thunderbird for email”.
+    let english = sentences.clone().flat_map(|s| crate::tongue::spoken().flat_map(move |t| t.english(s))).map(|r| r.english).filter(|e| e.starts_with("use ") || e.starts_with("for "));
+    for sentence in sentences.map(str::to_owned).chain(english) {
+        let sentence = sentence.as_str();
         let said: Vec<String> = crate::fast::words(sentence).into_iter().filter(|w| !SMALL.contains(&w.as_str())).collect();
         let at = |w: &[&str]| said.iter().position(|s| w.contains(&s.as_str()));
         let (Some(uses), Some(goal)) = (at(&["use", "gebruik"]), at(&["for", "voor"])) else { continue };
@@ -118,7 +122,7 @@ fn app_dirs() -> Vec<PathBuf> {
 /// A desktop entry's name and command, unless it hides itself.
 fn parse(path: &Path) -> Option<App> {
     let text = std::fs::read_to_string(path).ok()?;
-    let (mut name, mut exec, mut hidden, mut in_entry) = (None, None, false, false);
+    let (mut name, mut exec, mut hidden, mut in_entry, mut theirs) = (None, None, false, false, Vec::new());
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
@@ -130,6 +134,11 @@ fn parse(path: &Path) -> Option<App> {
         }
         if let Some(v) = line.strip_prefix("Name=") {
             name = Some(v.to_owned());
+        } else if let Some((code, v)) = line.strip_prefix("Name[").and_then(|l| l.split_once("]=")) {
+            // `pt_BR`, `sr@latin`: the language is what comes first.
+            if crate::tongue::speaks(code.split(['_', '-', '@']).next().unwrap_or(code)) && !theirs.contains(&v.to_owned()) {
+                theirs.push(v.to_owned());
+            }
         } else if let Some(v) = line.strip_prefix("Exec=") {
             exec = Some(v.to_owned());
         } else if line == "NoDisplay=true" || line == "Hidden=true" || line == "Terminal=true" || line == "Type=Link" {
@@ -144,7 +153,7 @@ fn parse(path: &Path) -> Option<App> {
     let program: Vec<String> = exec?.split_whitespace().filter(|w| !w.starts_with('%') && !w.starts_with("@@")).map(|w| w.trim_matches('"').to_owned()).collect();
     let name = name?;
     let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    (!program.is_empty()).then_some(App { name, program, id, ..Default::default() })
+    (!program.is_empty()).then_some(App { name, program, id, theirs, ..Default::default() })
 }
 
 /// The program of the app whose windows go by `app_id`: a GTK or Qt app's

@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+Añadir pestaña al grupo
+
+Auto Approve
+Aprobar solo
+
+Back
+Atrás
+
+Basic Keypad
+Teclado básico
+
+Bigger Text
+Texto más grande
+
+Body
+Cuerpo
+
+Bold
+Negrita
+
+Bulleted List
+Lista con viñetas
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+Cancelar
+
+Check Spelling While Typing
+Revisar la ortografía al escribir
+
+Clear
+Borrar
+
+Clear Scrollback
+Borrar historial de desplazamiento
+
+Close
+Cerrar
+
+Close Group
+Cerrar grupo
+
+Close Window
+Cerrar ventana
+
+Code
+Código
+
+Column View
+Vista en columnas
+
+Copy
+Copiar
+
+Create Link
+Crear enlace
+
+Custom Message…
+Mensaje propio…
+
+Cut
+Cortar
+
+Dart
+Dart
+
+Default Text Size
+Tamaño de texto por omisión
+
+Degrees
+Grados
+
+Delete
+Eliminar
+
+DeskCalc
+DeskCalc
+
+Desktop
+Escritorio
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+Documento
+
+Documents
+Documentos
+
+Downloads
+Descargas
+
+Duplicate
+Duplicar
+
+Edit
+Edición
+
+Edit Location
+Editar ubicación
+
+Edit Name
+Editar nombre
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+Exportar
+
+Favorites
+Favoritos
+
+File
+Archivo
+
+Find Again
+Buscar siguiente
+
+Find Previous
+Buscar anterior
+
+Find Selection
+Buscar la selección
+
+Find…
+Buscar…
+
+Fish
+Fish
+
+Fit Page Width
+Ancho de página
+
+Folders by Name, Files by Date
+Carpetas por nombre, archivos por fecha
+
+Font
+Tipo de letra
+
+Forget Saved Group
+Olvidar grupo guardado
+
+Forward
+Adelante
+
+Get Info
+Obtener información
+
+Go
+Ir
+
+Go to File or Folder…
+Ir a archivo o carpeta…
+
+Group
+Grupo
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+Encabezado y pie…
+
+Heading 1
+Título 1
+
+Heading 2
+Título 2
+
+Heading 3
+Título 3
+
+Heading 4
+Título 4
+
+Heading 5
+Título 5
+
+Heading 6
+Título 6
+
+Hide Tab When Tiled
+Ocultar la pestaña en mosaico
+
+Home
+Carpeta personal
+
+INI
+INI
+
+Icon View
+Vista de iconos
+
+Import…
+Importar…
+
+Insert Picture…
+Insertar imagen…
+
+Invert Selection
+Invertir selección
+
+Italic
+Cursiva
+
+Present
+Presentar
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+Que siga
+
+Kind
+Tipo
+
+Kotlin
+Kotlin
+
+Language
+Idioma
+
+Larger
+Más grande
+
+Line Numbers
+Números de línea
+
+Link
+Enlace
+
+List View
+Vista de lista
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+Vista de iconos pequeños
+
+Modified
+Modificado
+
+Move Group to New Window
+Mover el grupo a una ventana nueva
+
+Move Group to Window
+Mover el grupo a la ventana
+
+Move Tab to New Window
+Mover la pestaña a una ventana nueva
+
+Move Tab to Window
+Mover la pestaña a la ventana
+
+Move to Trash
+Mover a la papelera
+
+Music
+Música
+
+Name
+Nombre
+
+New
+Nuevo
+
+New Folder
+Nueva carpeta
+
+New Group…
+Nuevo grupo…
+
+New Tab
+Nueva pestaña
+
+New Tab in Group
+Nueva pestaña en el grupo
+
+New Terminal
+Nuevo terminal
+
+New Window
+Nueva ventana
+
+Next Tab
+Pestaña siguiente
+
+Nix
+Nix
+
+No Group
+Sin grupo
+
+No Groups
+Sin grupos
+
+No Keypad
+Sin teclado numérico
+
+No Other Windows
+Sin otras ventanas
+
+No Saved Groups
+Ningún grupo guardado
+
+Not in a Repository
+No está en un repositorio
+
+Numbered List
+Lista numerada
+
+OCaml
+OCaml
+
+OCaml Interface
+Interfaz OCaml
+
+Objective-C
+Objective-C
+
+On
+Activado
+
+Open
+Abrir
+
+Open Parent
+Abrir superior
+
+Open Saved Group
+Abrir grupo guardado
+
+Open in Olo Rex Client
+Abrir en Olo Rex Client
+
+Open in Terminal
+Abrir en Terminal
+
+Open in Tracker
+Abrir en Tracker
+
+OpenDocument Text…
+Texto OpenDocument…
+
+Open…
+Abrir…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+Vista de página
+
+Paragraph
+Párrafo
+
+Paste
+Pegar
+
+Picture Size
+Tamaño de imagen
+
+PowerShell
+PowerShell
+
+Preferences
+Preferencias
+
+Preferences…
+Preferencias…
+
+Previous Tab
+Pestaña anterior
+
+Print…
+Imprimir…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+Vista rápida
+
+Quit
+Salir
+
+Quote
+Cita
+
+R
+R
+
+Radians
+Radianes
+
+Recent Folders
+Carpetas recientes
+
+Redo
+Rehacer
+
+Refresh
+Actualizar
+
+Remove Tab from Group
+Quitar la pestaña del grupo
+
+Rename Group…
+Renombrar grupo…
+
+Rename Tab…
+Renombrar pestaña…
+
+Replace Same
+Reemplazar iguales
+
+Replace…
+Reemplazar…
+
+Repository
+Repositorio
+
+Revert to Saved…
+Volver a lo guardado…
+
+Rich Text (RTF)…
+Texto enriquecido (RTF)…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+Guardar
+
+Save As…
+Guardar como…
+
+Save Group
+Guardar grupo
+
+Scala
+Scala
+
+Scientific Keypad
+Teclado científico
+
+Search
+Buscar
+
+Select All
+Seleccionar todo
+
+Send
+Enviar
+
+Shell
+Shell
+
+Show Hidden Files
+Mostrar archivos ocultos
+
+Show Ruler
+Mostrar regla
+
+Show Source
+Mostrar código fuente
+
+Show Toolbars
+Mostrar barras de herramientas
+
+Size
+Tamaño
+
+Smaller
+Más pequeño
+
+Smaller Text
+Texto más pequeño
+
+Sort By
+Ordenar por
+
+Strikeout
+Tachado
+
+Swift
+Swift
+
+System
+Sistema
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+Pestañas
+
+Task List
+Lista de tareas
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Servicio de Terminal…
+
+Tile All Tabs
+Todas las pestañas en mosaico
+
+Trash
+Papelera
+
+TypeScript
+TypeScript
+
+Undo
+Deshacer
+
+Ungroup
+Desagrupar
+
+Up
+Subir
+
+View
+Visualización
+
+Web Page (HTML)…
+Página web (HTML)…
+
+Window Size
+Tamaño de ventana
+
+Word Document…
+Documento de Word…
+
+Wrap Lines
+Ajustar líneas
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+Entorno
+
+Pictures
+Imágenes
+
+Batch
+Por lotes
+
+New Rich Text
+Nuevo texto enriquecido
+
+Plain Text
+Texto sin formato
+
+Keyboard Shortcuts…
+Atajos de teclado…

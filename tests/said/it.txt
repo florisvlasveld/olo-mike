@@ -1,0 +1,42 @@
+[styled-edit]
+Salva il file, per favore. = save
+Puoi salvare il documento? = save
+Salvalo. = save
+Salvalo con un altro nome. = save-as
+Stampa il documento. = print
+Esporta in PDF. = export:pdf
+Mettilo in grassetto. = bold
+Metti il testo in corsivo. = italic
+Annulla l'ultima modifica. = undo
+Copia questo. = copy
+Incollalo qui. = paste
+Seleziona tutto. = select-all
+Trova e sostituisci. = replace
+Apri la calcolatrice. = show DeskCalc
+Apri la posta. = open Mail
+Vai al terminale. = show Terminal
+Chiudi la finestra. = close
+Premi Invio. = press Enter
+Scrivi ciao a tutti. = type ciao a tutti
+Ho già salvato il file. = -
+Come si salva un file? = -
+Mi puoi riassumere questo documento? = -
+Non salvare. = -
+Apri un altro file. = -
+[tracker]
+Nuova cartella. = new-folder
+Crea una nuova cartella. = new-folder
+Spostalo nel cestino. = trash
+Rinomina il file. = rename
+Ordina per data. = sort-modified
+Mostra i file nascosti. = hidden
+Vai ai download. = go-place:/home/person/Downloads
+Torna indietro. = back
+Mostralo come elenco. = view-list
+Dove sono le mie chiavi? = -
+Qual è il file più grande? = -
+[terminal]
+Nuova scheda. = new-tab
+Ingrandisci il testo. = bigger
+[deskcalc]
+Calcolatrice scientifica. = keypad-scientific

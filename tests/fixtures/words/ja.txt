@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+グループにタブを追加
+
+Auto Approve
+自動承認
+
+Back
+戻る
+
+Basic Keypad
+標準キーパッド
+
+Bigger Text
+文字を大きく
+
+Body
+本文
+
+Bold
+太字
+
+Bulleted List
+箇条書き
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+キャンセル
+
+Check Spelling While Typing
+入力中にスペルを確認
+
+Clear
+消去
+
+Clear Scrollback
+スクロール履歴を消去
+
+Close
+閉じる
+
+Close Group
+グループを閉じる
+
+Close Window
+ウィンドウを閉じる
+
+Code
+コード
+
+Column View
+カラム表示
+
+Copy
+コピー
+
+Create Link
+リンクを作成
+
+Custom Message…
+カスタムメッセージ…
+
+Cut
+切り取り
+
+Dart
+Dart
+
+Default Text Size
+標準の文字サイズ
+
+Degrees
+度
+
+Delete
+削除
+
+DeskCalc
+DeskCalc
+
+Desktop
+デスクトップ
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+ドキュメント
+
+Documents
+ドキュメント
+
+Downloads
+ダウンロード
+
+Duplicate
+複製
+
+Edit
+編集
+
+Edit Location
+場所を編集
+
+Edit Name
+名前を編集
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+エクスポート
+
+Favorites
+お気に入り
+
+File
+ファイル
+
+Find Again
+次を検索
+
+Find Previous
+前を検索
+
+Find Selection
+選択した文字列を検索
+
+Find…
+検索…
+
+Fish
+Fish
+
+Fit Page Width
+ページの幅に合わせる
+
+Folders by Name, Files by Date
+フォルダーは名前順、ファイルは日付順
+
+Font
+フォント
+
+Forget Saved Group
+保存したグループを削除
+
+Forward
+進む
+
+Get Info
+情報を見る
+
+Go
+移動
+
+Go to File or Folder…
+ファイルまたはフォルダーに移動…
+
+Group
+グループ
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+ヘッダーとフッター…
+
+Heading 1
+見出し1
+
+Heading 2
+見出し2
+
+Heading 3
+見出し3
+
+Heading 4
+見出し4
+
+Heading 5
+見出し5
+
+Heading 6
+見出し6
+
+Hide Tab When Tiled
+タイル表示時にタイトルタブを隠す
+
+Home
+ホーム
+
+INI
+INI
+
+Icon View
+アイコン表示
+
+Import…
+インポート…
+
+Insert Picture…
+画像を挿入…
+
+Invert Selection
+選択範囲を反転する
+
+Italic
+斜体
+
+Present
+発表
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+作業を続けさせる
+
+Kind
+種類
+
+Kotlin
+Kotlin
+
+Language
+言語
+
+Larger
+大きく
+
+Line Numbers
+行番号
+
+Link
+リンク
+
+List View
+一覧表示
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+小さいアイコンで表示
+
+Modified
+更新日時
+
+Move Group to New Window
+グループを新しいウィンドウに移動
+
+Move Group to Window
+グループを別のウィンドウに移動
+
+Move Tab to New Window
+タブを新しいウィンドウに移動
+
+Move Tab to Window
+タブを別のウィンドウに移動
+
+Move to Trash
+ゴミ箱に入れる
+
+Music
+音楽
+
+Name
+名前
+
+New
+新規
+
+New Folder
+新しいフォルダー
+
+New Group…
+新しいグループ…
+
+New Tab
+新しいタブ
+
+New Tab in Group
+グループ内に新しいタブ
+
+New Terminal
+新しいターミナル
+
+New Window
+新しいウィンドウ
+
+Next Tab
+次のタブ
+
+Nix
+Nix
+
+No Group
+グループなし
+
+No Groups
+グループはありません
+
+No Keypad
+キーパッドなし
+
+No Other Windows
+ほかのウィンドウはありません
+
+No Saved Groups
+保存したグループはありません
+
+Not in a Repository
+リポジトリの外
+
+Numbered List
+番号付きリスト
+
+OCaml
+OCaml
+
+OCaml Interface
+OCamlインターフェース
+
+Objective-C
+Objective-C
+
+On
+オン
+
+Open
+開く
+
+Open Parent
+親フォルダーを開く
+
+Open Saved Group
+保存したグループを開く
+
+Open in Olo Rex Client
+Olo Rex Clientで開く
+
+Open in Terminal
+Terminalで開く
+
+Open in Tracker
+Trackerで開く
+
+OpenDocument Text…
+OpenDocumentテキスト…
+
+Open…
+開く…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+ページ表示
+
+Paragraph
+段落
+
+Paste
+貼り付け
+
+Picture Size
+画像サイズ
+
+PowerShell
+PowerShell
+
+Preferences
+環境設定
+
+Preferences…
+環境設定…
+
+Previous Tab
+前のタブ
+
+Print…
+印刷…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+クイックルック
+
+Quit
+終了
+
+Quote
+引用
+
+R
+R
+
+Radians
+ラジアン
+
+Recent Folders
+最近使ったフォルダー
+
+Redo
+やり直す
+
+Refresh
+更新
+
+Remove Tab from Group
+タブをグループから外す
+
+Rename Group…
+グループ名を変更…
+
+Rename Tab…
+タブ名を変更…
+
+Replace Same
+同じ通知を置き換える
+
+Replace…
+置換…
+
+Repository
+リポジトリ
+
+Revert to Saved…
+保存済みの版に戻す…
+
+Rich Text (RTF)…
+リッチテキスト（RTF）…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+保存
+
+Save As…
+名前を付けて保存…
+
+Save Group
+グループを保存
+
+Scala
+Scala
+
+Scientific Keypad
+関数キーパッド
+
+Search
+検索
+
+Select All
+すべて選択
+
+Send
+送信
+
+Shell
+Shell
+
+Show Hidden Files
+隠しファイルを表示する
+
+Show Ruler
+ルーラーを表示
+
+Show Source
+ソースを表示
+
+Show Toolbars
+ツールバーを表示
+
+Size
+サイズ
+
+Smaller
+小さく
+
+Smaller Text
+文字を小さく
+
+Sort By
+並べ替え
+
+Strikeout
+取り消し線
+
+Swift
+Swift
+
+System
+システム
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+タブ
+
+Task List
+タスクリスト
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Terminalサービス…
+
+Tile All Tabs
+すべてのタブをタイル表示
+
+Trash
+ゴミ箱
+
+TypeScript
+TypeScript
+
+Undo
+元に戻す
+
+Ungroup
+グループを解除
+
+Up
+上へ
+
+View
+表示
+
+Web Page (HTML)…
+Webページ（HTML）…
+
+Window Size
+ウィンドウサイズ
+
+Word Document…
+Word文書…
+
+Wrap Lines
+行を折り返す
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+環境
+
+Pictures
+画像
+
+Batch
+バッチ
+
+New Rich Text
+新規リッチテキスト
+
+Plain Text
+プレーンテキスト
+
+Keyboard Shortcuts…
+キーボードショートカット…

@@ -161,9 +161,14 @@ pub struct Feedback {
     pub overlay: Overlay,
     pub sounds: bool,
     pub speech: Speech,
-    /// The voices for English and Dutch; `default` is Mike's choice.
+    /// The voice for each language Mike speaks; `default` is Mike's choice.
     pub voice_en: String,
     pub voice_nl: String,
+    pub voice_de: String,
+    pub voice_fr: String,
+    pub voice_es: String,
+    pub voice_it: String,
+    pub voice_pt: String,
     /// 1 is the voice's own pace.
     pub speech_rate: f64,
     /// The PipeWire sink its voice and its sounds play into; `default` is
@@ -285,7 +290,7 @@ impl Default for Settings {
             },
             limits: Limits { command_steps: 20, job_calls: 60, job_minutes: 10 },
             act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], look_only: Vec::new(), instructions: String::new(), ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
-            feedback: Feedback { overlay: Overlay::Full, sounds: true, speech: Speech::Answers, voice_en: "default".into(), voice_nl: "default".into(), speech_rate: 1.0, speaker: "default".into() },
+            feedback: Feedback { overlay: Overlay::Full, sounds: true, speech: Speech::Answers, voice_en: "default".into(), voice_nl: "default".into(), voice_de: "default".into(), voice_fr: "default".into(), voice_es: "default".into(), voice_it: "default".into(), voice_pt: "default".into(), speech_rate: 1.0, speaker: "default".into() },
             mcp: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
             privacy: Privacy { keep_days: 30, log_contents: false, keep_audio: false },
@@ -804,6 +809,11 @@ impl Settings {
             ("feedback.speech", None, Slot::One(&mut f.speech)),
             ("feedback.voice_en", None, Slot::Text(&mut f.voice_en, not_empty)),
             ("feedback.voice_nl", None, Slot::Text(&mut f.voice_nl, not_empty)),
+            ("feedback.voice_de", None, Slot::Text(&mut f.voice_de, not_empty)),
+            ("feedback.voice_fr", None, Slot::Text(&mut f.voice_fr, not_empty)),
+            ("feedback.voice_es", None, Slot::Text(&mut f.voice_es, not_empty)),
+            ("feedback.voice_it", None, Slot::Text(&mut f.voice_it, not_empty)),
+            ("feedback.voice_pt", None, Slot::Text(&mut f.voice_pt, not_empty)),
             ("feedback.speech_rate", None, Slot::Number(&mut f.speech_rate, 0.5, 2.0)),
             ("feedback.speaker", None, Slot::Text(&mut f.speaker, not_empty)),
             ("web.search", None, Slot::Flag(&mut w.search)),

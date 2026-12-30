@@ -1,0 +1,44 @@
+[styled-edit]
+保存。 = save
+请帮我保存一下这个文件。 = save
+把文件存一下吧。 = save
+幫我儲存檔案。 = save
+另存为。 = save-as
+打印这个文档。 = print
+導出成 PDF。 = export:pdf
+把它加粗。 = bold
+把文字變成斜體。 = italic
+撤销。 = undo
+复制这个。 = copy
+粘贴到这里。 = paste
+全选。 = select-all
+查找和替换。 = replace
+打开计算器。 = show DeskCalc
+打開郵件。 = open Mail
+切换到终端。 = show Terminal
+关闭窗口。 = close
+把視窗關掉。 = close
+按回车。 = press Enter
+输入大家好。 = type 大家好
+我已经保存了文件。 = -
+怎么保存文件？ = -
+你能帮我总结一下这个文档吗？ = -
+不要保存。 = -
+打开另一个文件。 = -
+[tracker]
+新建文件夹。 = new-folder
+新增一個資料夾。 = new-folder
+把它移到废纸篓。 = trash
+重命名这个文件。 = rename
+按日期排序。 = sort-modified
+显示隐藏文件。 = hidden
+打开下载文件夹。 = go-place:/home/person/Downloads
+返回。 = back
+以列表显示。 = view-list
+我的钥匙在哪里？ = -
+哪个文件最大？ = -
+[terminal]
+新建标签页。 = new-tab
+字体放大一点。 = bigger
+[deskcalc]
+科学计算器。 = keypad-scientific

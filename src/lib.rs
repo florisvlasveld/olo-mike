@@ -39,6 +39,7 @@ pub mod sayings;
 pub mod screen;
 pub mod settings;
 pub mod sound;
+pub mod tongue;
 pub mod undo;
 pub mod window;
 pub mod worker;

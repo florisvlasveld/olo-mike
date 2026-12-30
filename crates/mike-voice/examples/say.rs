@@ -25,7 +25,7 @@ fn run() -> Result<(), String> {
     let mut words = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--lang" => lang = args.next().as_deref().and_then(Lang::from_code).ok_or("--lang takes en or nl")?,
+            "--lang" => lang = args.next().as_deref().and_then(Lang::from_code).ok_or("--lang takes en, nl, de, fr, es, it or pt")?,
             "--voice" => voice = Some(args.next().ok_or("--voice takes a name")?),
             "--out" => out = Some(PathBuf::from(args.next().ok_or("--out takes a file")?)),
             "--play" => play = true,

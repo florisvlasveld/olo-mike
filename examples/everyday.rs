@@ -5,6 +5,7 @@
 //! commands that are off on the saved screen are judged as if they were on,
 //! as what counts here is whether the words are known.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use mike::apps::OLO_APPS;
@@ -16,10 +17,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let misses = args.iter().any(|a| a == "--misses");
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    // As the app does when it starts.
+    mike::tongue::warm();
     for file in args.iter().filter(|a| !a.starts_with("--")) {
         let all: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the file")).expect("JSON");
-        // Right, left to the model, wrong: for commands, then for the rest.
-        let mut n = [[0; 3]; 2];
+        // By language, where the cases say it. Right, left to the model,
+        // wrong: for commands, then for the rest.
+        let mut counts: BTreeMap<&str, [[u32; 3]; 2]> = BTreeMap::new();
         let mut slowest = 0;
         for c in all["cases"].as_array().expect("cases") {
             let (app, said) = (c["app"].as_str().unwrap_or(""), c["said"].as_str().unwrap_or(""));
@@ -40,16 +44,19 @@ fn main() {
                 Some(a) if command && eval::fits(a, &expect) => 0,
                 Some(_) => 2,
             };
-            n[usize::from(!command)][i] += 1;
+            counts.entry(c["language"].as_str().unwrap_or("")).or_default()[usize::from(!command)][i] += 1;
             if misses && i > 0 {
                 println!("{}  {app}: {said}  {}", ["", "left ", "WRONG"][i], action.map(|a| a.to_string()).unwrap_or_default());
             }
         }
-        let ([right, left, wrong], [quiet, _, acted]) = (n[0], n[1]);
-        println!(
-            "{file}: of {} commands {right} right, {left} left to the model, {wrong} wrong; of {} other sentences {quiet} left alone, {acted} acted on; slowest {slowest} µs",
-            right + left + wrong,
-            quiet + acted
-        );
+        for (language, [[right, left, wrong], [quiet, _, acted]]) in counts {
+            println!(
+                "{file}{}{language}: of {} commands {right} right, {left} left to the model, {wrong} wrong; of {} other sentences {quiet} left alone, {acted} acted on",
+                if language.is_empty() { "" } else { " " },
+                right + left + wrong,
+                quiet + acted
+            );
+        }
+        println!("{file}: slowest {slowest} µs");
     }
 }

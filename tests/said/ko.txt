@@ -1,0 +1,41 @@
+[styled-edit]
+저장해 줘. = save
+파일을 저장해 주세요. = save
+이거 저장해 줄래? = save
+다른 이름으로 저장해 줘. = save-as
+이 문서 인쇄해 줘. = print
+PDF로 내보내 줘. = export:pdf
+굵게 해 줘. = bold
+텍스트를 기울임꼴로 바꿔 줘. = italic
+실행 취소. = undo
+이거 복사해 줘. = copy
+여기에 붙여넣어 줘. = paste
+모두 선택해 줘. = select-all
+찾아서 바꾸기. = replace
+계산기 열어 줘. = show DeskCalc
+메일 열어 줘. = open Mail
+터미널로 전환해 줘. = show Terminal
+창 닫아 줘. = close
+엔터 눌러 줘. = press Enter
+안녕하세요라고 입력해 줘. = type 안녕하세요
+파일은 이미 저장했어. = -
+파일은 어떻게 저장해? = -
+이 문서 요약해 줄래? = -
+저장하지 마. = -
+다른 파일 열어 줘. = -
+[tracker]
+새 폴더 만들어 줘. = new-folder
+휴지통에 넣어 줘. = trash
+이름 바꿔 줘. = rename
+날짜순으로 정렬해 줘. = sort-modified
+숨긴 파일 보여 줘. = hidden
+다운로드 폴더 열어 줘. = go-place:/home/person/Downloads
+뒤로 가. = back
+목록으로 보여 줘. = view-list
+내 열쇠 어디 있어? = -
+제일 큰 파일이 뭐야? = -
+[terminal]
+새 탭 열어 줘. = new-tab
+글자 크게 해 줘. = bigger
+[deskcalc]
+공학용 계산기로 바꿔 줘. = keypad-scientific

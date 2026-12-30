@@ -145,7 +145,7 @@ const SUBJECT: &[&str] = &["subject", "onderwerp", "betreff", "objet", "asunto",
 /// The button of an alert that leaves things as they are.
 const CANCEL: &[&str] = &["cancel", "annuleer", "annuleren", "abbrechen", "annuler", "cancelar", "annulla", "取消", "キャンセル", "취소"];
 /// The menu that goes to places, the Trash among them.
-const GO: &[&str] = &["Go", "Ga", "Gehe zu", "Aller", "Ir", "Vai", "跳转", "跳轉", "移動", "이동"];
+pub(crate) const GO: &[&str] = &["Go", "Ga", "Gehe zu", "Aller", "Ir", "Vai", "跳转", "跳轉", "移動", "이동"];
 /// Widgets that a click only picks or shows (a file in a list, a tab, a
 /// field), whatever they are named.
 const PICKED: &[&str] = &["ListItem", "Row", "Cell", "TreeItem", "ListBoxOption", "Tab", "MenuBarItem", "TextInput", "SearchInput", "MultilineTextInput", "Label", "Window"];

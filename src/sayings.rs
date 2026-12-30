@@ -11,6 +11,8 @@
 const SETS: &[(&str, &[&str])] = &[
     ("make", &["make", "maak", "create", "start", "begin", "insert", "add"]),
     ("new", &["new", "nieuw", "nieuwe", "another", "ander", "andere", "extra", "nog", "fresh"]),
+    // (To open another file is to choose one.)
+    ("fresh", &["new", "nieuw", "nieuwe", "fresh"]),
     ("file", &["file", "files", "document", "bestand", "bestanden", "documentje", "bestandje", "item", "items"]),
     ("dir", &["folder", "map", "mapje", "directory", "folders", "mappen"]),
     ("page", &["page", "pagina"]),
@@ -139,7 +141,7 @@ const SAYINGS: &[Saying] = &[
     s(&["new rich text"], &["$make|open? $new|empty|blank|leeg rich|opgemaakt|opgemaakte text|tekst|document document|file?"]),
     s(
         &["new"],
-        &["$make|open $new $file aan?", "maak|make|create $file aan?", "$new $file openen|maken|aanmaken|beginnen?", "$file aanmaken", "$make $new? empty|blank|leeg $file", "empty|blank|leeg $file"],
+        &["$make $new $file aan?", "open $fresh $file", "maak|make|create $file aan?", "$new $file maken|aanmaken|beginnen", "$fresh $file openen?", "$file aanmaken", "$make $new? empty|blank|leeg $file", "empty|blank|leeg $file"],
     ),
     s(&["open"], &["open $file|$dir", "$file|$dir openen", "openen"]),
     s(&["close tab", "terminal close"], &["sluit|close $tab", "$tab sluiten|dichtdoen", "doe $tab dicht"]),

@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+Tabblad aan groep toevoegen
+
+Auto Approve
+Automatisch goedkeuren
+
+Back
+Terug
+
+Basic Keypad
+Basistoetsenblok
+
+Bigger Text
+Grotere tekst
+
+Body
+Hoofdtekst
+
+Bold
+Vet
+
+Bulleted List
+Opsomming
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+Annuleren
+
+Check Spelling While Typing
+Spelling controleren tijdens het typen
+
+Clear
+Wissen
+
+Clear Scrollback
+Terugrolbuffer wissen
+
+Close
+Sluiten
+
+Close Group
+Groep sluiten
+
+Close Window
+Venster sluiten
+
+Code
+Code
+
+Column View
+Kolomweergave
+
+Copy
+Kopiëren
+
+Create Link
+Koppeling maken
+
+Custom Message…
+Eigen bericht…
+
+Cut
+Knippen
+
+Dart
+Dart
+
+Default Text Size
+Standaardtekstgrootte
+
+Degrees
+Graden
+
+Delete
+Verwijderen
+
+DeskCalc
+DeskCalc
+
+Desktop
+Bureaublad
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+Document
+
+Documents
+Documenten
+
+Downloads
+Downloads
+
+Duplicate
+Dupliceren
+
+Edit
+Bewerken
+
+Edit Location
+Locatie bewerken
+
+Edit Name
+Naam bewerken
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+Exporteren
+
+Favorites
+Favorieten
+
+File
+Bestand
+
+Find Again
+Opnieuw zoeken
+
+Find Previous
+Vorige zoeken
+
+Find Selection
+Selectie zoeken
+
+Find…
+Zoeken…
+
+Fish
+Fish
+
+Fit Page Width
+Aanpassen aan paginabreedte
+
+Folders by Name, Files by Date
+Mappen op naam, bestanden op datum
+
+Font
+Lettertype
+
+Forget Saved Group
+Bewaarde groep vergeten
+
+Forward
+Vooruit
+
+Get Info
+Info tonen
+
+Go
+Ga
+
+Go to File or Folder…
+Naar bestand of map gaan…
+
+Group
+Groep
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+Kop- en voettekst…
+
+Heading 1
+Kop 1
+
+Heading 2
+Kop 2
+
+Heading 3
+Kop 3
+
+Heading 4
+Kop 4
+
+Heading 5
+Kop 5
+
+Heading 6
+Kop 6
+
+Hide Tab When Tiled
+Titelrand verbergen in tegelindeling
+
+Home
+Persoonlijke map
+
+INI
+INI
+
+Icon View
+Pictogramweergave
+
+Import…
+Importeren…
+
+Insert Picture…
+Afbeelding invoegen…
+
+Invert Selection
+Selectie omkeren
+
+Italic
+Cursief
+
+Present
+Presenteren
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+Door laten gaan
+
+Kind
+Type
+
+Kotlin
+Kotlin
+
+Language
+Taal
+
+Larger
+Groter
+
+Line Numbers
+Regelnummers
+
+Link
+Koppeling
+
+List View
+Lijstweergave
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+Kleine pictogrammen
+
+Modified
+Gewijzigd
+
+Move Group to New Window
+Groep naar nieuw venster verplaatsen
+
+Move Group to Window
+Groep naar venster verplaatsen
+
+Move Tab to New Window
+Tabblad verplaatsen naar nieuw venster
+
+Move Tab to Window
+Tabblad naar venster verplaatsen
+
+Move to Trash
+Verplaatsen naar prullenbak
+
+Music
+Muziek
+
+Name
+Naam
+
+New
+Nieuw
+
+New Folder
+Nieuwe map
+
+New Group…
+Nieuwe groep…
+
+New Tab
+Nieuw tabblad
+
+New Tab in Group
+Nieuw tabblad in groep
+
+New Terminal
+Nieuwe terminal
+
+New Window
+Nieuw venster
+
+Next Tab
+Volgend tabblad
+
+Nix
+Nix
+
+No Group
+Geen groep
+
+No Groups
+Geen groepen
+
+No Keypad
+Geen toetsenblok
+
+No Other Windows
+Geen andere vensters
+
+No Saved Groups
+Geen bewaarde groepen
+
+Not in a Repository
+Buiten een repository
+
+Numbered List
+Genummerde lijst
+
+OCaml
+OCaml
+
+OCaml Interface
+OCaml-interface
+
+Objective-C
+Objective-C
+
+On
+Aan
+
+Open
+Openen
+
+Open Parent
+Bovenliggende map openen
+
+Open Saved Group
+Bewaarde groep openen
+
+Open in Olo Rex Client
+In Olo Rex Client openen
+
+Open in Terminal
+In Terminal openen
+
+Open in Tracker
+In Tracker openen
+
+OpenDocument Text…
+OpenDocument-tekst…
+
+Open…
+Openen…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+Paginaweergave
+
+Paragraph
+Alinea
+
+Paste
+Plakken
+
+Picture Size
+Afbeeldingsgrootte
+
+PowerShell
+PowerShell
+
+Preferences
+Voorkeuren
+
+Preferences…
+Voorkeuren…
+
+Previous Tab
+Vorig tabblad
+
+Print…
+Afdrukken…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+Snelle weergave
+
+Quit
+Afsluiten
+
+Quote
+Citaat
+
+R
+R
+
+Radians
+Radialen
+
+Recent Folders
+Recente mappen
+
+Redo
+Opnieuw uitvoeren
+
+Refresh
+Verversen
+
+Remove Tab from Group
+Tabblad uit groep halen
+
+Rename Group…
+Groep hernoemen…
+
+Rename Tab…
+Tabblad hernoemen…
+
+Replace Same
+Identieke meldingen vervangen
+
+Replace…
+Vervangen…
+
+Repository
+Repository
+
+Revert to Saved…
+Opgeslagen versie terugzetten…
+
+Rich Text (RTF)…
+Opgemaakte tekst (RTF)…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+Opslaan
+
+Save As…
+Opslaan als…
+
+Save Group
+Groep opslaan
+
+Scala
+Scala
+
+Scientific Keypad
+Wetenschappelijk toetsenblok
+
+Search
+Zoeken
+
+Select All
+Alles selecteren
+
+Send
+Verzenden
+
+Shell
+Shell
+
+Show Hidden Files
+Verborgen bestanden tonen
+
+Show Ruler
+Liniaal tonen
+
+Show Source
+Broncode tonen
+
+Show Toolbars
+Werkbalken tonen
+
+Size
+Grootte
+
+Smaller
+Kleiner
+
+Smaller Text
+Kleinere tekst
+
+Sort By
+Sorteren op
+
+Strikeout
+Doorhalen
+
+Swift
+Swift
+
+System
+Systeem
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+Tabbladen
+
+Task List
+Takenlijst
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Terminaldienst…
+
+Tile All Tabs
+Alle tabbladen tegelen
+
+Trash
+Prullenbak
+
+TypeScript
+TypeScript
+
+Undo
+Ongedaan maken
+
+Ungroup
+Groep opheffen
+
+Up
+Omhoog
+
+View
+Weergave
+
+Web Page (HTML)…
+Webpagina (HTML)…
+
+Window Size
+Venstergrootte
+
+Word Document…
+Word-document…
+
+Wrap Lines
+Regels afbreken
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+Omgeving
+
+Pictures
+Afbeeldingen
+
+Batch
+Batchverwerking
+
+New Rich Text
+Nieuwe opgemaakte tekst
+
+Plain Text
+Platte tekst
+
+Keyboard Shortcuts…
+Sneltoetsen…

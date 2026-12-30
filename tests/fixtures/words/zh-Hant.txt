@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+將分頁加入群組
+
+Auto Approve
+自動核准
+
+Back
+後退
+
+Basic Keypad
+基礎鍵盤
+
+Bigger Text
+放大文字
+
+Body
+正文
+
+Bold
+粗體
+
+Bulleted List
+項目符號清單
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+取消
+
+Check Spelling While Typing
+鍵入時檢查拼字
+
+Clear
+清除
+
+Clear Scrollback
+清除回溯緩衝區
+
+Close
+關閉
+
+Close Group
+關閉群組
+
+Close Window
+關閉視窗
+
+Code
+代碼
+
+Column View
+分欄檢視
+
+Copy
+複製
+
+Create Link
+新增連結
+
+Custom Message…
+自訂訊息…
+
+Cut
+剪下
+
+Dart
+Dart
+
+Default Text Size
+預設文字大小
+
+Degrees
+度
+
+Delete
+刪除
+
+DeskCalc
+DeskCalc
+
+Desktop
+桌面
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+文件
+
+Documents
+文件
+
+Downloads
+下載內容
+
+Duplicate
+複製
+
+Edit
+編輯
+
+Edit Location
+編輯位置
+
+Edit Name
+編輯名稱
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+匯出
+
+Favorites
+喜好項目
+
+File
+檔案
+
+Find Again
+再次尋找
+
+Find Previous
+尋找上一個
+
+Find Selection
+尋找所選內容
+
+Find…
+尋找…
+
+Fish
+Fish
+
+Fit Page Width
+適合頁面寬度
+
+Folders by Name, Files by Date
+資料夾按名稱，檔案按日期
+
+Font
+字型
+
+Forget Saved Group
+移除已儲存的群組
+
+Forward
+前進
+
+Get Info
+顯示資訊
+
+Go
+跳轉
+
+Go to File or Folder…
+前往檔案或資料夾…
+
+Group
+群組
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+頁首與頁尾…
+
+Heading 1
+標題 1
+
+Heading 2
+標題 2
+
+Heading 3
+標題 3
+
+Heading 4
+標題 4
+
+Heading 5
+標題 5
+
+Heading 6
+標題 6
+
+Hide Tab When Tiled
+平鋪時隱藏標題標籤
+
+Home
+個人資料夾
+
+INI
+INI
+
+Icon View
+圖示檢視
+
+Import…
+匯入…
+
+Insert Picture…
+插入圖片…
+
+Invert Selection
+反向選取
+
+Italic
+斜體
+
+Present
+放映
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+繼續工作
+
+Kind
+類型
+
+Kotlin
+Kotlin
+
+Language
+語言
+
+Larger
+更大
+
+Line Numbers
+行號
+
+Link
+連結
+
+List View
+列表顯示
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+小圖示檢視
+
+Modified
+修改日期
+
+Move Group to New Window
+將群組移到新視窗
+
+Move Group to Window
+將群組移到其他視窗
+
+Move Tab to New Window
+將分頁移動到新視窗
+
+Move Tab to Window
+將分頁移到其他視窗
+
+Move to Trash
+移到垃圾桶
+
+Music
+音樂
+
+Name
+名稱
+
+New
+新增
+
+New Folder
+新增資料夾
+
+New Group…
+新增群組…
+
+New Tab
+新增分頁
+
+New Tab in Group
+在群組中新增分頁
+
+New Terminal
+新增終端
+
+New Window
+新增視窗
+
+Next Tab
+下一個分頁
+
+Nix
+Nix
+
+No Group
+無群組
+
+No Groups
+沒有群組
+
+No Keypad
+隱藏鍵盤區
+
+No Other Windows
+沒有其他視窗
+
+No Saved Groups
+沒有已儲存的群組
+
+Not in a Repository
+不在版本庫中
+
+Numbered List
+編號清單
+
+OCaml
+OCaml
+
+OCaml Interface
+OCaml 介面
+
+Objective-C
+Objective-C
+
+On
+開
+
+Open
+開啟
+
+Open Parent
+開啟上一層資料夾
+
+Open Saved Group
+開啟已儲存的群組
+
+Open in Olo Rex Client
+在 Olo Rex Client 中開啟
+
+Open in Terminal
+在 Terminal 中開啟
+
+Open in Tracker
+在 Tracker 中開啟
+
+OpenDocument Text…
+OpenDocument 文字…
+
+Open…
+開啟…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+頁面檢視
+
+Paragraph
+段落
+
+Paste
+貼上
+
+Picture Size
+圖片大小
+
+PowerShell
+PowerShell
+
+Preferences
+偏好設定
+
+Preferences…
+偏好設定…
+
+Previous Tab
+上一個分頁
+
+Print…
+列印…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+快速查看
+
+Quit
+結束
+
+Quote
+引用
+
+R
+R
+
+Radians
+弧度
+
+Recent Folders
+最近使用的資料夾
+
+Redo
+重做
+
+Refresh
+重新整理
+
+Remove Tab from Group
+從群組中移除分頁
+
+Rename Group…
+重新命名群組…
+
+Rename Tab…
+重新命名分頁…
+
+Replace Same
+替換相同通知
+
+Replace…
+替換…
+
+Repository
+版本庫
+
+Revert to Saved…
+還原到已儲存版本…
+
+Rich Text (RTF)…
+富文字（RTF）…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+儲存
+
+Save As…
+另存新檔…
+
+Save Group
+儲存群組
+
+Scala
+Scala
+
+Scientific Keypad
+科學計算鍵盤
+
+Search
+搜尋
+
+Select All
+全選
+
+Send
+傳送
+
+Shell
+Shell
+
+Show Hidden Files
+顯示隱藏檔案
+
+Show Ruler
+顯示標尺
+
+Show Source
+顯示源
+
+Show Toolbars
+顯示工具列
+
+Size
+大小
+
+Smaller
+更小
+
+Smaller Text
+縮小文字
+
+Sort By
+排序方式
+
+Strikeout
+刪除線
+
+Swift
+Swift
+
+System
+系統
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+分頁
+
+Task List
+工作清單
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Terminal 背景服務…
+
+Tile All Tabs
+平鋪所有分頁
+
+Trash
+垃圾桶
+
+TypeScript
+TypeScript
+
+Undo
+復原
+
+Ungroup
+取消群組
+
+Up
+上
+
+View
+檢視
+
+Web Page (HTML)…
+網頁（HTML）…
+
+Window Size
+視窗大小
+
+Word Document…
+Word 文件…
+
+Wrap Lines
+自動換行
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+環境
+
+Pictures
+圖片
+
+Batch
+批次處理
+
+New Rich Text
+新增富文字
+
+Plain Text
+純文字
+
+Keyboard Shortcuts…
+鍵盤快速鍵…

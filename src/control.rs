@@ -1,7 +1,8 @@
 //! Words that steer Mike itself rather than the screen: stop, wait, go on,
 //! yes, no, put it in, another one, undo that, start over, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
-//! stays a command for the screen. English and Dutch.
+//! stays a command for the screen. English and Dutch here; the other
+//! languages' are in `data/speech` ([`crate::tongue`]).
 
 use crate::settings::ListenTo;
 
@@ -120,7 +121,7 @@ const POLITE: &[&str] = &["please", "mike", "thanks", "thank you", "alsjeblieft"
 
 /// What `said` means for Mike, when the whole of it is a control word.
 pub fn control(said: &str) -> Option<Control> {
-    let mut s: String = said.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
+    let mut s: String = said.to_lowercase().replace('’', "'").chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
     s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     loop {
         let before = s.clone();
@@ -144,6 +145,7 @@ pub fn control(said: &str) -> Option<Control> {
         let (first, rest) = s.split_once(' ')?;
         is(rest).filter(|c| matches!(c, Control::Listen(ListenTo::Name | ListenTo::Key)) && !["don't", "not", "never", "niet", "nooit"].contains(&first))
     })
+    .or_else(|| crate::tongue::steer(said))
 }
 
 /// Whether words begun like `said` may turn out to be a stop: its first
@@ -151,7 +153,7 @@ pub fn control(said: &str) -> Option<Control> {
 pub fn may_stop(said: &str) -> bool {
     let first = |s: &str| s.split(|c: char| !(c.is_alphanumeric() || c == '\'')).find(|w| !w.is_empty()).map(str::to_lowercase);
     let Some(word) = first(said) else { return false };
-    WORDS.iter().filter(|(c, _)| matches!(c, Control::Stop | Control::StopAll)).flat_map(|(_, w)| *w).any(|w| first(w).as_ref() == Some(&word))
+    WORDS.iter().filter(|(c, _)| matches!(c, Control::Stop | Control::StopAll)).flat_map(|(_, w)| *w).any(|w| first(w).as_ref() == Some(&word)) || crate::tongue::may_stop(said)
 }
 
 #[cfg(test)]

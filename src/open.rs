@@ -339,14 +339,14 @@ pub fn begins(text: &str, name: &str, takes_stop: bool) -> Start {
     if called(text, name).is_some() {
         return Start::Named;
     }
-    let only_greeting = words(text).all(|(_, w)| GREETINGS.contains(&w.as_str()));
+    let only_greeting = words(text).all(|(_, w)| greets(&w));
     if only_greeting || (takes_stop && control::may_stop(text)) { Start::Perhaps } else { Start::No }
 }
 
 /// Whether `text` is as long as the name said alone, and may be the name
 /// heard as another word.
 pub fn as_short_as(text: &str, name: &str) -> bool {
-    words(text).skip_while(|(_, w)| GREETINGS.contains(&w.as_str())).count() == words(name).count()
+    words(text).skip_while(|(_, w)| greets(w)).count() == words(name).count()
 }
 
 /// The first word after the name in `text`, in small letters.
@@ -366,10 +366,30 @@ pub fn with_name(text: &str, name: &str, next: Option<&str>) -> String {
 /// Said before a name to call someone.
 const GREETINGS: &[&str] = &["hey", "hé", "hee", "he", "hi", "hoi", "ok", "okay", "oké"];
 
-/// Each word of `text` in small letters, and where it ends.
+/// Whether `word` is one, in any language.
+fn greets(word: &str) -> bool {
+    GREETINGS.contains(&word) || crate::tongue::all().iter().any(|t| t.greets(word))
+}
+
+/// What the speech model writes for the name Mike came with, in languages
+/// that don't write it so.
+const MIKE: &[&str] = &["マイク", "마이크", "麦克", "迈克", "麥克", "邁克"];
+
+/// Each word of `text` in small letters, and where it ends. A word stops
+/// where a script without spaces starts: “Mike打开邮件” begins with Mike.
 fn words(text: &str) -> impl Iterator<Item = (usize, String)> + '_ {
     let mut at = 0;
-    text.split_inclusive(|c: char| !c.is_alphanumeric()).filter_map(move |w| {
+    let (mut before, mut starts) = (false, Vec::new());
+    for (i, c) in text.char_indices() {
+        let solid = crate::tongue::is_solid(c);
+        if i > 0 && solid != before && c.is_alphanumeric() {
+            starts.push(i);
+        }
+        before = solid;
+    }
+    let mut from = 0;
+    let pieces: Vec<&str> = starts.into_iter().chain([text.len()]).map(|to| &text[std::mem::replace(&mut from, to)..to]).collect();
+    pieces.into_iter().flat_map(|p| p.split_inclusive(|c: char| !c.is_alphanumeric())).filter_map(move |w| {
         at += w.len();
         let word = w.trim_end_matches(|c: char| !c.is_alphanumeric());
         (!word.is_empty()).then(|| (at - (w.len() - word.len()), word.to_lowercase()))
@@ -383,7 +403,19 @@ fn has_words(text: &str) -> bool {
 /// What follows `name` in `text`, when it begins with it, with or without
 /// “hey”: “Hey Mike, open Mail.” leaves “open Mail.”.
 pub fn called<'t>(text: &'t str, name: &str) -> Option<&'t str> {
-    let mut said = words(text).skip_while(|(_, w)| GREETINGS.contains(&w.as_str()));
+    called_as(text, name).or_else(|| if name.eq_ignore_ascii_case("mike") { MIKE.iter().find_map(|n| called_as(text, n)) } else { None })
+}
+
+fn called_as<'t>(text: &'t str, name: &str) -> Option<&'t str> {
+    // “マイクメールを開いて”: nothing is between the name and the rest.
+    if name.chars().all(crate::tongue::is_solid) {
+        let mut rest = text.trim_start_matches(|c: char| !c.is_alphanumeric());
+        while let Some(g) = crate::tongue::all().iter().find_map(|t| t.greeting(rest)) {
+            rest = after(rest, g);
+        }
+        return rest.strip_prefix(name).map(|r| after(r, 0));
+    }
+    let mut said = words(text).skip_while(|(_, w)| greets(w));
     let mut end = None;
     for (_, part) in words(name) {
         let (at, word) = said.next()?;
@@ -398,7 +430,7 @@ pub fn called<'t>(text: &'t str, name: &str) -> Option<&'t str> {
 /// The same, for an utterance whose start had the name but whose whole was
 /// written down with another word there (“Hey Mark, scroll down.”).
 fn without_name<'t>(text: &'t str, name: &str) -> &'t str {
-    let mut said = words(text).skip_while(|(_, w)| GREETINGS.contains(&w.as_str()));
+    let mut said = words(text).skip_while(|(_, w)| greets(w));
     words(name).filter_map(|_| said.next()).last().map_or(text, |(at, _)| after(text, at))
 }
 
@@ -447,6 +479,11 @@ mod tests {
     fn only_words_that_start_with_the_name_are_for_mike() {
         for (said, left) in [
             ("Mike, open Mail.", "open Mail."),
+            ("Hallo Mike, öffne Mail.", "öffne Mail."),
+            ("Mike打开邮件。", "打开邮件。"),
+            ("嘿，麦克，打开邮件。", "打开邮件。"),
+            ("マイク、メールを開いて。", "メールを開いて。"),
+            ("마이크, 메일 열어 줘.", "메일 열어 줘."),
             ("Hey Mike! What is on my screen?", "What is on my screen?"),
             ("Hé Mike, open de agenda.", "open de agenda."),
             ("Okay. Mike open mail", "open mail"),

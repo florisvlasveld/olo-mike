@@ -334,7 +334,7 @@ pub fn clean(s: &str) -> String {
 }
 
 /// One menu command of an app, as `olo-screen menus` lists it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Default, Debug, Clone, Deserialize)]
 pub struct MenuEntry {
     /// The menus it is under: `["File"]`, `["File", "Export"]`.
     pub path: Vec<String>,
@@ -411,6 +411,8 @@ pub struct App {
     pub name: String,
     pub program: Vec<String>,
     pub id: String,
+    /// Its name in the languages the person speaks, by its desktop entry.
+    pub theirs: Vec<String>,
     /// What the person's standing instructions call it as well (“email”, by
     /// “Use Thunderbird for email”), and what they call another app instead
     /// ([`crate::apps::instructed`]).

@@ -102,6 +102,94 @@ pub const KNOWN: &[Known] = &[
             "f3a3d03509b055f587999b26a78813859c926a0a7da67dcc42bf02552ee7b9b4",
         ],
     ),
+    voice(
+        "de_DE-thorsten-medium",
+        Lang::De,
+        "de/de_DE/thorsten/medium",
+        [63221984, 6455, 427],
+        [
+            "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+            "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+            "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0",
+        ],
+    ),
+    voice(
+        "fr_FR-gilles-medium",
+        Lang::Fr,
+        "fr/fr_FR/gilles/medium",
+        [63221984, 6390, 595],
+        [
+            "a1708d16f17f16739921c50bec68178483f5e345d2b98109e3e7043843825cd5",
+            "e52bc9064a48cea72e32c638b43e761b51160a915dd34be3e63057836e576e8b",
+            "75519cd6b98076499c31cb95000150ac06a2ccb81de63f3d21d42ceafa08082f",
+        ],
+    ),
+    voice(
+        "es_ES-davefx-medium",
+        Lang::Es,
+        "es/es_ES/davefx/medium",
+        [63221984, 6175, 418],
+        [
+            "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07",
+            "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256",
+            "2d55d0d84100cde9d9ed88866c2625c89d333a45507d88aa8bae40f6de94c134",
+        ],
+    ),
+    voice(
+        "it_IT-paola-medium",
+        Lang::It,
+        "it/it_IT/paola/medium",
+        [63221984, 6114, 452],
+        [
+            "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20",
+            "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa",
+            "5213acedfdf04bacd511b8635697741a753aac40b769e64d9c52a58b56f78950",
+        ],
+    ),
+    voice(
+        "pt_BR-cadu-medium",
+        Lang::Pt,
+        "pt/pt_BR/cadu/medium",
+        [63221984, 6256, 420],
+        [
+            "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de",
+            "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741",
+            "ccd97b4369f50e6fba3a4fb730643ef2675f87b43c5d22298404c58f8204a375",
+        ],
+    ),
+    voice(
+        "de_DE-kerstin-medium",
+        Lang::De,
+        "de/de_DE/kerstin/medium",
+        [63221984, 6390, 388],
+        [
+            "c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d",
+            "cf620f4fa16400f7e49d16b08fda3979d50f12d245870c0657e3b2e7ebf05081",
+            "839e83403012b52b1507510f28da2e782654b25d618aa99cabae5ae1a5e1a3b3",
+        ],
+    ),
+    voice(
+        "fr_FR-siwis-medium",
+        Lang::Fr,
+        "fr/fr_FR/siwis/medium",
+        [63221984, 6369, 502],
+        [
+            "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
+            "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43",
+            "f75d76ec577b5e7a49a7462883d31ef65383022387818a9a0b75bdaf90b9010c",
+        ],
+    ),
+    voice(
+        "pt_BR-faber-medium",
+        Lang::Pt,
+        "pt/pt_BR/faber/medium",
+        [63221984, 6257, 456],
+        [
+            "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc",
+            "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261",
+            "a99caaa7e04fea58294ba4dea46a7ba07fa1f7902c6dff65b6ea2be0e98c5132",
+        ],
+    ),
 ];
 
 /// The voice Mike uses for `lang` unless told otherwise.

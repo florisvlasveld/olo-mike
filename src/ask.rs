@@ -1,5 +1,5 @@
 //! A yes or a no from the person, before an action the guard holds back
-//! ([`crate::guard`]): typed or spoken, in English or Dutch. Only a plain
+//! ([`crate::guard`]): typed or spoken. Only a plain
 //! yes is one; anything else is asked about once more, and then is a no.
 
 use crate::control::{Control, control};
@@ -19,7 +19,7 @@ pub fn answer(said: &str) -> Option<bool> {
     };
     plain(said).or_else(|| {
         // “Yes, go ahead”: a yes and what follows it, both saying yes.
-        let (first, rest) = said.trim().split_once([' ', ','])?;
+        let (first, rest) = said.trim().split_once([' ', ',', '，', '、', '。'])?;
         let first = plain(first)?;
         (answer(rest)? == first).then_some(first)
     })

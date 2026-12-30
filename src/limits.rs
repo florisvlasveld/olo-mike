@@ -68,16 +68,22 @@ fn words(text: &str) -> Vec<String> {
 /// What the whole of `said` says about a job's limits, when that is all it
 /// is about.
 pub fn whole(said: &str) -> Option<Said> {
-    read(&words(said))
+    read(&words(said)).or_else(|| elsewhere(said))
+}
+
+/// The same in another language the person speaks: “nimm dir zwanzig
+/// Minuten dafür” is “take 20 minutes” there ([`crate::tongue`]).
+fn elsewhere(said: &str) -> Option<Said> {
+    crate::tongue::spoken().flat_map(|t| t.english(said)).find_map(|r| read(&words(&r.english)))
 }
 
 /// The same, in a request that also says what to do: “find the best one,
 /// and take up to twenty minutes”.
 pub fn within(said: &str) -> Option<Said> {
     // “1.50” keeps its point, “… me. Take …” doesn't.
-    said.split([';', '!', '?']).flat_map(|p| p.split(". ")).flat_map(|p| p.split(", ")).find_map(|part| {
+    said.split([';', '!', '?', '。', '，', '、']).flat_map(|p| p.split(". ")).flat_map(|p| p.split(", ")).find_map(|part| {
         let all = words(part);
-        read(&all).or_else(|| (1..all.len()).filter(|i| BEGINS.contains(&all[*i].as_str()) && !OTHERS.contains(&all[i - 1].as_str())).find_map(|i| read(&all[i..])))
+        whole(part).or_else(|| (1..all.len()).filter(|i| BEGINS.contains(&all[*i].as_str()) && !OTHERS.contains(&all[i - 1].as_str())).find_map(|i| read(&all[i..])))
     })
 }
 
@@ -200,6 +206,15 @@ mod tests {
             ("Je mag een half uur doen over dit.", said(Some(30.0), None, false)),
             ("Geef het nog tien minuten.", said(Some(10.0), None, true)),
             ("Je mag twee euro uitgeven.", said(None, Some(2.0), false)),
+            ("Nimm dir zwanzig Minuten dafür.", said(Some(20.0), None, false)),
+            ("Prends vingt minutes.", said(Some(20.0), None, false)),
+            ("Tómate 20 minutos.", said(Some(20.0), None, false)),
+            ("Prenditi venti minuti.", said(Some(20.0), None, false)),
+            ("Leva vinte minutos.", said(Some(20.0), None, false)),
+            ("用二十分钟做这个。", said(Some(20.0), None, false)),
+            ("20分かけていいよ。", said(Some(20.0), None, false)),
+            ("20분 동안 해 줘.", said(Some(20.0), None, false)),
+            ("再给你十分钟。", said(Some(10.0), None, true)),
         ] {
             assert_eq!(whole(words), means, "{words}");
         }

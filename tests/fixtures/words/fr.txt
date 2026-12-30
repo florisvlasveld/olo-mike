@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+Ajouter l’onglet au groupe
+
+Auto Approve
+Approuver d’office
+
+Back
+Précédent
+
+Basic Keypad
+Pavé simple
+
+Bigger Text
+Texte plus grand
+
+Body
+Corps
+
+Bold
+Gras
+
+Bulleted List
+Liste à puces
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+Annuler
+
+Check Spelling While Typing
+Vérifier l’orthographe lors de la frappe
+
+Clear
+Effacer
+
+Clear Scrollback
+Effacer l’historique de défilement
+
+Close
+Fermer
+
+Close Group
+Fermer le groupe
+
+Close Window
+Fermer la fenêtre
+
+Code
+Code
+
+Column View
+Présentation en colonnes
+
+Copy
+Copier
+
+Create Link
+Créer un lien
+
+Custom Message…
+Message personnalisé…
+
+Cut
+Couper
+
+Dart
+Dart
+
+Default Text Size
+Taille de texte par défaut
+
+Degrees
+Degrés
+
+Delete
+Supprimer
+
+DeskCalc
+DeskCalc
+
+Desktop
+Bureau
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+Document
+
+Documents
+Documents
+
+Downloads
+Téléchargements
+
+Duplicate
+Dupliquer
+
+Edit
+Édition
+
+Edit Location
+Modifier l’emplacement
+
+Edit Name
+Modifier le nom
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+Exporter
+
+Favorites
+Favoris
+
+File
+Fichier
+
+Find Again
+Rechercher le suivant
+
+Find Previous
+Rechercher le précédent
+
+Find Selection
+Rechercher la sélection
+
+Find…
+Rechercher…
+
+Fish
+Fish
+
+Fit Page Width
+Largeur de page
+
+Folders by Name, Files by Date
+Dossiers par nom, fichiers par date
+
+Font
+Police
+
+Forget Saved Group
+Oublier le groupe enregistré
+
+Forward
+Suivant
+
+Get Info
+Lire les informations
+
+Go
+Aller
+
+Go to File or Folder…
+Aller au fichier ou au dossier…
+
+Group
+Groupe
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+En-tête et pied de page…
+
+Heading 1
+Titre 1
+
+Heading 2
+Titre 2
+
+Heading 3
+Titre 3
+
+Heading 4
+Titre 4
+
+Heading 5
+Titre 5
+
+Heading 6
+Titre 6
+
+Hide Tab When Tiled
+Masquer l’onglet en mosaïque
+
+Home
+Dossier personnel
+
+INI
+INI
+
+Icon View
+Présentation en icônes
+
+Import…
+Importer…
+
+Insert Picture…
+Insérer une image…
+
+Invert Selection
+Inverser la sélection
+
+Italic
+Italique
+
+Present
+Présenter
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+Continuer
+
+Kind
+Type
+
+Kotlin
+Kotlin
+
+Language
+Langue
+
+Larger
+Plus grand
+
+Line Numbers
+Numéros de ligne
+
+Link
+Lien
+
+List View
+Présentation en liste
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+Présentation en petites icônes
+
+Modified
+Modifié
+
+Move Group to New Window
+Déplacer le groupe dans une nouvelle fenêtre
+
+Move Group to Window
+Déplacer le groupe dans la fenêtre
+
+Move Tab to New Window
+Déplacer l’onglet dans une nouvelle fenêtre
+
+Move Tab to Window
+Déplacer l’onglet dans la fenêtre
+
+Move to Trash
+Placer dans la corbeille
+
+Music
+Musique
+
+Name
+Nom
+
+New
+Nouveau
+
+New Folder
+Nouveau dossier
+
+New Group…
+Nouveau groupe…
+
+New Tab
+Nouvel onglet
+
+New Tab in Group
+Nouvel onglet dans le groupe
+
+New Terminal
+Nouveau terminal
+
+New Window
+Nouvelle fenêtre
+
+Next Tab
+Onglet suivant
+
+Nix
+Nix
+
+No Group
+Aucun groupe
+
+No Groups
+Aucun groupe
+
+No Keypad
+Sans pavé numérique
+
+No Other Windows
+Aucune autre fenêtre
+
+No Saved Groups
+Aucun groupe enregistré
+
+Not in a Repository
+Hors d’un dépôt
+
+Numbered List
+Liste numérotée
+
+OCaml
+OCaml
+
+OCaml Interface
+Interface OCaml
+
+Objective-C
+Objective-C
+
+On
+Activé
+
+Open
+Ouvrir
+
+Open Parent
+Ouvrir le parent
+
+Open Saved Group
+Ouvrir le groupe enregistré
+
+Open in Olo Rex Client
+Ouvrir dans Olo Rex Client
+
+Open in Terminal
+Ouvrir dans Terminal
+
+Open in Tracker
+Ouvrir dans Tracker
+
+OpenDocument Text…
+Texte OpenDocument…
+
+Open…
+Ouvrir…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+Vue page
+
+Paragraph
+Paragraphe
+
+Paste
+Coller
+
+Picture Size
+Taille de l’image
+
+PowerShell
+PowerShell
+
+Preferences
+Préférences
+
+Preferences…
+Préférences…
+
+Previous Tab
+Onglet précédent
+
+Print…
+Imprimer…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+Coup d’œil
+
+Quit
+Quitter
+
+Quote
+Citation
+
+R
+R
+
+Radians
+Radians
+
+Recent Folders
+Dossiers récents
+
+Redo
+Rétablir
+
+Refresh
+Actualiser
+
+Remove Tab from Group
+Retirer l’onglet du groupe
+
+Rename Group…
+Renommer le groupe…
+
+Rename Tab…
+Renommer l’onglet…
+
+Replace Same
+Remplacer les identiques
+
+Replace…
+Remplacer…
+
+Repository
+Dépôt
+
+Revert to Saved…
+Revenir à la version enregistrée…
+
+Rich Text (RTF)…
+Texte enrichi (RTF)…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+Enregistrer
+
+Save As…
+Enregistrer sous…
+
+Save Group
+Enregistrer le groupe
+
+Scala
+Scala
+
+Scientific Keypad
+Pavé scientifique
+
+Search
+Rechercher
+
+Select All
+Tout sélectionner
+
+Send
+Envoyer
+
+Shell
+Shell
+
+Show Hidden Files
+Afficher les fichiers masqués
+
+Show Ruler
+Afficher la règle
+
+Show Source
+Afficher la source
+
+Show Toolbars
+Afficher les barres d’outils
+
+Size
+Taille
+
+Smaller
+Plus petit
+
+Smaller Text
+Texte plus petit
+
+Sort By
+Trier par
+
+Strikeout
+Barré
+
+Swift
+Swift
+
+System
+Système
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+Onglets
+
+Task List
+Liste de tâches
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Service de Terminal…
+
+Tile All Tabs
+Tous les onglets en mosaïque
+
+Trash
+Corbeille
+
+TypeScript
+TypeScript
+
+Undo
+Annuler
+
+Ungroup
+Dégrouper
+
+Up
+Monter
+
+View
+Présentation
+
+Web Page (HTML)…
+Page web (HTML)…
+
+Window Size
+Taille de la fenêtre
+
+Word Document…
+Document Word…
+
+Wrap Lines
+Retour à la ligne
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+Environnement
+
+Pictures
+Images
+
+Batch
+Par lots
+
+New Rich Text
+Nouveau texte enrichi
+
+Plain Text
+Texte brut
+
+Keyboard Shortcuts…
+Raccourcis clavier…

@@ -785,6 +785,8 @@ fn listen(o: &Options) -> Result<(), String> {
     let (keys, typing) = Keys::new();
     live.follow_windows(&o.screen, &typing, o.window)?;
     live.out.load();
+    // Olo's labels in every language spoken, before the first command.
+    std::thread::spawn(mike::tongue::warm);
     live.out.start_bar(&o.screen);
     live.follow_bar();
     let (conversation, spend, ledger, out) = (live.conversation.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
@@ -1705,7 +1707,7 @@ fn job(o: &Options) -> Result<(), String> {
 struct Out {
     voice: Arc<OnceLock<mike_voice::Voice>>,
     /// The language the person last spoke, for what Mike says back.
-    lang: Arc<Mutex<Option<Lang>>>,
+    lang: Arc<Mutex<Option<&'static str>>>,
     /// The overlay on the screen Mike acts on (`listen` and `chat`).
     bar: Bar,
     /// Mike's window and whatever else follows it (`listen` only).
@@ -1825,21 +1827,27 @@ impl Out {
         false
     }
 
-    /// Loads the voices the settings name, on a thread of its own (about
-    /// 2 s); without them Mike shows what it would have said.
+    /// Loads the voices the settings name for the languages the person
+    /// speaks, on a thread of its own (about 1 s each); without one, Mike
+    /// shows what it would have said in that language.
     fn load(&self) {
         let f = &mike::settings::get().feedback;
         if f.speech == Speech::Off && !f.sounds {
             return;
         }
-        let pick = |lang, name: &str| if name.is_empty() || name == "default" { mike_voice::default_voice(lang).to_owned() } else { name.to_owned() };
-        let options = mike_voice::Options { voices: vec![(Lang::En, pick(Lang::En, &f.voice_en)), (Lang::Nl, pick(Lang::Nl, &f.voice_nl))], speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
+        let folder = mike_voice::folder();
+        let (here, missing): (Vec<_>, Vec<_>) = voiced().map(|l| (l, voice_for(l))).partition(|(_, name)| folder.join(format!("{name}.onnx")).is_file());
+        // (With no language chosen, only those that were fetched are meant.)
+        if !missing.is_empty() && (here.is_empty() || !mike::settings::get().listen.languages.is_empty()) {
+            eprintln!("mike: not here, so nothing is said aloud in that language: {}; `mike voices fetch` gets them", missing.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", "));
+        }
+        let options = mike_voice::Options { voices: here, speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
         let voice = self.voice.clone();
         std::thread::spawn(move || match mike_voice::Voice::load(&options) {
             Ok(v) => {
                 let _ = voice.set(v);
             }
-            Err(e) => eprintln!("mike: no voice, so nothing is said aloud ({e}); `mike voices fetch` gets the voices"),
+            Err(e) => eprintln!("mike: no voice, so nothing is said aloud ({e})"),
         });
     }
 
@@ -1866,7 +1874,7 @@ impl Out {
     /// unless its own words are plainly in another. (The speech model
     /// names no language, so it is told from the words.)
     fn heard(&self, said: &str) {
-        if let Some(l) = language_of(said) {
+        if let Some(l) = mike::tongue::language_of(said) {
             *self.lang.lock().unwrap() = Some(l);
         }
     }
@@ -1884,10 +1892,9 @@ impl Out {
         if text.trim().is_empty() {
             return None;
         }
-        let saying = self.voice.get().filter(|_| go).map(|v| {
-            let lang = language_of(text).or(*self.lang.lock().unwrap()).unwrap_or(Lang::En);
-            v.say(&spoken(text), lang)
-        });
+        // Never by another language's voice.
+        let lang = Lang::from_code(mike::tongue::language_of(text).or(*self.lang.lock().unwrap()).unwrap_or("en"));
+        let saying = self.voice.get().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&spoken(text), l));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
         }
@@ -1957,26 +1964,25 @@ impl Out {
     }
 }
 
-/// Whether `text` is Dutch or English, by the short words each uses most;
-/// `None` when it can't tell (a name, a number).
-fn language_of(text: &str) -> Option<Lang> {
-    const NL: &[&str] = &[
-        "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij",
-        "nog", "wat", "hoe", "dit", "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar",
-        "wanneer", "graag", "dank", "ja", "nee",
-    ];
-    const EN: &[&str] = &[
-        "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be",
-        "was", "can", "will", "put", "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes",
-    ];
-    let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
-    let nl = words.iter().filter(|w| NL.contains(&w.as_str())).count();
-    let en = words.iter().filter(|w| EN.contains(&w.as_str())).count();
-    match nl.cmp(&en) {
-        std::cmp::Ordering::Greater => Some(Lang::Nl),
-        std::cmp::Ordering::Less => Some(Lang::En),
-        std::cmp::Ordering::Equal => None,
-    }
+/// The languages the person speaks that Mike has a voice for: all of them,
+/// when the settings name none.
+fn voiced() -> impl Iterator<Item = Lang> {
+    Lang::ALL.iter().copied().filter(|l| mike::tongue::speaks(l.code()))
+}
+
+/// The voice the settings give `lang`, by name.
+fn voice_for(lang: Lang) -> String {
+    let f = &mike::settings::get().feedback;
+    let name = match lang {
+        Lang::En => &f.voice_en,
+        Lang::Nl => &f.voice_nl,
+        Lang::De => &f.voice_de,
+        Lang::Fr => &f.voice_fr,
+        Lang::Es => &f.voice_es,
+        Lang::It => &f.voice_it,
+        Lang::Pt => &f.voice_pt,
+    };
+    if name.is_empty() || name == "default" { mike_voice::default_voice(lang).to_owned() } else { name.clone() }
 }
 
 /// What of `text` is said aloud: the sentences that fit in about 15 seconds.
@@ -1986,7 +1992,7 @@ fn spoken(text: &str) -> String {
         return text.to_owned();
     }
     let mut out = String::new();
-    for sentence in text.split_inclusive(['.', '!', '?']) {
+    for sentence in text.split_inclusive(['.', '!', '?', '。', '！', '？']) {
         if !out.is_empty() && out.chars().count() + sentence.chars().count() > MOST {
             break;
         }
@@ -2047,8 +2053,8 @@ fn outline(action: &Action, ctx: &Context) -> Option<mike::overlay::Rect> {
 }
 
 /// `mike voices`: the voices Mike knows and which are here; `mike voices
-/// fetch [NAME…]` fetches them (the defaults unless named), checking each
-/// file's SHA-256.
+/// fetch [NAME…]` fetches them (those for the languages the person speaks
+/// unless named), checking each file's SHA-256.
 fn voices(o: &Options) -> Result<(), String> {
     let folder = mike_voice::folder();
     match o.words.first().map(String::as_str) {
@@ -2062,7 +2068,7 @@ fn voices(o: &Options) -> Result<(), String> {
             Ok(())
         }
         Some("fetch") => {
-            let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { [Lang::En, Lang::Nl].iter().map(|l| mike_voice::default_voice(*l).to_owned()).collect() };
+            let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { voiced().map(voice_for).filter(|n| mike_voice::known(n).is_some()).collect() };
             for name in names {
                 print!("{name} ");
                 let _ = std::io::stdout().flush();

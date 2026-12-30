@@ -1,0 +1,46 @@
+[styled-edit]
+Speicher das bitte. = save
+Kannst du die Datei speichern? = save
+Sichern. = save
+Speichere das unter einem anderen Namen. = save-as
+Druck das mal aus. = print
+Exportier das als PDF. = export:pdf
+Mach das fett. = bold
+Mach den Text kursiv, bitte. = italic
+Mach das rückgängig. = undo
+Kopier das. = copy
+Füg das ein. = paste
+Alles auswählen. = select-all
+Suchen und ersetzen. = replace
+Öffne den Taschenrechner. = show DeskCalc
+Mach die Mail auf. = open Mail
+Wechsle zum Terminal. = show Terminal
+Zeig mir die Tastenkürzel. = keyboard-shortcuts
+Mach das Fenster zu. = close
+Drück Enter. = press Enter
+Schreib Hallo Welt. = type Hallo Welt
+Geh ganz nach unten. = press Cmd+Down
+Ich habe die Datei schon gespeichert. = -
+Wie speichere ich eine Datei? = -
+Kannst du mir das bitte zusammenfassen? = -
+Schreib eine E-Mail an meine Schwester. = -
+Speicher das nicht. = -
+Öffne eine andere Datei. = -
+Stopp die Musik. = -
+[tracker]
+Neuer Ordner. = new-folder
+Leg einen neuen Ordner an. = new-folder
+Wirf das in den Papierkorb. = trash
+Benenn die Datei um. = rename
+Sortier nach Datum. = sort-modified
+Zeig die versteckten Dateien. = hidden
+Geh zu den Downloads. = go-place:/home/person/Downloads
+Geh zurück. = back
+Zeig das als Liste. = view-list
+Wo sind meine Schlüssel? = -
+Welche Datei ist am größten? = -
+[terminal]
+Neuer Tab. = new-tab
+Schrift größer. = bigger
+[deskcalc]
+Wissenschaftlicher Taschenrechner. = keypad-scientific

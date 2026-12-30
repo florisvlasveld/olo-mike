@@ -1,6 +1,6 @@
 # mike-voice
 
-Mike's voice: speech in English and Dutch made on this computer, and five
+Mike's voice: speech in seven languages made on this computer, and five
 short tones made in code, played through PipeWire. No other program runs
 and nothing leaves the computer once the voices are fetched.
 
@@ -32,7 +32,7 @@ speaking.stop(); // or voice.quiet() for everything said so far
 - `fetch(name, &folder(), progress)` fetches a voice from `KNOWN` once;
   `default_voice(lang)` names the one used unless told otherwise.
 
-Fetch the two default voices (126 MB) and hear one into a file:
+Fetch the voices for English and Dutch (126 MB) and hear one into a file:
 
 ```sh
 cargo run --release -p mike-voice --example say -- --fetch
@@ -115,6 +115,27 @@ Two candidates weren't measured:
   in 1 s but can't run it: the length of the sound comes from the
   durations the model predicts, and tract stops at node `/Cast_3`
   ("Undetermined symbol in expression: range").
+
+## The voices for other languages
+
+| Language | Voice | Also known | Licence of its recordings |
+| --- | --- | --- | --- |
+| German | de_DE-thorsten-medium | de_DE-kerstin-medium | CC0 |
+| French | fr_FR-gilles-medium | fr_FR-siwis-medium | CC0; siwis CC BY 4.0 |
+| Spanish | es_ES-davefx-medium | | CC0 |
+| Italian | it_IT-paola-medium | | CC0 |
+| Portuguese (Brazil) | pt_BR-cadu-medium | pt_BR-faber-medium | CC0 |
+
+The licences are those the voices' model cards name. All of them take
+espeak-ng's phonemes, as the English and Dutch ones do. The five defaults
+made ten commands and some of Mike's replies on 30 December 2026: Mike's own
+speech to text wrote down nine of the ten well enough to do the right thing,
+and the replies nearly word for word. Nobody who speaks these languages has
+listened to them.
+
+There is no voice for Chinese, Japanese or Korean. Piper's Chinese voice
+wants pinyin and its Japanese one a Japanese reading of the text, which this
+crate can't make. The only Korean one is for non-commercial use (CC BY-NC-SA).
 
 ### Heard back
 

@@ -10,11 +10,13 @@
 //! commands at once, a name that fits two things about as well, or a
 //! command that is off now gives None, and the model path decides.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use crate::point::Mark;
 use crate::sayings;
 use crate::screen::{Action, App, Context, MenuEntry, Node, TAKES_TEXT, Window};
+use crate::tongue;
 
 /// What the fast path is sure of: an action, and any that must follow it.
 #[derive(Debug, Clone, PartialEq)]
@@ -450,15 +452,48 @@ struct Cand {
 /// Whether `said` asks, with a verb for it, to open an app or go to a window,
 /// and nothing more. A name alone may be an answer to a job's question.
 pub fn opens(said: &str, ctx: &Context) -> bool {
-    let mut all = words(said);
-    while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
-        all.remove(0);
-    }
-    matches!(split_verb(&strip(&all, true)).0, Some(Verb::Open | Verb::Switch)) && plan(said, ctx).is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })))
+    let verb = |said: &str| {
+        let mut all = words(said);
+        while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
+            all.remove(0);
+        }
+        matches!(split_verb(&strip(&all, true)).0, Some(Verb::Open | Verb::Switch))
+    };
+    let only_opens = |p: Option<Plan>| p.is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })));
+    let all = OnceCell::new();
+    (verb(said) && only_opens(plan_in(said, ctx, None, &all))) || tongue::spoken().flat_map(|t| t.english(said)).any(|r| verb(&r.english) && only_opens(plan_in(&r.english, ctx, r.joined.as_deref(), &all)))
 }
 
-/// The action for `said` (a transcript), if the fast path is sure of one.
+/// The action for `said` (a transcript), if the fast path is sure of one:
+/// said in English or Dutch, else in another language the person speaks
+/// ([`crate::tongue`]).
 pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
+    // What is only a name mustn't turn into an English command: “Write a
+    // poem” without its “a” would be words to type.
+    let name = |r: &tongue::Reading| !r.bare || (split_verb(&strip(&words(&r.english), true)).0.is_none() && said_after(&r.english, SEARCHES).is_none());
+    let all = OnceCell::new();
+    if let Some(plan) = plan_in(said, ctx, None, &all) {
+        return Some(plan);
+    }
+    // (Most are the same in many languages: what was said, but for a word.)
+    let mut tried = vec![key(said)];
+    tongue::spoken().find_map(|t| {
+        t.english(said).iter().filter(|r| name(r)).find_map(|r| {
+            let k = key(&r.english);
+            if tried.contains(&k) {
+                return None;
+            }
+            tried.push(k);
+            plan_in(&r.english, ctx, r.joined.as_deref(), &all)
+        })
+    })
+}
+
+/// [`plan`] for words in English or Dutch. `joined` is another language's
+/// word for “and”, where what was said has one. `all_commands`
+/// keeps the menu commands and their names for the next reading of the same words.
+fn plan_in(said: &str, ctx: &Context, joined: Option<&str>, all_commands: &OnceCell<Vec<Thing>>) -> Option<Plan> {
+    let commands = || all_commands.get_or_init(|| commands(ctx)).as_slice();
     let mut all = words(said);
     while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
         all.remove(0);
@@ -499,23 +534,23 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
     // The words as a menu command or Chrome's, verb and all: "Select All",
     // "Open in Terminal", "Go to Documents", "Go back".
     let whole = readings(&u);
-    find(&whole, commands(ctx), &mut cands);
+    find(&whole, commands(), &mut cands);
     if let Some(rest) = sayings::wished(&u) {
         let before = cands.len();
-        find(&readings(rest), commands(ctx), &mut cands);
+        find(&readings(rest), commands(), &mut cands);
         let named: Vec<Cand> = cands.drain(before..).filter(|c| !sayings::not_wished(&c.name)).collect();
         cands.extend(named);
     }
     // Or as people say it, in English or Dutch: “sla het bestand op”.
-    let saying = meant(&u, ctx);
+    let saying = meant(&u, ctx, commands());
     // “Sluit het programma af” is Quit, where it is said and not only like
     // Close.
-    let quits = saying.as_ref().is_some_and(|c| c.why.ends_with("Quit"));
+    let quits = saying.as_ref().is_some_and(|c| matches!(&c.action, Action::Invoke { command, .. } if command == "quit"));
     let said_so = saying.is_some();
     cands.extend(saying);
     // A button said by its whole name, or by a verb that is one's
     // ("Start", "Open File…").
-    find(&whole, widget_things(ctx, Pick::Buttons, Double::No, &labels(ctx)), &mut cands);
+    find(&whole, &widget_things(ctx, Pick::Buttons, Double::No, &labels(ctx)), &mut cands);
     match verb {
         Some(Verb::Close) if quits => {}
         Some(Verb::Close) => {
@@ -549,14 +584,14 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
                     behind: false,
                 }),
                 _ if x.is_empty() => close_focused(ctx, &mut cands),
-                _ => find(&readings(&x), window_things(ctx, |w| Action::Close { window: Some(w.id) }), &mut cands),
+                _ => find(&readings(&x), &window_things(ctx, |w| Action::Close { window: Some(w.id) }), &mut cands),
             }
         }
         _ if rest.is_empty() => {}
         Some(v @ (Verb::Click | Verb::Double | Verb::Press | Verb::Choose)) => {
             let read = readings(&rest);
             if v == Verb::Choose {
-                find(&read, commands(ctx), &mut cands);
+                find(&read, commands(), &mut cands);
             }
             // One presses a button or a key, never a menu's title or a tab,
             // and a key said by its name beats a button only like it
@@ -571,7 +606,7 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             let double = if v == Verb::Double { Double::Yes } else { Double::No };
             let before = cands.len();
             let mut named = Vec::new();
-            find(&read, widget_things(ctx, pick, double, &skip), &mut named);
+            find(&read, &widget_things(ctx, pick, double, &skip), &mut named);
             cands.extend(named.into_iter().filter(|c| key.is_none() || !c.fuzzy));
             // Nothing of that name to click: the key ("press enter"), else
             // the menu command ("click Save").
@@ -581,7 +616,7 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
                         cands.push(Cand { action: Action::Key { chords: vec![k.clone()] }, why: format!("key {k}"), enabled: true, score: 1.0, fuzzy: false, name: String::new(), behind: false })
                     }
                     None => {
-                        find(&read, commands(ctx), &mut cands);
+                        find(&read, commands(), &mut cands);
                         for c in &mut cands[before..] {
                             c.score *= 0.92;
                         }
@@ -589,7 +624,7 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
                 }
             }
             if cands.len() == before && key.is_none() {
-                find_part(&read, widget_things(ctx, pick, double, &skip), &mut cands);
+                find_part(&read, &widget_things(ctx, pick, double, &skip), &mut cands);
             }
         }
         Some(Verb::Open) => {
@@ -604,15 +639,15 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             let skip = if said_so { labels(ctx) } else { Vec::new() };
             things.extend(widget_things(ctx, Pick::Open, Double::Items, &skip));
             let before = cands.len();
-            find(&read, things, &mut cands);
+            find(&read, &things, &mut cands);
             // An app is started only when no window of that name is open:
             // with GNOME Calculator open, "open the calculator" is that
             // window, not DeskCalc.
             if !cands[before..].iter().any(|c| matches!(c.action, Action::Focus { .. })) {
-                find(&read, app_things(ctx), &mut cands);
+                find(&read, &app_things(ctx), &mut cands);
             }
             if cands.len() == before {
-                find_part(&read, widget_things(ctx, Pick::Open, Double::Items, &[]), &mut cands);
+                find_part(&read, &widget_things(ctx, Pick::Open, Double::Items, &[]), &mut cands);
             }
             // Nothing here is called that, and one app sounds like it.
             if cands.is_empty() {
@@ -625,15 +660,15 @@ pub fn plan(said: &str, ctx: &Context) -> Option<Plan> {
             let mut things = window_things(ctx, |w| Action::Focus { window: w.id });
             things.extend(widget_things(ctx, Pick::Tabs, Double::No, &[]));
             let before = cands.len();
-            find(&read, things, &mut cands);
+            find(&read, &things, &mut cands);
             if cands.len() == before {
-                find_part(&read, widget_things(ctx, Pick::Tabs, Double::No, &[]), &mut cands);
+                find_part(&read, &widget_things(ctx, Pick::Tabs, Double::No, &[]), &mut cands);
             }
         }
         _ => {}
     }
-    let joined = u.iter().find(|w| AND.contains(&w.as_str()));
-    choose(cands, joined.map(String::as_str))
+    let joined = joined.or_else(|| u.iter().find(|w| AND.contains(&w.as_str())).map(String::as_str));
+    choose(cands, joined)
 }
 
 /// What the person wants shown: where it is in words, and a mark round it
@@ -687,12 +722,21 @@ pub fn pointed(said: &str, ctx: &Context) -> Option<Pointed> {
         all.remove(0);
     }
     let u = strip(&all, true);
-    let (name, sure) = WHERE.iter().find_map(|(before, after, sure)| {
+    let asked = WHERE.iter().find_map(|(before, after, sure)| {
         let (b, a): (Vec<&str>, Vec<&str>) = (before.split(' ').collect(), after.split_whitespace().collect());
         let rest = u.len().checked_sub(a.len()).and_then(|end| u.get(b.len()..end)).filter(|r| !r.is_empty())?;
         let fits = b.iter().zip(&u).all(|(x, y)| x == y) && a.iter().zip(&u[u.len() - a.len()..]).all(|(x, y)| x == y);
         fits.then_some((rest, *sure))
-    })?;
+    });
+    match asked {
+        Some((name, sure)) => point_out(name, sure, ctx),
+        None => tongue::spoken().flat_map(|t| t.pointed(said)).find_map(|(name, sure)| point_out(&strip(&words(&name), true), sure, ctx)),
+    }
+}
+
+/// The one thing here called `name`, for [`pointed`]. `sure`: it can only be
+/// a thing on the screen.
+fn point_out(name: &[String], sure: bool, ctx: &Context) -> Option<Pointed> {
     let read = readings(name);
     // What a page or a list holds may be what the question is about, unless
     // they said that it is a link, a file, an item.
@@ -701,9 +745,9 @@ pub fn pointed(said: &str, ctx: &Context) -> Option<Pointed> {
         _ => false,
     };
     let mut cands = Vec::new();
-    find(&read, widget_things(ctx, Pick::Click, Double::No, &[]).into_iter().filter(|t| sure || !content(t)).collect(), &mut cands);
+    find(&read, &widget_things(ctx, Pick::Click, Double::No, &[]).into_iter().filter(|t| sure || !content(t)).collect::<Vec<_>>(), &mut cands);
     if cands.is_empty() {
-        find(&read, commands(ctx), &mut cands);
+        find(&read, &commands(ctx), &mut cands);
     }
     // What is off can be pointed at as well.
     cands.iter_mut().for_each(|c| c.enabled = true);
@@ -726,12 +770,11 @@ const SAID: f32 = 0.97;
 
 /// The command that `said` means by one of the [`sayings`], if the app in
 /// front has it, off or not.
-fn meant(said: &[String], ctx: &Context) -> Option<Cand> {
+fn meant(said: &[String], ctx: &Context, things: &[Thing]) -> Option<Cand> {
     let all = sayings::meant(said);
     if all.is_empty() {
         return None;
     }
-    let things = commands(ctx);
     let manager = ctx.focused_window().is_some_and(|w| crate::guard::FILE_MANAGERS.contains(&w.app_id.to_lowercase().as_str()));
     // Copy is on while something is selected.
     let selected = ctx.menus.entries.iter().any(|e| e.enabled && e.command == "copy");
@@ -782,10 +825,16 @@ pub(crate) fn many_lines(n: &Node) -> bool {
 /// The one app whose name sounds like the one word said (“open meal” for
 /// Mail): its window if it has one, else the app itself. Only to open it,
 /// which does no harm when it was another word after all.
+///
+/// Two words may be one name (“open meal room” for Mailroom), where they
+/// sound like more of it.
 fn sounds(said: &[String], ctx: &Context) -> Option<Cand> {
-    let [word] = said else { return None };
+    if said.is_empty() || said.len() > 2 || said.iter().any(|w| KINDS.contains(&w.as_str())) {
+        return None;
+    }
+    let word = &said.concat();
     let like = consonants(word);
-    if like.len() < 2 || KINDS.contains(&word.as_str()) {
+    if like.len() < 2 * said.len() {
         return None;
     }
     let one_word = |names: &[(String, f32)]| names.iter().any(|(n, fit)| *fit >= 0.96 && !n.contains(' ') && consonants(n) == like && n.chars().count().abs_diff(word.chars().count()) <= 1);
@@ -815,10 +864,12 @@ fn consonants(word: &str) -> String {
     if w.starts_with(|c| "aeiou".contains(c)) { format!("a{out}") } else { out }
 }
 
+const SEARCHES: &[&str] = &["search for", "search", "zoek naar", "zoek op", "zoek", "look up"];
+
 /// "Search for X", where the window has one field to search with: X in
 /// that field, then Return. With none, or several, the model chooses.
 fn search(said: &str, ctx: &Context) -> Option<Plan> {
-    let (phrase, mut text) = said_after(said, &["search for", "search", "zoek naar", "zoek op", "zoek", "look up"])?;
+    let (phrase, mut text) = said_after(said, SEARCHES)?;
     // "Search Wikipedia for Haiku": the field searches it.
     if matches!(phrase, "search" | "zoek")
         && let Some((_, x)) = text.split_once(" for ").or_else(|| text.split_once(" naar "))
@@ -892,7 +943,7 @@ fn choose(mut cands: Vec<Cand>, joined: Option<&str>) -> Option<Plan> {
 /// was said aren't tried. A kind word is left out only for a thing of that
 /// kind, and not when a name has it with the rest of what was said: with
 /// “Save Tab Group…” there, "save the tab" isn't Save.
-fn find(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
+fn find(readings: &[Reading], things: &[Thing], out: &mut Vec<Cand>) {
     let whole: Vec<&str> = readings.first().map_or_else(Vec::new, |r| r.0.split(' ').collect());
     let told = things.iter().any(|t| t.names.iter().any(|(n, _)| within(&whole, n)));
     let mut best: Vec<Option<(f32, bool, String)>> = vec![None; things.len()];
@@ -924,9 +975,9 @@ fn find(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
             break;
         }
     }
-    for (thing, best) in things.into_iter().zip(best) {
+    for (thing, best) in things.iter().zip(best) {
         if let Some((score, fuzzy, name)) = best {
-            out.push(Cand { action: thing.action, why: thing.why, enabled: thing.enabled, score, fuzzy, name, behind: thing.behind });
+            out.push(Cand { action: thing.action.clone(), why: thing.why.clone(), enabled: thing.enabled, score, fuzzy, name, behind: thing.behind });
         }
     }
 }
@@ -936,7 +987,7 @@ fn find(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
 /// order (“Getting started” in “Getting started - Rust Programming
 /// Language”), if only one thing has such a name. The first reading that
 /// any name holds decides: with several, none is sure.
-fn find_part(readings: &[Reading], things: Vec<Thing>, out: &mut Vec<Cand>) {
+fn find_part(readings: &[Reading], things: &[Thing], out: &mut Vec<Cand>) {
     for (said, _, kind) in readings {
         let words: Vec<&str> = said.split(' ').collect();
         // A word that only says what kind of thing is meant names none of
@@ -1231,7 +1282,7 @@ fn modifier(w: &str) -> Option<&'static str> {
 /// not saved, else the window's close box. (A window with a menu open
 /// isn't the focused one to `olo-screen`, so it is named.)
 fn close_focused(ctx: &Context, cands: &mut Vec<Cand>) {
-    let close = ctx.menus.entries.iter().find(|e| ["close", "sluit", "sluiten"].contains(&key(&e.label).as_str()));
+    let close = ctx.menus.entries.iter().find(|e| e.command == "close" || ["close", "sluit", "sluiten"].contains(&key(&e.label).as_str()));
     let (action, why, enabled) = match close {
         Some(e) => (Action::Invoke { command: e.command.clone(), window: None }, format!("menu {}", place(e)), e.enabled),
         None => (Action::Close { window: ctx.focused_window().filter(|w| !w.popups.is_empty()).map(|w| w.id) }, "the focused window".to_owned(), true),
@@ -1250,11 +1301,24 @@ fn commands(ctx: &Context) -> Vec<Thing> {
         }
         // A place in the Go menu is gone to, never done to something:
         // "trash it" with a file selected isn't Go ▸ Trash.
-        let goes = e.path.first().is_some_and(|m| m.as_str() == "Go" || m.as_str() == "Ga") || e.command.starts_with("go-");
-        let kinds = if goes { &[] } else { kinds_for(&label) };
+        let goes = e.path.first().is_some_and(|m| crate::guard::GO.contains(&m.as_str())) || e.command.starts_with("go-");
+        // In English too, which the sayings go by, where Olo is in another
+        // language.
+        let english = tongue::in_english(&label);
+        let kinds = if goes { &[] } else { english.iter().map(|l| kinds_for(l)).find(|k| *k != IT).unwrap_or(IT) };
         // Also with the menus it is under, nearest first: "export PDF"
         // for File ▸ Export ▸ PDF….
         let mut names: Vec<(String, f32)> = (0..e.path.len()).rev().map(|i| (format!("{} {label}", key(&e.path[i..].join(" "))), 1.0)).collect();
+        if english.len() > 1 {
+            for i in 0..e.path.len() {
+                let under = e.path[i..].iter().map(|m| tongue::in_english(&key(m)).pop().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+                names.extend(english[1..].iter().map(|l| (format!("{under} {l}"), ELSEWHERE)));
+            }
+            // (“Exportieren ▸ PDF …”: only the menu's name is another.)
+        } else if let Some(m) = e.path.last() {
+            names.extend(tongue::in_english(&key(m)).into_iter().skip(1).map(|m| (format!("{m} {label}"), ELSEWHERE)));
+        }
+        names.extend(elsewhere(&label));
         names.push((label, 1.0));
         things.push(Thing { names, kinds, action: Action::Invoke { command: e.command.clone(), window: None }, why: format!("menu {}", place(e)), enabled: e.enabled, behind: false });
     }
@@ -1266,6 +1330,16 @@ fn commands(ctx: &Context) -> Vec<Thing> {
         things.push(Thing { names, kinds, action: Action::Key { chords: vec![k.keys.to_owned()] }, why: format!("keys {} ({})", k.keys, k.label), enabled: true, behind: false });
     }
     things
+}
+
+/// How sure a match is of a label's name in another language than the
+/// screen's.
+const ELSEWHERE: f32 = 0.97;
+
+/// What `name` is called in the languages the person speaks, and in English
+/// where Olo is in another language.
+fn elsewhere(name: &str) -> impl Iterator<Item = (String, f32)> {
+    tongue::also_called(name).into_iter().map(|n| (n, ELSEWHERE))
 }
 
 /// The kind words a command's name may be said with, by its verb.
@@ -1323,7 +1397,12 @@ fn widget_things(ctx: &Context, pick: Pick, double: Double, skip: &[String]) -> 
         let k = if k.is_empty() { name.trim().to_lowercase() } else { k };
         // A menu is opened by its name with "menu" ("open the Edit menu"):
         // "open file" is File ▸ Open, not the File menu.
-        let mut names = if pick == Pick::Open && menu { vec![(format!("{k} menu"), fit)] } else { vec![(k, fit)] };
+        let mut names = if pick == Pick::Open && menu { vec![(format!("{k} menu"), fit)] } else { vec![(k.clone(), fit)] };
+        // (Its own name stays the first.)
+        if k.chars().count() > 1 {
+            let menu = if pick == Pick::Open && menu { " menu" } else { "" };
+            names.extend(elsewhere(&k).map(|(n, f)| (format!("{n}{menu}"), fit * f)));
+        }
         if let Some(s) = stem(&name) {
             names.push((key(s), fit * 0.94));
         }
@@ -1346,7 +1425,7 @@ fn window_things(ctx: &Context, act: impl Fn(&Window) -> Action) -> Vec<Thing> {
 /// The one window with this very name.
 fn window_called<'c>(name: &[String], ctx: &'c Context) -> Option<&'c Window> {
     let mut all = Vec::new();
-    find(&readings(name), window_things(ctx, |w| Action::Focus { window: w.id }), &mut all);
+    find(&readings(name), &window_things(ctx, |w| Action::Focus { window: w.id }), &mut all);
     all.retain(|c| !c.fuzzy);
     let Action::Focus { window } = choose(all, None)?.action else { return None };
     ctx.windows.iter().find(|w| w.id == window)
@@ -1361,6 +1440,12 @@ fn app_things(ctx: &Context) -> Vec<Thing> {
         .collect()
 }
 
+/// The other names of Olo's program `bin`, in every language spoken.
+fn aliases(bin: &str) -> impl Iterator<Item = (String, f32)> + '_ {
+    let all = ALIASES.iter().filter(move |(p, _)| *p == bin).flat_map(|(_, a)| a.iter().copied());
+    all.flat_map(|a| std::iter::once(a.to_owned()).chain(tongue::words_for(a))).map(|a| (a, 0.94))
+}
+
 /// A window by its title, by its app's id ("styled-edit") and by its app.
 /// Quick Add's goes by Tickbox's id, and isn't what “Tickbox” means.
 fn window_names(w: &Window, apps: &[App]) -> Vec<(String, f32)> {
@@ -1372,7 +1457,7 @@ fn window_names(w: &Window, apps: &[App]) -> Vec<(String, f32)> {
         names.push((key(w.app_id.rsplit('.').next().unwrap_or(&w.app_id)), 1.0));
     }
     let bin = w.app_id.replace('.', "-");
-    names.extend(ALIASES.iter().filter(|(p, _)| *p == bin).flat_map(|(_, a)| a.iter().map(|a| ((*a).to_owned(), 0.94))));
+    names.extend(aliases(&bin));
     for a in apps.iter().filter(|a| same_app(w, a, apps)) {
         names.extend(app_names(a, apps));
         names.retain(|(n, _)| !a.not.contains(n));
@@ -1414,7 +1499,12 @@ fn app_names(a: &App, apps: &[App]) -> Vec<(String, f32)> {
     if let Some(short) = name.strip_prefix("olo ") {
         names.push((short.to_owned(), 0.96));
     }
-    names.extend(ALIASES.iter().filter(|(p, _)| *p == bin).flat_map(|(_, a)| a.iter().map(|a| ((*a).to_owned(), 0.94))));
+    names.extend(aliases(bin));
+    names.extend(elsewhere(&name));
+    // Not the word for one of Olo's own: “rekenmachine” stays DeskCalc
+    // where GNOME's Calculator, which goes by that in Dutch, is here too.
+    let olos = |n: &str| ALIASES.iter().any(|(_, a)| a.contains(&n) || tongue::word(n).any(|w| a.contains(&w)));
+    names.extend(a.theirs.iter().map(|n| (key(n), ELSEWHERE)).filter(|(n, _)| !n.is_empty() && *n != name && !olos(n)));
     names.push((name, 1.0));
     names.retain(|(n, _)| !a.not.contains(n));
     names.extend(a.also.iter().map(|n| (n.clone(), 0.97)));
@@ -1499,7 +1589,7 @@ fn strip(w: &[String], articles: bool) -> Vec<String> {
 }
 
 /// A name as it is compared with what was said.
-fn key(name: &str) -> String {
+pub(crate) fn key(name: &str) -> String {
     strip(&words(name), true).join(" ")
 }
 
@@ -1688,6 +1778,10 @@ pub(crate) mod tests {
             ("Zoek en vervang.", invoke("replace")),
             ("Open meal.", app("olo-mail")),
             // Two words sound like nothing, nor does a word like no app's.
+                ("Open another file.", None),
+                ("Open een ander bestand.", None),
+                ("Open a new file.", invoke("new")),
+                ("Maak nog een document.", invoke("new")),
             ("Open meal plan.", None),
             ("Open mouth.", None),
             // Only opened, never closed, by a sound.
@@ -1920,4 +2014,115 @@ pub(crate) mod tests {
             assert_eq!(opens("Open email.", &with(told)).as_deref(), Some("olo-mail"), "{told}");
         }
     }
+
+    /// An app from elsewhere goes by its name in the languages spoken, but
+    /// takes no word that means one of Olo's.
+    #[test]
+    fn an_app_goes_by_its_names_in_other_languages() {
+        let mut ctx = screen("tracker");
+        let app = |name: &str, bin: &str, theirs: &[&str]| App { name: name.into(), program: vec![bin.into()], theirs: theirs.iter().map(|n| (*n).into()).collect(), ..Default::default() };
+        ctx.apps.extend([app("Calculator", "gnome-calculator", &["Rekenmachine", "Taschenrechner", "計算機"]), app("Disks", "gnome-disks", &["Schijven", "Laufwerke", "ディスク"])]);
+        ctx.windows.retain(|w| w.app_id == "olo.tracker");
+        let (calc, disks) = (Some(Action::Run { program: vec!["olo-deskcalc".into()] }), Some(Action::Run { program: vec!["gnome-disks".into()] }));
+        check_on(
+            "tracker",
+            &ctx,
+            &[
+                ("Open de rekenmachine.", calc.clone()),
+                ("Öffne den Taschenrechner.", calc.clone()),
+                ("計算機を開いて。", calc),
+                ("Open Schijven.", disks.clone()),
+                ("Öffne Laufwerke.", disks.clone()),
+                ("ディスクを開いて。", disks),
+            ],
+        );
+    }
+
+    /// Two words that are one app's name together, as the speech model hears
+    /// it (30 December 2026: “Open meal room.”).
+    #[test]
+    fn two_words_may_sound_like_one_app() {
+        let mut ctx = screen("tracker");
+        ctx.apps.push(App { name: "Mailroom".into(), program: vec!["mailroom".into()], ..Default::default() });
+        let mailroom = Some(Action::Run { program: vec!["mailroom".into()] });
+        check_on(
+            "tracker",
+            &ctx,
+            &[
+                ("Open meal room.", mailroom.clone()),
+                ("Open mail room.", mailroom.clone()),
+                ("Open Mailroom.", mailroom),
+                ("Open meal.", Some(Action::Run { program: vec!["olo-mail".into()] })),
+                ("Open the meal menu.", None),
+                ("Open my living room.", None),
+                ("Open the door.", None),
+                ("Meal room.", None),
+            ],
+        );
+    }
+
+    /// The sentences in `tests/said`, with every language on.
+    #[test]
+    fn what_people_say_in_every_language() {
+        let mut wrong = Vec::new();
+        for t in tongue::all() {
+            let text = std::fs::read_to_string(format!("{}/tests/said/{}.txt", env!("CARGO_MANIFEST_DIR"), t.code)).unwrap();
+            let mut ctx = None;
+            for line in text.lines() {
+                if let Some(app) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                    let mut c = screen(app);
+                    c.menus.entries.iter_mut().for_each(|e| e.enabled = true);
+                    ctx = Some(c);
+                    continue;
+                }
+                let (said, want) = line.rsplit_once(" = ").unwrap();
+                let ctx = ctx.as_ref().unwrap();
+                let got = plan(said, ctx).map_or("-".to_owned(), |p| match p.action {
+                    Action::Invoke { command, .. } => command,
+                    Action::Run { program } => format!("open {}", ctx.apps.iter().find(|a| a.program == program).map_or("?", |a| &a.name)),
+                    Action::Focus { window } => format!("show {}", ctx.windows.iter().find(|w| w.id == window).map_or("?", |w| if w.app_id == "olo.terminal" { "Terminal" } else { &w.title })),
+                    Action::Key { chords } => format!("press {}", chords.join(" ")),
+                    Action::Click { target, .. } => format!("click {}", target.name),
+                    Action::Type { text } => format!("type {text}"),
+                    other => format!("{other:?}"),
+                });
+                if got != want {
+                    wrong.push(format!("{} {said}: {got}, not {want}", t.code));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    /// Every way the language files have to say something is English that
+    /// does something somewhere: a menu command, a key, a window, or a job's
+    /// limits.
+    #[test]
+    fn the_languages_say_what_english_knows() {
+        let screens = ["styled-edit", "tracker", "terminal", "deskcalc"].map(|a| {
+            let mut ctx = screen(a);
+            ctx.menus.entries.iter_mut().for_each(|e| e.enabled = true);
+            ctx
+        });
+        let mail = {
+            let mut ctx = screen("tracker");
+            let entry = |label: &str| MenuEntry { path: vec!["Message".into()], label: label.into(), command: label.to_lowercase(), enabled: true, ..Default::default() };
+            ctx.menus.entries = ["New Message", "Reply", "Reply to All", "Send", "Archive", "Empty Trash", "Show Sidebar", "Wrap Lines", "Underline"].map(entry).into();
+            ctx
+        };
+        // What can be put on is off in one, and on in the other.
+        let on = |on: bool| {
+            let mut all: Vec<Context> = screens.iter().chain([&mail]).cloned().collect();
+            all.iter_mut().flat_map(|c| &mut c.menus.entries).for_each(|e| e.checked = on);
+            all
+        };
+        let all = [on(false), on(true)].concat();
+        let known = |line: &str| all.iter().any(|ctx| plan_in(line, ctx, None, &OnceCell::new()).is_some()) || crate::limits::whole(line).is_some();
+        let lost: Vec<&str> = tongue::all()[0].known().into_iter().filter(|e| !e.contains('*') && !known(e)).collect();
+        assert!(lost.is_empty(), "{lost:?}");
+        for line in ["take 20 minutes for this", "take * hours", "take 10 more minutes", "spend 2 dollars"] {
+            assert!(crate::limits::whole(&line.replace('*', "3")).is_some(), "{line}");
+        }
+    }
+
 }

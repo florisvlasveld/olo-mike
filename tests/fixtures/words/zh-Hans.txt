@@ -1,0 +1,637 @@
+# Olo's words for what the saved screens show, from its catalog of 29 December 2026.
+
+1
+1
+
+9
+9
+
+Add Tab to Group
+将标签页添加到组
+
+Auto Approve
+自动批准
+
+Back
+后退
+
+Basic Keypad
+基础键盘
+
+Bigger Text
+放大文字
+
+Body
+正文
+
+Bold
+粗体
+
+Bulleted List
+项目符号列表
+
+C
+C
+
+C#
+C#
+
+C++
+C++
+
+CMake
+CMake
+
+CSS
+CSS
+
+Cancel
+取消
+
+Check Spelling While Typing
+键入时检查拼写
+
+Clear
+清除
+
+Clear Scrollback
+清除回滚缓冲区
+
+Close
+关闭
+
+Close Group
+关闭组
+
+Close Window
+关闭窗口
+
+Code
+代码
+
+Column View
+分栏视图
+
+Copy
+复制
+
+Create Link
+新建链接
+
+Custom Message…
+自定义消息…
+
+Cut
+剪切
+
+Dart
+Dart
+
+Default Text Size
+默认文字大小
+
+Degrees
+度
+
+Delete
+删除
+
+DeskCalc
+DeskCalc
+
+Desktop
+桌面
+
+Diff
+Diff
+
+Dockerfile
+Dockerfile
+
+Document
+文档
+
+Documents
+文档
+
+Downloads
+下载内容
+
+Duplicate
+复制
+
+Edit
+编辑
+
+Edit Location
+编辑位置
+
+Edit Name
+编辑名称
+
+Elixir
+Elixir
+
+Erlang
+Erlang
+
+Export
+导出
+
+Favorites
+收藏
+
+File
+文件
+
+Find Again
+再次查找
+
+Find Previous
+查找上一个
+
+Find Selection
+查找所选内容
+
+Find…
+查找…
+
+Fish
+Fish
+
+Fit Page Width
+适合页面宽度
+
+Folders by Name, Files by Date
+文件夹按名称，文件按日期
+
+Font
+字体
+
+Forget Saved Group
+移除已保存的组
+
+Forward
+前进
+
+Get Info
+显示简介
+
+Go
+跳转
+
+Go to File or Folder…
+前往文件或文件夹…
+
+Group
+组
+
+HTML
+HTML
+
+Haskell
+Haskell
+
+Header & Footer…
+页眉与页脚…
+
+Heading 1
+标题 1
+
+Heading 2
+标题 2
+
+Heading 3
+标题 3
+
+Heading 4
+标题 4
+
+Heading 5
+标题 5
+
+Heading 6
+标题 6
+
+Hide Tab When Tiled
+平铺时隐藏标题标签
+
+Home
+主文件夹
+
+INI
+INI
+
+Icon View
+图标视图
+
+Import…
+导入…
+
+Insert Picture…
+插入图片…
+
+Invert Selection
+反选
+
+Italic
+斜体
+
+Present
+放映
+
+JSON
+JSON
+
+Java
+Java
+
+JavaScript
+JavaScript
+
+Julia
+Julia
+
+Keep It Going
+继续工作
+
+Kind
+类型
+
+Kotlin
+Kotlin
+
+Language
+语言
+
+Larger
+更大
+
+Line Numbers
+行号
+
+Link
+链接
+
+List View
+列表视图
+
+Lua
+Lua
+
+Mail
+Mail
+
+Makefile
+Makefile
+
+Markdown
+Markdown
+
+Markdown…
+Markdown…
+
+Mini Icon View
+小图标视图
+
+Modified
+修改日期
+
+Move Group to New Window
+将组移到新窗口
+
+Move Group to Window
+将组移到其他窗口
+
+Move Tab to New Window
+将标签页移动到新窗口
+
+Move Tab to Window
+将标签页移到其他窗口
+
+Move to Trash
+移到废纸篓
+
+Music
+音乐
+
+Name
+名称
+
+New
+新建
+
+New Folder
+新建文件夹
+
+New Group…
+新建组…
+
+New Tab
+新建标签页
+
+New Tab in Group
+在组中新建标签页
+
+New Terminal
+新建终端
+
+New Window
+新建窗口
+
+Next Tab
+下一个标签页
+
+Nix
+Nix
+
+No Group
+无分组
+
+No Groups
+没有组
+
+No Keypad
+隐藏键盘区
+
+No Other Windows
+没有其他窗口
+
+No Saved Groups
+没有已保存的组
+
+Not in a Repository
+不在仓库中
+
+Numbered List
+编号列表
+
+OCaml
+OCaml
+
+OCaml Interface
+OCaml 接口
+
+Objective-C
+Objective-C
+
+On
+开
+
+Open
+打开
+
+Open Parent
+打开上级文件夹
+
+Open Saved Group
+打开已保存的组
+
+Open in Olo Rex Client
+在 Olo Rex Client 中打开
+
+Open in Terminal
+在 Terminal 中打开
+
+Open in Tracker
+在 Tracker 中打开
+
+OpenDocument Text…
+OpenDocument 文本…
+
+Open…
+打开…
+
+PDF…
+PDF…
+
+PHP
+PHP
+
+Page View
+页面视图
+
+Paragraph
+段落
+
+Paste
+粘贴
+
+Picture Size
+图片大小
+
+PowerShell
+PowerShell
+
+Preferences
+偏好设置
+
+Preferences…
+偏好设置…
+
+Previous Tab
+上一个标签页
+
+Print…
+打印…
+
+Protocol Buffers
+Protocol Buffers
+
+Python
+Python
+
+Quick Look
+快速查看
+
+Quit
+退出
+
+Quote
+引用
+
+R
+R
+
+Radians
+弧度
+
+Recent Folders
+最近使用的文件夹
+
+Redo
+重做
+
+Refresh
+刷新
+
+Remove Tab from Group
+从组中移除标签页
+
+Rename Group…
+重命名组…
+
+Rename Tab…
+重命名标签页…
+
+Replace Same
+替换相同通知
+
+Replace…
+替换…
+
+Repository
+仓库
+
+Revert to Saved…
+还原到已保存版本…
+
+Rich Text (RTF)…
+富文本（RTF）…
+
+Ruby
+Ruby
+
+Rust
+Rust
+
+SQL
+SQL
+
+Save
+保存
+
+Save As…
+另存为…
+
+Save Group
+保存组
+
+Scala
+Scala
+
+Scientific Keypad
+科学计算键盘
+
+Search
+搜索
+
+Select All
+全选
+
+Send
+发送
+
+Shell
+Shell
+
+Show Hidden Files
+显示隐藏文件
+
+Show Ruler
+显示标尺
+
+Show Source
+显示源
+
+Show Toolbars
+显示工具栏
+
+Size
+大小
+
+Smaller
+更小
+
+Smaller Text
+缩小文字
+
+Sort By
+排序方式
+
+Strikeout
+删除线
+
+Swift
+Swift
+
+System
+系统
+
+TOML
+TOML
+
+TSX
+TSX
+
+Tabs
+标签页
+
+Task List
+任务列表
+
+Terminal
+Terminal
+
+Terminal Daemon…
+Terminal 后台服务…
+
+Tile All Tabs
+平铺所有标签页
+
+Trash
+废纸篓
+
+TypeScript
+TypeScript
+
+Undo
+撤销
+
+Ungroup
+取消分组
+
+Up
+上
+
+View
+视图
+
+Web Page (HTML)…
+网页（HTML）…
+
+Window Size
+窗口大小
+
+Word Document…
+Word 文档…
+
+Wrap Lines
+自动换行
+
+XML
+XML
+
+YAML
+YAML
+
+Zig
+Zig
+
+Environment
+环境
+
+Pictures
+图片
+
+Batch
+批处理
+
+New Rich Text
+新建富文本
+
+Plain Text
+纯文本
+
+Keyboard Shortcuts…
+键盘快捷键…
