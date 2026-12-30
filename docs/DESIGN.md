@@ -189,6 +189,17 @@ when Floris says so.
   within the operator's second and can go on giving commands. A job has an
   id, a title, a plan, steps done, time, cost so far and a way to stop it.
   Up to three jobs run at once, one per target window.
+- **One line says what a job does now**, in the window and on the overlay,
+  cut off where it doesn't fit. Mike writes it itself: what it does on the
+  screen (“Choosing File ▸ Save”), what it searches for, which service it
+  asks. While the model thinks, the line has the short title Claude gives of
+  that (“Comparing the two sources”: `thinking.display` is `titles`, in
+  beta). Titles come only on a stream and not always, so after 2 s without
+  one the line falls back to the step of the plan. The thinking itself is
+  never sent, and its summary only comes once it is over. For this the
+  worker's replies are streamed, and one that breaks off halfway is asked for
+  again once, which the SDK doesn't do by itself. The operator's replies
+  aren't streamed.
 - **The worker's tools for the person:** `plan` (a short checklist the
   overlay shows and ticks), `progress` (one line of what it does now),
   `suggest` (text for the place the person meant, with its sources),
@@ -322,7 +333,9 @@ written anywhere but the journal.
   - **listening:** a microphone mark and the words as they are written down;
   - **deciding:** the words heard, and a spinner;
   - **acting:** what it does (“Click Send in Mailroom”);
-  - **jobs:** a line each, with the step it is on, time, cost and Stop;
+  - **jobs:** a row each: its title, how far its plan is, time, cost and
+    Stop, and under them the line that says what it does now, or “Waiting for
+    your answer”;
   - **suggestions and answers:** a card, as above;
   - **done or failed:** one line, which fades after a few seconds.
 - **Where it acts:** before each click or entry, an outline around the

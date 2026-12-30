@@ -1,5 +1,15 @@
 # What changed
 
+## See what a job is doing
+
+- While Mike works on a job, one line says what it is doing: the menu command
+  it chooses, what it searches for, or in a few words what it is thinking
+  about. When there is none of those, it names the step of its plan.
+- On Mike's screen that line has a row of its own under the job's title.
+- A job that waits for your answer says so there and in the window.
+- “Stop” also ends a job that is asking you whether it may do something. It
+  only took that as a “no” and went on.
+
 ## Easier to interrupt
 
 - While Mike's microphone is open, “stop” ends what it is saying, also when

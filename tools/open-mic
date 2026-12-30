@@ -147,6 +147,25 @@ class Claude(http.server.BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def think(self, body):
+        """The worker's reply, streamed: it says what it thinks about, and
+        goes on for 45 s."""
+        said = {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"], "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}
+        block = {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+        titles = [{"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": t}} for t in ("Weighing which quote fits.\n", *[""] * 45)]
+        try:
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("connection", "close")
+            self.end_headers()
+            for e in ({"type": "message_start", "message": said}, block, *titles):
+                self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(1 if e in titles else 0)
+        except OSError:
+            pass
+        self.close_connection = True
+
     def do_GET(self):
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
@@ -160,9 +179,9 @@ class Claude(http.server.BaseHTTPRequestHandler):
         said = said.lower()
         if "sonnet" in body["model"]:
             # The worker: a job that goes on until it is stopped.
-            time.sleep(45)
-            name, args = "done", {"said": "Nothing."}
-        elif "twelve" in said or "12" in said:
+            self.think(body)
+            return
+        if "twelve" in said or "12" in said:
             name, args = "done", {"message": LONG_ANSWER}
         elif "twice" in said:
             name, args = "done", {"message": "A hundred and ninety-two."}
@@ -722,6 +741,7 @@ def window(clips, args):
         wish({"say": "find a quote about patience"})
         job = s.wait(r'"job":.*"id":(\d+)')
         s.check("a job shows", job)
+        s.check("and what it thinks about", s.wait(r'"now":"Weighing which quote fits"'))
         wish({"stop": int(re.search(r'"id":(\d+)', job[1])[1])})
         s.check("its Stop stops it", s.wait(r'"did":.*Stopped'))
         wish({"listen_to": "name"})

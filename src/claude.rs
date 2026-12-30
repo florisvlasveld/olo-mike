@@ -13,11 +13,12 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use anthropic::types::beta::messages::{
-    BetaCacheControlEphemeral, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaMessageStreamEvent, BetaOutputConfig, BetaStopReason, BetaTextBlockParam,
-    BetaThinkingConfigDisabled, BetaTool, BetaToolChoiceAuto, BetaToolInputSchema, BetaToolUnion, MessageCreateParams,
+    BetaCacheControlEphemeral, BetaContentBlock, BetaContentBlockDelta, BetaContentBlockStartEventContentBlock as Begun, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam,
+    BetaMessageStreamEvent, BetaOutputConfig, BetaServerToolUseBlockName, BetaStopReason, BetaTextBlockParam, BetaThinkingConfigDisabled, BetaTool, BetaToolChoiceAuto, BetaToolInputSchema,
+    BetaToolUnion, MessageCreateParams,
 };
 use anthropic::types::models::ModelRetrieveParams;
-use anthropic::{Client, ClientBuilder};
+use anthropic::{Client, ClientBuilder, StreamError};
 
 use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
 use crate::screen::{Action, Context, Desk};
@@ -331,14 +332,76 @@ impl Session {
 
 /// One call. A strict tool call that didn't match its schema is thrown away
 /// and asked again once, as the API advises; none of its calls are run.
-pub(crate) async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
+async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
     let mut tries = 0;
     loop {
         let reply = client.beta().messages().create(params).await.map_err(|e| e.to_string())?;
-        let failed = reply.stop_details.as_ref().is_some_and(|d| d.kind() == "schema_enforcement_failed");
-        if !failed || tries == 1 {
+        if !unmatched(&reply) || tries == 1 {
             return Ok(reply);
         }
         tries += 1;
+    }
+}
+
+fn unmatched(reply: &BetaMessage) -> bool {
+    reply.stop_details.as_ref().is_some_and(|d| d.kind() == "schema_enforcement_failed")
+}
+
+/// What a reply tells of itself while it streams in, for the line that says
+/// what a job does now.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Heard {
+    /// What Claude is thinking about, in a few words.
+    Title(String),
+    /// It searches the web for this.
+    Search(String),
+    /// A search has its result.
+    Found,
+}
+
+/// [`ask`], streamed: `hear` is told what the reply shows as it comes in. A
+/// reply that breaks off halfway is asked for again once too: the SDK only
+/// does that for one that never began.
+pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, hear: impl Fn(Heard)) -> Result<BetaMessage, String> {
+    let mut tries = 0;
+    loop {
+        let mut stream = client.beta().messages().create_stream(params).accumulate().await.map_err(|e| e.to_string())?;
+        let ended = loop {
+            match stream.try_next().await {
+                Ok(Some(event)) => {
+                    if let Some(h) = heard(&event, stream.message_so_far()) {
+                        hear(h);
+                    }
+                }
+                Ok(None) => break stream.final_message().await,
+                Err(e) => break Err(e),
+            }
+        };
+        let again = match &ended {
+            Ok(reply) => unmatched(reply),
+            Err(e) => matches!(e, StreamError::Event(_) | StreamError::Timeout(_) | StreamError::Connection(_)),
+        };
+        if !again || tries == 1 {
+            return ended.map_err(|e| e.to_string());
+        }
+        tries += 1;
+    }
+}
+
+fn heard(event: &BetaMessageStreamEvent, so_far: Option<&BetaMessage>) -> Option<Heard> {
+    match event {
+        // Each title comes whole, and ends in a new line; the empty ones
+        // only keep the stream open.
+        BetaMessageStreamEvent::ContentBlockDelta(e) => match &e.delta {
+            BetaContentBlockDelta::Thinking(t) => Some(t.thinking.trim().trim_end_matches('.')).filter(|t| !t.is_empty()).map(|t| Heard::Title(t.to_owned())),
+            _ => None,
+        },
+        // What it searches for is known once the call has come in.
+        BetaMessageStreamEvent::ContentBlockStop(e) => match so_far?.content.get(usize::try_from(e.index).ok()?)? {
+            BetaContentBlock::ServerToolUse(call) if call.name == BetaServerToolUseBlockName::WebSearch => Some(Heard::Search(call.input.get("query")?.as_str()?.trim().to_owned())),
+            _ => None,
+        },
+        BetaMessageStreamEvent::ContentBlockStart(e) => matches!(e.content_block, Begun::WebSearchToolResult(_) | Begun::ToolSearchToolResult(_)).then_some(Heard::Found),
+        _ => None,
     }
 }

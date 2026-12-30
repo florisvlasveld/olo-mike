@@ -535,8 +535,12 @@ saw more go than it had typed, put it all back with Redo and said so.
 `tools/try-jobs` tries the same for a job, with a stand-in for Claude: its
 typing was taken back while it ran and after it had ended, and the job was
 told. It also has a job stop at 4 calls, or go on to its end after “use a
-hundred calls”, and stop when the day's budget is spent. All 18 checks
-passed, in 8 s.
+hundred calls”, and stop when the day's budget is spent. And it checks the
+line that says what a job does now: titles, a search, a menu command and the
+step of the plan, each in its turn, with replies streamed as Claude streams
+them. A job stopped while it waits for a yes ends there: until 30 December
+2026 that counted as “no”, and the job went on. All 33 checks passed, in 19 s. Whether Claude gives titles as often as
+the line needs them, and in the person's language, a stand-in can't tell.
 
 ## A yes by voice
 

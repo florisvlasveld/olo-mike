@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 
 use anthropic::types::beta::messages::{
     BetaCacheControlEphemeral, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTextBlockParam,
-    BetaTool, BetaToolInputSchema, BetaToolSearchToolBm25_20251119, BetaToolSearchToolBm25_20251119Type, BetaToolUnion, BetaWebSearchTool20260318, MessageCreateParams,
+    BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, BetaTool, BetaToolInputSchema, BetaToolSearchToolBm25_20251119, BetaToolSearchToolBm25_20251119Type, BetaToolUnion, BetaWebSearchTool20260318,
+    MessageCreateParams,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::brain::{self, Acting, Tokens};
-use crate::claude::{self, Usage};
+use crate::claude::{self, Heard, Usage};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::screen::{Action, Desk, Screen, Wait};
 use crate::undo::{self, Watched};
@@ -133,6 +134,11 @@ Steps that send, delete, pay or sign out wait for the person's yes; they are ask
 /// overlay, and the person has to keep track of them.
 pub const MAX_JOBS: usize = 3;
 
+/// How long the line still says what was last done once the model is asked
+/// what comes next: then it says which step the job is at, unless the model
+/// has told by then what it is thinking about.
+const LINGER: Duration = Duration::from_secs(2);
+
 /// Starts a job in the background; its id.
 pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> Result<u64, String> {
     let running = jobs.list();
@@ -163,6 +169,8 @@ struct Job {
     toolbox: Option<Arc<dyn Toolbox>>,
     around: Around,
     input: UnboundedReceiver<Input>,
+    /// The person stopped it while it waited for them.
+    stopped: bool,
     /// Words the person said for the job, not yet given to the model.
     words: Vec<String>,
     /// What the job may take now, not yet given to the model. (Apart from the
@@ -174,6 +182,13 @@ struct Job {
     searches: i64,
     dollars: f64,
     steps_done: usize,
+    /// The step it is at, as the model put it: what the line says when there
+    /// is nothing better.
+    step: String,
+    /// The line that says what the job does now, as the person sees it.
+    line: String,
+    /// It has asked for a search that has no result yet.
+    searching: bool,
     actions: Vec<String>,
     tool_calls: Vec<ToolUse>,
     model_calls: Vec<crate::journal::ModelCall>,
@@ -195,6 +210,7 @@ impl Job {
             toolbox: around.toolbox.clone(),
             around,
             input,
+            stopped: false,
             words: Vec::new(),
             allowed: None,
             started: Instant::now(),
@@ -203,6 +219,9 @@ impl Job {
             searches: 0,
             dollars: 0.0,
             steps_done: 0,
+            step: String::new(),
+            line: String::new(),
+            searching: false,
             actions: Vec::new(),
             tool_calls: Vec::new(),
             model_calls: Vec::new(),
@@ -211,6 +230,41 @@ impl Job {
 
     fn tell(&self, e: Event) {
         let _ = self.events.send(e);
+    }
+
+    /// The line that says what the job does now: what it does on the screen
+    /// or looks up, else what the model is thinking about, else its step.
+    fn show(&mut self, now: &str) {
+        if !now.is_empty() && now != self.line {
+            self.line = now.to_owned();
+            self.tell(Event::Progress { job: self.id, now: self.line.clone(), done: self.steps_done });
+        }
+    }
+
+    /// The line again, after a wait for the person that stood in its place:
+    /// told even when there is nothing in it, as it ends the wait.
+    fn show_again(&mut self) {
+        if self.line.is_empty() {
+            self.line.clone_from(&self.step);
+        }
+        self.tell(Event::Progress { job: self.id, now: self.line.clone(), done: self.steps_done });
+    }
+
+    /// Takes in what a reply shows of itself; when the line falls back to the
+    /// step, if it does.
+    fn hear(&mut self, heard: Heard) -> Option<Instant> {
+        match heard {
+            Heard::Title(t) => self.show(&t),
+            Heard::Search(what) => {
+                self.searching = true;
+                self.show(&format!("Searching for “{what}”"));
+            }
+            Heard::Found => {
+                self.searching = false;
+                return Some(Instant::now() + LINGER);
+            }
+        }
+        None
     }
 
     async fn run(mut self, client: &'static anthropic::Client) -> End {
@@ -293,6 +347,11 @@ impl Job {
                     continue;
                 }
                 let (mut told, mut ok, mut next) = self.tool(&call.name, &call.input).await;
+                // Stopped at a question: that is no “no” to it, after which
+                // the job would go on.
+                if self.stopped && matches!(next, Next::Go) {
+                    return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                }
                 if matches!(next, Next::End(How::Done, _)) {
                     if !self.caught_up().await {
                         return Ok((How::Stopped, "Stopped, as you asked.".into()));
@@ -415,17 +474,32 @@ impl Job {
         if !self.spec.model.starts_with("claude-haiku") {
             params = params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default);
         }
+        // Short titles of what it is thinking about, for the line. Only from
+        // models that think unless told not to: asking changes nothing else.
+        if ["claude-sonnet-5", "claude-opus-5", "claude-haiku-5", "claude-fable-5"].iter().any(|m| self.spec.model.starts_with(m)) {
+            params = params.add_beta("thinking-display-titles-2026-12-01").thinking(BetaThinkingConfigAdaptive::new().display(BetaThinkingDisplayMode::Titles));
+        }
         Ok(params)
     }
 
     /// One model call, which the person can stop. None: stopped.
     async fn ask(&mut self, client: &'static anthropic::Client, params: &MessageCreateParams) -> Result<Option<BetaMessage>, String> {
         let t = Instant::now();
-        let call = claude::ask(client, params);
+        let (tx, mut heard) = unbounded_channel();
+        let call = claude::follow(client, params, move |h| {
+            let _ = tx.send(h);
+        });
         tokio::pin!(call);
+        let mut falls_back = (!self.searching).then(|| t + LINGER);
         let reply = loop {
             tokio::select! {
                 r = &mut call => break r?,
+                Some(h) = heard.recv() => falls_back = self.hear(h),
+                () = tokio::time::sleep_until(falls_back.unwrap_or(t).into()), if falls_back.is_some() => {
+                    falls_back = None;
+                    let step = self.step.clone();
+                    self.show(&step);
+                }
                 i = self.input.recv() => match i {
                     None | Some(Input::Stop) => return Ok(None),
                     Some(Input::Words(w)) => self.words.push(w),
@@ -439,6 +513,10 @@ impl Job {
                 },
             }
         };
+        while let Ok(h) = heard.try_recv() {
+            self.hear(h);
+        }
+        self.searching = open_search(&reply.content);
         self.calls += 1;
         let u = &reply.usage;
         let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
@@ -495,6 +573,9 @@ impl Job {
             }
         };
         self.jobs.set_paused(self.id, false);
+        if go_on {
+            self.show_again();
+        }
         go_on
     }
 
@@ -506,9 +587,14 @@ impl Job {
         let got = loop {
             let left = deadline.saturating_duration_since(Instant::now());
             match tokio::time::timeout(left, self.input.recv()).await {
-                Err(_) | Ok(None) | Ok(Some(Input::Stop)) => break None,
+                Err(_) => break None,
+                Ok(None | Some(Input::Stop)) => {
+                    self.stopped = true;
+                    break None;
+                }
                 Ok(Some(Input::Pause)) => {
                     if !self.paused().await {
+                        self.stopped = true;
                         break None;
                     }
                 }
@@ -528,6 +614,9 @@ impl Job {
             }
         };
         self.jobs.wait_for(self.id, Waiting::Nothing);
+        if !self.stopped && !matches!(waiting, Waiting::Verdict(_)) {
+            self.show_again();
+        }
         got
     }
 
@@ -538,12 +627,23 @@ impl Job {
         match name {
             "plan" => {
                 let steps: Vec<String> = args.get("steps").and_then(Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                self.steps_done = 0;
+                self.step = steps.first().cloned().unwrap_or_default();
                 self.tell(Event::Plan { job: self.id, steps });
+                // Called along with a search, it isn't what goes on now.
+                if !self.searching {
+                    let step = self.step.clone();
+                    self.show(&step);
+                }
                 ("Shown to the person.".into(), true, Next::Go)
             }
             "progress" => {
                 self.steps_done = args.get("steps_done").and_then(Value::as_u64).unwrap_or(self.steps_done as u64) as usize;
-                self.tell(Event::Progress { job: self.id, now: text("now"), done: self.steps_done });
+                self.step = text("now");
+                if !self.searching {
+                    self.line = self.step.clone();
+                }
+                self.tell(Event::Progress { job: self.id, now: self.line.clone(), done: self.steps_done });
                 ("Shown.".into(), true, Next::Go)
             }
             "answer" => {
@@ -588,9 +688,10 @@ impl Job {
     /// typed where its cursor is (the app's Undo takes it back).
     async fn put_in(&mut self, window: u64, text: String) -> Result<(), String> {
         let (screen, did, of) = (self.spec.screen.clone(), self.around.did.clone(), format!("job {}", self.id));
+        let tell = self.teller();
         let done = tokio::task::spawn_blocking(move || {
             let screen = Screen::new(&screen);
-            let desk = Watched::new(&screen, &did, of, None);
+            let desk = Watched::new(&screen, &did, of, None).telling(tell);
             desk.act(&Action::Focus { window }, Wait::Quick)?;
             // What the field holds already decides what goes between it and
             // the suggestion.
@@ -608,6 +709,17 @@ impl Job {
         done
     }
 
+    /// Tells the person each thing done on the screen, from the thread that
+    /// does it.
+    fn teller(&mut self) -> impl Fn(String) + Send + 'static {
+        // What the line says after this isn't known here.
+        self.line.clear();
+        let (events, job, done) = (self.events.clone(), self.id, self.steps_done);
+        move |now| {
+            let _ = events.send(Event::Progress { job, now, done });
+        }
+    }
+
     /// A screen tool, as the operator's go, with the same guard. When the
     /// guard wants the person's yes, the job asks and waits for it.
     async fn on_screen(&mut self, name: &str, args: &Value) -> (String, bool, Next) {
@@ -615,9 +727,10 @@ impl Job {
         loop {
             let (screen, name2, args2) = (self.spec.screen.clone(), name.to_owned(), args.clone());
             let (did, of) = (self.around.did.clone(), format!("job {}", self.id));
+            let tell = self.teller();
             let ran = tokio::task::spawn_blocking(move || {
                 let screen = Screen::new(&screen);
-                let desk = Watched::new(&screen, &did, of, None);
+                let desk = Watched::new(&screen, &did, of, None).telling(tell);
                 let mut acting = Acting::new(&desk)?;
                 let mut asked = None;
                 let mut confirm = |a: &Action, why: &str| {
@@ -668,7 +781,7 @@ impl Job {
                 _ => return (format!("Not done: the person said no to {what}."), false, Next::Go),
             }
         }
-        self.tell(Event::Progress { job: self.id, now: format!("Asking {}", name.split("__").next().unwrap_or(name)), done: self.steps_done });
+        self.show(&format!("Asking {}", undo::capital(name.split("__").next().unwrap_or(name))));
         let r = tb.call(name, args.clone(), tool.ask_first).await;
         self.tool_calls.push(ToolUse { tool: name.to_owned(), ms: r.ms, bytes: r.bytes, ok: !r.is_error });
         (r.text, !r.is_error, Next::Go)

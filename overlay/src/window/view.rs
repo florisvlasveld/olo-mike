@@ -686,7 +686,7 @@ fn offered(s: &Suggestion, cx: &Cx<Mike>) -> Element {
         .into_element()
 }
 
-/// A job: what it does now, how long and for how much, and Stop.
+/// A job: what it does now in one line, how long and for how much, and Stop.
 fn working(j: &Job, cx: &Cx<Mike>) -> Element {
     let id = j.id;
     let seconds = j.seconds_at(Instant::now());
@@ -709,7 +709,7 @@ fn working(j: &Job, cx: &Cx<Mike>) -> Element {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(StringView::new(if j.stopping { "Stopping…".to_owned() } else if j.now.is_empty() { "Starting…".to_owned() } else { j.now.clone() }).wrap(true).lines(2))
+                        .child(StringView::new(j.line()).cut(true))
                         .child(StringView::new(figures).dim(true).small(true)),
                 )
                 .child(Button::new("Stop").id(format!("stop-{id}")).small().enabled(!j.stopping).on_click(cx.msg(Msg::Stop(id)))),

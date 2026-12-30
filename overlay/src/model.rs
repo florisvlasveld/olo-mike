@@ -80,6 +80,17 @@ impl Job {
         if self.running() { self.seconds + now.saturating_duration_since(self.at).as_secs() } else { self.seconds }
     }
 
+    /// The line that says what it does now, or what it waits for.
+    pub fn line(&self) -> String {
+        match (self.stopping, self.state, self.now.trim()) {
+            (true, ..) => "Stopping…".into(),
+            (_, JobState::Paused, _) => "Paused".into(),
+            (_, JobState::Asking, _) => "Waiting for your answer".into(),
+            (.., "") => "Starting…".into(),
+            (.., now) => now.into(),
+        }
+    }
+
     /// The title, or what stands for one until Mike says it.
     pub fn name(&self) -> String {
         if self.title.trim().is_empty() { format!("Job {}", self.id) } else { self.title.clone() }

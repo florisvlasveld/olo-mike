@@ -129,11 +129,18 @@ pub struct Watched<'a> {
     of: String,
     /// The screen as last read, if nothing was done since.
     last: Mutex<Option<Context>>,
+    tell: Option<Box<dyn Fn(String) + 'a>>,
 }
 
 impl<'a> Watched<'a> {
     pub fn new(desk: &'a dyn Desk, log: &Log, of: impl Into<String>, now: Option<Context>) -> Watched<'a> {
-        Watched { desk, log: log.clone(), of: of.into(), last: Mutex::new(now) }
+        Watched { desk, log: log.clone(), of: of.into(), last: Mutex::new(now), tell: None }
+    }
+
+    /// `tell` hears of each action as it is done: “Choosing File ▸ Save”.
+    pub fn telling(mut self, tell: impl Fn(String) + 'a) -> Watched<'a> {
+        self.tell = Some(Box::new(tell));
+        self
     }
 }
 
@@ -149,6 +156,9 @@ impl Desk for Watched<'_> {
         let known = self.last.lock().unwrap().take();
         let ctx = known.or_else(|| self.context().ok());
         *self.last.lock().unwrap() = None;
+        if let (Some(tell), Some(ctx)) = (&self.tell, &ctx) {
+            tell(now(action, ctx));
+        }
         let acted = self.desk.act(action, wait)?;
         if let Some(ctx) = ctx {
             let (window, before) = Seen::of(&ctx).unzip();
@@ -202,6 +212,26 @@ fn doing(action: &Action, ctx: &Context) -> String {
         Action::Arrange { places } => format!("putting {}", crate::arrange::describe(places)),
         Action::Scroll { .. } => "scrolling".into(),
     }
+}
+
+/// `action` as the line of a job says it while Mike does it: as [`doing`],
+/// with the menus a command is in.
+fn now(action: &Action, ctx: &Context) -> String {
+    let entry = match action {
+        Action::Invoke { command, .. } => ctx.menus.entries.iter().find(|e| e.command == *command),
+        _ => None,
+    };
+    let words = match entry {
+        Some(e) => format!("choosing {}", e.path.iter().map(String::as_str).chain([e.label.trim_end_matches('…')]).collect::<Vec<_>>().join(" ▸ ")),
+        None => doing(action, ctx),
+    };
+    capital(&words)
+}
+
+/// `words` with a capital first.
+pub(crate) fn capital(words: &str) -> String {
+    let mut rest = words.chars();
+    rest.next().map(|c| c.to_uppercase().chain(rest).collect()).unwrap_or_default()
 }
 
 /// Why nothing takes `action` back: it reached other people, or a shell ran

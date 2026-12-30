@@ -46,6 +46,10 @@ use crate::{
 const WIDE: f32 = 480.0;
 /// A line's row: a small button's height and room above and below it.
 const ROW: f32 = SMALL_BUTTON_HEIGHT + 2.0 * m::TIGHT;
+/// A job's row: its title and figures, and under them what it does now.
+const JOB_ROW: f32 = 2.0 * JOB_LINE + 2.0 * m::TIGHT;
+/// Each of its two lines ([`style::line_row`] of the plain size).
+const JOB_LINE: f32 = 18.0;
 /// Words in from a panel's sides and top.
 const PAD: f32 = m::SPACING;
 /// A mark or an icon before a line's words.
@@ -315,9 +319,6 @@ impl View for Bar {
         for b in &plan.buttons {
             let msg = b.msg.clone();
             let mut button = Button::new(b.label).id(b.id.clone()).small().default(b.default).enabled(b.enabled).on_click(cx.msg(msg));
-            if b.beside {
-                button = button.beside(style::PLAIN_SIZE);
-            }
             if let Some(value) = &b.value {
                 button = button.agent_value(value.clone());
             }
@@ -357,7 +358,8 @@ impl Panel {
 
 struct JobRow {
     title: String,
-    now: String,
+    /// What it does now, or what it waits for.
+    line: String,
     plan: (usize, usize),
     seconds: u64,
     at: Instant,
@@ -415,8 +417,6 @@ struct ButtonAt {
     default: bool,
     enabled: bool,
     working: bool,
-    /// Its label on the baseline of the plain words beside it.
-    beside: bool,
     value: Option<String>,
     msg: Msg,
 }
@@ -594,7 +594,6 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
                 default,
                 enabled: s.chosen.is_none(),
                 working: s.chosen == Some(Chosen::Another) && chosen == Chosen::Another,
-                beside: false,
                 value: Some(heading.clone()),
                 msg: Msg::Chose(s.owner, s.id, chosen),
             });
@@ -643,12 +642,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
                 .iter()
                 .map(|j| JobRow {
                     title: j.name(),
-                    now: match (j.stopping, j.state, j.now.trim()) {
-                        (true, ..) => "Stopping…".to_owned(),
-                        (_, JobState::Paused, "") => "Paused".to_owned(),
-                        (_, JobState::Asking, "") => "Waiting for your answer".to_owned(),
-                        (.., now) => now.to_owned(),
-                    },
+                    line: j.line(),
                     plan: (j.done.min(j.plan.len()), j.plan.len()),
                     seconds: j.seconds,
                     at: j.at,
@@ -658,23 +652,20 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
                 .collect();
             Panel::Jobs { rows, more }
         });
-        let h = ROW * (shown.len() + usize::from(more > 0)) as f32;
+        let h = JOB_ROW * shown.len() as f32 + if more > 0 { ROW } else { 0.0 };
         let mut buttons = Vec::new();
         let mut rings = Vec::new();
         for (k, j) in shown.iter().enumerate() {
-            let top = ROW * k as f32;
-            let at = (WIDE - BUTTONS_RIGHT - stop_w, top + m::TIGHT);
+            let top = JOB_ROW * k as f32;
+            let at = (WIDE - BUTTONS_RIGHT - stop_w, top + (JOB_ROW - SMALL_BUTTON_HEIGHT) / 2.0);
             buttons.push(ButtonAt {
                 label: "Stop",
                 id: format!("stop-{}-{}", j.owner, j.id),
                 at,
-                // (Its label set on the row's words' baseline moves it
-                // by up to two points.)
-                takes: [at.0, at.1 - 2.0, stop_w, SMALL_BUTTON_HEIGHT + 4.0],
+                takes: [at.0, at.1, stop_w, SMALL_BUTTON_HEIGHT],
                 default: false,
                 enabled: !j.stopping,
                 working: false,
-                beside: true,
                 value: Some(j.name()),
                 msg: Msg::Stop(j.owner, j.id),
             });
@@ -684,7 +675,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
                 _ if j.stopping => Some(Light::Off),
                 _ => None,
             };
-            rings.push(((PAD + (MARK - RING) / 2.0, top + (ROW - RING) / 2.0), light));
+            rings.push(((PAD + (MARK - RING) / 2.0, top + m::TIGHT + (JOB_LINE - RING) / 2.0), light));
         }
         stack.push(Stacked { key, panel, w: WIDE, h, buttons, rings });
     }
@@ -902,27 +893,19 @@ fn paint_jobs(g: &mut olo_kit::Painter, r: Bounds<Pixels>, rows: &[JobRow], more
     };
     let mut next_second: Option<Duration> = None;
     for (k, (row, seconds)) in rows.iter().zip(seconds).enumerate() {
-        let top = r.top() + px(ROW * k as f32);
+        let top = r.top() + px(JOB_ROW * k as f32);
         if k > 0 {
             rule(g, top);
         }
-        let mid = style::snap_coord(g, top + px(ROW / 2.0));
+        // Its title, bold, up to its plan's bar (or the clock where it has
+        // none); under it what it does now, quieter, up to its Stop.
+        let mid = style::snap_coord(g, top + px(m::TIGHT + JOB_LINE / 2.0));
         let base = style::baseline_at(g, mid, style::PLAIN_SIZE);
-        // Its title, bold, and what it does now after it, quieter: the
-        // title takes at most half of the room when there's a step to say.
         let x = r.left() + px(TEXT_X);
-        // (Up to its plan's bar, or the clock where it has none.)
-        let words_end = if row.plan.1 > 0 { bar_right - PLAN_BAR.0 - m::LABEL_GAP } else { bar_right };
-        let room = words_end - TEXT_X;
-        let title_room = if row.now.is_empty() { room } else { (room * 0.5).min(width_of(&row.title, style::PLAIN_SIZE, true)) };
-        let t = style::label_on_baseline_fit(g, x, base, Align::Left, row.title.clone(), style::PLAIN_SIZE, font(true), style::c(p.panel_text), px(title_room));
-        if !row.now.is_empty() {
-            let nx = t.right() + px(m::MARK_GAP);
-            let end = r.left() + px(words_end);
-            if end - nx > px(24.0) {
-                style::label_on_baseline_fit(g, nx, base, Align::Left, row.now.clone(), style::PLAIN_SIZE, font(false), secondary, end - nx);
-            }
-        }
+        let title_end = if row.plan.1 > 0 { bar_right - PLAN_BAR.0 - m::LABEL_GAP } else { bar_right };
+        style::label_on_baseline_fit(g, x, base, Align::Left, row.title.clone(), style::PLAIN_SIZE, font(true), style::c(p.panel_text), px(title_end - TEXT_X));
+        let under = style::baseline_at(g, style::snap_coord(g, top + px(m::TIGHT + JOB_LINE * 1.5)), style::PLAIN_SIZE);
+        style::label_on_baseline_fit(g, x, under, Align::Left, row.line.clone(), style::PLAIN_SIZE, font(false), secondary, px(cost_right - TEXT_X));
         if row.counting {
             let into = now.saturating_duration_since(row.at).subsec_nanos();
             let wait = Duration::from_nanos(1_000_000_000 - u64::from(into)) + Duration::from_millis(5);
@@ -941,12 +924,12 @@ fn paint_jobs(g: &mut olo_kit::Painter, r: Bounds<Pixels>, rows: &[JobRow], more
                 agent::Node { role: "ProgressIndicator", name: Some(format!("{}: {} of {} steps", row.title, row.plan.0, row.plan.1).into()), bounds: bar, enabled: true, ..Default::default() },
             );
         }
-        let row_rect = Bounds::new(point(r.left(), top), size(r.size.width, px(ROW)));
-        let said = if row.now.is_empty() { value } else { format!("{} · {value}", row.now) };
+        let row_rect = Bounds::new(point(r.left(), top), size(r.size.width, px(JOB_ROW)));
+        let said = format!("{} · {value}", row.line);
         agent::record(g, agent::Node { role: "Row", name: Some(row.title.clone().into()), value: Some(said.into()), bounds: row_rect, enabled: true, ..Default::default() });
     }
     if more > 0 {
-        let top = r.top() + px(ROW * rows.len() as f32);
+        let top = r.top() + px(JOB_ROW * rows.len() as f32);
         rule(g, top);
         let mid = style::snap_coord(g, top + px(ROW / 2.0));
         let said = olo_kit::words::count(more as u64, "1 more job", "{n} more jobs");

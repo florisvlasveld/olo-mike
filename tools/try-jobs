@@ -5,11 +5,14 @@
 
 A stand-in on this computer answers for Claude, so nothing is sent anywhere
 and nothing costs money; each Mike has settings and a journal of its own.
---screen is an Agent Screen with StyledEdit in front. `undo` types in that
-document and takes it back again; the others do nothing on the screen.
+--screen is an Agent Screen with StyledEdit in front, on a saved file whose
+text has changed (`stopped` asks for Revert to Saved, which is never done).
+`undo` types in that document and takes it back again, and so does `line`; the
+others do nothing on the screen.
 """
 
 import argparse
+import contextlib
 import http.server
 import json
 import os
@@ -24,10 +27,38 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# `undo` and `line` act in the same document: one at a time.
+SCREEN = threading.Lock()
 
 
 def use(name, args):
     return {"type": "tool_use", "id": f"toolu_{time.monotonic_ns()}", "name": name, "input": args}
+
+
+def streamed(body, pause=0.0, titles=True):
+    """A reply as Claude's API streams it: a list of events, each with what
+    is waited before it. A thinking block's titles come one by one."""
+    blocks, usage = body["content"], body["usage"]
+    out = [(0, {"type": "message_start", "message": body | {"content": [], "stop_reason": None, "usage": {"input_tokens": usage["input_tokens"], "output_tokens": 0}}})]
+    for i, b in enumerate(blocks):
+        begun, deltas = dict(b), []
+        if b["type"] in ("tool_use", "server_tool_use"):
+            begun["input"] = {}
+            deltas = [(0, {"type": "input_json_delta", "partial_json": json.dumps(b["input"])})]
+        elif b["type"] == "text":
+            begun["text"] = ""
+            deltas = [(0, {"type": "text_delta", "text": b["text"]})]
+        elif b["type"] == "thinking":
+            begun = {"type": "thinking", "thinking": "", "signature": ""}
+            for t in b["titles"] if titles else []:
+                deltas += [(pause, {"type": "thinking_delta", "thinking": t + "\n"}), (0, {"type": "thinking_delta", "thinking": ""})]
+            deltas.append((pause, {"type": "signature_delta", "signature": "sealed"}))
+        # A search's result is there a while after what was searched for.
+        out.append((pause if b["type"] == "web_search_tool_result" else 0, {"type": "content_block_start", "index": i, "content_block": begun}))
+        out += [(wait, {"type": "content_block_delta", "index": i, "delta": d}) for wait, d in deltas]
+        out.append((0, {"type": "content_block_stop", "index": i}))
+    out.append((0, {"type": "message_delta", "delta": {"stop_reason": body["stop_reason"], "stop_sequence": None}, "usage": {"output_tokens": usage["output_tokens"]}}))
+    return [*out, (0, {"type": "message_stop"})]
 
 
 def open_search(messages):
@@ -65,6 +96,21 @@ class Claude(http.server.BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def stream(self, events, most=None):
+        """Sends `events`; only the first `most`, when it is to break off."""
+        try:
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("connection", "close")
+            self.end_headers()
+            for wait, e in events[:most]:
+                time.sleep(wait)
+                self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode())
+                self.wfile.flush()
+        except OSError:
+            pass
+        self.close_connection = True
+
     def do_GET(self):
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
@@ -74,13 +120,20 @@ class Claude(http.server.BaseHTTPRequestHandler):
         if why := open_search(body["messages"]):
             self.reply({"type": "error", "error": {"type": "invalid_request_error", "message": why}}, 400)
             return
-        blocks = None
+        blocks, most, pause = None, None, 0.0
         if body.get("max_tokens") == 0:
             name, args, used = "done", {"message": ""}, 0
         elif "sonnet" in body["model"]:
-            s.worker.append(json.dumps(body["messages"], ensure_ascii=False))
+            if s.breaks:
+                # It breaks off after a title: asked again, it goes well.
+                s.breaks -= 1
+                most = 4
+            else:
+                s.worker.append(json.dumps(body["messages"], ensure_ascii=False))
+            s.asked.append({k: body.get(k) for k in ("thinking", "stream")} | {"betas": self.headers.get("anthropic-beta", "")})
             time.sleep(s.slow)
-            step = len(s.worker) - 1
+            pause = s.pause
+            step = len(s.worker) - (0 if most else 1)
             step = s.steps[step] if step < len(s.steps) else ("done", {"said": "All steps done."})
             if isinstance(step, list):
                 blocks = step
@@ -95,12 +148,15 @@ class Claude(http.server.BaseHTTPRequestHandler):
             if "summar" in said:
                 name, args = "steer", {"job": 1, "words": "And summarize."}
         blocks = blocks or [use(name, args)]
-        self.reply(
-            {
-                "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
-                "content": blocks, "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
-            }
-        )
+        said = {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+            "content": blocks, "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
+        }
+        if body.get("stream"):
+            asks = (body.get("thinking") or {}).get("display") == "titles" and "thinking-display-titles-2026-12-01" in self.headers.get("anthropic-beta", "")
+            self.stream(streamed(said, pause, asks), most)
+        else:
+            self.reply(said)
 
 
 def progress(n):
@@ -108,12 +164,13 @@ def progress(n):
 
 
 class Chat:
-    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1):
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
+        self.model.asked, self.model.pause, self.model.breaks = [], pause, breaks
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         (self.dir / "config/mike").mkdir(parents=True)
         (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
@@ -262,7 +319,78 @@ def added(args):
     return s
 
 
-SCENARIOS = {"limits": limits, "budget": budget, "added": added, "undo": undo}
+def line(args):
+    """The line that says what a job does now."""
+
+    def think(*titles):
+        return {"type": "thinking", "titles": titles}
+
+    def lines(c):
+        found = (re.search(r"job +1 \((\d+) done\): (.*)", line) for line in c.lines)
+        return [(int(m[1]), m[2]) for m in found if m]
+
+    asks = {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "quotes about patience"}}
+    result = {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": []}
+    found = Chat("found", args, [
+        [think("Planning the search."), asks, use("plan", {"steps": ["Search", "Compare"]})],
+        [result, think("Comparing the two sources.", "Checking who said it."), use("progress", {"now": "Choosing one", "steps_done": 1})],
+    ], slow=0.3, pause=0.4)
+    still = Chat("still", args, [("plan", {"steps": ["Read the letter", "Fix it"]}), [think("Looking for the date"), use("progress", {"now": "Fixing it", "steps_done": 1})]], slow=0.1)
+    # A reply takes 2.6 s and tells nothing: the line falls back to the step.
+    acts = Chat("acts", args, [("plan", {"steps": ["Type it"]}), ("type_text", {"text": "By a job of Mike's, and longer than the line has room for. "}), ("invoke", {"command": "undo"})], slow=2.6)
+    # Its question stands in the line's place until it is answered.
+    asked = Chat("asked", args, [("plan", {"steps": ["Pick one"]}), ("ask_person", {"question": "Which one?"})], slow=0.1)
+    broken = Chat("broken", args, [[think("Weighing it"), use("plan", {"steps": ["Search"]})]], breaks=1)
+    chats = (found, still, acts, asked, broken)
+    try:
+        for c in chats:
+            c.say("Put a line together for this letter." if c is acts else "Find a quote about patience.")
+        asked.wait("Which one")
+        asked.say("The second.")
+        for c in chats:
+            c.wait("All steps done", 25)
+        s, got = found, lines(found)
+        s.check(f"titles, searches and steps, each in its turn ({got})", got == [
+            (0, "Planning the search"), (0, "Searching for “quotes about patience”"),
+            (0, "Comparing the two sources"), (0, "Checking who said it"), (1, "Choosing one"),
+        ])
+        first = found.model.asked[0]
+        s.check(f"titles are asked for, streamed ({first})", first["stream"] and first["thinking"] == {"type": "adaptive", "display": "titles"} and "thinking-display-titles-2026-12-01" in first["betas"])
+        got = lines(still)
+        s.check(f"a step, then what it thinks about ({got})", got[:3] == [(0, "Read the letter"), (0, "Looking for the date"), (1, "Fixing it")])
+        got = [now for _, now in lines(acts)]
+        s.check(f"what it does on the screen, then its step again ({got})", got == ["Type it", "Typing “By a job of Mike's, and…”", "Type it", "Choosing Edit ▸ Undo Typing", "Type it"])
+        got = [now for _, now in lines(asked)]
+        s.check(f"its step again once a question is answered ({got})", got == ["Pick one", "Pick one"])
+        s.check(f"a reply that breaks off is asked for again ({len(broken.model.asked)} calls)", any("All steps done" in line for line in broken.lines) and len(broken.model.asked) == 3 and len(broken.model.worker) == 2)
+    finally:
+        for c in chats:
+            c.end()
+    return s
+
+
+def stopped(args):
+    """“Stop” while a job waits for a yes: that is no “no”."""
+    # (Never done: the job is stopped at the question.)
+    s = Chat("stopped", args, [("invoke", {"command": "revert"}), ("progress", {"now": "going on", "steps_done": 0})])
+    try:
+        s.say("Put a line together for this letter.")
+        s.shows("it asks before Revert to Saved", "say yes or no")
+        s.say("Stop.")
+        s.shows("“Stop.” ends it", r"job 1 ended \(Stopped\)")
+        time.sleep(0.5)
+        s.check(f"and the worker is asked nothing more ({len(s.model.worker)} call)", len(s.model.worker) == 1)
+    finally:
+        s.end()
+    return s
+
+
+SCENARIOS = {"line": line, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+
+
+def tried(name, args):
+    with SCREEN if name in ("line", "undo") else contextlib.nullcontext():
+        return SCENARIOS[name](args)
 
 
 def main():
@@ -274,7 +402,7 @@ def main():
     args = p.parse_args()
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
-        runs = {n: pool.submit(SCENARIOS[n], args) for n in args.scenarios or SCENARIOS}
+        runs = {n: pool.submit(tried, n, args) for n in args.scenarios or SCENARIOS}
     for name, run in runs.items():
         print(f"\n{name}: {SCENARIOS[name].__doc__}")
         if run.exception():
