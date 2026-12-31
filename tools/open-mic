@@ -24,8 +24,11 @@ journal, its recordings or a request to the model.
 
 import argparse
 import array
+import base64
+import hashlib
 import http.server
 import json
+import math
 import os
 import re
 import shutil
@@ -223,17 +226,95 @@ class Claude(http.server.BaseHTTPRequestHandler):
         )
 
 
+class Speaks(http.server.BaseHTTPRequestHandler):
+    """Stands in for OpenRouter and OpenAI, reading aloud: a hum of 440 Hz in
+    place of words, `hums` seconds long. `how` it goes: `well`, `breaks` off
+    after a second, or stays `silent`."""
+
+    protocol_version = "HTTP/1.1"
+    PIECE = array.array("h", [int(9000 * math.sin(i * 440 * math.tau / 24000)) for i in range(2400)]).tobytes()
+
+    def log_message(self, *_):
+        pass
+
+    def pieces(self):
+        """A tenth of a second at a time, faster than it plays."""
+        for i in range(int(self.server.hums * 10)):
+            if self.server.how == "silent" or (self.server.how == "breaks" and i == 10):
+                time.sleep(4 if self.server.how == "silent" else 0)
+                raise OSError("broke off")
+            yield self.PIECE
+            time.sleep(0.03)
+
+    def do_POST(self):
+        self.server.asked.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+        self.close_connection = True
+        try:
+            self.send_response(200)
+            self.send_header("content-type", "audio/pcm;rate=24000;channels=1")
+            self.send_header("transfer-encoding", "chunked")
+            self.end_headers()
+            self.wfile.flush()
+            for piece in self.pieces():
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
+                self.wfile.flush()
+            self.wfile.write(b"0\r\n\r\n")
+        except OSError as e:
+            self.server.ended.append(str(e))
+
+    def do_GET(self):
+        if "upgrade" in self.headers.get("connection", "").lower():
+            return self.talk()
+        voices = [{"type": "speech", "supported_parameters": {"voice": {"type": "enum", "values": ["ada", "bo"]}}}]
+        body = json.dumps({"data": [{"id": "elevenlabs/eleven-v4-turbo", "output_modalities": voices}]}).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def talk(self):
+        """OpenAI's side of a WebSocket."""
+        accept = base64.b64encode(hashlib.sha1((self.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        self.wfile.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
+        self.close_connection = True
+
+        def say(what):
+            body = json.dumps(what).encode()
+            self.wfile.write(bytes([0x81]) + (bytes([len(body)]) if len(body) < 126 else b"\x7e" + len(body).to_bytes(2, "big")) + body)
+
+        def hear():
+            kind, n = self.rfile.read(2)
+            n &= 127
+            n = int.from_bytes(self.rfile.read(2 if n == 126 else 8), "big") if n > 125 else n
+            mask = self.rfile.read(4)
+            body = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(n)))
+            return json.loads(body) if kind & 15 == 1 else None
+
+        try:
+            while (said := hear()) is not None:
+                self.server.asked.append(said)
+                if said["type"] == "session.update":
+                    say({"type": "session.updated"})
+                elif said["type"] == "response.create":
+                    n = 0
+                    for n, piece in enumerate(self.pieces(), 1):
+                        say({"type": "response.output_audio.delta", "delta": base64.b64encode(piece).decode()})
+                    say({"type": "response.done", "response": {"status": "completed", "usage": {"input_tokens": 90, "output_tokens": 2 * n, "output_token_details": {"audio_tokens": 2 * n}}}})
+        except (OSError, ValueError, TypeError) as e:
+            self.server.ended.append(str(e))
+
+
 SCENES = []
 
 
 class Scene:
     """One Mike with its own sound, model and journal."""
 
-    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False, model=None):
+    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False, model=None, voice=None):
         self.name, self.clips, self.verbose = name, clips, args.verbose
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
-        self.headset, self.worn, self.operator = headset, [], model
+        self.headset, self.worn, self.operator, self.voice, self.speaks = headset, [], model, voice, None
         self.came = threading.Condition()
         self.began = time.monotonic()
         SCENES.append(self)
@@ -266,15 +347,22 @@ class Scene:
             # Chosen for Mike alone: the system's own stay the ones above.
             mic, speaker = "headset-mic", "headset"
             self.connect()
+        served, voice = "", ""
+        if self.voice:
+            self.speaks = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Speaks)
+            self.speaks.daemon_threads, self.speaks.asked, self.speaks.ended, self.speaks.how, self.speaks.hums = True, [], [], "well", 2.0
+            threading.Thread(target=self.speaks.serve_forever, daemon=True).start()
+            voice = f'voice_from = "{self.voice}"\n'
+            served = "".join(f'[providers.{p}]\nurl = "http://127.0.0.1:{self.speaks.server_port}"\n' for p in ("openrouter", "openai"))
         (self.dir / "config/mike").mkdir(parents=True)
         overlay = "full" if args.overlay else "off"
         (self.dir / "config/mike/settings.toml").write_text(
-            f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\nspeaker = "{speaker}"\n[privacy]\nkeep_audio = true\n'
+            f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\nspeaker = "{speaker}"\n{voice}[privacy]\nkeep_audio = true\n{served}'
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
         env |= {
-            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state",
-            "ANTHROPIC_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
+            "ANTHROPIC_API_KEY": "stand-in", "OPENROUTER_API_KEY": "stand-in", "OPENAI_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
         if self.operator:
             env["MIKE_MODEL"] = self.operator
@@ -341,6 +429,25 @@ class Scene:
             return [[i / 48000 for i in range(0, len(sound) // 2, step) if max(map(abs, sound[2 * i + side : 2 * (i + step) : 2]), default=0) > 160] for side in (0, 1)]
 
         return end
+
+    def hum_and_words(self):
+        """What of the last recording of the speakers was the hum of
+        [`Speaks`], and what were words: seconds of each, and when the first
+        of either was heard."""
+        with wave.open(str(self.dir / "both.wav")) as w:
+            sound = array.array("h", w.readframes(w.getnframes()))[1::2]
+        step, hum, words, first = 2400, 0, 0, None
+        waves = [(math.sin(i * 440 * math.tau / 12000), math.cos(i * 440 * math.tau / 12000)) for i in range(step // 4)]
+        for i in range(0, len(sound) - step, step):
+            part = sound[i : i + step : 4]
+            if max(map(abs, part)) < 700:
+                continue
+            first = i / 48000 if first is None else first
+            # How much of it is that one note.
+            s, c = (sum(p * w[k] for p, w in zip(part, waves)) for k in (0, 1))
+            note = 2 * (s * s + c * c) / len(part) / sum(p * p for p in part)
+            hum, words = (hum + 1, words) if note > 0.8 else (hum, words + 1)
+        return hum / 20, words / 20, first
 
     def link(self, *args):
         return subprocess.run(["pw-link", *args], env=self.sound, capture_output=True, text=True).stdout
@@ -445,8 +552,9 @@ class Scene:
                 p.wait(5)
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid, signal.SIGKILL)
-        if self.model:
-            self.model.shutdown()
+        for server in (self.model, self.speaks):
+            if server:
+                server.shutdown()
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
@@ -502,6 +610,71 @@ def marks(clips, args):
     finally:
         s.end()
     return s
+
+
+def elsewhere(clips, args, service="elevenlabs"):
+    """A service speaks for Mike, and this computer's voice when it can't."""
+    s = Scene(f"elsewhere-{service}", clips, args, mic="olo_voice", voice=service)
+
+    def answer(after, at=None):
+        """Asks something, and what is heard of the answer in `after`
+        seconds, Mike's tones among the words; `at` is done after a second."""
+        s.settle()
+        end = s.side_by_side("olo_voice")
+        s.mike.stdin.write("what is twelve times eight\n")
+        s.mike.stdin.flush()
+        s.wait("^said ")
+        if at:
+            time.sleep(1.2)
+            at()
+        time.sleep(after)
+        end()
+        return s.hum_and_words()
+
+    def texts():
+        asked = [a for a in s.speaks.asked if a.get("type") != "session.update"]
+        return [a["input"] if "input" in a else a["response"]["input"][0]["content"][0]["text"] for a in asked if "input" in a or "response" in a]
+
+    def enter():
+        s.mike.stdin.write("\n")
+        s.mike.stdin.flush()
+
+    try:
+        s.wait("Enter")
+        s.until(lambda: "speakers:monitor_MONO" in s.link("-o"), "the speakers")
+        time.sleep(4)
+        hum, words, first = answer(after=4)
+        s.check(f"the service says an answer ({hum:.1f} s of it, {words:.1f} s of words)", 1.8 < hum < 2.1 and words < 0.4)
+        s.check("it was sent the words", texts() == [LONG_ANSWER])
+        ask = s.speaks.asked[-1]
+        if service == "elevenlabs":
+            s.check("by the first voice it has, and kept by nobody", ask["voice"] == "ada" and ask["provider"] == {"zdr": True, "data_collection": "deny"})
+        else:
+            s.check("over the connection that was open", [a["type"] for a in s.speaks.asked] == ["session.update", "response.create"])
+        s.speaks.hums = 20
+        hum, words, _ = answer(after=1.5, at=enter)
+        s.check(f"Enter stops it ({hum:.1f} s)", 0.5 < hum < 2.2 and words < 0.6)
+        s.mike.stdin.write("x\n")
+        s.mike.stdin.flush()
+        time.sleep(1)
+        s.speaks.how = "breaks" if service == "elevenlabs" else "silent"
+        hum, words, _ = answer(after=17)
+        s.check(f"it {'breaks off' if service == 'elevenlabs' else 'stays silent'}: this computer's voice says the rest and why ({hum:.1f} s, {words:.1f} s of words)", (0.8 < hum < 1.1 if service == "elevenlabs" else hum < 0.1) and words > 9)
+        asked, last = len(texts()), words
+        s.speaks.how = "well"
+        hum, words, _ = answer(after=13)
+        s.check(f"after that it is left alone for a while, and nothing is said of it ({words:.1f} s of words)", hum < 0.1 and 5 < words < last - 1.5 and len(texts()) == asked)
+        s.quit()
+        spoken = [j for j in s.journal() if j["kind"] == "spoken"]
+        s.check(f"what it cost is in the journal, without the words ({[round(j['calls'][0]['cost'], 5) for j in spoken]})", len(spoken) >= 2 and all(j["calls"][0]["cost"] > 0 and not j["said"] for j in spoken))
+    finally:
+        s.end()
+    return s
+
+
+def elsewhere_openai(clips, args):
+    """The same with OpenAI's voice, over its open connection."""
+    return elsewhere(clips, args, "openai")
 
 
 def by_name(clips, args):
@@ -970,7 +1143,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
+SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}

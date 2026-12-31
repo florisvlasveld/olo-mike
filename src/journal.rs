@@ -104,6 +104,8 @@ pub enum Kind {
     Ahead,
     /// A provider tried from the settings. No command either.
     Tried,
+    /// Something a service read aloud for Mike: only what it cost.
+    Spoken,
     /// A kind a later Mike wrote.
     #[serde(other)]
     Other,

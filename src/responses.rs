@@ -98,7 +98,7 @@ pub(crate) fn told_to_wait(words: &str, most: Duration) -> Option<Duration> {
 
 /// Whether the server let go of the connection before it answered, as one
 /// does that was idle for too long just as it is used again.
-fn hung_up(e: &ureq::Error) -> bool {
+pub(crate) fn hung_up(e: &ureq::Error) -> bool {
     use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
     matches!(e, ureq::Error::Io(e) if matches!(e.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
 }

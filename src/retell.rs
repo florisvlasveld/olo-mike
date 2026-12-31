@@ -219,6 +219,13 @@ pub fn into(text: &str, code: &str) -> String {
     said + space + &into(rest, code)
 }
 
+/// Whether `text` is one of Mike's own sentences, in any language, with
+/// nothing of the person's in it.
+pub fn is_fixed(text: &str) -> bool {
+    let whole = |e: &Entry| matches!(e.english[..], [Piece::Text(english)] if english == text || e.said.contains(&text));
+    replies().sentences.iter().any(whole)
+}
+
 /// What Mike does now, a phrase by itself (“Clicking “Send””).
 pub fn doing(text: &str, code: &str) -> String {
     LANGUAGES.iter().position(|c| *c == code).and_then(|to| line(text, to)).unwrap_or_else(|| text.to_owned())
@@ -269,6 +276,12 @@ mod tests {
             }
         }
         assert!(missing.is_empty(), "not in the code: {missing:#?}");
+    }
+
+    #[test]
+    fn only_sentences_without_the_persons_words_are_fixed() {
+        assert!(is_fixed("I heard nobody speak.") && is_fixed("Ik hoorde niemand spreken.") && is_fixed("Go ahead?"));
+        assert!(!is_fixed("Here is Save.") && !is_fixed("Hier is Save.") && !is_fixed("Hier is {}.") && !is_fixed("I heard nobody speak. Ada did.") && !is_fixed(""));
     }
 
     #[test]

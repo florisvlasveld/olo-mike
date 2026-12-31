@@ -31,6 +31,12 @@ pulldown-cmark = { version = "0.13", default-features = false }
 strsim = "0.11"
 # The model path: Responses API over HTTP, streamed.
 ureq = { version = "3", features = ["json"] }
+# OpenAI's voice comes over a WebSocket. TLS, its cryptography and its
+# certificates are those that ureq and Anthropic's SDK already bring.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+webpki-roots = "1"
+base64 = "0.22"
 # The model path with Claude: Anthropic's official SDK (public beta, async),
 # run on a small Tokio runtime of Mike's own.
 anthropic = "0.5"
@@ -43,7 +49,6 @@ transcribe-cpp = { version = "=0.6.0", default-features = false }
 pipewire = { version = "0.10", features = ["v0_3_49"] }
 # Sound files for tests and benchmarks.
 hound = "3.5"
-rubato = "0.14"
 # The settings file, read with the line of every setting (settings.rs).
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 # The local day and month that budgets count in (cost.rs).

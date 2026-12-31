@@ -493,7 +493,8 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
             continue;
         }
         first = Some(first.map_or(e.at, |f| f.min(e.at)));
-        unpriced.extend(calls.iter().filter(|c| !c.free && !prices.knows(&c.model)).map(|c| c.model.clone()));
+        // (A voice has a price of its own: src/voices.rs.)
+        unpriced.extend(calls.iter().filter(|c| !c.free && e.kind != Kind::Spoken && !prices.knows(&c.model)).map(|c| c.model.clone()));
         let keys: Vec<String> = match by {
             By::Model if calls.is_empty() => vec!["(no model)".into()],
             By::Model => calls.iter().map(|c| c.model.clone()).collect::<BTreeSet<_>>().into_iter().collect(),
@@ -502,7 +503,7 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
             By::Day => vec![date(e.at)],
         };
         // The screen sent ahead is no command, only what it cost.
-        let commands = u64::from(!matches!(e.kind, Kind::Ahead | Kind::Tried));
+        let commands = u64::from(!matches!(e.kind, Kind::Ahead | Kind::Tried | Kind::Spoken));
         for k in &keys {
             rows.entry(k.clone()).or_default().commands += commands;
         }

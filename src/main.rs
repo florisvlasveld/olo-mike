@@ -892,7 +892,11 @@ fn listen(o: &Options) -> Result<(), String> {
     let (mut live, rx) = Live::new(false);
     let (keys, typing) = Keys::new();
     live.follow_windows(&o.screen, &typing, o.window)?;
-    live.out.load();
+    let (ledger, spend) = (live.ledger.clone(), live.spend.clone());
+    live.out.load(move || match checked(&ledger, &spend) {
+        mike::cost::Check::Refuse(over) => Some(over.budget),
+        _ => None,
+    });
     // Olo's labels in every language spoken, before the first command.
     std::thread::spawn(mike::tongue::warm);
     live.out.start_bar(&o.screen);
@@ -1888,8 +1892,8 @@ struct Long {
     all: String,
     /// What Mike didn't say of it.
     left: String,
-    /// Its language; none of which Mike could have a voice.
-    lang: Option<Lang>,
+    /// Its language.
+    lang: &'static str,
 }
 
 /// Something Mike said that the person may reply to.
@@ -2025,7 +2029,10 @@ impl Out {
     /// another for its language speaks; without any, Mike shows what it would
     /// have said. A voice the person chose, or one for a language that has a
     /// voice here already, is fetched, and speaks from then on.
-    fn load(&self) {
+    ///
+    /// A service that the settings choose speaks in their place for as long
+    /// as it can and no budget is `spent`.
+    fn load(&self, spent: impl Fn() -> Option<mike::cost::Which> + Send + Sync + 'static) {
         let f = &mike::settings::get().feedback;
         if f.speech == Speech::Off && !f.sounds {
             return;
@@ -2046,9 +2053,13 @@ impl Out {
             eprintln!("mike: not here, so nothing is said aloud in that language: {}; `mike voices fetch` gets them", missing.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", "));
         }
         let options = move |voices| mike_voice::Options { voices, speed: f.speech_rate as f32, target: Some(f.speaker.clone()).filter(|s| s != "default"), ..Default::default() };
-        let voice = self.voice.clone();
+        let (voice, out) = (self.voice.clone(), self.clone());
         std::thread::spawn(move || {
-            let load = |voices| match mike_voice::Voice::load(&options(voices)) {
+            let reader = mike::voices::Reader::new(mike::settings::get(), move |said| out.notice(said), spent).map(|r| Arc::new(r) as Arc<dyn mike_voice::Elsewhere>);
+            if let Some(r) = reader.as_ref().filter(|_| f.speech != Speech::Off) {
+                r.soon();
+            }
+            let load = |voices| match mike_voice::Voice::load_with(&options(voices), reader.clone()) {
                 Ok(v) => {
                     // (What is being said is said to its end.)
                     let before = voice.lock().unwrap().clone();
@@ -2091,10 +2102,14 @@ impl Out {
         false
     }
 
-    /// Stops whatever Mike is saying: the person is about to speak.
+    /// Stops whatever Mike is saying: the person is about to speak. (And
+    /// Mike after them.)
     fn quiet(&self) {
         if let Some(v) = self.voice() {
             v.quiet();
+            if mike::settings::get().feedback.speech != Speech::Off {
+                v.soon();
+            }
         }
     }
 
@@ -2124,16 +2139,15 @@ impl Out {
         // Never by another language's voice.
         let told = self.told(text);
         let code = if told == text { mike::tongue::language_of(text) } else { None }.unwrap_or(self.theirs().0);
-        let lang = Lang::from_code(code);
         let own = |sentence| mike::retell::into(sentence, mike::retell::code(code, &told));
         let text = &mike::markdown::aloud(&told, &own(TABLE), &own(CODE));
         let (first, rest) = mike::aloud::parts(text);
         if answer {
             let left = if go { rest } else { text };
-            *self.long.lock().unwrap() = (!rest.is_empty() || mike::window::is_long(&told)).then(|| Long { shown: told.clone(), all: text.clone(), left: left.to_owned(), lang });
+            *self.long.lock().unwrap() = (!rest.is_empty() || mike::window::is_long(&told)).then(|| Long { shown: told.clone(), all: text.clone(), left: left.to_owned(), lang: code });
         }
         let first = if rest.is_empty() { first.to_owned() } else { format!("{first}\n{}", own(REST)) };
-        let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&first, l));
+        let saying = self.voice().filter(|v| go && v.speaks(code)).map(|v| v.say(&first, code));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
         }
@@ -2149,10 +2163,10 @@ impl Out {
     fn read_out(&self, left: bool) -> Option<String> {
         let long = self.long.lock().unwrap().clone()?;
         let text = Some(if left { long.left } else { long.all }).filter(|t| !t.is_empty())?;
-        let Some((voice, lang)) = self.voice().zip(long.lang).filter(|(v, l)| v.langs().contains(l)) else {
+        let Some(voice) = self.voice().filter(|v| v.speaks(long.lang)) else {
             return Some("I have no voice for that here.".into());
         };
-        *self.saying.lock().unwrap() = Some(voice.say(&text, lang));
+        *self.saying.lock().unwrap() = Some(voice.say(&text, long.lang));
         Some("Reading it out.".into())
     }
 
@@ -2254,15 +2268,19 @@ fn voice_for(lang: Lang) -> String {
 
 /// What a voice says when the person tries it. (Not Mike's name: a
 /// microphone that is open would take it for theirs.)
-fn trial(lang: Lang) -> &'static str {
+fn trial(lang: &str) -> &'static str {
     match lang {
-        Lang::En => "Hello. I've saved your file, and you have three new messages. Shall I open the first one?",
-        Lang::Nl => "Hallo. Ik heb je bestand opgeslagen, en je hebt drie nieuwe berichten. Zal ik het eerste openen?",
-        Lang::De => "Hallo. Ich habe Ihre Datei gesichert, und Sie haben drei neue Nachrichten. Soll ich die erste öffnen?",
-        Lang::Fr => "Bonjour. J'ai enregistré votre fichier, et vous avez trois nouveaux messages. Voulez-vous que j'ouvre le premier ?",
-        Lang::Es => "Hola. He guardado su archivo y tiene tres mensajes nuevos. ¿Quiere que abra el primero?",
-        Lang::It => "Ciao. Ho salvato il tuo file e hai tre nuovi messaggi. Vuoi che apra il primo?",
-        Lang::Pt => "Olá. Salvei o seu arquivo, e você tem três mensagens novas. Quer que eu abra a primeira?",
+        "en" => "Hello. I've saved your file, and you have three new messages. Shall I open the first one?",
+        "nl" => "Hallo. Ik heb je bestand opgeslagen, en je hebt drie nieuwe berichten. Zal ik het eerste openen?",
+        "de" => "Hallo. Ich habe Ihre Datei gesichert, und Sie haben drei neue Nachrichten. Soll ich die erste öffnen?",
+        "fr" => "Bonjour. J'ai enregistré votre fichier, et vous avez trois nouveaux messages. Voulez-vous que j'ouvre le premier ?",
+        "es" => "Hola. He guardado su archivo y tiene tres mensajes nuevos. ¿Quiere que abra el primero?",
+        "it" => "Ciao. Ho salvato il tuo file e hai tre nuovi messaggi. Vuoi che apra il primo?",
+        "pt" => "Olá. Salvei o seu arquivo, e você tem três mensagens novas. Quer que eu abra a primeira?",
+        "zh" => "你好。文件已经保存，你有三条新消息。要我打开第一条吗？",
+        "ja" => "こんにちは。ファイルを保存しました。新しいメッセージが3件あります。最初のものを開きましょうか？",
+        "ko" => "안녕하세요. 파일을 저장했고, 새 메시지가 세 개 있습니다. 첫 번째 메시지를 열까요?",
+        _ => trial("en"),
     }
 }
 
@@ -2321,7 +2339,10 @@ fn outline(action: &Action, ctx: &Context) -> Option<mike::overlay::Rect> {
 /// `mike voices`: the voices Mike knows and which are here (`json` for its
 /// window); `mike voices fetch [NAME…]` fetches them (those for the languages
 /// the person speaks unless named), checking each file's SHA-256; `mike voices
-/// try NAME [SPEED [SPEAKER]]` has one say something aloud.
+/// try NAME [SPEED [SPEAKER]]` has one say something aloud. `mike voices
+/// services` prints who else can speak for Mike, and `mike voices of
+/// SERVICE` asks a service which it has, and one of those is tried as
+/// `SERVICE:VOICE`, which costs what a reply does.
 fn voices(o: &Options) -> Result<(), String> {
     let folder = mike_voice::folder();
     match o.words.first().map(String::as_str) {
@@ -2351,9 +2372,31 @@ fn voices(o: &Options) -> Result<(), String> {
             println!("{}", serde_json::Value::from_iter(all));
             Ok(())
         }
+        Some("services") => {
+            let s = mike::settings::get();
+            let all = mike::voices::SERVICES.iter().map(|v| {
+                let through = mike::providers::Server::known(v.through).map(|k| k.title);
+                let key = mike::providers::Server::named(s, v.through).is_ok_and(|p| p.key().is_ok());
+                serde_json::json!({ "name": v.name, "title": v.title, "maker": v.maker, "provider": v.through, "through": through, "key": key, "ms": v.first_ms, "hundred": v.hundred })
+            });
+            println!("{}", serde_json::Value::from_iter(all));
+            Ok(())
+        }
+        Some("of") => {
+            let service = o.words.get(1).and_then(|n| mike::voices::Service::named(n)).ok_or("mike voices of SERVICE: elevenlabs, gemini or openai")?;
+            let there = mike::voices::list(mike::settings::get(), service);
+            let usual = service.usual(&there).map(|v| v.id.clone());
+            println!("{}", serde_json::json!({ "voices": there, "usual": usual }));
+            Ok(())
+        }
         Some("try") => {
             let name = o.words.get(1).ok_or("mike voices try NAME [SPEED [SPEAKER]]")?;
-            let lang = mike_voice::known(name).map(|k| k.lang).or_else(|| Lang::from_code(name)).ok_or_else(|| format!("no voice called {name}"))?;
+            let service = name.split_once(':').and_then(|(service, voice)| Some((mike::voices::Service::named(service)?, voice)));
+            let lang = match service {
+                // (It speaks them all: in the person's.)
+                Some(_) => mike::settings::get().listen.languages.iter().map(String::as_str).find(|l| *l == mike::retell::olos().0).unwrap_or("en"),
+                None => mike_voice::known(name).map(|k| k.lang).or_else(|| Lang::from_code(name)).ok_or_else(|| format!("no voice called {name}"))?.code(),
+            };
             let f = &mike::settings::get().feedback;
             let speed = match o.words.get(2) {
                 Some(s) => s.parse::<f32>().ok().filter(|s| (0.5..=2.0).contains(s)).ok_or("the speed is a number from 0.5 to 2")?,
@@ -2361,7 +2404,15 @@ fn voices(o: &Options) -> Result<(), String> {
             };
             let speaker = o.words.get(3).unwrap_or(&f.speaker);
             let target = Some(speaker.clone()).filter(|s| s != "default");
-            mike_voice::Voice::load(&mike_voice::Options { voices: vec![(lang, name.clone())], speed, target, folder, ..Default::default() })?.say(trial(lang), lang).wait()
+            let options = mike_voice::Options { speed, target, folder, ..Default::default() };
+            let Some((service, voice)) = service else {
+                let voices = Lang::from_code(lang).map(|l| (l, name.clone())).into_iter().collect();
+                return mike_voice::Voice::load(&mike_voice::Options { voices, ..options })?.say(trial(lang), lang).wait();
+            };
+            // Nothing else speaks when it can't.
+            let reader = Arc::new(mike::voices::Reader::trying(mike::settings::get(), service, voice));
+            let said = mike_voice::Voice::load_with(&mike_voice::Options { voices: Vec::new(), ..options }, Some(reader.clone()))?.say(trial(lang), lang).wait();
+            reader.trouble().map_or(said, |t| Err(t.whole()))
         }
         Some("fetch") => {
             let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { voiced().map(voice_for).filter(|n| mike_voice::known(n).is_some()).collect() };
@@ -2381,7 +2432,7 @@ fn voices(o: &Options) -> Result<(), String> {
             }
             Ok(())
         }
-        Some(other) => Err(format!("mike voices {other}? It takes list, json, fetch [NAME…] or try NAME [SPEED [SPEAKER]]")),
+        Some(other) => Err(format!("mike voices {other}? It takes list, json, services, of SERVICE, fetch [NAME…] or try NAME [SPEED [SPEAKER]]")),
     }
 }
 

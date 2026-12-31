@@ -14,10 +14,10 @@
 //! model (README.md at the top of Mike). Timings are for release builds.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
 
-use mike_voice::{Lang, Options, Speech, Tone, Voice};
+use mike_voice::{ELSEWHERE_RATE, Elsewhere, Lang, Options, Piece, Speech, Tone, Voice};
 
 mod common;
 use common::sink::{SINK_RATE, Sink};
@@ -170,6 +170,123 @@ fn stop_silences_within_20_ms() {
     assert!(end > begun + Duration::from_millis(500), "speech ended before the stop");
     assert!(after <= Duration::from_millis(20), "sound went on {} ms after stop()", after.as_millis());
     assert!(asleep(&voice, Duration::from_millis(500)), "the stream stayed awake after the stop");
+}
+
+/// A service that hums at 300 Hz for `seconds`, in pieces of 100 ms every
+/// 20 ms, and then ends, breaks off, or gives nothing more.
+struct Hum {
+    seconds: f32,
+    then: fn() -> Option<Piece>,
+    /// Pieces it could get rid of, and how often it was found too slow.
+    sent: Arc<Mutex<usize>>,
+    slow: Mutex<usize>,
+    /// What this computer's voice adds, once.
+    excuse: Mutex<Option<String>>,
+}
+
+impl Hum {
+    fn new(seconds: f32, then: fn() -> Option<Piece>) -> Arc<Hum> {
+        Arc::new(Hum { seconds, then, sent: Default::default(), slow: Default::default(), excuse: Mutex::new(Some("This is my own voice.".into())) })
+    }
+}
+
+impl Elsewhere for Hum {
+    fn read(&self, _: &str, _: &str) -> Option<mpsc::Receiver<Piece>> {
+        let (to, pieces) = mpsc::channel();
+        let (seconds, then, sent) = (self.seconds, self.then, self.sent.clone());
+        std::thread::spawn(move || {
+            let sound: Vec<f32> = (0..(seconds * ELSEWHERE_RATE as f32) as usize).map(|i| (i as f32 * 300.0 * std::f32::consts::TAU / ELSEWHERE_RATE as f32).sin() * 0.3).collect();
+            for piece in sound.chunks(ELSEWHERE_RATE as usize / 10) {
+                std::thread::sleep(Duration::from_millis(20));
+                if to.send(Piece::Sound(piece.to_vec())).is_err() {
+                    return;
+                }
+                *sent.lock().unwrap() += 1;
+            }
+            match then() {
+                Some(piece) => drop(to.send(piece)),
+                None => while to.send(Piece::Sound(Vec::new())).is_ok() { std::thread::sleep(Duration::from_millis(50)) },
+            }
+        });
+        Some(pieces)
+    }
+
+    fn too_slow(&self) {
+        *self.slow.lock().unwrap() += 1;
+    }
+
+    fn excuse(&self, _: &str) -> Option<String> {
+        self.excuse.lock().unwrap().take()
+    }
+
+    fn loudness(&self) -> f32 {
+        0.2
+    }
+}
+
+/// A voice made elsewhere is heard whole, and when it breaks off or gives
+/// nothing, this computer's says the rest, and once why.
+#[test]
+fn this_computers_voice_takes_over() {
+    let _turn = one_at_a_time();
+    let sink = Sink::open();
+    let text = "The folder is open. The newest one is from Kestrel. Shall I open it?";
+    let mut ear = Ear::load();
+    let mut say = |hum: &Arc<Hum>| {
+        let voice = Voice::load_with(&Options { target: Some(sink.name.clone()), ..options(&[Lang::En]) }, Some(hum.clone() as Arc<dyn Elsewhere>)).expect("the voice loads");
+        assert!(voice.speaks("ja") && voice.speaks("en"));
+        sink.clear();
+        voice.say(text, Lang::En).wait().expect("it plays to the end");
+        std::thread::sleep(Duration::from_millis(100));
+        let sound = sink.sound();
+        let from = sound.iter().position(|s| s.abs() > 0.02).expect("something is heard");
+        let to = sound.iter().rposition(|s| s.abs() > 0.02).unwrap();
+        // How long the hum is: as long as 50 ms of it have its pitch.
+        let hum = sound[from..=to].chunks(SINK_RATE as usize / 20).take_while(|c| (pitch(c) - 300.0).abs() < 25.0).count() as f32 / 20.0;
+        let words = ear.hear(&sound[(from + (hum * SINK_RATE as f32) as usize).min(to)..=to], SINK_RATE, Lang::En);
+        println!("{hum:.2} s hummed of {:.2}, then: {words}", (to - from) as f32 / SINK_RATE as f32);
+        (hum, words.to_lowercase())
+    };
+    let whole = Hum::new(1.5, || Some(Piece::End));
+    let (hum, words) = say(&whole);
+    assert!((1.4..=1.5).contains(&hum) && !words.contains("folder"), "{hum} {words}");
+    assert!(whole.excuse.lock().unwrap().is_some());
+
+    let broken = Hum::new(2.6, || Some(Piece::Failed));
+    let (hum, words) = say(&broken);
+    assert!((2.4..=2.6).contains(&hum), "{hum}");
+    assert!(!words.contains("folder") && words.contains("newest") && words.contains("open it") && words.contains("own voice"), "{words}");
+    let (_, words) = say(&broken);
+    assert!(words.contains("newest") && !words.contains("own voice"), "it is told once: {words}");
+
+    let mute = Hum::new(0.0, || None);
+    let (hum, words) = say(&mute);
+    assert!(hum == 0.0 && words.contains("folder") && words.contains("own voice") && *mute.slow.lock().unwrap() == 1, "{hum} {words}");
+}
+
+/// Stopped, a voice made elsewhere is silent, isn't made any further, and
+/// the next thing is said at once.
+#[test]
+fn a_stop_ends_what_is_made_elsewhere() {
+    let _turn = one_at_a_time();
+    let sink = Sink::open();
+    let hum = Hum::new(30.0, || Some(Piece::End));
+    let voice = Voice::load_with(&Options { target: Some(sink.name.clone()), ..options(&[Lang::En]) }, Some(hum.clone() as Arc<dyn Elsewhere>)).expect("the voice loads");
+    let speaking = voice.say("A long story.", Lang::En);
+    sink.first_sound(Instant::now() - Duration::from_secs(1), Duration::from_secs(2)).expect("it reaches the sink");
+    std::thread::sleep(Duration::from_millis(500));
+    speaking.stop();
+    std::thread::sleep(Duration::from_millis(100));
+    let sent = *hum.sent.lock().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(speaking.was_stopped() && sent < 60 && *hum.sent.lock().unwrap() == sent, "it went on");
+    assert!(hum.excuse.lock().unwrap().is_some() && *hum.slow.lock().unwrap() == 0);
+    assert!(asleep(&voice, Duration::from_millis(500)));
+    let again = Instant::now();
+    let speaking = voice.say("Another.", Lang::En);
+    let wait = sink.first_sound(again, Duration::from_secs(2)).expect("the next is said") - again;
+    speaking.stop();
+    assert!(wait < Duration::from_millis(200), "{wait:?}");
 }
 
 /// Each tone is over within 200 ms (the one for listening within the 150 ms

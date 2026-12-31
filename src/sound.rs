@@ -2,8 +2,6 @@
 
 use std::path::Path;
 
-use rubato::{FftFixedInOut, Resampler};
-
 pub const RATE: u32 = 16_000;
 
 /// A WAV file (16 or 24 bit, or float), mixed to mono and resampled.
@@ -25,26 +23,7 @@ pub fn read(path: &Path) -> Result<Vec<f32>, String> {
 
 /// `sound` at `rate`, at 16 kHz.
 pub fn resample(sound: &[f32], rate: u32) -> Result<Vec<f32>, String> {
-    if rate == RATE || sound.is_empty() {
-        return Ok(sound.to_vec());
-    }
-    let mut r = FftFixedInOut::<f32>::new(rate as usize, RATE as usize, 1024, 1).map_err(|e| e.to_string())?;
-    let delay = r.output_delay();
-    let mut out = Vec::with_capacity(sound.len() * RATE as usize / rate as usize + 2048);
-    let mut at = 0;
-    while at + r.input_frames_next() <= sound.len() {
-        let n = r.input_frames_next();
-        out.extend_from_slice(&r.process(&[&sound[at..at + n]], None).map_err(|e| e.to_string())?[0]);
-        at += n;
-    }
-    // The rest, and enough silence to flush what the filter holds back.
-    let mut tail = sound[at..].to_vec();
-    tail.resize(r.input_frames_next(), 0.0);
-    out.extend_from_slice(&r.process(&[&tail], None).map_err(|e| e.to_string())?[0]);
-    let silence = vec![0.0; r.input_frames_next()];
-    out.extend_from_slice(&r.process(&[&silence], None).map_err(|e| e.to_string())?[0]);
-    let wanted = (sound.len() as u64 * RATE as u64 / rate as u64) as usize;
-    Ok(out.into_iter().skip(delay).take(wanted).collect())
+    mike_voice::resample(sound, rate, RATE)
 }
 
 /// A 16 kHz mono WAV, for keeping what the microphone heard.

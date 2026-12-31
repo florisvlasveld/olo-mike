@@ -11,6 +11,8 @@
 //!   a buffer (10 ms) and a 3 ms fade.
 //! - [`Voice::tone`] plays one of the [`Tone`]s over whatever plays.
 //! - [`Speech`] makes the sound without playing it, for files and tests.
+//! - An [`Elsewhere`] reads aloud in place of these voices, as a service on
+//!   the internet does; they take over when it can't ([`Voice::load_with`]).
 //!
 //! The speech is Piper's (VITS voices, run with ONNX Runtime), from phonemes
 //! that espeak-ng makes; [`fetch`] gets the voices once.
@@ -19,18 +21,21 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, Weak, mpsc};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ort::environment::Environment;
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
 
+mod elsewhere;
 mod espeak;
 mod fetch;
+mod pace;
 mod piper;
 mod player;
 mod tone;
 
+pub use elsewhere::{Elsewhere, Piece, RATE as ELSEWHERE_RATE};
 pub use fetch::{KNOWN, Known, Who, clear_parts, default_voice, fetch, folder, here, known};
 pub use tone::Tone;
 
@@ -71,6 +76,12 @@ impl Lang {
     pub fn from_code(code: &str) -> Option<Lang> {
         let code = code.get(..2)?.to_ascii_lowercase();
         Lang::ALL.iter().copied().find(|l| l.code() == code)
+    }
+}
+
+impl From<Lang> for &'static str {
+    fn from(lang: Lang) -> &'static str {
+        lang.code()
     }
 }
 
@@ -182,6 +193,12 @@ impl Speech {
         Ok(level(trim(&sound, (LEAD_SECONDS * rate) as usize, (TAIL_SECONDS * rate) as usize), volume))
     }
 
+    /// One sentence's sound at `rate`.
+    fn sentence_at(&mut self, phonemes: &str, lang: Lang, rate: u32) -> Result<Vec<f32>, String> {
+        let sound = self.sentence(phonemes, lang)?;
+        resample(&sound, self.rate, rate)
+    }
+
     /// All of `text`'s sound, sentence after sentence, at [`Speech::rate`].
     pub fn make(&mut self, text: &str, lang: Lang) -> Result<Vec<f32>, String> {
         let pause = vec![0.0; pause(self.rate, self.speed)];
@@ -216,14 +233,43 @@ fn level(mut sound: Vec<f32>, volume: f32) -> Vec<f32> {
     sound
 }
 
+/// `sound` at `from` samples a second, at `to`.
+pub fn resample(sound: &[f32], from: u32, to: u32) -> Result<Vec<f32>, String> {
+    use rubato::{FftFixedInOut, Resampler};
+    if from == to || sound.is_empty() {
+        return Ok(sound.to_vec());
+    }
+    let mut r = FftFixedInOut::<f32>::new(from as usize, to as usize, 1024, 1).map_err(|e| e.to_string())?;
+    let delay = r.output_delay();
+    let mut out = Vec::with_capacity(sound.len() * to as usize / from as usize + 2048);
+    let mut at = 0;
+    while at + r.input_frames_next() <= sound.len() {
+        let n = r.input_frames_next();
+        out.extend_from_slice(&r.process(&[&sound[at..at + n]], None).map_err(|e| e.to_string())?[0]);
+        at += n;
+    }
+    // The rest, and enough silence to flush what the filter holds back.
+    let mut tail = sound[at..].to_vec();
+    tail.resize(r.input_frames_next(), 0.0);
+    out.extend_from_slice(&r.process(&[&tail], None).map_err(|e| e.to_string())?[0]);
+    let silence = vec![0.0; r.input_frames_next()];
+    out.extend_from_slice(&r.process(&[&silence], None).map_err(|e| e.to_string())?[0]);
+    let wanted = (sound.len() as u64 * u64::from(to) / u64::from(from)) as usize;
+    Ok(out.into_iter().skip(delay).take(wanted).collect())
+}
+
+/// Something to say: what, and in which language (“nl”).
+type Said = (Arc<Job>, String, String);
+
 /// Mike's voice, loaded once and kept: [`Voice::say`] and [`Voice::tone`].
 /// Idle, it costs nothing: its threads wait and its PipeWire stream is
 /// inactive. It can be shared between threads.
 pub struct Voice {
     player: Arc<Player>,
-    jobs: Option<mpsc::Sender<(Arc<Job>, String, Lang)>>,
+    jobs: Option<mpsc::Sender<Said>>,
     worker: Option<JoinHandle<()>>,
     langs: Vec<Lang>,
+    elsewhere: Option<Arc<dyn Elsewhere>>,
     rate: u32,
     tone_peak: f32,
 }
@@ -232,38 +278,55 @@ impl Voice {
     /// Loads the voices and opens playback. Loading takes about a second
     /// for each voice.
     pub fn load(options: &Options) -> Result<Voice, String> {
-        let mut speech = Speech::load(options)?;
-        let player = Arc::new(Player::open(speech.rate, options.target.as_deref())?);
-        let (jobs, todo) = mpsc::channel::<(Arc<Job>, String, Lang)>();
-        let (langs, rate, tone_peak) = (speech.langs(), speech.rate, speech.volume / 12.0);
+        Voice::load_with(options, None)
+    }
+
+    /// The same, with `elsewhere` to speak for as long as it can. What is
+    /// loaded says the rest.
+    pub fn load_with(options: &Options, elsewhere: Option<Arc<dyn Elsewhere>>) -> Result<Voice, String> {
+        let speech = Speech::load(options)?;
+        let rate = if elsewhere.is_some() { elsewhere::RATE } else { speech.rate };
+        let player = Arc::new(Player::open(rate, options.target.as_deref())?);
+        let (jobs, todo) = mpsc::channel::<Said>();
+        let (langs, tone_peak) = (speech.langs(), speech.volume / 12.0);
+        let mut speaker = Speaker { speech, rate, loudness: elsewhere.as_ref().map_or(0.0, |e| e.loudness()), elsewhere: elsewhere.clone() };
         let worker = std::thread::Builder::new()
             .name("mike-voice".into())
             .spawn({
                 let player = player.clone();
                 move || {
                     for (job, text, lang) in todo {
-                        let how = say(&mut speech, &player, &job, &text, lang);
+                        let how = speaker.say(&player, &job, &text, &lang);
                         player.end(&job, how);
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Voice { player, jobs: Some(jobs), worker: Some(worker), langs, rate, tone_peak })
+        Ok(Voice { player, jobs: Some(jobs), worker: Some(worker), langs, elsewhere, rate, tone_peak })
     }
 
-    /// Says `text` after whatever is being said. Returns at once.
-    pub fn say(&self, text: &str, lang: Lang) -> Speaking {
+    /// Says `text`, in the language `lang` (“nl”), after whatever is being
+    /// said. Returns at once.
+    pub fn say<'a>(&self, text: &str, lang: impl Into<&'a str>) -> Speaking {
+        let lang = lang.into();
         let job = Job::new();
         let speaking = Speaking { job: job.clone(), player: Arc::downgrade(&self.player) };
-        if !self.langs.contains(&lang) {
-            job.finish(Err(format!("no voice loaded for {}", lang.code())));
+        if !self.speaks(lang) {
+            job.finish(Err(no_voice(lang)));
             return speaking;
         }
         self.player.begin(&job);
         if let Some(jobs) = &self.jobs {
-            let _ = jobs.send((job, text.to_owned(), lang));
+            let _ = jobs.send((job, text.to_owned(), lang.to_owned()));
         }
         speaking
+    }
+
+    /// The person begins to speak: a voice made elsewhere gets ready.
+    pub fn soon(&self) {
+        if let Some(e) = &self.elsewhere {
+            e.soon();
+        }
     }
 
     /// Plays `tone` now, over any speech; false when it can't be heard, its
@@ -283,10 +346,14 @@ impl Voice {
         self.player.active()
     }
 
-    /// The languages it speaks.
-    pub fn langs(&self) -> &[Lang] {
-        &self.langs
+    /// Whether it speaks `lang`. (A service speaks them all.)
+    pub fn speaks(&self, lang: &str) -> bool {
+        self.elsewhere.is_some() || Lang::from_code(lang).is_some_and(|l| self.langs.contains(&l))
     }
+}
+
+fn no_voice(lang: &str) -> String {
+    format!("no voice loaded for {lang}")
 }
 
 const _: () = {
@@ -305,26 +372,97 @@ impl Drop for Voice {
     }
 }
 
-/// Makes `job`'s sentences one after another and hands each to the player
-/// as soon as it is made, so the first plays while the next is made.
-fn say(speech: &mut Speech, player: &Player, job: &Arc<Job>, text: &str, lang: Lang) -> Result<(), String> {
-    if job.ended().is_some() {
-        // Stopped before its turn, or playback is broken.
-        return Ok(());
-    }
-    let sentences = speech.sentences(text, lang)?;
-    let pause = pause(speech.rate, speech.speed);
-    for (i, s) in sentences.iter().enumerate() {
-        if job.stopped.load(Ordering::Acquire) {
-            break;
+/// Makes what is to be said, on the voice's own thread.
+struct Speaker {
+    speech: Speech,
+    /// The player's samples a second.
+    rate: u32,
+    elsewhere: Option<Arc<dyn Elsewhere>>,
+    /// How loud the voice made elsewhere is, as last heard.
+    loudness: f32,
+}
+
+impl Speaker {
+    fn say(&mut self, player: &Player, job: &Arc<Job>, text: &str, lang: &str) -> Result<(), String> {
+        if job.ended().is_some() {
+            // Stopped before its turn, or playback is broken.
+            return Ok(());
         }
-        let mut sound = speech.sentence(s, lang)?;
-        if i + 1 < sentences.len() {
-            sound.resize(sound.len() + pause, 0.0);
+        let Some(elsewhere) = self.elsewhere.clone() else { return self.here(player, job, text, lang, false) };
+        let rest = match elsewhere.read(text, lang) {
+            None => text,
+            Some(pieces) => match self.play(&*elsewhere, &pieces, player, job) {
+                Ok(()) => return Ok(()),
+                Err(seconds) => elsewhere::rest(text, seconds),
+            },
+        };
+        self.here(player, job, rest, lang, false)?;
+        // (Not for somebody who stopped it: it would count as told.)
+        match elsewhere.excuse(lang).filter(|_| job.ended().is_none()) {
+            Some(excuse) => self.here(player, job, &excuse, lang, true),
+            None => Ok(()),
         }
-        player.push(job, sound);
     }
-    Ok(())
+
+    /// Makes the sentences of `text` one after another with a voice of this
+    /// computer, and hands each to the player as soon as it is made, so the
+    /// first plays while the next is made. `more`: it comes after others.
+    fn here(&mut self, player: &Player, job: &Arc<Job>, text: &str, lang: &str, more: bool) -> Result<(), String> {
+        let lang = Lang::from_code(lang).filter(|l| self.speech.langs().contains(l)).ok_or_else(|| no_voice(lang))?;
+        let sentences = self.speech.sentences(text, lang)?;
+        let pause = vec![0.0; pause(self.rate, self.speech.speed)];
+        for (i, s) in sentences.iter().enumerate() {
+            if job.stopped.load(Ordering::Acquire) {
+                break;
+            }
+            let sound = self.speech.sentence_at(s, lang, self.rate)?;
+            if i > 0 || more {
+                player.push(job, pause.clone());
+            }
+            player.push(job, sound);
+        }
+        Ok(())
+    }
+
+    /// Plays what comes from elsewhere until its end, or until `job` is
+    /// stopped. When it breaks off or takes too long: how many seconds of
+    /// it, at its own pace, will have been heard.
+    fn play(&mut self, from: &dyn Elsewhere, pieces: &mpsc::Receiver<Piece>, player: &Player, job: &Arc<Job>) -> Result<(), f32> {
+        let mut shape = elsewhere::Shape::new(self.loudness, self.speech.volume);
+        let mut pace = pace::Pace::new(self.speech.speed);
+        let (mut ready, mut given, mut began) = (Vec::new(), 0, None::<Instant>);
+        let mut until = Instant::now() + elsewhere::FIRST;
+        let how = loop {
+            if job.ended().is_some() {
+                return Ok(());
+            }
+            match pieces.recv_timeout(Duration::from_millis(20)) {
+                Ok(Piece::Sound(sound)) => ready.extend(pace.feed(&shape.feed(&sound))),
+                Ok(Piece::End) => {
+                    ready.extend(pace.feed(&shape.end()));
+                    ready.extend(pace.end());
+                    break Ok(());
+                }
+                Ok(Piece::Failed) | Err(mpsc::RecvTimeoutError::Disconnected) => break Err(()),
+                Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < until => continue,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    from.too_slow();
+                    break Err(());
+                }
+            }
+            if given > 0 || ready.len() >= elsewhere::GATHER {
+                given += ready.len();
+                player.push(job, std::mem::take(&mut ready));
+                until = *began.get_or_insert_with(Instant::now) + Duration::from_secs_f64(given as f64 / f64::from(self.rate)) + elsewhere::MORE;
+            }
+        };
+        given += ready.len();
+        if !ready.is_empty() {
+            player.push(job, ready);
+        }
+        self.loudness = shape.loudness().unwrap_or(self.loudness);
+        how.map_err(|()| given as f32 / self.rate as f32 * self.speech.speed)
+    }
 }
 
 /// Something being said: stop it, or ask whether it has finished.

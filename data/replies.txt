@@ -2315,3 +2315,63 @@ zh-Hans: 这里没有能读它的语音。
 zh-Hant: 這裡沒有能讀它的語音。
 ja: ここには、それを読む声がありません。
 ko: 여기에는 그것을 읽을 목소리가 없습니다.
+
+> {} isn't answering, so I speak with my own voice for now.
+nl: {} geeft geen antwoord, dus ik spreek voorlopig met mijn eigen stem.
+de: {} antwortet nicht, deshalb spreche ich vorerst mit meiner eigenen Stimme.
+fr: {} ne répond pas, alors je parle pour l’instant avec ma propre voix.
+es: {} no responde, así que por ahora hablo con mi propia voz.
+it: {} non risponde, quindi per ora parlo con la mia voce.
+pt-BR: {} não responde, então por enquanto falo com a minha própria voz.
+zh-Hans: {}没有回应，所以我暂时用自己的声音说话。
+zh-Hant: {}沒有回應，所以我暫時用自己的聲音說話。
+ja: {}から応答がないので、しばらくは自分の声で話します。
+ko: {}에서 응답이 없어서 당분간 제 목소리로 말하겠습니다.
+
+> I speak with my own voice for now.
+nl: Ik spreek voorlopig met mijn eigen stem.
+de: Ich spreche vorerst mit meiner eigenen Stimme.
+fr: Je parle pour l’instant avec ma propre voix.
+es: Por ahora hablo con mi propia voz.
+it: Per ora parlo con la mia voce.
+pt-BR: Por enquanto falo com a minha própria voz.
+zh-Hans: 我暂时用自己的声音说话。
+zh-Hant: 我暫時用自己的聲音說話。
+ja: しばらくは自分の声で話します。
+ko: 당분간 제 목소리로 말하겠습니다.
+
+> Today's budget is spent, so I speak with my own voice for now.
+nl: Het dagbudget is op, dus ik spreek voorlopig met mijn eigen stem.
+de: Das Tagesbudget ist verbraucht, deshalb spreche ich vorerst mit meiner eigenen Stimme.
+fr: Le budget du jour est dépensé, alors je parle pour l’instant avec ma propre voix.
+es: El presupuesto de hoy se ha gastado, así que por ahora hablo con mi propia voz.
+it: Il budget di oggi è esaurito, quindi per ora parlo con la mia voce.
+pt-BR: O orçamento de hoje acabou, então por enquanto falo com a minha própria voz.
+zh-Hans: 今天的预算已用完，所以我暂时用自己的声音说话。
+zh-Hant: 今天的預算已用完，所以我暫時用自己的聲音說話。
+ja: 今日の予算を使い切ったので、しばらくは自分の声で話します。
+ko: 오늘 예산을 다 써서 당분간 제 목소리로 말하겠습니다.
+
+> This month's budget is spent, so I speak with my own voice for now.
+nl: Het maandbudget is op, dus ik spreek voorlopig met mijn eigen stem.
+de: Das Monatsbudget ist verbraucht, deshalb spreche ich vorerst mit meiner eigenen Stimme.
+fr: Le budget du mois est dépensé, alors je parle pour l’instant avec ma propre voix.
+es: El presupuesto de este mes se ha gastado, así que por ahora hablo con mi propia voz.
+it: Il budget di questo mese è esaurito, quindi per ora parlo con la mia voce.
+pt-BR: O orçamento deste mês acabou, então por enquanto falo com a minha própria voz.
+zh-Hans: 本月的预算已用完，所以我暂时用自己的声音说话。
+zh-Hant: 本月的預算已用完，所以我暫時用自己的聲音說話。
+ja: 今月の予算を使い切ったので、しばらくは自分の声で話します。
+ko: 이번 달 예산을 다 써서 당분간 제 목소리로 말하겠습니다.
+
+> {} no longer has the voice “{}”.
+nl: {} heeft de stem “{}” niet meer.
+de: {} hat die Stimme „{}“ nicht mehr.
+fr: {} n’a plus la voix « {} ».
+es: {} ya no tiene la voz “{}”.
+it: {} non ha più la voce “{}”.
+pt-BR: {} não tem mais a voz “{}”.
+zh-Hans: {}已经没有“{}”这个声音了。
+zh-Hant: {}已經沒有「{}」這個聲音了。
+ja: {}には「{}」という声がもうありません。
+ko: {}에는 이제 “{}” 목소리가 없습니다.
