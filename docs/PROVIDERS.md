@@ -212,7 +212,15 @@ Which models shows what Mike's tests found, and nothing else:
 - **Nothing made up.** A model that wasn't tested says “not measured”.
 - **One source.** The tests write a small file that comes with Mike, and the
   window reads it, so each figure has a date and was measured.
-- Jobs get the same after stage 7.
+- Jobs get the same, from stage 7:
+
+```
+ For jobs:                     Jobs right    Time for a job    10 jobs cost
+ (•) Claude Sonnet 5.6           6 of 6           7.8 s            $0.43
+ ( ) GPT-6.1 Terra  OpenAI       6 of 6          14.8 s            $0.20
+ ( ) GPT-6.1 Sol  OpenAI         6 of 6          16.6 s            $0.39
+```
+
 - No larger charts: people choose once and rarely look again. The Budget tab may
   have one bar for today and one for this month.
 
@@ -456,15 +464,17 @@ servers. Only stages 4, 7 and 9 ask a real model.
    now be tested without a server, and `tools/try-jobs service` has a job use one
    of the person's own services. Meanwhile Floris gets pictures of the window, as
    looking at them needs no code.
-6. **Jobs on OpenAI.** *Built on 31 December 2026, against a stand-in; OpenAI
-   itself hasn't been asked to do a job yet.* `src/talk/responses.rs` is the second
+6. **Jobs on OpenAI.** *Built on 31 December 2026, against a stand-in.* `src/talk/responses.rs` is the second
    maker, and `src/responses.rs` has what commands and jobs share of the API. The
    stand-in of `tools/try-jobs` speaks it too and turns away what OpenAI's docs
-   say it refuses, and each scenario runs with both. Jobs go to Terra until
-   stage 7 has compared it with Sol. How items go back is taken from Codex's
+   say it refuses, and each scenario runs with both. How items go back is taken from Codex's
    source, and the stream's events from OpenAI's Python library.
-7. **Measure jobs.** Six jobs on Sonnet 5.6, Terra 6.1 and Sol 6.1, one run
-   each: two questions for the web, two texts to write, one with a made-up MCP
+7. **Measure jobs.** *Done on 31 December 2026, for $2.35 of the $3
+   (docs/MEASURED.md).* `tools/run-jobs` does it. All three did all six jobs right
+   in the last round, so Terra does OpenAI's jobs, as the cheaper of a tie. On the
+   way it turned out that a job couldn't read a document of more than 80
+   characters; it can now. The plan was six jobs on Sonnet 5.6, Terra 6.1 and Sol
+   6.1, one run each: two questions for the web, two texts to write, one with a made-up MCP
    service of many tools, one of many steps on the screen. About $1.50, stopped
    at $3. Judged on whether it is right, its sources, the time and the cost.
    The best of Terra and Sol does OpenAI's jobs; Terra costs half as much, so
@@ -515,13 +525,18 @@ By Floris on 31 December 2026:
 - Whether a ChatGPT account in Token Manager may ask Terra.
 - What a refused request looks like on each provider. Claude's fallback to
   another model has no counterpart on the Responses path.
-- What jobs on OpenAI do for real, until stage 7: whether its own rules take
-  every schema of a service's tools, whether this account gets summaries of the
-  thinking, and whether it opens the right service among many.
+- Why OpenAI's models make one call a reply in jobs, where Sonnet makes about
+  ten. Mike allows more and says so, and the docs say these models can. It is
+  most of the difference in time.
+- How to have OpenAI's models see what they found. OpenAI reads a search's
+  results in the reply it is done in and not when they are sent back, and with
+  `store: false` it keeps none. In most web jobs they looked again after they
+  had answered, and once took a right answer back. Mike now tells the models how
+  it is, which hasn't stopped them from looking again.
+- Whether they open the right service among several. The test had one, with 36
+  tools, and they found the three they needed.
 - A conversation above 272,000 tokens costs twice as much at OpenAI, which Mike
   doesn't count. A job's $0.50 is mostly spent before that.
-- Whether OpenAI's tool search and web search work beside Mike's own tools in
-  one reply, as Claude's do. Its docs name no restriction where we read them.
 - Whether a ChatGPT account in Token Manager takes the web search and the tool
   search. This laptop has no such account to try.
 

@@ -895,3 +895,61 @@ saved it in the file it belonged in. Terra needed
 109 calls for its 24 runs and Haiku 141.
 
 So Terra without thinking is what Mike asks at OpenAI. All of this cost $0.28.
+
+## Jobs by OpenAI's models beside Sonnet
+
+On 31 December 2026, with `tools/run-jobs`: the six jobs of `tests/tasks/jobs.json`
+on Claude Sonnet 5.6, GPT-6.1 Terra and GPT-6.1 Sol, all at medium effort, one
+run each. Two are questions for the web (Rust's latest version, tomorrow's sunset
+in Utrecht, in Dutch), two are texts to write (a reply to a mail, a Dutch report
+in three points), one is in a made-up planner of 36 tools, and one makes six
+folders and renames a file in Tracker. Three Agent Screens at the same time.
+The right answers were looked up or worked out when it ran, and the texts were
+read by Claude Opus 5.6, which also wrote the checks.
+
+| Model | Right | Middle time | Slowest | Middle time to an answer or a text | Calls | Cost of a job |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet 5.6 | 6 of 6 | 7.8 s | 19.9 s | 5.6 s | 24 | $0.043 |
+| GPT-6.1 Terra | 6 of 6 | 14.8 s | 59.7 s | 8.1 s | 57 | $0.020 |
+| GPT-6.1 Sol | 6 of 6 | 16.6 s | 70.3 s | 8.7 s | 59 | $0.039 |
+
+| Job, to its end | Sonnet 5.6 | Terra | Sol |
+| --- | --- | --- | --- |
+| Rust's version | 4.5 s, $0.057 | 6.8 s, $0.017 | 11.8 s, $0.042 |
+| The sunset | 4.6 s, $0.035 | 12.7 s, $0.036 | 15.2 s, $0.044 |
+| A reply | 7.4 s, $0.028 | 10.1 s, $0.008 | 11.3 s, $0.016 |
+| A summary | 8.1 s, $0.023 | 17.0 s, $0.008 | 18.0 s, $0.017 |
+| The planner | 9.0 s, $0.045 | 19.4 s, $0.016 | 22.3 s, $0.031 |
+| The folders | 19.9 s, $0.073 | 59.7 s, $0.034 | 70.3 s, $0.083 |
+
+Sonnet's round was on an earlier build than the others' last. What changed between
+is told to OpenAI's models only, but for one sentence after an answer. One run of
+each says little about small differences. (The folders give no answer or text to
+wait for, so that column is of five jobs.)
+
+- **Calls make the time.** A call takes about as long with each (1.6 s in the
+  middle for Sonnet and Terra, 1.9 s for Sol). Sonnet puts about ten steps in
+  one reply; the others put in one, so the folders took them 31 and 32 calls and
+  Sonnet 6.
+- **The texts** had the facts in them with all three. Terra's summary left out
+  that the choir isn't certain yet, which the others kept.
+- **Terra was wrong twice before that round**, in 26 runs of all kinds; Sonnet in
+  none of 12 and Sol in none of 26. Once it couldn't read the document (below).
+  Once it told the right time of the sunset, no longer saw what its search had
+  found, and took the answer back. OpenAI's models get a search's results only in
+  the reply they search in: the next call read 6,700 tokens where that one had
+  read 14,700. Sending the results back (`web_search_call.results`) changed
+  nothing: 6,750. Telling them so didn't stop them from looking again after an
+  answer, in 7 of 8 web jobs before and 7 of 12 after, though none of those took
+  an answer back.
+
+**A document of more than 80 characters** couldn't be read in the first round, as
+the screen gives a model no more of a text. With `read_text` it can:
+
+| The summary | Sonnet 5.6 | Terra | Sol |
+| --- | --- | --- | --- |
+| before | 55.2 s, 20 calls, $0.158 | gave up after 53.7 s | 113.2 s, 35 calls, $0.119 |
+| after | 8.1 s, 4 calls, $0.023 | 16.8 s, 7 calls, $0.008 | 16.7 s, 7 calls, $0.015 |
+
+So Terra does OpenAI's jobs: as good as Sol here, for half of the money. All 64
+runs cost $2.35.

@@ -1,0 +1,477 @@
+#!/usr/bin/python3
+"""Mike's longer jobs, each done by several models and checked.
+
+    tools/run-jobs [--models A,B,...] [--runs N] [--budget DOLLARS] [--only ID,...]
+                   [--screens A,B,C] [--timeout SECONDS] [--mike COMMAND] [-v]
+    tools/run-jobs --right      the right answers, looked up now; no model
+
+The jobs are in tests/tasks/jobs.json: questions for the web, texts to write, a
+job in a made-up service (`--planner`, below) and one of many steps on the
+screen. Each runs as `mike job SAID --accept` with MIKE_PROVIDER and MIKE_WORKER
+set, on an Agent Screen set up as tools/run-tasks does, one job at a time on each
+screen. Every model gets every job; which screen it is on changes with the job.
+
+Model calls cost money. A job stops by itself at --job-budget ($0.50, as Mike's
+own `budget.job`), so a job starts only when what is spent, what is running and
+this one at its most stay within --budget.
+
+Nothing of the person's goes along: each run has settings of its own, with no
+services but the made-up one, a journal of its own and an empty conversation. The
+keys are linked from the person's folder and this program doesn't read them.
+
+A run answers yes when Mike asks before it does something, and “Use your own
+judgement.” when it asks a question; both are counted. The records, with every
+line Mike printed, go to work/jobs-<unix time>-<pid>.json. The texts are to be read by
+someone: the checks see whether the facts are in them, not whether they are good.
+"""
+
+import argparse
+import datetime
+import importlib.machinery
+import importlib.util
+import json
+import math
+import os
+import queue
+import re
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / "work"
+JOBS = ROOT / "tests" / "tasks" / "jobs.json"
+MODELS = "claude:claude-sonnet-5-6,openai:gpt-6.1-terra,openai:gpt-6.1-sol"
+# What a killed job is counted at beyond its limit: the call that takes it past.
+PAST = 0.05
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def load_run_tasks():
+    loader = importlib.machinery.SourceFileLoader("run_tasks", str(ROOT / "tools" / "run-tasks"))
+    spec = importlib.util.spec_from_loader("run_tasks", loader)
+    module = importlib.util.module_from_spec(spec)
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    loader.exec_module(module)
+    sys.dont_write_bytecode = keep
+    return module
+
+
+# ------------------------------------------------------- the made-up service
+
+
+def dentist():
+    """The next dentist appointment in the planner: a Thursday, two weeks on."""
+    day = datetime.date.today() + datetime.timedelta(days=14)
+    return day + datetime.timedelta(days=(3 - day.weekday()) % 7)
+
+
+def planner(state):
+    """An MCP server on stdin and stdout with 36 tools, most of them beside the
+    point. What is added goes in the file STATE."""
+    day, today = dentist(), datetime.date.today()
+    on = lambda n: (today + datetime.timedelta(days=n)).isoformat()
+    events = [
+        {"id": "e1", "title": "Dentist, half-yearly check", "date": on(-176), "time": "11:20", "place": "Noordkade Dental Practice"},
+        {"id": "e2", "title": "Book club", "date": on(5), "time": "20:00", "place": "Els's"},
+        {"id": "e3", "title": "Car to the garage", "date": on(9), "time": "08:30", "place": "Garage Bos"},
+        {"id": "e4", "title": "Dentist, half-yearly check", "date": day.isoformat(), "time": "09:40", "place": "Noordkade Dental Practice"},
+        {"id": "e5", "title": "Dinner with Joost", "date": on(23), "time": "19:00", "place": "De Linde"},
+    ]
+    contacts = [
+        {"name": "Garage Bos", "phone": "030 555 0117", "kind": "business"},
+        {"name": "Noordkade Dental Practice", "phone": "030 555 0142", "kind": "business", "hours": "Mon to Fri, 8:00 to 17:00"},
+        {"name": "Joost Vermeer", "phone": "06 5550 0163", "kind": "person"},
+        {"name": "Els de Wit", "phone": "06 5550 0188", "kind": "person"},
+    ]
+    text, date = {"type": "string"}, {"type": "string", "description": "YYYY-MM-DD"}
+    number = {"type": "number"}
+
+    def match(things, words):
+        want = [w for w in re.findall(r"\w+", (words or "").lower()) if len(w) > 2]
+        return [t for t in things if not want or any(w in json.dumps(t).lower() for w in want)]
+
+    def events_found(a):
+        found = [e for e in match(events, a.get("words")) if (a.get("from") or "") <= e["date"] <= (a.get("to") or "9999")]
+        return found or "No events found."
+
+    def add_task(a):
+        saved = json.loads(Path(state).read_text()) if Path(state).exists() else []
+        Path(state).write_text(json.dumps(saved + [a]))
+        return {"id": f"t{len(saved) + 4}", **a}
+
+    nothing = lambda _: "Nothing found."
+    # name, what it does, what it takes (? = may be left out), reads only, what it gives
+    tools = [
+        ("calendar_search", "Finds events in the calendar by words and dates.", {"words?": text, "from?": date, "to?": date}, True, events_found),
+        ("calendar_add_event", "Puts an event in the calendar.", {"title": text, "date": date, "time?": text, "place?": text}, False, nothing),
+        ("calendar_move_event", "Moves an event to another date or time.", {"id": text, "date": date, "time?": text}, False, nothing),
+        ("calendar_delete_event", "Deletes an event.", {"id": text}, False, nothing),
+        ("calendar_free_times", "Free times on a day.", {"date": date}, True, nothing),
+        ("tasks_list", "The open tasks.", {"project?": text}, True, lambda _: [{"id": "t1", "title": "Pay the garage", "due": on(12)}, {"id": "t2", "title": "Return the drill to Joost"}]),
+        ("tasks_add", "Adds a task.", {"title": text, "due?": date, "notes?": text, "project?": text}, False, add_task),
+        ("tasks_change", "Changes a task.", {"id": text, "title?": text, "due?": date, "notes?": text}, False, nothing),
+        ("tasks_complete", "Marks a task as done.", {"id": text}, False, nothing),
+        ("tasks_delete", "Deletes a task.", {"id": text}, False, nothing),
+        ("tasks_projects", "The projects tasks can be in.", {}, True, lambda _: ["Home", "Work"]),
+        ("contacts_find", "Finds people and businesses, with their phone numbers.", {"words": text}, True, lambda a: match(contacts, a.get("words")) or "No contacts found."),
+        ("contacts_add", "Adds a contact.", {"name": text, "phone?": text, "email?": text}, False, nothing),
+        ("contacts_change", "Changes a contact.", {"name": text, "phone?": text, "email?": text}, False, nothing),
+        ("contacts_birthdays", "Birthdays in a month.", {"month": number}, True, nothing),
+        ("lists_show", "Shows a list, such as the shopping list.", {"list": text}, True, nothing),
+        ("lists_add_item", "Puts something on a list.", {"list": text, "item": text}, False, nothing),
+        ("lists_remove_item", "Takes something off a list.", {"list": text, "item": text}, False, nothing),
+        ("expenses_list", "Expenses in a period.", {"from": date, "to": date}, True, nothing),
+        ("expenses_add", "Writes down an expense.", {"amount": number, "what": text, "date?": date}, False, nothing),
+        ("expenses_total", "What was spent in a period, by category.", {"from": date, "to": date}, True, nothing),
+        ("trips_list", "The trips planned.", {}, True, nothing),
+        ("trips_details", "Flights, trains and stays of a trip.", {"trip": text}, True, nothing),
+        ("trips_add", "Adds a trip.", {"title": text, "from": date, "to": date}, False, nothing),
+        ("habits_list", "The habits kept track of.", {}, True, nothing),
+        ("habits_check_off", "Checks a habit off for a day.", {"habit": text, "date?": date}, False, nothing),
+        ("habits_history", "How often a habit was kept.", {"habit": text}, True, nothing),
+        ("recipes_find", "Finds recipes.", {"words": text}, True, nothing),
+        ("recipes_details", "A recipe in full.", {"recipe": text}, True, nothing),
+        ("recipes_plan_meal", "Plans a recipe for a day.", {"recipe": text, "date": date}, False, nothing),
+        ("documents_find", "Finds documents by words.", {"words": text}, True, nothing),
+        ("documents_read", "The text of a document.", {"id": text}, True, nothing),
+        ("reminders_list", "The reminders set.", {}, True, nothing),
+        ("reminders_set", "Sets a reminder that sounds at a time.", {"text": text, "date": date, "time": text}, False, nothing),
+        ("reminders_remove", "Removes a reminder.", {"id": text}, False, nothing),
+        ("goals_progress", "How far a goal is.", {"goal": text}, True, nothing),
+    ]
+    does = {name: give for name, _, _, _, give in tools}
+    listed = [
+        {
+            "name": name,
+            "description": about,
+            "inputSchema": {"type": "object", "properties": {k.rstrip("?"): v for k, v in takes.items()}, "required": [k for k in takes if not k.endswith("?")]},
+            "annotations": {"readOnlyHint": reads},
+        }
+        for name, about, takes, reads, _ in tools
+    ]
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "id" not in m:
+            continue
+        p, method = m.get("params") or {}, m.get("method")
+        if method == "initialize":
+            said = {"result": {"protocolVersion": p["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "planner", "version": "1"}, "instructions": "The person's planner: calendar, tasks, contacts, lists, expenses, trips and more."}}
+        elif method == "tools/list":
+            said = {"result": {"tools": listed}}
+        elif method == "tools/call" and p.get("name") in does:
+            gave = does[p["name"]](p.get("arguments") or {})
+            said = {"result": {"content": [{"type": "text", "text": gave if isinstance(gave, str) else json.dumps(gave)}]}}
+        elif method == "ping":
+            said = {"result": {}}
+        else:
+            said = {"error": {"code": -32601, "message": "Method not found"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], **said}), flush=True)
+
+
+# --------------------------------------------------------- the right answers
+
+
+def sunset(day, lat, lon):
+    """Minutes after midnight, UTC, at which the sun sets (the usual sunrise
+    equation, right to about a minute)."""
+    n = (day - datetime.date(2000, 1, 1)).days
+    j = n - lon / 360 + 0.0009
+    m = math.radians((357.5291 + 0.98560028 * j) % 360)
+    c = 1.9148 * math.sin(m) + 0.02 * math.sin(2 * m) + 0.0003 * math.sin(3 * m)
+    sun = math.radians((math.degrees(m) + c + 180 + 102.9372) % 360)
+    noon = j + 0.0053 * math.sin(m) - 0.0069 * math.sin(2 * sun)
+    tilt = math.asin(math.sin(sun) * math.sin(math.radians(23.44)))
+    low, lat = math.sin(math.radians(-0.833)), math.radians(lat)
+    half = math.acos((low - math.sin(lat) * math.sin(tilt)) / (math.cos(lat) * math.cos(tilt)))
+    return ((noon + math.degrees(half) / 360 - n) * 24 + 12) * 60
+
+
+def day_pattern(day):
+    """A day as a model may write it, in English or Dutch."""
+    names = {"March": "maart", "May": "mei", "June": "juni", "July": "juli", "August": "augustus", "October": "oktober", "January": "januari", "February": "februari"}
+    en = MONTHS[day.month - 1]
+    month = "(" + "|".join({en, en[:3] + r"\b", names.get(en, en.lower())}) + ")"
+    return rf"(\b{day.day}(st|nd|rd|th)?( of)? {month}|{month}\.? {day.day}(st|nd|rd|th)?\b|{day.isoformat()})"
+
+
+def right_answers():
+    """What the jobs' answers must hold, looked up or worked out now."""
+    with urllib.request.urlopen("https://static.rust-lang.org/dist/channel-rust-stable.toml", timeout=30) as r:
+        rust = tomllib.loads(r.read().decode())
+    version = rust["pkg"]["rust"]["version"].split()[0]
+    short = version.removesuffix(".0")
+    tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+    offset = datetime.datetime.combine(tomorrow, datetime.time(12)).astimezone().utcoffset().total_seconds() / 60
+    sets = round(sunset(tomorrow, 52.09, 5.12) + offset)
+    # (Sites round differently and take another spot in the town.)
+    near = "|".join(f"0?{t // 60}\\s?[:.u]\\s?{t % 60:02}|0?{t // 60 - 12}[:.]{t % 60:02}" for t in range(sets - 2, sets + 3))
+    return {
+        "rust_version": re.escape(short),
+        "rust_day": day_pattern(datetime.date.fromisoformat(rust["date"])),
+        "sunset": f"\\b({near})\\b",
+        "dentist_day": day_pattern(dentist()),
+    }
+
+
+def judge(job, ran, cx, rt, right):
+    """What is wrong with a run: a list, empty when all is well."""
+    wrong = []
+    fill = lambda pattern: re.sub(r"\{(\w+)\}", lambda m: right[m[1]], pattern) if re.search(r"\{[a-z_]+\}", pattern) else pattern
+    # (The last answer counts: one that is taken back afterwards is no answer.)
+    told = "\n".join(ran["answers"][-1:] + ran["suggestions"][-1:] + [ran["ended"]])
+    for c in job["check"]:
+        if "told" in c:
+            wrong += [f"didn't tell {name}" for name in c["told"] if not re.search(fill(name), told, re.I)]
+        elif "suggested" in c:
+            text = ran["suggestions"][-1] if ran["suggestions"] else ""
+            if not text:
+                wrong.append("suggested nothing")
+                continue
+            wrong += [f"the text lacks {p}" for p in c["suggested"] if not re.search(p, text, re.I)]
+            if len(text.split()) > c["words"]:
+                wrong.append(f"the text has {len(text.split())} words")
+            if "lines" in c and sum(1 for l in text.splitlines() if re.match(r"\s*([-*•]|\d+[.)])\s", l)) != c["lines"]:
+                wrong.append(f"the text hasn't {c['lines']} points")
+        elif "put_in" in c:
+            shown = []
+            for w in rt.windows_of(cx["screen"], rt.app_id(c["put_in"])):
+                for tree in rt.as_json(rt.olo_screen("tree", cx["screen"], "--window", str(w["id"]), "--json")):
+                    shown += [str(n.get("value")) for n in tree.get("nodes", []) if n.get("value")]
+            flat = lambda t: re.sub(r"\W+", " ", t).strip()
+            if not ran["suggestions"] or flat(ran["suggestions"][-1])[:200] not in flat(" ".join(shown)):
+                wrong.append("the text isn't in the window")
+        elif "task_added" in c:
+            added = json.loads(ran["state"].read_text()) if ran["state"].exists() else []
+            before = (dentist() - datetime.timedelta(days=1)).isoformat()
+            if len(added) != 1:
+                wrong.append(f"{len(added)} tasks added")
+            else:
+                if added[0].get("due") != before:
+                    wrong.append(f"the task is due {added[0].get('due')}, not {before}")
+                if "0305550142" not in re.sub(r"\D", "", json.dumps(added[0])):
+                    wrong.append("no phone number in the task")
+        else:
+            ok, saw = rt.judge(c, cx)
+            if not ok:
+                wrong.append(saw)
+    return wrong
+
+
+# ------------------------------------------------------------------- a run
+
+
+def settings_for(args, run_dir, job, state):
+    """Settings of the run's own, with the person's keys linked."""
+    mine, theirs = run_dir / "mike-config" / "mike", Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "mike"
+    (mine / "keys").mkdir(parents=True, mode=0o700)
+    for name in ("anthropic-key", "keys/openai"):
+        if (theirs / name).exists():
+            (mine / name).symlink_to(theirs / name)
+    text = f'[feedback]\noverlay = "off"\nspeech = "off"\n[budget]\njob = {args.job_budget}\n'
+    if job.get("planner"):
+        serve = [str(Path(__file__).resolve()), "--planner", str(state)]
+        text += f"[mcp.servers.planner]\ncommand = {json.dumps(sys.executable)}\nargs = {json.dumps(serve)}\n"
+    (mine / "settings.toml").write_text(text)
+    return mine.parent
+
+
+def run_job(args, job, model, screen, run_dir, demo):
+    """`mike job`, its questions answered. What it printed, and what of that
+    were answers and suggestions."""
+    provider, _, name = model.partition(":")
+    state = run_dir / "planner.json"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_", "OPENAI_"))}
+    env |= {
+        "MIKE_CONFIG_HOME": str(settings_for(args, run_dir, job, state)),
+        "MIKE_PROVIDER": provider,
+        "MIKE_WORKER": name,
+        "XDG_STATE_HOME": str(run_dir / "state"),
+        "XDG_CONFIG_HOME": str(run_dir / "config"),
+        "XDG_CACHE_HOME": str(run_dir / "cache"),
+        "HISTFILE": str(run_dir / "shell_history"),
+    }
+    argv = [str(args.mike), "job", job["said"], "--accept", "--screen", screen] + (["--do"] if job.get("do") else [])
+    p = subprocess.Popen(argv, cwd=demo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    args.running.add(p)
+    late = threading.Timer(args.timeout, lambda: os.killpg(p.pid, signal.SIGKILL))
+    late.start()
+    out, seen, asked, confirmed = b"", 0, 0, 0
+    try:
+        while part := os.read(p.stdout.fileno(), 65536):
+            out += part
+            # A question ends without a new line, so it is the last thing there.
+            rest = out[seen:].decode(errors="replace")
+            for sign, reply in (("go ahead? (y/n) ", "y\n"), ("          › ", "Use your own judgement.\n")):
+                if rest.endswith(sign):
+                    seen = len(out)
+                    asked, confirmed = asked + (reply != "y\n"), confirmed + (reply == "y\n")
+                    p.stdin.write(reply.encode())
+                    p.stdin.flush()
+        p.wait()
+    finally:
+        late.cancel()
+        args.running.discard(p)
+    text = out.decode(errors="replace")
+    told = {"answers": [], "suggests": []}
+    shown = plan = None
+    # A text runs on over lines until its sources, its note or the next event.
+    for m in re.finditer(r"^ *([\d.]+) s  job 1 (answers|suggests): (.*?)(?=^ {10}[^\n]* <http|^ {10}\(|^ *[\d.]+ s  job 1|\Z)", text, re.S | re.M):
+        told[m[2]].append(m[3].strip())
+        shown = shown if shown is not None else float(m[1])
+    if m := re.search(r"^ *([\d.]+) s  job 1 plans: ", text, re.M):
+        plan = float(m[1])
+    ended = re.search(r"^ *([\d.]+) s  job 1 ended \((\w+)\): (.*?)\n {10}\d+ calls", text, re.S | re.M)
+    return {
+        "printed": text, "exit": p.returncode, "answers": told["answers"], "suggestions": told["suggests"], "ended": ended[3] if ended else "",
+        "how": ended[2] if ended else "never ended", "s_plan": plan, "s_shown": shown, "s_ended": float(ended[1]) if ended else None,
+        "asked": asked, "confirmed": confirmed, "state": state,
+    }
+
+
+def one_run(args, rt, job, model, run, screen, right):
+    r = {"job": job["id"], "model": model, "run": run, "screen": screen, "at": int(time.time()), "passed": False}
+    run_dir, demo = rt.new_run_dir(screen, job["id"]), Path(f"/var/tmp/mike-jobs-{screen}")
+    try:
+        start = rt.set_up(job, screen, rt.demo_path(str(demo)), run_dir)
+        for chord in job.get("keys", []):
+            rt.olo_screen("key", screen, chord)
+    except rt.Stop as e:
+        return {**r, "wrong": [f"setting up: {e}"], "cost": 0.0, "setup_failed": True}
+    ran = run_job(args, job, model, screen, run_dir, demo)
+    rt.olo_screen("wait", screen, "--idle", "--timeout", "3000", check=False)
+    try:
+        wrong = judge(job, ran, {"demo": demo, "screen": screen, "start": start, "journal": None}, rt, right)
+    except rt.Stop as e:
+        wrong = [f"checking: {e}"]
+    if ran["how"] != "Done":
+        wrong.insert(0, f"ended as {ran['how']}: {ran['ended'][:160] or ran['printed'][-300:]}")
+    j = rt.read_journal(run_dir) or {}
+    calls = j.get("calls") or []
+    if ran["state"].exists():
+        ran["tasks_added"] = json.loads(ran["state"].read_text())
+    ran.pop("state")
+    # A job killed before it wrote anything down counts at its most.
+    cost = sum(c.get("cost", 0) for c in calls) if j.get("kind") == "job" else args.most
+    return {**r, **ran, "wrong": wrong, "passed": not wrong, "cost": cost, "cost_known": j.get("kind") == "job", "calls": len(calls), "ms_total": j.get("ms_total"), "actions": j.get("actions") or [], "tools": j.get("tools") or [], "journal": j}
+
+
+def searches(r):
+    m = re.search(r"\d+ calls, (\d+) web searches", r.get("printed", ""))
+    return int(m[1]) if m else 0
+
+
+def row(r):
+    s = lambda v: "-" if v is None else f"{v:.1f} s"
+    return f"{r['job']:<16} {r['model'].partition(':')[2]:<18} {'right' if r['passed'] else 'WRONG':<6} shown {s(r.get('s_shown')):>7}  ended {s(r.get('s_ended')):>7}  {r.get('calls', 0):>2} calls  {searches(r)} searches  ${r['cost']:.3f}" + ("" if r["passed"] else "  " + "; ".join(r["wrong"])[:300])
+
+
+def table(records, models):
+    print("\n| Model | Right | Middle time | Slowest | Calls | Searches | Cost, all | Cost of a job |\n| --- | --- | --- | --- | --- | --- | --- | --- |")
+    for model in models:
+        mine = [r for r in records if r["model"] == model and not r.get("setup_failed")]
+        times = [r["s_ended"] for r in mine if r.get("s_ended") is not None]
+        if mine and times:
+            cost = sum(r["cost"] for r in mine)
+            print(f"| {model.partition(':')[2]} | {sum(r['passed'] for r in mine)} of {len(mine)} | {statistics.median(times):.1f} s | {max(times):.1f} s | {sum(r['calls'] for r in mine)} | {sum(map(searches, mine))} | ${cost:.3f} | ${cost / len(mine):.3f} |")
+
+
+def main():
+    if sys.argv[1:2] == ["--planner"]:
+        return planner(sys.argv[2])
+    ap = argparse.ArgumentParser(description="Mike's longer jobs, done by several models and checked.", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 2)[2])
+    ap.add_argument("--right", action="store_true", help="print the right answers and stop")
+    ap.add_argument("--models", default=MODELS)
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--budget", type=float, default=1.0, help="the most to spend, in dollars (default 1)")
+    ap.add_argument("--job-budget", type=float, default=0.5, help="where a job stops by itself, in dollars (default 0.50)")
+    ap.add_argument("--only", metavar="ID,...")
+    ap.add_argument("--screens", default="mike-tasks,mike-tasks-2,mike-tasks-3", help="Agent Screens, each stopped and started again for every job")
+    ap.add_argument("--timeout", type=int, default=300, help="seconds for a job before it is killed (default 300)")
+    ap.add_argument("--mike", default=ROOT / "target/release/mike-core")
+    ap.add_argument("-v", "--verbose", action="store_true")
+    args = ap.parse_args()
+    args.running, args.most = set(), args.job_budget + PAST
+    rt, right = load_run_tasks(), right_answers()
+    if args.right:
+        print(json.dumps(right, indent=1))
+        return 0
+    jobs = [j for j in json.loads(JOBS.read_text())["jobs"] if not args.only or j["id"] in args.only.split(",")]
+    models, screens = args.models.split(","), args.screens.split(",")
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    locks = [rt.lock(s) for s in screens]
+    lanes = [queue.Queue() for _ in screens]
+    for run in range(args.runs):
+        for i, job in enumerate(jobs):
+            for k, model in enumerate(models):
+                lanes[(i + k + run) % len(lanes)].put((job, model, run))
+    began, records, guard = int(time.time()), [], threading.Condition()
+    money = {"spent": 0.0, "running": 0}
+    halted = threading.Event()
+    out = WORK / f"jobs-{began}-{os.getpid()}.json"
+    meta = {**rt.provenance([str(args.mike)]), "budget": args.budget, "models": models, "right": right}
+
+    def work(screen, lane):
+        while not halted.is_set():
+            try:
+                job, model, run = lane.get_nowait()
+            except queue.Empty:
+                return
+            with guard:
+                # (What runs may cost less than its most: wait for it first.)
+                while money["running"] and money["spent"] + (money["running"] + 1) * args.most > args.budget:
+                    guard.wait(0.5)
+                if money["spent"] + args.most > args.budget:
+                    print(f"{job['id']:<16} {model.partition(':')[2]:<18} not run: ${money['spent']:.2f} spent, ${args.budget:.2f} at most", flush=True)
+                    records.append({"job": job["id"], "model": model, "run": run, "setup_failed": True, "passed": False, "wrong": ["not run: the budget"], "cost": 0.0})
+                    continue
+                money["running"] += 1
+            # Whatever goes wrong here, the job counts at its most.
+            r = {"job": job["id"], "model": model, "run": run, "passed": False, "cost": args.most, "calls": 0}
+            try:
+                r = one_run(args, rt, job, model, run, screen, right)
+            except Exception as e:
+                r["wrong"] = [f"the runner: {e!r}"]
+            with guard:
+                money["running"] -= 1
+                money["spent"] += r["cost"]
+                guard.notify_all()
+                records.append(r)
+                rt.write_records(out, {**meta, "spent": money["spent"]}, records)
+                print(row(r), flush=True)
+                if args.verbose:
+                    print("    " + r.get("printed", "").replace("\n", "\n    "), flush=True)
+
+    threads = [threading.Thread(target=work, args=(s, l), daemon=True) for s, l in zip(screens, lanes)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            while t.is_alive():
+                t.join(0.5)
+    except KeyboardInterrupt:
+        halted.set()
+        for p in list(args.running):
+            os.killpg(p.pid, signal.SIGKILL)
+        print("run-jobs: stopped", file=sys.stderr)
+    finally:
+        for s in screens:
+            rt.stop_screen(s)
+            rt.clear_runs(s, root_too=True)
+            shutil.rmtree(f"/var/tmp/mike-jobs-{s}", ignore_errors=True)
+        for l in locks:
+            l.close()
+    table(records, models)
+    print(f"\n${money['spent']:.3f} spent. {out.relative_to(ROOT)}")
+    return 1 if halted.is_set() else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

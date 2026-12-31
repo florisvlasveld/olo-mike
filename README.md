@@ -250,8 +250,9 @@ Longer jobs ([Working with Claude on a task](#working-with-claude-on-a-task)) go
 to the one you choose as well, if that is Claude or OpenAI. The others can't do
 them with Mike, and it says so when a job comes up. To have commands done by one
 and jobs by another, name the second in `models.worker_provider`:
-`mike settings set models.worker_provider claude`. OpenAI's jobs haven't been
-compared with Claude's yet.
+`mike settings set models.worker_provider claude`. In our test of six jobs
+OpenAI's GPT-6.1 Terra did them as well as Claude Sonnet, for half the money and
+in about twice the time.
 
 A server of your own that speaks OpenAI's Responses API gets a name and an
 address in the settings file:
@@ -547,8 +548,9 @@ target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
+tools/run-jobs           # six jobs done by several models and checked; this one asks real models and costs money
 tools/pictures           # the pictures on this page, again
 ```
 
 `open-mic`, `try-jobs` and `pictures` put a stand-in in the place of Claude, and
-`try-jobs` of OpenAI too, so they cost nothing. Each says at its top which Agent Screens it needs.
+`try-jobs` of OpenAI too, so they cost nothing. (`run-jobs` stops at `--budget`, $1 unless you say.) Each says at its top which Agent Screens it needs.

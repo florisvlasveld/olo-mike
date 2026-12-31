@@ -58,13 +58,21 @@ impl From<Trouble> for Broke {
     }
 }
 
+/// Of the web search, which only the reply it is done in sees: OpenAI keeps
+/// nothing for Mike, and doesn't read results that are sent back to it.
+/// Untold, a model took back what it had answered, as it saw no sources.
+const SEARCHES: &str = "\
+What a web search finds is there only in the reply you search in, and gone in the next. So in that same reply call answer or \
+suggest with everything you need from it, sources included. When you no longer see what you found, it still holds: don't search \
+again to confirm it, and don't take it back.";
+
 impl Responses {
     pub(super) fn new(server: Server, opening: Opening) -> Responses {
         Responses {
             effort: responses::effort(&server, &opening.model, &opening.effort).to_owned(),
             server,
             model: opening.model,
-            instructions: opening.instructions,
+            instructions: if opening.searches > 0 { format!("{}\n\n{SEARCHES}", opening.instructions) } else { opening.instructions },
             tools: opening.tools.into_iter().map(|t| json!({"type": "function", "name": t.name, "description": t.description, "strict": true, "parameters": t.schema})).collect(),
             services: services(opening.services),
             searches: opening.searches,
@@ -400,7 +408,8 @@ mod tests {
         assert_eq!((&notes["tools"][0], &all["tools"][0]["strict"]), (&lookup, &json!(true)));
         assert_eq!((&all["max_tool_calls"], &all["store"], &all["reasoning"]), (&json!(3), &json!(false), &json!({"effort": "medium", "summary": "auto"})));
         let none = openai("http://127.0.0.1:9", 0, Vec::new()).request();
-        assert_eq!((none["tools"].as_array().unwrap().len(), none.get("max_tool_calls")), (1, None));
+        assert_eq!((none["tools"].as_array().unwrap().len(), none.get("max_tool_calls"), &none["instructions"]), (1, None, &json!("Do it.")));
+        assert!(all["instructions"].as_str().is_some_and(|i| i.starts_with("Do it.\n\nWhat a web search finds")), "{}", all["instructions"]);
     }
 
     /// The whole conversation goes along each time: the reply as it came,

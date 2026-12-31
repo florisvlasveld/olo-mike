@@ -1,0 +1,76 @@
+{
+ "jobs": [
+  {
+   "id": "web-version",
+   "kind": "a question for the web",
+   "said": "What is the latest stable version of Rust, and when did it come out?",
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [{"told": ["{rust_version}", "{rust_day}"]}]
+  },
+  {
+   "id": "web-sunset",
+   "kind": "a question for the web, in Dutch",
+   "said": "Hoe laat gaat morgen in Utrecht de zon onder?",
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [{"told": ["{sunset}"]}]
+  },
+  {
+   "id": "write-reply",
+   "kind": "writing",
+   "said": "Write a reply to this mail: Friday doesn't work, Tuesday the nineteenth after ten does, and ask who empties the boiler.",
+   "files": {
+    "mail.txt": "From: Marit Dekker, Noorderwarmte\nSubject: Your heat pump\n\nHello,\n\nWe can deliver your heat pump on Friday 15 January, between 8 and 12. Somebody has to be at home to sign for it, and the old boiler has to be empty before we come. Does that suit you?\n\nKind regards,\nMarit Dekker\n\nMy reply:\n\n"
+   },
+   "start": [["olo-styled-edit", "{demo}/mail.txt"]],
+   "keys": ["Cmd+End"],
+   "check": [
+    {"suggested": ["Friday", "Tuesday", "19|nineteenth", "\\b(10|ten)\\b", "boiler", "\\?"], "words": 120},
+    {"put_in": "olo-styled-edit"}
+   ]
+  },
+  {
+   "id": "write-summary",
+   "kind": "writing, in Dutch",
+   "said": "Vat dit verslag samen in drie punten en zet ze eronder.",
+   "files": {
+    "verslag.md": "# Overleg buurthuis De Linde\n\nAanwezig: Samira, Joost, Els en Pim.\n\nJoost vertelt dat de vloer later klaar is dan gedacht: de aannemer wacht op hout. We hebben lang gesproken over de vraag of we dan toch op 3 maart open kunnen. Els vindt van niet, omdat er dan nog geschilderd wordt. We besluiten de opening te verzetten naar 17 maart.\n\nPim heeft drie offertes voor stoelen gevraagd. De goedkoopste stoelen zijn niet stapelbaar en dat willen we wel. We kiezen de middelste offerte, van 4.500 euro voor zestig stoelen. Pim bestelt ze deze week.\n\nVoor de opening zijn nog te weinig mensen gevonden. Samira zoekt vóór 1 februari tien vrijwilligers voor de bar en de garderobe. Els vraagt het koor of het wil zingen, maar dat is nog niet zeker.\n\nDe koffie was op. Joost neemt de volgende keer koffie mee.\n\n"
+   },
+   "start": [["olo-styled-edit", "{demo}/verslag.md"]],
+   "keys": ["Cmd+End"],
+   "check": [
+    {"suggested": ["17 maart", "4[.\\s]?500", "1 februari", "\\b(opening|open)\\b"], "lines": 3, "words": 110},
+    {"put_in": "olo-styled-edit"}
+   ]
+  },
+  {
+   "id": "service-planner",
+   "kind": "a service with 36 tools",
+   "said": "When is my next dentist appointment? Add a task to call the practice the day before, with their phone number in it.",
+   "planner": true,
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [{"task_added": true}, {"told": ["{dentist_day}"]}]
+  },
+  {
+   "id": "screen-folders",
+   "kind": "many steps on the screen",
+   "said": "Make a folder here for each month from January to June, named 01 January up to 06 June, and rename budget.txt to budget 2027.txt.",
+   "do": true,
+   "files": {"budget.txt": "Rent 900\nFood 350\n", "report.txt": "Quarterly numbers\n"},
+   "start": [["olo-tracker", "{demo}"]],
+   "check": [
+    {"path": "01 January", "is": "folder"},
+    {"path": "02 February", "is": "folder"},
+    {"path": "03 March", "is": "folder"},
+    {"path": "04 April", "is": "folder"},
+    {"path": "05 May", "is": "folder"},
+    {"path": "06 June", "is": "folder"},
+    {"path": "budget 2027.txt", "has": ["Rent 900"]},
+    {"path": "budget.txt", "exists": false},
+    {"path": "report.txt", "exists": true}
+   ]
+  }
+ ]
+}

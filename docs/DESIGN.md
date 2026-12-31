@@ -203,8 +203,9 @@ when Floris says so.
   setting for hard work. It thinks (adaptive, effort medium) and has web
   search with citations, the MCP servers' tools, the screen tools, and
   tools to talk with the person (below). Someone who chooses OpenAI gets GPT-6.1
-  Terra for it, with OpenAI's web search and its search among tools; it hasn't
-  been measured at jobs yet.
+  Terra for it, with OpenAI's web search and its search among tools. It did our
+  six jobs as well as Sonnet and as GPT-6.1 Sol, for half of what either costs,
+  and slower than Sonnet: it makes one call a reply (docs/MEASURED.md).
 - **Handing over is asynchronous.** The operator's `hand_off` tool starts
   a job and returns at once, so the person hears or sees “looking it up”
   within the operator's second and can go on giving commands. A job has an
