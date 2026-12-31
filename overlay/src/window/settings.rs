@@ -1,6 +1,6 @@
 //! Mike's settings, for the person who doesn't want to write a file: how it
-//! listens and speaks, what it may do, the services it can use and what it may
-//! spend, a tab each. They stay in Mike's settings file, which `mike settings` reads and changes
+//! listens and speaks, whom it asks, what it may do, the services it can use
+//! and what it may spend, a tab each. They stay in Mike's settings file, which `mike settings` reads and changes
 //! (the rest of it, the person's own words too, is left as it was).
 
 use olo_kit::tr;
@@ -18,7 +18,7 @@ use olo_system::audio;
 use crate::{
     core,
     hub::hub,
-    keys, services,
+    keys, models, services,
     voices::{self, SPEEDS, Trial, Voice},
 };
 
@@ -111,10 +111,11 @@ const BUDGETS: [(&str, &str, &str, &str); 3] = [
     ("budget.job", "Budget for a job, in dollars", "A job: $", "Work of several steps stops here. While it runs you can say “you can spend a dollar”."),
 ];
 
-const TABS: [&str; 5] = ["Listening", "Speaking", "Permissions", "Services", "Budget"];
+const TABS: [&str; 6] = ["Listening", "Speaking", "Models", "Permissions", "Services", "Budget"];
 const LISTENING: usize = 0;
-const SERVICES: usize = 3;
-const BUDGET: usize = 4;
+const MODELS: usize = 2;
+const SERVICES: usize = 4;
+const BUDGET: usize = 5;
 
 /// The names in a field, with commas between them, each once.
 fn names(text: &str) -> Vec<String> {
@@ -169,6 +170,9 @@ pub enum Msg {
     Recorded(Option<(String, bool)>),
     Default,
     Tab(usize),
+    /// The tab Models, and the window for a key there: for whom, if that is
+    /// known.
+    Models(Option<Option<String>>),
     Save,
     Saved(Result<(), String>),
     Close,
@@ -191,6 +195,8 @@ pub struct Dialog {
     instructions: Child<TextField>,
     /// Which of [`ASKS`] it asks about.
     asks: [bool; ASKS.len()],
+    /// Whom Mike asks: that goes with Save, their keys don't.
+    models: Child<models::Models>,
     /// The MCP servers, changed at once and not with Save.
     services: Child<services::Services>,
     /// The amounts of [`BUDGETS`].
@@ -220,7 +226,7 @@ pub struct Dialog {
 }
 
 pub fn options() -> WindowOptions {
-    WindowOptions::new("Mike Settings", 510.0, 420.0).dialog()
+    WindowOptions::new("Mike Settings", models::WIDTH + 2.0 * (m::WINDOW_INSET + m::SPACING) + 20.0, 420.0).dialog()
 }
 
 fn index_of(choices: &[(&str, &str)], value: &str) -> usize {
@@ -245,6 +251,8 @@ impl Dialog {
                 }
             });
         }
+        let save = cx.messenger();
+        let models = cx.new_view(|cx| models::Models::new(&was, save, cx));
         cx.work(|| audio::devices().ok(), Msg::Devices);
         cx.work(voices::read, Msg::Voices);
         let device = |name: &str| Some(was.text(name)).filter(|d| !d.is_empty()).unwrap_or_else(|| SAME.into());
@@ -267,6 +275,7 @@ impl Dialog {
             never_in,
             look_only,
             instructions,
+            models,
             services: cx.new_view(|_| services::Services::new()),
             asks: ASKS.map(|(what, _)| ask_before.iter().any(|a| a == what)),
             budgets,
@@ -338,6 +347,7 @@ impl Dialog {
                 changes.push((setting, amount.to_string()));
             }
         }
+        changes.extend(self.models.read(cx).changes().map_err(|why| (MODELS, why))?);
         if self.ends != self.ends_was {
             changes.push(("listen.mode", if self.ends { "auto" } else { "enter" }.into()));
         }
@@ -449,7 +459,16 @@ impl View for Dialog {
                 self.tab = i;
                 if i == SERVICES {
                     self.services.send(cx, services::Msg::Shown);
+                } else if i == MODELS {
+                    self.models.send(cx, models::Msg::Shown);
                 }
+            }
+            Msg::Models(add) => {
+                cx.send(Msg::Tab(MODELS));
+                if let Some(who) = add {
+                    self.models.send(cx, models::Msg::Add(who));
+                }
+                return;
             }
             Msg::Save if !self.saving && !self.recording => match self.changes(cx) {
                 Ok(changes) if changes.is_empty() => cx.close_window(),
@@ -476,7 +495,7 @@ impl View for Dialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let pages = [self.listening(cx), self.speaking(cx), self.permissions(cx), self.services.element(), self.budget(cx)];
+        let pages = [self.listening(cx), self.speaking(cx), self.models.element(), self.permissions(cx), self.services.element(), self.budget(cx)];
         let tabs = TabView::new("settings-tabs", TABS.map(SharedString::from).to_vec(), self.tab).grows().on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).pages(pages);
         let mut col = div()
             .p(px(m::WINDOW_INSET))

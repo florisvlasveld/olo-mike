@@ -2064,6 +2064,18 @@ zh-Hant: 這件事我自己做不了。請選擇我可以問誰，然後我就�
 ja: これは自分だけではできません。誰に聞いてよいかを選んでいただければ、実行します。
 ko: 이건 저 혼자서는 할 수 없습니다. 누구에게 물어봐도 되는지 선택해 주시면 하겠습니다.
 
+> I need a model for that one. The choice is in my window.
+nl: Daar heb ik een model voor nodig. De keuze staat in mijn venster.
+de: Dafür brauche ich ein Modell. Die Auswahl steht in meinem Fenster.
+fr: Pour cela, il me faut un modèle. Le choix est dans ma fenêtre.
+es: Para eso necesito un modelo. Puedes elegirlo en mi ventana.
+it: Per questo mi serve un modello. La scelta è nella mia finestra.
+pt-BR: Para isso preciso de um modelo. A escolha está na minha janela.
+zh-Hans: 这件事我需要一个模型。请在我的窗口里选择。
+zh-Hant: 這件事我需要一個模型。請在我的視窗裡選擇。
+ja: それにはモデルが必要です。私のウインドウで選べます。
+ko: 그건 모델이 필요합니다. 제 창에서 선택할 수 있습니다.
+
 > I have no key for {}.
 nl: Ik heb geen sleutel voor {}.
 de: Ich habe keinen Schlüssel für {}.

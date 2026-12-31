@@ -1,0 +1,61 @@
+#!/usr/bin/python3
+"""The figures under Which models in Mike Settings, from Mike's own tests.
+
+    tools/measured RECORDS.json ...
+
+Reads the records that tools/run-tasks and tools/run-jobs leave in work/, and
+writes overlay/src/window/measured.json, which comes with Mike's window: how
+often each model was right, the middle time, what one costs, and the day it was
+measured. Of a task or job that several files have for a model, the last file
+named counts. It asks no model.
+"""
+
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "overlay/src/window/measured.json"
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        print(__doc__.strip())
+        return 0 if "--help" in sys.argv else 2
+    kinds = {"commands": {}, "jobs": {}}
+    for file in sys.argv[1:]:
+        fresh = {}
+        for r in json.loads(Path(file).read_text())["records"]:
+            if r.get("setup_error") or r.get("setup_failed"):
+                continue
+            kind, what = ("jobs", r["job"]) if "job" in r else ("commands", r["task"])
+            fresh.setdefault((kind, r["model"], what), []).append(r)
+        for (kind, model, what), runs in fresh.items():
+            kinds[kind].setdefault(model, {})[what] = runs
+    out = {}
+    for kind, models in kinds.items():
+        most = max((sum(map(len, whats.values())) for whats in models.values()), default=0)
+        rows, last = [], 0
+        for model, whats in models.items():
+            runs = [r for rs in whats.values() for r in rs]
+            if len(runs) != most:
+                print(f"measured: {model} did {len(runs)} of {most} {kind}: left out, as the others did more", file=sys.stderr)
+                continue
+            seconds = [r["s_ended"] if kind == "jobs" else r["ms_total"] / 1000 for r in runs]
+            who, _, name = model.rpartition(":")
+            rows.append({"who": who or "claude", "model": name, "right": sum(bool(r["passed"]) for r in runs), "of": len(runs),
+                         "seconds": round(statistics.median(seconds), 2), "dollars": round(sum(r["cost"] for r in runs) / len(runs), 5)})
+            last = max([last, *(r["at"] for r in runs)])
+        rows.sort(key=lambda r: (-r["right"] / r["of"], r["who"] != "claude", r["dollars"]))
+        if rows:
+            out[kind] = {"date": time.strftime("%Y-%m-%d", time.localtime(last)), "models": rows}
+    lines = [f'  "{k}": {{\n    "date": "{v["date"]}",\n    "models": [\n' + ",\n".join("      " + json.dumps(r) for r in v["models"]) + "\n    ]\n  }" for k, v in out.items()]
+    OUT.write_text("{\n" + ",\n".join(lines) + "\n}\n")
+    print(OUT.read_text(), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -18,14 +18,14 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, scale_factor, style, theme,
+    Child, Cx, Element, FocusHandle, IntoElement as _, KeyDownEvent, InteractiveElement as _, LocalWindow, Menu, MenuBar, MouseMoveEvent, ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowOptions, app_menu, black, div, metrics as m, palette::Hue, px, scale_factor, style, theme,
     widgets::{ArrowButton, BBox, Button, Front, LinkButton, MenuField, Panes, ScrollView, SidePane, StringView, TextControl, TextField, TextFieldEvent, inline_error, inline_warning, open_alert, side_divider_within, text_field, turning_of},
     when,
 };
 use olo_screen_pane::{LocalScreenSource, ScreenInfo, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
 
 use crate::{
-    feed::{Entry, Kind, ListensTo, Phase, dollars},
+    feed::{Entry, Help, Kind, ListensTo, Phase, dollars},
     fit::{self, Fit},
     hub::hub,
     kept::Kept,
@@ -93,6 +93,8 @@ pub enum Msg {
     Stop(u64),
     TryAgain,
     Settings,
+    /// A button of the entry with this id.
+    Help(u64, Help),
     /// The screen Mike acts on fills the person's own, or stops doing so.
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
@@ -545,7 +547,7 @@ impl Mike {
 
     /// The sidebar: all but the screen.
     fn sidebar(&self, cx: &mut Cx<Self>) -> Element {
-        let spent = hub().feed().spent.map(|s| tr!("Today: {} of {}", dollars(s.today), dollars(s.day)));
+        let today = hub().feed().today();
         div()
             .h_full()
             .p(px(m::WINDOW_INSET))
@@ -555,10 +557,10 @@ impl Mike {
             .on_key_down(cx.listener(never_mind))
             .child(self.top(cx))
             .children(self.now(cx))
-            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation()))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation(cx)))
             .child(TextControl::new(cx, &self.field))
             .children(news(false, cx))
-            .children(spent.map(|s| StringView::new(s).dim(true).small(true)))
+            .children(today.map(|s| StringView::new(s).dim(true).small(true)))
             .into_element()
     }
 
@@ -600,12 +602,25 @@ impl Mike {
             let busy = feed.phase != Phase::Ready || feed.now.status.as_ref().is_some_and(|s| !matches!(s.state, State::Done | State::Failed));
             if let Some(e) = feed.entries.last().filter(|_| !busy) {
                 let came = StringView::new(e.came.clone());
-                let came = if e.kind == Kind::Failed { came.color(style::c(theme::palette().failure)) } else { came };
+                let came = if failed(e) { came.color(style::c(theme::palette().failure)) } else { came };
                 let came = came.wrap(true).lines(if e.said.is_empty() { 2 } else { 1 });
-                return div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came).into_element();
+                let last = div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came);
+                return match helps(e, feed.phase == Phase::Ready, cx) {
+                    Some(buttons) => div().flex().items_center().gap(px(m::SPACING)).child(last.flex_1().min_w_0()).child(buttons).into_element(),
+                    None => last.into_element(),
+                };
             }
         }
         self.standing(cx)
+    }
+
+    /// Mike Settings on the tab Models, with the window for a key when that
+    /// is what is missing.
+    fn models(&mut self, add: Option<Option<String>>, _: &mut Cx<Self>) {
+        olo_kit::open_or_raise(&mut self.settings, settings::options(), settings::Dialog::new);
+        if let Some(settings) = &self.settings {
+            let _ = settings.messenger().send(settings::Msg::Models(add));
+        }
     }
 
     /// The sidebar went away or came back: so it stays in a window made too
@@ -617,15 +632,16 @@ impl Mike {
         cx.after(KEEP_AFTER, Msg::Keep);
     }
 
-    fn conversation(&self) -> Element {
+    fn conversation(&self, cx: &Cx<Self>) -> Element {
         let feed = hub().feed();
+        let ready = feed.phase == Phase::Ready;
         let p = theme::palette();
         let mut list = div().p(px(m::SPACING)).flex().flex_col().gap(px(m::SPACING));
         if feed.entries.is_empty() {
             list = list.child(StringView::new("What you ask Mike, and what came of it, is listed here. Try “open Tracker”.").dim(true).wrap(true));
         }
         for e in &feed.entries {
-            list = list.child(entry(e, &p));
+            list = list.child(entry(e, &p, ready, cx));
         }
         ScrollView::new(&self.scroll).background(p.document_background).child(list).into_element()
     }
@@ -657,15 +673,42 @@ fn never_mind(_: &mut Mike, e: &KeyDownEvent, _: &mut Cx<Mike>) {
     }
 }
 
-/// One of the conversation's entries: what was said, what came of it, and
-/// how long it took.
-fn entry(e: &Entry, p: &olo_kit::palette::Palette) -> Element {
+/// Whether it is to be shown as something that went wrong. That there is
+/// nobody to ask yet is a question.
+fn failed(e: &Entry) -> bool {
+    e.kind == Kind::Failed && e.trouble.as_ref().is_none_or(|t| t.what != "nobody")
+}
+
+/// The buttons that help with what was wrong; `ready` says Mike is there to
+/// do it.
+fn helps(e: &Entry, ready: bool, cx: &Cx<Mike>) -> Option<Element> {
+    let buttons = e.helps().into_iter().map(|help| {
+        let (words, id) = match &help {
+            Help::Choose => (tr!("Choose…").to_owned(), "choose"),
+            Help::AddKey(_) => (tr!("Add a Key…").to_owned(), "key"),
+            Help::NewKey(_) => (tr!("New Key…").to_owned(), "key"),
+            Help::Billing(_) => (tr!("Open Billing…").to_owned(), "billing"),
+            Help::Again => (tr!("Try Again").to_owned(), "again"),
+            Help::Now => (tr!("Do It Now").to_owned(), "now"),
+            Help::Instead(_, title) => (tr!("Ask {} Instead", title), "instead"),
+        };
+        let enabled = ready || !help.does_it();
+        Button::new(SharedString::from(words)).id(format!("{id}-{}", e.id)).small().enabled(enabled).on_click(cx.msg(Msg::Help(e.id, help))).into_element()
+    });
+    let buttons: Vec<Element> = buttons.collect();
+    (!buttons.is_empty()).then(|| div().flex().flex_shrink_0().flex_wrap().gap(px(m::TIGHT)).children(buttons).into_element())
+}
+
+/// One of the conversation's entries: what was said, what came of it, what
+/// helps if it went wrong, and how long it took.
+fn entry(e: &Entry, p: &olo_kit::palette::Palette, ready: bool, cx: &Cx<Mike>) -> Element {
     let mut col = div().flex().flex_col().gap(px(2.0));
     if !e.said.is_empty() {
         col = col.child(StringView::new(e.said.clone()).bold(true).wrap(true));
     }
     let came = StringView::new(e.came.clone()).wrap(true);
-    col = col.child(if e.kind == Kind::Failed { came.color(style::c(p.failure)) } else { came });
+    col = col.child(if failed(e) { came.color(style::c(p.failure)) } else { came });
+    col = col.children(helps(e, ready, cx).map(|b| div().py(px(m::TIGHT)).child(b)));
     let time = when::time(e.at, olo_kit::clock::twenty_four_hour());
     let how = if e.how.is_empty() { time } else { format!("{time}, {}", e.how) };
     col.child(StringView::new(how).dim(true).small(true).wrap(true)).into_element()
@@ -761,10 +804,14 @@ impl View for Mike {
                 }
             }
             Msg::Expire => {
-                hub().feed().now.expire(Instant::now());
-                let jobs = !hub().feed().now.jobs.is_empty();
-                if jobs {
-                    cx.after(Duration::from_secs(1), Msg::Expire);
+                let (jobs, next) = {
+                    let (mut feed, now) = (hub().feed(), Instant::now());
+                    feed.now.expire(now);
+                    (!feed.now.jobs.is_empty(), feed.now.next_change(now).map(|at| at.saturating_duration_since(now) + Duration::from_millis(1)))
+                };
+                // (A fade that starts is one, and its end the next.)
+                if let Some(next) = if jobs { Some(Duration::from_secs(1)) } else { next } {
+                    cx.after(next, Msg::Expire);
                 }
             }
             Msg::Look => {
@@ -811,6 +858,25 @@ impl View for Mike {
                 core.wish(Wish::Stop(id));
             }
             Msg::TryAgain => core.start(),
+            Msg::Help(id, help) => {
+                let words = {
+                    let mut feed = hub().feed();
+                    let Some(e) = feed.entries.iter_mut().find(|e| e.id == id) else { return };
+                    // (Once is enough: what comes of it is a line of its own.)
+                    if help.does_it() { e.trouble.take().map(|t| t.words) } else { None }
+                };
+                match help {
+                    Help::Choose => self.models(None, cx),
+                    Help::AddKey(who) | Help::NewKey(who) => self.models(Some(Some(who).filter(|w| !w.is_empty())), cx),
+                    Help::Billing(page) => {
+                        if page.starts_with("https://") && olo_xdg::open::open(&olo_xdg::open::Target::Url(page)).is_ok() {
+                            hub().feed().entries.iter_mut().filter(|e| e.id == id).for_each(|e| e.billed = true);
+                        }
+                    }
+                    Help::Again | Help::Now => core.wish(Wish::Say(words.unwrap_or_default())),
+                    Help::Instead(who, _) => core.wish(Wish::Ask { words: words.unwrap_or_default(), who }),
+                }
+            }
             Msg::FullScreen => {
                 // (Back in its window, what is typed is for Mike again.)
                 if cx.is_fullscreen() {

@@ -126,8 +126,8 @@ pub struct Models {
     pub provider: String,
     /// Who does the jobs, when that is another.
     pub worker_provider: String,
-    /// The operator: each command, quickly. (Not named: the provider's usual
-    /// one, as is the worker.)
+    /// The operator: each command, quickly. Empty for the provider's usual
+    /// one, as is the worker.
     pub operator: String,
     pub operator_effort: Effort,
     /// Whether the operator thinks. Haiku doesn't unless this says so;
@@ -308,10 +308,10 @@ impl Default for Settings {
             models: Models {
                 provider: String::new(),
                 worker_provider: String::new(),
-                operator: "claude-haiku-5-5".into(),
+                operator: String::new(),
                 operator_effort: Effort::Low,
                 operator_thinking: false,
-                worker: "claude-sonnet-5-6".into(),
+                worker: String::new(),
                 worker_effort: Effort::Medium,
                 responses_url: crate::providers::TOKEN_MANAGER.into(),
             },
@@ -613,8 +613,9 @@ fn shortcut(s: &str) -> Result<(), String> {
     if s.is_empty() || keys { Ok(()) } else { Err(format!("“{s}” isn't a shortcut, such as Alt+Space or F5")) }
 }
 
+/// A model's name, or none for the usual one of who is asked.
 fn model(s: &str) -> Result<(), String> {
-    if s.is_empty() || s.contains(char::is_whitespace) { Err(format!("“{s}” isn't a model's name, such as claude-haiku-5-5")) } else { Ok(()) }
+    if s.contains(char::is_whitespace) { Err(format!("“{s}” isn't a model's name, such as claude-haiku-5-5")) } else { Ok(()) }
 }
 
 /// A provider's name, or none. (Whether there is one of that name shows once
@@ -1182,7 +1183,8 @@ impl Settings {
         let m = &self.models;
         let jobs = if m.worker_provider.is_empty() { &m.provider } else { &m.worker_provider };
         for (setting, who, model) in [("models.operator", &m.provider, &mut copy.models.operator), ("models.worker", jobs, &mut copy.models.worker)] {
-            if self.source(setting) == Source::Default && !who.is_empty() {
+            if model.is_empty() {
+                let who = if who.is_empty() { "claude" } else { who };
                 let usual = providers::known(who).and_then(|k| if setting == "models.worker" { k.worker } else { k.operator });
                 *model = usual.unwrap_or_default().to_owned();
             }

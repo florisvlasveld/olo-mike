@@ -68,6 +68,10 @@ pub enum Event {
     Started {
         job: u64,
         title: String,
+        /// The person's words that it came from.
+        said: String,
+        /// Who does it, as the settings name them.
+        who: String,
     },
     Plan {
         job: u64,

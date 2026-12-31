@@ -228,7 +228,7 @@ pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> 
     let job = Job::new(id, spec, jobs.clone(), events.clone(), around, rx);
     let jobs = jobs.clone();
     runtime.spawn(async move {
-        let _ = events.send(Event::Started { job: id, title: job.spec.title.clone() });
+        let _ = events.send(Event::Started { job: id, title: job.spec.title.clone(), said: job.spec.said.clone(), who: crate::providers::called(&job.spec.provider).0 });
         let end = job.run().await;
         jobs.remove(id);
         let _ = events.send(Event::Ended { job: id, end });

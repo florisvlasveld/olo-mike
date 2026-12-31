@@ -25,12 +25,25 @@ pub(crate) struct Known {
     pub title: &'static str,
     pub base: &'static str,
     /// The variable with its key; none where there is no key.
-    var: Option<&'static str>,
+    pub var: Option<&'static str>,
     free: bool,
     /// The model it does commands with unless the settings name one.
     pub operator: Option<&'static str>,
     /// The same for jobs; none: it can't do those with Mike (yet).
     pub worker: Option<&'static str>,
+    /// Where the person gets a key; none where there is no key.
+    pub account: Option<Account>,
+}
+
+/// The person's account at a provider that is paid.
+pub(crate) struct Account {
+    /// How its keys begin.
+    pub begins: &'static str,
+    /// Its page for a new key.
+    pub keys: &'static str,
+    /// Who sends the bill, and the page to pay it or add credit.
+    pub bills: &'static str,
+    pub billing: &'static str,
 }
 
 /// OpenAI's usual model for commands, also asked at an address without a name.
@@ -47,8 +60,19 @@ pub(crate) const KNOWN: [Known; 5] = [
         free: false,
         operator: Some("claude-haiku-5-5"),
         worker: Some("claude-sonnet-5-6"),
+        account: Some(Account { begins: "sk-ant-", keys: "https://platform.claude.com/settings/keys", bills: "Anthropic", billing: "https://platform.claude.com/settings/billing" }),
     },
-    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(TERRA), worker: Some(TERRA) },
+    Known {
+        name: "openai",
+        listed: "OpenAI",
+        title: "OpenAI",
+        base: "https://api.openai.com",
+        var: Some("OPENAI_API_KEY"),
+        free: false,
+        operator: Some(TERRA),
+        worker: Some(TERRA),
+        account: Some(Account { begins: "sk-", keys: "https://platform.openai.com/api-keys", bills: "OpenAI", billing: "https://platform.openai.com/settings/organization/billing/overview" }),
+    },
     Known {
         name: "openrouter",
         listed: "OpenRouter",
@@ -58,13 +82,20 @@ pub(crate) const KNOWN: [Known; 5] = [
         free: false,
         operator: Some("anthropic/claude-haiku-5.5"),
         worker: None,
+        account: Some(Account { begins: "sk-or-", keys: "https://openrouter.ai/settings/keys", bills: "OpenRouter", billing: "https://openrouter.ai/settings/credits" }),
     },
-    Known { name: "olo", listed: "ChatGPT, in Token Manager", title: "ChatGPT", base: TOKEN_MANAGER, var: None, free: true, operator: Some(TERRA), worker: None },
-    Known { name: "ollama", listed: "Ollama, on this computer", title: "Ollama", base: "http://127.0.0.1:11434", var: None, free: true, operator: None, worker: None },
+    Known { name: "olo", listed: "ChatGPT, in Token Manager", title: "ChatGPT", base: TOKEN_MANAGER, var: None, free: true, operator: Some(TERRA), worker: None, account: None },
+    Known { name: "ollama", listed: "Ollama, on this computer", title: "Ollama", base: "http://127.0.0.1:11434", var: None, free: true, operator: None, worker: None, account: None },
 ];
 
 pub(crate) fn known(name: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.name == name)
+}
+
+/// Whose key this is, by how it begins.
+pub(crate) fn whose(key: &str) -> Option<&'static Known> {
+    let begins = |k: &Known| k.account.as_ref().map(|a| a.begins).filter(|b| key.starts_with(b)).map(str::len);
+    KNOWN.iter().filter(|k| begins(k).is_some()).max_by_key(|k| begins(k))
 }
 
 /// What `[providers.NAME]` in the settings says: for one Mike knows only what
@@ -223,6 +254,64 @@ fn chosen<'a>(s: &Settings, name: &str, value: &'a str) -> Result<Option<&'a str
     }
 }
 
+/// `provider` as the settings name it, and as Mike calls it in a sentence.
+pub fn called(provider: &Provider) -> (String, String) {
+    match provider {
+        Provider::Claude => ("claude".into(), "Claude".into()),
+        Provider::Responses(server) => (server.name.clone(), server.title.clone()),
+    }
+}
+
+/// Whether `provider` has the key it needs; whether it runs is only known by
+/// asking it.
+pub fn has_key(provider: &Provider, claude: bool) -> bool {
+    match provider {
+        Provider::Claude => claude,
+        Provider::Responses(server) => server.key().is_ok(),
+    }
+}
+
+/// Whom the settings choose for commands, or for jobs, whether they can be
+/// asked or not; empty for no one.
+pub fn chosen_for(s: &Settings, jobs: bool, claude: bool) -> String {
+    let m = &s.models;
+    let named = if jobs && !m.worker_provider.is_empty() { &m.worker_provider } else { &m.provider };
+    match named.as_str() {
+        "" => operator(s, claude).map(|(p, _)| called(&p).0).unwrap_or_default(),
+        name => name.to_owned(),
+    }
+}
+
+/// `name` for commands (or for `jobs`), whoever is chosen: with the settings'
+/// model where they choose it, else with its usual one.
+pub fn asking(s: &Settings, name: &str, jobs: bool, claude: bool) -> Result<(Provider, String), Trouble> {
+    let theirs = if jobs { worker(s, claude) } else { operator(s, claude) };
+    if let Ok(theirs) = theirs
+        && called(&theirs.0).0 == name
+    {
+        return Ok(theirs);
+    }
+    let (provider, k) = (named(s, name)?, known(name));
+    let (title, usual) = (k.map_or(name, |k| k.title), k.and_then(|k| if jobs { k.worker } else { k.operator }));
+    match usual {
+        Some(model) => Ok((provider, model.into())),
+        None if jobs => Err(Trouble::new(What::Jobs, title, "")),
+        None => Err(Trouble::new(What::Model, title, format!("{name} has no usual model: name one in models.operator"))),
+    }
+}
+
+/// Somebody else than `not` whom the person has given Mike a key for, who
+/// could do a command (or a job) that `not` can't.
+pub fn instead(s: &Settings, not: &str, jobs: bool, claude: bool) -> Option<(&'static str, &'static str)> {
+    let has_key = |k: &Known| if k.name == "claude" { claude } else { Server::named(s, k.name).is_ok_and(|s| s.needs_key && s.key().is_ok()) };
+    KNOWN.iter().find(|k| k.name != not && k.account.is_some() && (if jobs { k.worker } else { k.operator }).is_some() && has_key(k)).map(|k| (k.name, k.title))
+}
+
+/// The page to pay `name`'s bill or add credit, where it has one.
+pub fn billing(name: &str) -> Option<&'static str> {
+    known(name)?.account.as_ref().map(|a| a.billing)
+}
+
 /// Who does commands, and with which model. `claude` says there is a way to
 /// reach Claude, which counts as choosing it when nothing else is chosen.
 /// Without either Mike asks no one.
@@ -335,6 +424,22 @@ mod tests {
         }
         let s = read("[models]\nprovider = \"opnai\"", &[]);
         assert!(operator(&s, true).unwrap_err().whole().contains("did you mean openai?"));
+    }
+
+    /// For one command somebody else can be asked, with the model they are
+    /// asked with if they are the one chosen, and nobody without a key is
+    /// offered.
+    #[test]
+    fn another_can_be_asked_for_once() {
+        let s = read("[models]\nprovider = \"openai\"\noperator = \"gpt-6-luna\"", &[]);
+        let who = |name: &str, jobs: bool| asking(&s, name, jobs, true).map(|(p, model)| (called(&p).0, model)).map_err(|t| t.what);
+        assert_eq!(who("openai", false), Ok(("openai".into(), "gpt-6-luna".into())));
+        assert_eq!(who("openai", true), Ok(("openai".into(), TERRA.into())));
+        assert_eq!(who("claude", false), Ok(("claude".into(), "claude-haiku-5-5".into())));
+        assert_eq!((who("ollama", false), who("olo", true), who("opnai", false)), (Err(What::Model), Err(What::Jobs), Err(What::Nobody)));
+        assert_eq!((instead(&s, "openai", false, true), instead(&s, "openai", true, true)), (Some(("claude", "Claude")), Some(("claude", "Claude"))));
+        assert_eq!((chosen_for(&s, true, true), chosen_for(&read("", &[]), false, true), chosen_for(&read("", &[]), false, false)), ("openai".into(), "claude".into(), String::new()));
+        assert!(billing("openai").is_some_and(|b| b.starts_with("https://platform.openai.com/")) && billing("ollama").is_none());
     }
 
     #[test]

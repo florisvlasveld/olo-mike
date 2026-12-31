@@ -17,6 +17,7 @@ mod keys;
 #[path = "../model.rs"]
 #[allow(dead_code)]
 mod model;
+mod models;
 #[path = "../protocol.rs"]
 #[allow(dead_code)]
 mod protocol;

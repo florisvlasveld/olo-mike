@@ -199,6 +199,10 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
 
     def do_GET(self):
+        # (A server on this computer says which models it has.)
+        if self.path.endswith("/v1/models"):
+            self.reply({"object": "list", "data": [{"id": "qwen3:8b"}, {"id": "gemma4"}]})
+            return
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
     def respond(self, body):
@@ -208,7 +212,9 @@ class Model(http.server.BaseHTTPRequestHandler):
         s.asked.append(body | {"key": self.headers.get("authorization")})
         answer = s.answers.pop(0) if s.answers else 500
         if isinstance(answer, int):
-            self.reply({"error": {"message": f"the stand-in says {answer}"}}, answer)
+            answer = (answer, {"error": {"message": f"the stand-in says {answer}"}})
+        if isinstance(answer[0], int):
+            self.reply(answer[1], answer[0])
             return
         name, args, used = answer
         item = {"type": "function_call", "id": "fc_1", "call_id": f"call_{len(s.asked)}", "name": name, "arguments": json.dumps(args), "status": "completed"}
@@ -621,7 +627,7 @@ def providers(args):
     `mike providers` is kept and used, and shown nowhere."""
     key = "sk-stand-in-0123456789abcdef"
     done, hand = ("done", {"message": "Hm."}, 1000), ("hand_off", {"task": "Find a quote.", "title": "A quote", "kind": "find"}, 1000)
-    s = Chat("nobody", args, [], claude=False, answers=[done])
+    s = Chat("nobody", args, [], '[providers.openai]\nurl = "STAND-IN"\n', claude=False, answers=[done])
     # One of the person's own that costs nothing; busy at first, and then its key is refused.
     chosen = Chat("chosen", args, [], '[models]\nprovider = "desk"\noperator = "mine"\n[providers.desk]\nurl = "STAND-IN/v1"\nfree = true\n', claude=True, answers=[503, done, hand, 401])
     try:
@@ -632,6 +638,11 @@ def providers(args):
         e = (s.journal() or [{}])[-1]
         s.check(f"nothing was sent, and the journal has the kind ({e.get('trouble')})", not s.model.asked and e.get("trouble") == "nobody")
 
+        s.model.answers[:] = [("invoke", {"command": "bold"}, 1000), 401]
+        ok, said = s.providers("try", "openai", given=key)
+        tried = json.loads(said) if ok else {}
+        s.check("a key can be tried before it is kept", tried.get("right") and s.model.asked[-1]["key"] == f"Bearer {key}" and not (s.dir / "config/mike/keys").exists() and key not in said)
+        s.check("and one that is refused is told by its kind", json.loads(s.providers("try", "openai", given=key)[1])["trouble"] == "key")
         ok, said = s.providers("add", "openai", given=json.dumps({"key": key}))
         file = s.dir / "config/mike/keys/openai"
         s.check("a key is kept in a file only the person can read", ok and file.read_text().strip() == key and file.stat().st_mode & 0o777 == 0o600 and file.parent.stat().st_mode & 0o777 == 0o700)
@@ -650,12 +661,18 @@ def providers(args):
             subprocess.run([str(args.mike), "settings", "set", name, value], env=s.env, check=True)
         wrong = subprocess.run([str(args.mike), "settings", "set", "models.provider", "desc"], env=s.env, capture_output=True, text=True)
         s.check("a provider that isn't there can't be chosen", wrong.returncode and "did you mean desk?" in wrong.stderr)
-        s.model.answers[:] = [("invoke", {"command": "bold"}, 1000), 401]
+        s.model.answers[:] = [("invoke", {"command": "bold"}, 1000), ("invoke", {"command": "bold"}, 1000), 401]
+        listed = {p["name"]: p for p in json.loads(s.providers("json")[1])}["desk"]
+        s.check(f"it is told with the model it is asked for, and those it has ({listed['commands']}, {listed['models']})", listed["commands"] == "mine" and listed["jobs"] is None and listed["models"] == ["qwen3:8b", "gemma4"])
+        ok, said = s.providers("check", "desk", "gemma4")
+        s.check("another of its models can be tried", ok and json.loads(said).get("right") and s.model.asked[-1]["model"] == "gemma4")
         ok, said = s.providers("check", "desk")
         tried = json.loads(said) if ok else {}
         asked = s.model.asked[-1] if s.model.asked else {}
         s.check(f"trying it asks it, with its key, to use a tool ({tried.get('did')}, {tried.get('ms')} ms)", tried.get("right") and asked.get("key") == f"Bearer {key}" and asked["model"] == "mine" and "Make this bold." in json.dumps(asked["input"]))
         s.check("what that cost is counted, and it is no command", [(e["kind"], e["calls"][0]["cost"] > 0) for e in s.journal()[-1:]] == [("tried", True)])
+        read = subprocess.run([str(args.mike), "screen", "text", "--screen", args.screen], env=s.env, capture_output=True, text=True, timeout=20)
+        s.check("what a model reads of the screen can be read too", read.returncode == 0 and "Menu commands of the focused app" in read.stdout)
         s.check("a refused key is told by its kind", json.loads(s.providers("check", "desk")[1])["trouble"] == "key")
         ok, said = s.providers("remove", "desk")
         s.check("taken away, its key goes along", ok and not (s.dir / "config/mike/keys/desk").exists() and "[providers.desk]" not in (s.dir / "config/mike/settings.toml").read_text())

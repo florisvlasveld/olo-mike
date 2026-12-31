@@ -22,7 +22,7 @@ use crate::overlay::Update;
 #[path = "../overlay/src/wire.rs"]
 mod wire;
 
-pub use wire::{Did, Ready, Spent, Told, Wish, socket_path};
+pub use wire::{Did, Ready, Somebody, Spent, Told, Trouble, Wish, socket_path};
 
 /// The windows that follow Mike. Cloned handles share them.
 #[derive(Clone, Default)]
@@ -73,6 +73,11 @@ impl Windows {
         if let Some(path) = self.0.lock().unwrap().path.take() {
             let _ = std::fs::remove_file(path);
         }
+    }
+
+    /// Whether any window follows now.
+    pub fn anyone(&self) -> bool {
+        !self.0.lock().unwrap().to.is_empty()
     }
 
     /// Shows `update` in the windows. Never waits.
@@ -158,7 +163,7 @@ mod tests {
         windows.listen(&path, move |w| drop(tx.send(w))).unwrap();
         assert!(Windows::default().listen(&path, |_| {}).is_err(), "one Mike a screen");
 
-        windows.tell(Told { ready: Some(Ready { screen: "x".into(), name: "Mike".into(), ends_by_itself: true }), listens_to: Some("key".into()), ..Told::default() });
+        windows.tell(Told { ready: Some(Ready { screen: "x".into(), name: "Mike".into(), ends_by_itself: true, ..Ready::default() }), listens_to: Some("key".into()), ..Told::default() });
         windows.tell(Told { listens_to: Some("name".into()), ..Told::default() });
         let mut window = UnixStream::connect(&path).unwrap();
         let mut told = lines(&window);

@@ -1,0 +1,18 @@
+{
+  "commands": {
+    "date": "2026-12-31",
+    "models": [
+      {"who": "claude", "model": "claude-haiku-5-5", "right": 24, "of": 24, "seconds": 6.38, "dollars": 0.00099},
+      {"who": "openai", "model": "gpt-6.1-terra", "right": 24, "of": 24, "seconds": 5.57, "dollars": 0.00274},
+      {"who": "openai", "model": "gpt-6-luna", "right": 16, "of": 24, "seconds": 2.72, "dollars": 0.00043}
+    ]
+  },
+  "jobs": {
+    "date": "2026-12-31",
+    "models": [
+      {"who": "claude", "model": "claude-sonnet-5-6", "right": 6, "of": 6, "seconds": 7.75, "dollars": 0.04343},
+      {"who": "openai", "model": "gpt-6.1-terra", "right": 6, "of": 6, "seconds": 14.85, "dollars": 0.0198},
+      {"who": "openai", "model": "gpt-6.1-sol", "right": 6, "of": 6, "seconds": 16.6, "dollars": 0.03882}
+    ]
+  }
+}

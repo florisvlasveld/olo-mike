@@ -5,7 +5,7 @@
 
 use std::{
     sync::{Mutex, MutexGuard, OnceLock},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use olo_deskbar_item::{Appearance, DeskbarItem, Placement};
@@ -47,6 +47,9 @@ static HUB: OnceLock<Hub> = OnceLock::new();
 pub fn hub() -> &'static Hub {
     HUB.get().expect("started before any window")
 }
+
+/// How soon Mike may be found free, when new settings wait for that.
+const LOOK_AGAIN: Duration = Duration::from_millis(250);
 
 const ICON: Appearance = Appearance { placement: Placement::Tray, icon: "microphone" };
 
@@ -125,7 +128,7 @@ impl Hub {
     }
 
     pub fn busy(&self) -> bool {
-        !self.feed().idle()
+        !self.feed().idle(Instant::now())
     }
 
     /// The program is about to go on as another version of itself: Mike ends
@@ -147,7 +150,7 @@ impl Hub {
     /// was open.
     pub fn go_on(&self, state: &str) -> bool {
         let Ok(carried) = serde_json::from_str::<Carried>(state) else { return true };
-        self.feed().entries = carried.entries;
+        self.feed().go_on(carried.entries);
         let shown = carried.typed.is_some();
         *self.typed.lock().unwrap() = carried.typed;
         shown
@@ -162,12 +165,10 @@ impl Hub {
         let free = {
             let mut feed = self.feed();
             feed.hear(said, Instant::now(), olo_kit::when::now());
-            feed.idle()
+            feed.idle(Instant::now())
         };
         if free {
-            if std::mem::take(&mut *self.restart.lock().unwrap()) {
-                self.core.start();
-            }
+            self.restart();
             olo_kit::upgrade_may_be_free();
         }
         self.changed();
@@ -186,7 +187,7 @@ impl Hub {
     /// Writes `changes` to the person's settings and has them take
     /// effect: the shortcut at once, the rest when Mike, started again,
     /// reads them. Off the UI thread: it runs `mike settings`.
-    pub fn set(&self, changes: &[(&str, String)]) -> Result<(), String> {
+    pub fn set(&'static self, changes: &[(&str, String)]) -> Result<(), String> {
         for (name, value) in changes {
             crate::settings::set(name, value)?;
         }
@@ -214,11 +215,26 @@ impl Hub {
     }
 
     /// Mike starts again, to read its settings: now, or once it has nothing
-    /// to do. Off the UI thread.
-    pub fn again(&self) {
-        *self.restart.lock().unwrap() = true;
-        let idle = self.feed().idle();
-        if idle && std::mem::take(&mut *self.restart.lock().unwrap()) {
+    /// to do.
+    pub fn again(&'static self) {
+        if std::mem::replace(&mut *self.restart.lock().unwrap(), true) {
+            return;
+        }
+        if !self.busy() {
+            return self.restart();
+        }
+        // (Nothing is heard when the last command has had its time.)
+        std::thread::spawn(move || {
+            while *self.restart.lock().unwrap() && self.busy() {
+                std::thread::sleep(LOOK_AGAIN);
+            }
+            self.restart();
+        });
+    }
+
+    /// Starts Mike again if that is still to be done.
+    fn restart(&self) {
+        if std::mem::take(&mut *self.restart.lock().unwrap()) {
             self.core.start();
         }
     }

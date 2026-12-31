@@ -209,11 +209,12 @@ pub struct Ledger {
     day: u64,
     month: u64,
     spent: Spent,
+    asked: u64,
 }
 
 impl Ledger {
     pub fn new(file: PathBuf, prices: Prices) -> Ledger {
-        Ledger { file, prices, ino: 0, read_to: 0, day: 0, month: 0, spent: Spent::default() }
+        Ledger { file, prices, ino: 0, read_to: 0, day: 0, month: 0, spent: Spent::default(), asked: 0 }
     }
 
     /// The person's journal, at the settings' prices.
@@ -228,7 +229,7 @@ impl Ledger {
         let file = File::open(&self.file).ok();
         let (ino, len) = file.as_ref().and_then(|f| f.metadata().ok()).map_or((0, 0), |m| (m.ino(), m.len()));
         if (day, month, ino) != (self.day, self.month, self.ino) || len < self.read_to {
-            (self.day, self.month, self.ino, self.read_to, self.spent) = (day, month, ino, 0, Spent::default());
+            (self.day, self.month, self.ino, self.read_to, self.spent, self.asked) = (day, month, ino, 0, Spent::default(), 0);
         }
         if let Some(mut f) = file
             && len > self.read_to
@@ -246,6 +247,7 @@ impl Ledger {
                     }
                     if e.at >= day {
                         self.spent.day += cost;
+                        self.asked += u64::from(e.kind == Kind::Command && e.calls.iter().any(|c| c.free));
                     }
                 }
                 line.clear();
@@ -253,6 +255,58 @@ impl Ledger {
         }
         self.spent
     }
+
+    /// How many commands asked a model that costs nothing today, as
+    /// [`Self::spent`] last found it.
+    pub fn asked(&self) -> u64 {
+        self.asked
+    }
+}
+
+/// How a provider did this week, from Monday, for the person's commands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Week {
+    pub commands: u64,
+    pub dollars: f64,
+    /// From the end of speech to the first action, the middle one; none when
+    /// nothing was done on the screen.
+    pub ms: Option<u64>,
+}
+
+/// This week's commands for each provider that was asked, by its name.
+pub fn week(file: &Path, prices: &Prices, now: u64) -> BTreeMap<String, Week> {
+    let (_, from, _) = starts(now);
+    let mut weeks: BTreeMap<String, (Week, Vec<u64>)> = BTreeMap::new();
+    for line in File::open(file).into_iter().flat_map(|f| BufReader::new(f).split(b'\n')).map_while(Result::ok) {
+        let Ok(e) = serde_json::from_slice::<Entry>(&line) else { continue };
+        let Some(who) = asked_of(&e).filter(|_| e.at >= from && matches!(e.kind, Kind::Command | Kind::Ahead)) else { continue };
+        let (week, times) = weeks.entry(who).or_default();
+        week.dollars += entry_cost(&e, prices);
+        if e.kind == Kind::Command {
+            week.commands += 1;
+            times.extend(Some(e.ms.to_first_action).filter(|ms| *ms > 0));
+        }
+    }
+    let middle = |mut times: Vec<u64>| {
+        times.sort_unstable();
+        times.get(times.len() / 2).copied()
+    };
+    weeks.into_iter().filter(|(_, (w, _))| w.commands > 0).map(|(who, (w, times))| (who, Week { ms: middle(times), ..w })).collect()
+}
+
+/// Who answered `e`: as it says, or for one from before it did, by its
+/// model. None when no model answered.
+fn asked_of(e: &Entry) -> Option<String> {
+    let call = e.calls.iter().find(|c| c.error.is_none())?;
+    e.who.clone().or_else(|| {
+        let who = match call.model.as_str() {
+            m if m.starts_with("claude-") => "claude",
+            m if m.starts_with("gpt-") && call.free => "olo",
+            m if m.starts_with("gpt-") => "openai",
+            _ => return None,
+        };
+        Some(who.into())
+    })
 }
 
 /// One model call of an entry, priced: its model, what it used, its cost,
@@ -578,5 +632,43 @@ mod tests {
         assert_eq!(job(0.39), Check::Fine);
         assert!(matches!(job(0.40), Check::Warn(Over { budget: Which::Job, .. })));
         assert!(matches!(job(0.50), Check::Refuse(Over { budget: Which::Job, .. })));
+    }
+
+    /// Each provider's own commands of this week, also those from before the
+    /// journal said who was asked; and how many cost nothing today.
+    #[test]
+    fn a_week_with_each_provider() {
+        let scratch = Scratch::new("week");
+        let journal = Journal { file: scratch.0.join("commands.jsonl"), log_contents: false, secrets: Vec::new() };
+        let now = 1_798_545_600;
+        let (day, week, _) = starts(now);
+        let add = |at: u64, kind: Kind, who: Option<&str>, model: &str, cost: f64, free: bool, first: u64| {
+            let calls = if model.is_empty() { Vec::new() } else { vec![ModelCall { model: model.into(), cost, free, ..ModelCall::default() }] };
+            let ms = crate::journal::Timings { to_first_action: first, ..Default::default() };
+            journal.add(Entry { at, kind, who: who.map(str::to_owned), calls, ms, ..Entry::default() }).unwrap();
+        };
+        add(week - 60, Kind::Command, Some("claude"), "claude-haiku-5-5", 1.0, false, 9000);
+        add(day + 1, Kind::Command, None, "claude-haiku-5-5", 0.01, false, 700);
+        add(day + 2, Kind::Command, Some("claude"), "claude-haiku-5-5", 0.01, false, 900);
+        add(day + 3, Kind::Command, Some("claude"), "claude-haiku-5-5", 0.01, false, 0);
+        add(day + 4, Kind::Command, Some("claude"), "claude-haiku-5-5", 0.01, false, 2000);
+        // Sent ahead it is no command, but it costs; a job and a try are neither.
+        add(day + 5, Kind::Ahead, None, "claude-haiku-5-5", 0.02, false, 0);
+        add(day + 6, Kind::Job, Some("claude"), "claude-sonnet-5-6", 0.5, false, 0);
+        add(day + 7, Kind::Tried, Some("openai"), "gpt-6.1-terra", 0.1, false, 0);
+        add(day + 8, Kind::Command, None, "gpt-6.1-terra", 0.0, true, 0);
+        add(day + 9, Kind::Command, None, "", 0.0, false, 300);
+        let weeks = week_of(&journal.file, now);
+        assert_eq!(weeks.keys().collect::<Vec<_>>(), ["claude", "olo"]);
+        let claude = &weeks["claude"];
+        assert!(claude.commands == 4 && claude.ms == Some(900) && (claude.dollars - 0.06).abs() < 1e-9, "{claude:?}");
+        assert_eq!(weeks["olo"], Week { commands: 1, dollars: 0.0, ms: None });
+        let mut ledger = Ledger::new(journal.file.clone(), Prices::default());
+        ledger.spent(now);
+        assert_eq!((ledger.asked(), { ledger.spent(now + 86_400); ledger.asked() }), (1, 0));
+    }
+
+    fn week_of(file: &Path, now: u64) -> BTreeMap<String, Week> {
+        week(file, &Prices::default(), now)
     }
 }

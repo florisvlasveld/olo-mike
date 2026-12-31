@@ -2274,3 +2274,951 @@ zh-Hans: 必须只有你能读取它（chmod 600）。
 zh-Hant: 必須只有你能讀取它（chmod 600）。
 ja: 自分だけが読める必要があります（chmod 600）。
 ko: 본인만 읽을 수 있어야 합니다(chmod 600).
+
+ChatGPT, in Token Manager
+nl: ChatGPT, in Token Manager
+de: ChatGPT, in Token Manager
+fr: ChatGPT, dans Token Manager
+es: ChatGPT, en Token Manager
+it: ChatGPT, in Token Manager
+pt-BR: ChatGPT, no Token Manager
+zh-Hans: ChatGPT（Token Manager 中）
+zh-Hant: ChatGPT（Token Manager 中）
+ja: ChatGPT（Token Manager 内）
+ko: ChatGPT(Token Manager)
+
+Ollama, on this computer
+nl: Ollama, op deze computer
+de: Ollama, auf diesem Computer
+fr: Ollama, sur cet ordinateur
+es: Ollama, en este ordenador
+it: Ollama, su questo computer
+pt-BR: Ollama, neste computador
+zh-Hans: Ollama（本机）
+zh-Hant: Ollama（本機）
+ja: Ollama（このコンピュータ）
+ko: Ollama(이 컴퓨터)
+
+No key
+nl: Geen sleutel
+de: Kein Schlüssel
+fr: Pas de clé
+es: Sin clave
+it: Nessuna chiave
+pt-BR: Sem chave
+zh-Hans: 没有密钥
+zh-Hant: 沒有金鑰
+ja: キーなし
+ko: 키 없음
+
+No account there
+nl: Geen account daar
+de: Dort kein Konto
+fr: Aucun compte là-bas
+es: Sin cuenta allí
+it: Nessun account lì
+pt-BR: Sem conta lá
+zh-Hans: 那里没有账户
+zh-Hant: 那裡沒有帳號
+ja: アカウントなし
+ko: 계정 없음
+
+Mike has no key for {}.
+nl: Mike heeft geen sleutel voor {}.
+de: Mike hat keinen Schlüssel für {}.
+fr: Mike n’a pas de clé pour {}.
+es: Mike no tiene clave para {}.
+it: Mike non ha una chiave per {}.
+pt-BR: O Mike não tem chave para {}.
+zh-Hans: Mike 没有 {} 的密钥。
+zh-Hant: Mike 沒有 {} 的金鑰。
+ja: Mike には {} のキーがありません。
+ko: Mike에게 {} 키가 없습니다.
+
+{} doesn’t take this key.
+nl: {} accepteert deze sleutel niet.
+de: {} nimmt diesen Schlüssel nicht an.
+fr: {} n’accepte pas cette clé.
+es: {} no acepta esta clave.
+it: {} non accetta questa chiave.
+pt-BR: {} não aceita esta chave.
+zh-Hans: {} 不接受这个密钥。
+zh-Hant: {} 不接受這個金鑰。
+ja: {} はこのキーを受け付けません。
+ko: {}에서 이 키를 받지 않습니다.
+
+Your {} account has no credit left.
+nl: Je tegoed bij {} is op.
+de: Ihr Guthaben bei {} ist aufgebraucht.
+fr: Votre compte {} n’a plus de crédit.
+es: Su cuenta de {} se ha quedado sin saldo.
+it: Il tuo account {} ha esaurito il credito.
+pt-BR: Sua conta {} está sem créditos.
+zh-Hans: 你的 {} 账户余额已用完。
+zh-Hant: 你的 {} 帳號餘額已用完。
+ja: {} のアカウントの残高がありません。
+ko: {} 계정의 잔액이 없습니다.
+
+{} is too busy now. Try again in a moment.
+nl: {} heeft het nu te druk. Probeer het zo nog eens.
+de: {} ist gerade überlastet. Versuchen Sie es gleich noch einmal.
+fr: {} est trop sollicité pour le moment. Réessayez dans un instant.
+es: {} está saturado ahora. Vuelva a intentarlo en un momento.
+it: {} è troppo occupato adesso. Riprova tra un momento.
+pt-BR: {} está ocupado demais agora. Tente de novo daqui a pouco.
+zh-Hans: {} 现在太忙。请稍后再试。
+zh-Hant: {} 現在太忙。請稍後再試。
+ja: {} は今混み合っています。少ししてからもう一度試してください。
+ko: {} 사용량이 지금 너무 많습니다. 잠시 후 다시 시도하세요.
+
+{} can’t be reached.
+nl: {} is niet bereikbaar.
+de: {} ist nicht erreichbar.
+fr: {} est injoignable.
+es: No se puede contactar con {}.
+it: {} non è raggiungibile.
+pt-BR: Não foi possível acessar {}.
+zh-Hans: 无法连接 {}。
+zh-Hant: 無法連線到 {}。
+ja: {} に接続できません。
+ko: {}에 연결할 수 없습니다.
+
+{} isn’t running on this computer.
+nl: {} draait niet op deze computer.
+de: {} läuft nicht auf diesem Computer.
+fr: {} n’est pas lancé sur cet ordinateur.
+es: {} no está en marcha en este ordenador.
+it: {} non è in esecuzione su questo computer.
+pt-BR: {} não está rodando neste computador.
+zh-Hans: {} 没有在这台电脑上运行。
+zh-Hant: {} 沒有在這部電腦上執行。
+ja: {} はこのコンピュータで動いていません。
+ko: 이 컴퓨터에서 {} 앱이 실행 중이 아닙니다.
+
+Token Manager has no ChatGPT account.
+nl: Token Manager heeft geen ChatGPT-account.
+de: Token Manager hat kein ChatGPT-Konto.
+fr: Token Manager n’a pas de compte ChatGPT.
+es: Token Manager no tiene ninguna cuenta de ChatGPT.
+it: Token Manager non ha un account ChatGPT.
+pt-BR: O Token Manager não tem conta do ChatGPT.
+zh-Hans: Token Manager 里没有 ChatGPT 账户。
+zh-Hant: Token Manager 裡沒有 ChatGPT 帳號。
+ja: Token Manager に ChatGPT のアカウントがありません。
+ko: Token Manager에 ChatGPT 계정이 없습니다.
+
+“Make this bold.” {} answered in {} s, but chose something else.
+nl: “Make this bold.” {} antwoordde in {} s, maar koos iets anders.
+de: „Make this bold.“ {} antwortete in {} s, wählte aber etwas anderes.
+fr: « Make this bold. » {} a répondu en {} s, mais a choisi autre chose.
+es: “Make this bold.” {} respondió en {} s, pero eligió otra cosa.
+it: “Make this bold.” {} ha risposto in {} s, ma ha scelto altro.
+pt-BR: “Make this bold.” {} respondeu em {} s, mas escolheu outra coisa.
+zh-Hans: “Make this bold.” {} 用 {} 秒回答，但选了别的。
+zh-Hant: 「Make this bold.」{} 用 {} 秒回答，但選了別的。
+ja: 「Make this bold.」{} は {} 秒で答えましたが、別のものを選びました。
+ko: “Make this bold.” {} 응답 시간은 {}초였지만 다른 것을 골랐습니다.
+
+“Make this bold.” {} chose {} in {} s.
+nl: “Make this bold.” {} koos {} in {} s.
+de: „Make this bold.“ {} wählte {} in {} s.
+fr: « Make this bold. » {} a choisi {} en {} s.
+es: “Make this bold.” {} eligió {} en {} s.
+it: “Make this bold.” {} ha scelto {} in {} s.
+pt-BR: “Make this bold.” {} escolheu {} em {} s.
+zh-Hans: “Make this bold.” {} 选择了 {}，用时 {} 秒。
+zh-Hant: 「Make this bold.」{} 選擇了 {}，用時 {} 秒。
+ja: 「Make this bold.」{} は {} を {} 秒で選びました。
+ko: “Make this bold.” {}: {} 선택, {}초.
+
+“Make this bold.” {} chose {} in {} s, for {}.
+nl: “Make this bold.” {} koos {} in {} s, voor {}.
+de: „Make this bold.“ {} wählte {} in {} s, für {}.
+fr: « Make this bold. » {} a choisi {} en {} s, pour {}.
+es: “Make this bold.” {} eligió {} en {} s, por {}.
+it: “Make this bold.” {} ha scelto {} in {} s, per {}.
+pt-BR: “Make this bold.” {} escolheu {} em {} s, por {}.
+zh-Hans: “Make this bold.” {} 选择了 {}，用时 {} 秒，花费 {}。
+zh-Hant: 「Make this bold.」{} 選擇了 {}，用時 {} 秒，花費 {}。
+ja: 「Make this bold.」{} は {} を {} 秒で選びました。費用は {} です。
+ko: “Make this bold.” {}: {} 선택, {}초, 비용 {}.
+
+A job also sends what it finds in your services.
+nl: Een taak stuurt ook mee wat die in je diensten vindt.
+de: Eine Aufgabe sendet auch, was sie in Ihren Diensten findet.
+fr: Une tâche envoie aussi ce qu’elle trouve dans vos services.
+es: Una tarea envía también lo que encuentra en sus servicios.
+it: Un’attività invia anche ciò che trova nei tuoi servizi.
+pt-BR: Uma tarefa envia também o que encontra nos seus serviços.
+zh-Hans: 任务还会发送它在你的服务里找到的内容。
+zh-Hant: 工作還會傳送它在你的服務裡找到的內容。
+ja: 作業では、サービスで見つけた内容も送られます。
+ko: 작업은 서비스에서 찾은 내용도 함께 보냅니다.
+
+Nothing on Mike’s screen goes anywhere until you choose.
+nl: Er gaat niets van Mikes scherm ergens heen tot je kiest.
+de: Von Mikes Bildschirm geht nichts nach außen, bis Sie wählen.
+fr: Rien de l’écran de Mike ne sort d’ici tant que vous n’avez pas choisi.
+es: Nada de la pantalla de Mike sale de aquí hasta que usted elija.
+it: Nulla dello schermo di Mike esce da qui finché non scegli.
+pt-BR: Nada da tela do Mike sai daqui até você escolher.
+zh-Hans: 在你选择之前，Mike 屏幕上的内容不会发送到任何地方。
+zh-Hant: 在你選擇之前，Mike 螢幕上的內容不會傳送到任何地方。
+ja: 選ぶまで、Mike の画面の内容はどこにも送られません。
+ko: 선택하기 전에는 Mike 화면의 내용이 어디로도 가지 않습니다.
+
+What is on Mike’s screen goes to {} with each command that needs a model.
+nl: Wat op Mikes scherm staat, gaat naar {} bij elke opdracht waar een model voor nodig is.
+de: Was auf Mikes Bildschirm steht, geht mit jedem Befehl, der ein Modell braucht, an {}.
+fr: Ce qui est sur l’écran de Mike est envoyé à {} avec chaque commande qui demande un modèle.
+es: Lo que hay en la pantalla de Mike se envía a {} con cada orden que necesita un modelo.
+it: Ciò che è sullo schermo di Mike va a {} con ogni comando che richiede un modello.
+pt-BR: O que está na tela do Mike vai para {} com cada comando que precisa de um modelo.
+zh-Hans: 每条需要模型的命令都会把 Mike 屏幕上的内容发送给 {}。
+zh-Hant: 每個需要模型的指令都會把 Mike 螢幕上的內容傳送給 {}。
+ja: モデルが必要な指示のたびに、Mike の画面の内容が {} に送られます。
+ko: 모델이 필요한 명령마다 Mike 화면의 내용이 {}에 전송됩니다.
+
+What is on Mike’s screen goes to {} with each command that needs a model, and to {} with a job.
+nl: Wat op Mikes scherm staat, gaat naar {} bij elke opdracht waar een model voor nodig is, en naar {} bij een taak.
+de: Was auf Mikes Bildschirm steht, geht mit jedem Befehl, der ein Modell braucht, an {} und mit einer Aufgabe an {}.
+fr: Ce qui est sur l’écran de Mike est envoyé à {} avec chaque commande qui demande un modèle, et à {} avec une tâche.
+es: Lo que hay en la pantalla de Mike se envía a {} con cada orden que necesita un modelo, y a {} con una tarea.
+it: Ciò che è sullo schermo di Mike va a {} con ogni comando che richiede un modello, e a {} con un’attività.
+pt-BR: O que está na tela do Mike vai para {} com cada comando que precisa de um modelo, e para {} com uma tarefa.
+zh-Hans: 每条需要模型的命令都会把 Mike 屏幕上的内容发送给 {}，任务则发送给 {}。
+zh-Hant: 每個需要模型的指令都會把 Mike 螢幕上的內容傳送給 {}，工作則傳送給 {}。
+ja: Mike の画面の内容は、モデルが必要な指示では {} に、作業では {} に送られます。
+ko: Mike 화면의 내용은 모델이 필요한 명령에서는 {}, 작업에서는 {}에 전송됩니다.
+
+{n} commands
+nl: 1 opdracht ¦ {n} opdrachten
+de: 1 Befehl ¦ {n} Befehle
+fr: {n} commande ¦ {n} commandes
+es: 1 orden ¦ {n} órdenes
+it: 1 comando ¦ {n} comandi
+pt-BR: {n} comando ¦ {n} comandos
+zh-Hans: {n} 条命令 ¦ {n} 条命令
+zh-Hant: {n} 個指令 ¦ {n} 個指令
+ja: 指示 {n} 件 ¦ 指示 {n} 件
+ko: 명령 {n}개 ¦ 명령 {n}개
+
+usually {} s
+nl: meestal {} s
+de: meist {} s
+fr: {} s d’habitude
+es: normalmente {} s
+it: di solito {} s
+pt-BR: normalmente {} s
+zh-Hans: 通常 {} 秒
+zh-Hant: 通常 {} 秒
+ja: 普段は {} 秒
+ko: 보통 {}초
+
+This week: {}
+nl: Deze week: {}
+de: Diese Woche: {}
+fr: Cette semaine : {}
+es: Esta semana: {}
+it: Questa settimana: {}
+pt-BR: Esta semana: {}
+zh-Hans: 本周：{}
+zh-Hant: 本週：{}
+ja: 今週: {}
+ko: 이번 주: {}
+
+Today: {} asked {}
+nl: Vandaag: {} aan {}
+de: Heute: {} an {}
+fr: Aujourd’hui : {} à {}
+es: Hoy: {} a {}
+it: Oggi: {} a {}
+pt-BR: Hoje: {} ao {}
+zh-Hans: 今天：{}询问了 {}
+zh-Hant: 今天：{}詢問了 {}
+ja: 今日: {}、{} に依頼
+ko: 오늘: {}, {}에 요청
+
+Model for commands
+nl: Model voor opdrachten
+de: Modell für Befehle
+fr: Modèle pour les commandes
+es: Modelo para las órdenes
+it: Modello per i comandi
+pt-BR: Modelo para comandos
+zh-Hans: 命令使用的模型
+zh-Hant: 指令使用的模型
+ja: 指示に使うモデル
+ko: 명령에 쓸 모델
+
+Model for jobs
+nl: Model voor taken
+de: Modell für Aufgaben
+fr: Modèle pour les tâches
+es: Modelo para las tareas
+it: Modello per le attività
+pt-BR: Modelo para tarefas
+zh-Hans: 任务使用的模型
+zh-Hant: 工作使用的模型
+ja: 作業に使うモデル
+ko: 작업에 쓸 모델
+
+Name the model that Mike should ask.
+nl: Noem het model dat Mike moet vragen.
+de: Nennen Sie das Modell, das Mike fragen soll.
+fr: Indiquez le modèle que Mike doit interroger.
+es: Indique el modelo que debe consultar Mike.
+it: Indica il modello che Mike deve interrogare.
+pt-BR: Indique o modelo que o Mike deve consultar.
+zh-Hans: 请写下 Mike 要询问的模型名称。
+zh-Hant: 請寫下 Mike 要詢問的模型名稱。
+ja: Mike が尋ねるモデルの名前を入力してください。
+ko: Mike가 물어볼 모델의 이름을 적으세요.
+
+Mike knows no one called {}.
+nl: Mike kent niemand die {} heet.
+de: Mike kennt niemanden namens {}.
+fr: Mike ne connaît personne du nom de {}.
+es: Mike no conoce a nadie llamado {}.
+it: Mike non conosce nessuno di nome {}.
+pt-BR: O Mike não conhece ninguém chamado {}.
+zh-Hans: Mike 不认识名为 {} 的服务商。
+zh-Hant: Mike 不認識名為 {} 的服務商。
+ja: Mike は {} という名前の相手を知りません。
+ko: Mike는 {}(이)라는 상대를 모릅니다.
+
+Mike forgets its address and its key.
+nl: Mike vergeet het adres en de sleutel.
+de: Mike vergisst die Adresse und den Schlüssel.
+fr: Mike oublie son adresse et sa clé.
+es: Mike olvida su dirección y su clave.
+it: Mike dimentica l’indirizzo e la chiave.
+pt-BR: O Mike esquece o endereço e a chave.
+zh-Hans: Mike 会忘记它的地址和密钥。
+zh-Hant: Mike 會忘記它的位址和金鑰。
+ja: Mike はアドレスとキーを忘れます。
+ko: Mike가 주소와 키를 잊습니다.
+
+Remove the key for {}?
+nl: Sleutel voor {} verwijderen?
+de: Schlüssel für {} entfernen?
+fr: Supprimer la clé pour {} ?
+es: ¿Quitar la clave de {}?
+it: Rimuovere la chiave per {}?
+pt-BR: Remover a chave de {}?
+zh-Hans: 移除 {} 的密钥？
+zh-Hant: 移除 {} 的金鑰？
+ja: {} のキーを削除しますか？
+ko: {} 키를 제거할까요?
+
+Mike deletes the file it is in. At {} the key goes on working until you delete it there.
+nl: Mike wist het bestand waar hij in staat. Bij {} blijft de sleutel werken tot je hem daar verwijdert.
+de: Mike löscht die Datei, in der er steht. Bei {} funktioniert der Schlüssel weiter, bis Sie ihn dort löschen.
+fr: Mike supprime le fichier qui la contient. Chez {}, la clé reste valable tant que vous ne l’y supprimez pas.
+es: Mike borra el archivo en el que está. En {}, la clave sigue funcionando hasta que la borre allí.
+it: Mike elimina il file che la contiene. Presso {} la chiave continua a funzionare finché non la elimini lì.
+pt-BR: O Mike apaga o arquivo em que ela está. Na {}, a chave continua valendo até você excluí-la lá.
+zh-Hans: Mike 会删除存放它的文件。在 {} 那里，密钥仍然有效，直到你在那里删除它。
+zh-Hant: Mike 會刪除存放它的檔案。在 {} 那裡，金鑰仍然有效，直到你在那裡刪除它。
+ja: Mike はキーの入ったファイルを削除します。{} 側では、そこで削除するまでキーは有効です。
+ko: Mike가 키가 든 파일을 지웁니다. {}에서는 직접 삭제할 때까지 키가 계속 작동합니다.
+
+Remove Key
+nl: Sleutel verwijderen
+de: Schlüssel entfernen
+fr: Supprimer la clé
+es: Quitar clave
+it: Rimuovi chiave
+pt-BR: Remover chave
+zh-Hans: 移除密钥
+zh-Hant: 移除金鑰
+ja: キーを削除
+ko: 키 제거
+
+Add a Key…
+nl: Sleutel toevoegen…
+de: Schlüssel hinzufügen …
+fr: Ajouter une clé…
+es: Añadir una clave…
+it: Aggiungi una chiave…
+pt-BR: Adicionar chave…
+zh-Hans: 添加密钥…
+zh-Hant: 加入金鑰…
+ja: キーを追加…
+ko: 키 추가…
+
+Try It
+nl: Uitproberen
+de: Ausprobieren
+fr: Essayer
+es: Probar
+it: Prova
+pt-BR: Testar
+zh-Hans: 试一试
+zh-Hant: 試一試
+ja: 試す
+ko: 시험해 보기
+
+Mike does much by itself. For the rest it asks a model.
+nl: Mike kan veel zelf. Voor de rest vraagt Mike een model.
+de: Mike kann vieles selbst. Für den Rest fragt Mike ein Modell.
+fr: Mike fait beaucoup tout seul. Pour le reste, il interroge un modèle.
+es: Mike hace mucho por sí mismo. Para lo demás consulta un modelo.
+it: Mike fa molto da solo. Per il resto interroga un modello.
+pt-BR: O Mike faz muita coisa sozinho. Para o resto, ele consulta um modelo.
+zh-Hans: 很多事 Mike 自己就能做。其余的它会询问模型。
+zh-Hant: 很多事 Mike 自己就能做。其餘的它會詢問模型。
+ja: Mike は多くのことを自分でします。それ以外はモデルに尋ねます。
+ko: Mike는 많은 일을 스스로 합니다. 나머지는 모델에 묻습니다.
+
+Asking {}…
+nl: {} wordt gevraagd…
+de: {} wird gefragt …
+fr: Question à {}…
+es: Consultando a {}…
+it: Chiedo a {}…
+pt-BR: Consultando {}…
+zh-Hans: 正在询问 {}…
+zh-Hant: 正在詢問 {}…
+ja: {} に尋ねています…
+ko: {}에 묻는 중…
+
+Which models
+nl: Welke modellen
+de: Welche Modelle
+fr: Quels modèles
+es: Qué modelos
+it: Quali modelli
+pt-BR: Quais modelos
+zh-Hans: 用哪些模型
+zh-Hant: 用哪些模型
+ja: どのモデルを使うか
+ko: 사용할 모델
+
+See What Is Sent…
+nl: Bekijk wat er verstuurd wordt…
+de: Ansehen, was gesendet wird …
+fr: Voir ce qui est envoyé…
+es: Ver lo que se envía…
+it: Vedi che cosa viene inviato…
+pt-BR: Ver o que é enviado…
+zh-Hans: 查看发送的内容…
+zh-Hant: 查看傳送的內容…
+ja: 送られる内容を見る…
+ko: 보내는 내용 보기…
+
+See What Would Be Sent…
+nl: Bekijk wat er verstuurd zou worden…
+de: Ansehen, was gesendet würde …
+fr: Voir ce qui serait envoyé…
+es: Ver lo que se enviaría…
+it: Vedi che cosa verrebbe inviato…
+pt-BR: Ver o que seria enviado…
+zh-Hans: 查看会发送的内容…
+zh-Hant: 查看會傳送的內容…
+ja: 送られることになる内容を見る…
+ko: 보내게 될 내용 보기…
+
+No one yet
+nl: Nog niemand
+de: Noch niemand
+fr: Personne encore
+es: Nadie todavía
+it: Ancora nessuno
+pt-BR: Ninguém ainda
+zh-Hans: 还没有
+zh-Hant: 還沒有
+ja: まだなし
+ko: 아직 없음
+
+Mike does only what it can by itself.
+nl: Mike doet alleen wat zonder hulp lukt.
+de: Mike macht nur, was allein geht.
+fr: Mike ne fait que ce qu’il peut faire seul.
+es: Mike hace solo lo que puede por sí mismo.
+it: Mike fa solo ciò che può da solo.
+pt-BR: O Mike faz só o que consegue sozinho.
+zh-Hans: Mike 只做它自己能做的事。
+zh-Hant: Mike 只做它自己能做的事。
+ja: Mike は自分でできることだけをします。
+ko: Mike는 스스로 할 수 있는 일만 합니다.
+
+Mike asks:
+nl: Mike vraagt:
+de: Mike fragt:
+fr: Mike interroge :
+es: Mike consulta a:
+it: Mike chiede a:
+pt-BR: Mike consulta:
+zh-Hans: Mike 询问：
+zh-Hant: Mike 詢問：
+ja: 尋ねる相手:
+ko: Mike가 묻는 곳:
+
+Does what Mike can’t work out by itself, such as “make this sound friendlier”.
+nl: Doet wat Mike zelf niet kan, zoals “laat dit vriendelijker klinken”.
+de: Macht, was Mike nicht allein kann, zum Beispiel „lass das freundlicher klingen“.
+fr: Fait ce que Mike ne peut pas faire seul, comme « rends ce texte plus aimable ».
+es: Hace lo que Mike no puede por sí mismo, como “haz que esto suene más amable”.
+it: Fa ciò che Mike non può da solo, come “rendi questo testo più cordiale”.
+pt-BR: Faz o que o Mike não consegue sozinho, como “deixe isto mais simpático”.
+zh-Hans: 做 Mike 自己做不了的事，例如“把这段话写得更友好一些”。
+zh-Hant: 做 Mike 自己做不了的事，例如「把這段話寫得更友善一些」。
+ja: 「これをもっと親しみやすくして」のように、Mike だけではできないことをします。
+ko: “이걸 더 친근하게 바꿔 줘”처럼 Mike가 혼자 할 수 없는 일을 합니다.
+
+A job takes several steps, such as looking something up and writing a mail about it.
+nl: Een taak heeft meer stappen, zoals iets opzoeken en er een mail over schrijven.
+de: Eine Aufgabe hat mehrere Schritte, zum Beispiel etwas nachschlagen und eine Mail darüber schreiben.
+fr: Une tâche demande plusieurs étapes, comme chercher une information et écrire un mail à ce sujet.
+es: Una tarea tiene varios pasos, como buscar algo y escribir un correo sobre ello.
+it: Un’attività richiede più passaggi, come cercare qualcosa e scriverne in una mail.
+pt-BR: Uma tarefa tem várias etapas, como pesquisar algo e escrever um e-mail sobre isso.
+zh-Hans: 任务包含多个步骤，例如先查资料，再写一封相关的邮件。
+zh-Hant: 工作包含多個步驟，例如先查資料，再寫一封相關的郵件。
+ja: 作業には、何かを調べてそれについてメールを書くなど、いくつかの手順があります。
+ko: 작업은 무언가를 찾아보고 그에 관한 메일을 쓰는 것처럼 여러 단계로 이루어집니다.
+
+Another for jobs
+nl: Een ander voor taken
+de: Jemand anderes für Aufgaben
+fr: Un autre pour les tâches
+es: Otro para las tareas
+it: Un altro per le attività
+pt-BR: Outro para tarefas
+zh-Hans: 任务用另一个
+zh-Hant: 工作用另一個
+ja: 作業には別のものを使う
+ko: 작업에는 다른 것 사용
+
+For jobs:
+nl: Voor taken:
+de: Für Aufgaben:
+fr: Pour les tâches :
+es: Para tareas:
+it: Per le attività:
+pt-BR: Para tarefas:
+zh-Hans: 任务：
+zh-Hant: 工作：
+ja: 作業:
+ko: 작업:
+
+For jobs
+nl: Voor taken
+de: Für Aufgaben
+fr: Pour les tâches
+es: Para tareas
+it: Per le attività
+pt-BR: Para tarefas
+zh-Hans: 任务
+zh-Hant: 工作
+ja: 作業
+ko: 작업
+
+{} can’t do jobs with Mike.
+nl: {} kan geen taken doen met Mike.
+de: {} kann mit Mike keine Aufgaben erledigen.
+fr: {} ne peut pas faire de tâches avec Mike.
+es: {} no puede hacer tareas con Mike.
+it: {} non può svolgere attività con Mike.
+pt-BR: {} não consegue fazer tarefas com o Mike.
+zh-Hans: {} 还不能为 Mike 做任务。
+zh-Hant: {} 還不能為 Mike 做工作。
+ja: {} は Mike の作業には使えません。
+ko: {}(으)로는 Mike의 작업을 할 수 없습니다.
+
+For commands:
+nl: Voor opdrachten:
+de: Für Befehle:
+fr: Pour les commandes :
+es: Para las órdenes:
+it: Per i comandi:
+pt-BR: Para comandos:
+zh-Hans: 命令：
+zh-Hant: 指令：
+ja: 指示:
+ko: 명령:
+
+Tasks right
+nl: Goed gedaan
+de: Richtig gelöst
+fr: Réussies
+es: Bien hechas
+it: Riusciti
+pt-BR: Certos
+zh-Hans: 做对
+zh-Hant: 做對
+ja: 正解
+ko: 맞힌 수
+
+Time for a task
+nl: Tijd per opdracht
+de: Zeit je Befehl
+fr: Durée d’une
+es: Tiempo por orden
+it: Tempo per uno
+pt-BR: Tempo por comando
+zh-Hans: 每条用时
+zh-Hant: 每個用時
+ja: 1 件の時間
+ko: 1개당 시간
+
+100 tasks cost
+nl: 100 kosten
+de: 100 kosten
+fr: Prix de 100
+es: 100 cuestan
+it: Costo di 100
+pt-BR: Custo de 100
+zh-Hans: 100 条花费
+zh-Hant: 100 個花費
+ja: 100 件の費用
+ko: 100개 비용
+
+Jobs right
+nl: Goed gedaan
+de: Richtig gelöst
+fr: Réussies
+es: Bien hechas
+it: Riuscite
+pt-BR: Certas
+zh-Hans: 做对
+zh-Hant: 做對
+ja: 正解
+ko: 맞힌 수
+
+Time for a job
+nl: Tijd per taak
+de: Zeit je Aufgabe
+fr: Durée d’une
+es: Tiempo por tarea
+it: Tempo per una
+pt-BR: Tempo por tarefa
+zh-Hans: 每个用时
+zh-Hant: 每個用時
+ja: 1 件の時間
+ko: 1개당 시간
+
+10 jobs cost
+nl: 10 kosten
+de: 10 kosten
+fr: Prix de 10
+es: 10 cuestan
+it: Costo di 10
+pt-BR: Custo de 10
+zh-Hans: 10 个花费
+zh-Hant: 10 個花費
+ja: 10 件の費用
+ko: 10개 비용
+
+not measured
+nl: niet gemeten
+de: nicht gemessen
+fr: non mesuré
+es: sin medir
+it: non misurato
+pt-BR: não medido
+zh-Hans: 未测量
+zh-Hant: 未測量
+ja: 未測定
+ko: 측정 안 함
+
+From Mike’s own tests, {}.
+nl: Uit Mikes eigen tests, {}.
+de: Aus Mikes eigenen Tests, {}.
+fr: D’après les tests de Mike, {}.
+es: De las propias pruebas de Mike, {}.
+it: Dai test di Mike, {}.
+pt-BR: Dos próprios testes do Mike, {}.
+zh-Hans: 来自 Mike 自己的测试，{}。
+zh-Hant: 來自 Mike 自己的測試，{}。
+ja: Mike 自身のテストより、{}。
+ko: Mike 자체 테스트 결과, {}.
+
+Add a Key
+nl: Sleutel toevoegen
+de: Schlüssel hinzufügen
+fr: Ajouter une clé
+es: Añadir una clave
+it: Aggiungi una chiave
+pt-BR: Adicionar chave
+zh-Hans: 添加密钥
+zh-Hant: 加入金鑰
+ja: キーを追加
+ko: 키 추가
+
+Paste a key:
+nl: Plak een sleutel:
+de: Schlüssel einfügen:
+fr: Collez une clé :
+es: Pegue una clave:
+it: Incolla una chiave:
+pt-BR: Cole uma chave:
+zh-Hans: 粘贴密钥：
+zh-Hant: 貼上金鑰：
+ja: キーを貼り付け:
+ko: 키 붙여넣기:
+
+This is a Claude key.
+nl: Dit is een sleutel van Claude.
+de: Das ist ein Claude-Schlüssel.
+fr: C’est une clé Claude.
+es: Es una clave de Claude.
+it: È una chiave di Claude.
+pt-BR: Esta é uma chave do Claude.
+zh-Hans: 这是 Claude 的密钥。
+zh-Hant: 這是 Claude 的金鑰。
+ja: Claude のキーです。
+ko: Claude 키입니다.
+
+This is an OpenAI key.
+nl: Dit is een sleutel van OpenAI.
+de: Das ist ein OpenAI-Schlüssel.
+fr: C’est une clé OpenAI.
+es: Es una clave de OpenAI.
+it: È una chiave di OpenAI.
+pt-BR: Esta é uma chave da OpenAI.
+zh-Hans: 这是 OpenAI 的密钥。
+zh-Hant: 這是 OpenAI 的金鑰。
+ja: OpenAI のキーです。
+ko: OpenAI 키입니다.
+
+This is a key for {}.
+nl: Dit is een sleutel voor {}.
+de: Das ist ein Schlüssel für {}.
+fr: C’est une clé pour {}.
+es: Es una clave para {}.
+it: È una chiave per {}.
+pt-BR: Esta é uma chave para {}.
+zh-Hans: 这是 {} 的密钥。
+zh-Hant: 這是 {} 的金鑰。
+ja: {} のキーです。
+ko: {} 키입니다.
+
+It works: {} answered in {} s.
+nl: Hij werkt: {} antwoordde in {} s.
+de: Er funktioniert: {} hat in {} s geantwortet.
+fr: Elle fonctionne : {} a répondu en {} s.
+es: Funciona: {} respondió en {} s.
+it: Funziona: {} ha risposto in {} s.
+pt-BR: Funciona: {} respondeu em {} s.
+zh-Hans: 可以使用：{} 用 {} 秒回答了。
+zh-Hant: 可以使用：{} 用 {} 秒回答了。
+ja: 使えます。{} は {} 秒で答えました。
+ko: 작동합니다. {} 응답 시간: {}초.
+
+Trying it…
+nl: Wordt geprobeerd…
+de: Wird ausprobiert …
+fr: Essai en cours…
+es: Probándola…
+it: La sto provando…
+pt-BR: Testando…
+zh-Hans: 正在试用…
+zh-Hant: 正在試用…
+ja: 試しています…
+ko: 시험하는 중…
+
+Mike doesn’t know whose key this is. Give its address too, with Another Address….
+nl: Mike weet niet van wie deze sleutel is. Geef ook het adres, met Ander adres….
+de: Mike weiß nicht, zu wem dieser Schlüssel gehört. Geben Sie mit „Andere Adresse …“ auch die Adresse an.
+fr: Mike ne sait pas à qui est cette clé. Donnez aussi l’adresse, avec Autre adresse….
+es: Mike no sabe de quién es esta clave. Indique también la dirección, con Otra dirección….
+it: Mike non sa di chi sia questa chiave. Indica anche l’indirizzo, con Altro indirizzo….
+pt-BR: O Mike não sabe de quem é esta chave. Informe também o endereço, em Outro endereço….
+zh-Hans: Mike 不知道这是谁的密钥。请用“其他地址…”一并填写地址。
+zh-Hant: Mike 不知道這是誰的金鑰。請用「其他位址…」一併填寫位址。
+ja: どこのキーか Mike にはわかりません。「別のアドレス…」でアドレスも入力してください。
+ko: Mike는 이 키가 어디 것인지 모릅니다. 다른 주소…에서 주소도 입력하세요.
+
+It stays in a file only you can read.
+nl: Hij blijft in een bestand dat alleen jij kunt lezen.
+de: Er bleibt in einer Datei, die nur Sie lesen können.
+fr: Elle reste dans un fichier que vous seul pouvez lire.
+es: Se queda en un archivo que solo usted puede leer.
+it: Resta in un file che solo tu puoi leggere.
+pt-BR: Ela fica em um arquivo que só você pode ler.
+zh-Hans: 它保存在只有你能读取的文件里。
+zh-Hant: 它保存在只有你能讀取的檔案裡。
+ja: 自分だけが読めるファイルに保管されます。
+ko: 본인만 읽을 수 있는 파일에 보관됩니다.
+
+{} bills you for what Mike asks.
+nl: {} rekent bij jou af wat Mike vraagt.
+de: {} stellt Ihnen in Rechnung, was Mike fragt.
+fr: {} vous facture ce que Mike demande.
+es: {} le cobra lo que consulta Mike.
+it: {} ti addebita ciò che Mike chiede.
+pt-BR: A {} cobra de você o que o Mike consulta.
+zh-Hans: Mike 的询问由 {} 向你收费。
+zh-Hant: Mike 的詢問由 {} 向你收費。
+ja: Mike が尋ねた分は {} から請求されます。
+ko: Mike가 물은 만큼 {}에서 요금을 청구합니다.
+
+Get one from {}, {} or {}.
+nl: Haal er een bij {}, {} of {}.
+de: Einen bekommen Sie bei {}, {} oder {}.
+fr: Obtenez-en une chez {}, {} ou {}.
+es: Consiga una en {}, {} u {}.
+it: Puoi averne una da {}, {} o {}.
+pt-BR: Consiga uma em {}, {} ou {}.
+zh-Hans: 可以在 {}、{} 或 {} 获取。
+zh-Hant: 可以在 {}、{} 或 {} 取得。
+ja: {}、{}、{} で取得できます。
+ko: {}, {}, {}에서 받을 수 있습니다.
+
+Get a Key…
+nl: Sleutel halen…
+de: Schlüssel holen …
+fr: Obtenir une clé…
+es: Conseguir una clave…
+it: Ottieni una chiave…
+pt-BR: Obter uma chave…
+zh-Hans: 获取密钥…
+zh-Hant: 取得金鑰…
+ja: キーを取得…
+ko: 키 받기…
+
+Another Address…
+nl: Ander adres…
+de: Andere Adresse …
+fr: Autre adresse…
+es: Otra dirección…
+it: Altro indirizzo…
+pt-BR: Outro endereço…
+zh-Hans: 其他地址…
+zh-Hant: 其他位址…
+ja: 別のアドレス…
+ko: 다른 주소…
+
+Of a server with OpenAI’s Responses API.
+nl: Van een server met de Responses API van OpenAI.
+de: Eines Servers mit der Responses API von OpenAI.
+fr: D’un serveur avec l’API Responses d’OpenAI.
+es: De un servidor con la Responses API de OpenAI.
+it: Di un server con la Responses API di OpenAI.
+pt-BR: De um servidor com a Responses API da OpenAI.
+zh-Hans: 支持 OpenAI Responses API 的服务器地址。
+zh-Hant: 支援 OpenAI Responses API 的伺服器位址。
+ja: OpenAI の Responses API に対応したサーバのアドレスです。
+ko: OpenAI의 Responses API를 지원하는 서버의 주소입니다.
+
+Key, if it asks for one:
+nl: Sleutel, als erom gevraagd wordt:
+de: Schlüssel, falls nötig:
+fr: Clé, s’il en demande une :
+es: Clave, si la pide:
+it: Chiave, se la richiede:
+pt-BR: Chave, se ele pedir:
+zh-Hans: 密钥（如果需要）：
+zh-Hant: 金鑰（如果需要）：
+ja: キー（必要な場合）:
+ko: 키(필요한 경우):
+
+Without one it is called {}.
+nl: Zonder naam heet hij {}.
+de: Ohne Namen heißt er {}.
+fr: Sans nom, il s’appelle {}.
+es: Sin nombre se llama {}.
+it: Senza un nome si chiama {}.
+pt-BR: Sem nome, ele se chama {}.
+zh-Hans: 不填则叫作 {}。
+zh-Hant: 不填則叫作 {}。
+ja: 空欄なら {} という名前になります。
+ko: 비워 두면 이름은 {}입니다.
+
+Nothing is paid for each call there
+nl: Daar wordt niet per aanroep betaald
+de: Dort kostet der einzelne Aufruf nichts
+fr: Les appels n’y sont pas facturés
+es: Allí no se paga por cada consulta
+it: Lì non si paga per ogni richiesta
+pt-BR: Lá não se paga por consulta
+zh-Hans: 那里的调用不按次收费
+zh-Hant: 那裡的呼叫不按次收費
+ja: そこでは呼び出しごとの料金がかからない
+ko: 그곳에서는 호출마다 돈을 내지 않음
+
+What Is Sent
+nl: Wat er verstuurd wordt
+de: Was gesendet wird
+fr: Ce qui est envoyé
+es: Lo que se envía
+it: Che cosa viene inviato
+pt-BR: O que é enviado
+zh-Hans: 发送的内容
+zh-Hant: 傳送的內容
+ja: 送られる内容
+ko: 보내는 내용
+
+This is Mike’s screen now, as {} reads it with a command. Your words go with it.
+nl: Dit is Mikes scherm nu, zoals {} het bij een opdracht leest. Je woorden gaan mee.
+de: Das ist Mikes Bildschirm jetzt, wie {} ihn bei einem Befehl liest. Ihre Worte gehen mit.
+fr: Voici l’écran de Mike en ce moment, tel que {} le lit avec une commande. Vos mots l’accompagnent.
+es: Esta es la pantalla de Mike ahora, tal como {} la lee con una orden. Sus palabras van con ella.
+it: Questo è lo schermo di Mike adesso, come {} lo legge con un comando. Le tue parole vanno insieme.
+pt-BR: Esta é a tela do Mike agora, como {} a lê com um comando. Suas palavras vão junto.
+zh-Hans: 这是 Mike 现在的屏幕，{} 在收到命令时读到的就是这样。你说的话会一起发送。
+zh-Hant: 這是 Mike 現在的螢幕，{} 在收到指令時讀到的就是這樣。你說的話會一起傳送。
+ja: これは今の Mike の画面で、指示のときに {} が読む内容です。あなたの言葉も一緒に送られます。
+ko: 지금 Mike의 화면이며, 명령을 받을 때 {}에서 읽는 그대로입니다. 하신 말씀도 함께 전송됩니다.
+
+This is Mike’s screen now, as a model would read it with a command. Your words would go with it.
+nl: Dit is Mikes scherm nu, zoals een model het bij een opdracht zou lezen. Je woorden zouden meegaan.
+de: Das ist Mikes Bildschirm jetzt, wie ein Modell ihn bei einem Befehl lesen würde. Ihre Worte gingen mit.
+fr: Voici l’écran de Mike en ce moment, tel qu’un modèle le lirait avec une commande. Vos mots l’accompagneraient.
+es: Esta es la pantalla de Mike ahora, tal como la leería un modelo con una orden. Sus palabras irían con ella.
+it: Questo è lo schermo di Mike adesso, come lo leggerebbe un modello con un comando. Le tue parole andrebbero insieme.
+pt-BR: Esta é a tela do Mike agora, como um modelo a leria com um comando. Suas palavras iriam junto.
+zh-Hans: 这是 Mike 现在的屏幕，模型在收到命令时会读到这样的内容。你说的话会一起发送。
+zh-Hant: 這是 Mike 現在的螢幕，模型在收到指令時會讀到這樣的內容。你說的話會一起傳送。
+ja: これは今の Mike の画面で、指示のときにモデルが読むことになる内容です。あなたの言葉も一緒に送られます。
+ko: 지금 Mike의 화면이며, 명령을 받을 때 모델이 읽게 될 내용입니다. 하신 말씀도 함께 전송됩니다.
+
+New Key…
+nl: Nieuwe sleutel…
+de: Neuer Schlüssel …
+fr: Nouvelle clé…
+es: Nueva clave…
+it: Nuova chiave…
+pt-BR: Nova chave…
+zh-Hans: 新密钥…
+zh-Hant: 新金鑰…
+ja: 新しいキー…
+ko: 새 키…
+
+Open Billing…
+nl: Facturering openen…
+de: Abrechnung öffnen …
+fr: Ouvrir la facturation…
+es: Abrir facturación…
+it: Apri fatturazione…
+pt-BR: Abrir cobrança…
+zh-Hans: 打开账单…
+zh-Hant: 開啟帳單…
+ja: 請求を開く…
+ko: 결제 열기…
+
+Do It Now
+nl: Nu doen
+de: Jetzt erledigen
+fr: Le faire maintenant
+es: Hacerlo ahora
+it: Fallo ora
+pt-BR: Fazer agora
+zh-Hans: 现在做
+zh-Hant: 現在做
+ja: 今する
+ko: 지금 하기
+
+Ask {} Instead
+nl: Vraag het {}
+de: Stattdessen {} fragen
+fr: Demander plutôt à {}
+es: Preguntar a {}
+it: Chiedi invece a {}
+pt-BR: Perguntar a {}
+zh-Hans: 改问 {}
+zh-Hant: 改問 {}
+ja: 代わりに {} に尋ねる
+ko: 대신 {}에 묻기

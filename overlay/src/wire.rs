@@ -26,6 +26,9 @@ pub enum Wish {
     Key(bool),
     /// Words typed: a command, or the answer to what Mike asks.
     Say(String),
+    /// The same, with whom to ask for this once (a provider, as the settings
+    /// name it).
+    Ask { words: String, who: String },
     /// What is being said is for nobody.
     Cancel,
     /// Listen to `key`, `name` or `anything` from now on.
@@ -68,6 +71,21 @@ pub struct Ready {
     /// A command begun with a tap of the key ends by itself.
     #[serde(default)]
     pub ends_by_itself: bool,
+    /// Who does commands that need a model, and who does jobs; none while
+    /// nobody can be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks: Option<Somebody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs: Option<Somebody>,
+}
+
+/// Somebody Mike can ask.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Somebody {
+    /// As the settings name them (`openai`).
+    pub name: String,
+    /// As a sentence does (“OpenAI”).
+    pub title: String,
 }
 
 /// A command or a job that is over.
@@ -85,19 +103,44 @@ pub struct Did {
     /// From the end of speech to the first action, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<u64>,
+    /// The model that was asked, as its provider calls it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// What its model calls cost, in dollars.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
-    /// What kind of trouble there was with a model (`no_key`, `credit`,
-    /// `busy`, … as `src/trouble.rs` has them).
+    /// What kept a model from doing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trouble: Option<String>,
+    pub trouble: Option<Trouble>,
+}
+
+/// What went wrong with a model, and what the window needs to help.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Trouble {
+    /// What kind it is (`no_key`, `credit`, `busy`, … as `src/trouble.rs`
+    /// has them).
+    pub what: String,
+    /// Who it was with, as the settings name them; empty for no one.
+    pub who: String,
+    /// The words that do it when they are said again.
+    pub words: String,
+    /// The page to add credit on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub billing: Option<String>,
+    /// Somebody else who is set up and could do this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instead: Option<Somebody>,
 }
 
 /// Today's spending against the day's budget, in dollars.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Spent {
     pub today: f64,
     /// The day's budget; at 0 no model is asked.
     pub day: f64,
+    /// How many of today's commands asked who does them, when nothing is
+    /// paid for each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<u64>,
 }

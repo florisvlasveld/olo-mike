@@ -1,0 +1,292 @@
+#!/usr/bin/python3
+"""Tries whom Mike asks in Mike's window, as a person would: the tab Models,
+Add a Key, and the buttons for what goes wrong.
+
+    tools/try-window [SCENE ...] [--shots FOLDER] [--keep]
+    tools/try-window --shots FOLDER --languages nl de …
+
+Build Mike first (tools/build). As for the README's pictures (tools/pictures)
+everything runs on Agent Screens with a home folder of their own, and what a
+model would say is told by a stand-in on this computer (tools/try-jobs): it
+sees nothing of the person's, sends nothing anywhere and costs nothing. The
+scenes run at the same time and take half a minute.
+
+--shots leaves pictures of what was seen in FOLDER. With --languages it makes
+those of the widest pages in other languages instead, to look whether all fits.
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import re
+import sys
+import threading
+import time
+import traceback
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("pictures", str(ROOT / "tools/pictures"))
+pictures = importlib.util.module_from_spec(importlib.util.spec_from_loader("pictures", loader))
+loader.exec_module(pictures)
+
+BOLD, DONE = ("invoke", {"command": "bold"}, 1000), ("done", {"message": "Hm."}, 1000)
+KEY, REFUSED = "sk-proj-0123456789-good", "sk-proj-0123456789-refused"
+CREDIT = (429, {"error": {"code": "insufficient_quota", "type": "insufficient_quota", "message": "You exceeded your current quota."}})
+
+
+class Seen(pictures.Stage):
+    """Mike's window beside its screen, with what was checked there."""
+
+    def __init__(self, scene, args, **more):
+        super().__init__(scene, args, "1080x720", desk="1512x945", **more)
+        self.checks, self.shots = [], 0
+
+    def check(self, what, ok):
+        self.checks.append((what, bool(ok)))
+
+    def shows(self, what, pattern, within=10):
+        """Waits until something in the windows reads so."""
+        end = time.monotonic() + within
+        while time.monotonic() < end:
+            if re.search(pattern, self.tree()):
+                self.check(what, True)
+                return
+            time.sleep(0.2)
+        self.check(what, False)
+        raise RuntimeError(f"{self.name}: {what}: nothing reads {pattern}\n{self.tree()}")
+
+    def tree(self):
+        return self.olo("tree", self.window)
+
+    def press(self, name, role="Button"):
+        self.olo("click", self.window, "--role", role, "--name", name)
+
+    def choose(self, menu, what):
+        """Chooses from a pop-up menu."""
+        self.press(menu, "ComboBox")
+        time.sleep(0.5)
+        self.press(what, "MenuItem")
+        time.sleep(0.5)
+
+    def tab(self):
+        self.olo("key", self.window, "Cmd+,")
+        time.sleep(0.8)
+        self.press("Models", "Tab")
+        self.shows("the tab Models says who there is", 'ComboBox "Mike asks"')
+
+    def settings(self):
+        return (self.home / ".config/mike/settings.toml").read_text()
+
+    def saved(self, *lines):
+        """Save, and whether the settings have `lines` then."""
+        self.press("Save")
+        end = time.monotonic() + 6
+        while time.monotonic() < end and not all(line in self.settings() for line in lines):
+            time.sleep(0.1)
+        has = [line for line in self.settings().splitlines() if "=" in line]
+        self.check(f"Save writes {' and '.join(lines)}", all(line in has for line in lines))
+
+    def shot(self, title="Mike Settings"):
+        if self.args.shots:
+            time.sleep(0.6)
+            self.shots += 1
+            of = next((w["id"] for w in json.loads(self.olo("windows", self.window)) if w["title"] == title), None)
+            self.olo("look", self.window, self.args.shots / f"{self.name}-{self.shots}.png", "--no-pointer", *(["--window", of] if of else []))
+
+    def lisbon(self):
+        self.open("olo-styled-edit", self.trip / pictures.PLAN_NAME, 40, 64, "640x420")
+        self.mike()
+
+
+def first(s):
+    """From nothing: the first command that needs a model, until it is done."""
+    s.lisbon()
+    s.say("Make this sound friendlier.")
+    s.shows("with nobody to ask it says so, with a button", 'Button "Choose…"')
+    s.check("and has asked no one", not s.model.asked)
+    s.shot("Mike")
+    s.press("Choose…")
+    s.shows("which opens the tab Models", 'ComboBox "Mike asks" value="No one yet"')
+    s.shows("where nothing goes anywhere yet", "Nothing on Mike’s screen goes anywhere until you choose")
+    s.shot()
+    s.press("Add a Key…")
+    s.shows("a key can be got from those Mike knows", 'Link "OpenRouter"')
+    s.shot("Add a Key")
+    s.olo("type", s.window, REFUSED)
+    s.shows("a key is tried by itself, and a refused one is told", "OpenAI doesn’t take this key")
+    s.shows("and can't be added", 'Button "Add" .*disabled')
+    s.shot("Add a Key")
+    s.olo("key", s.window, "Cmd+A")
+    s.olo("type", s.window, KEY)
+    s.shows("a good one works", "This is an OpenAI key. It works: OpenAI answered in")
+    s.check("it isn't kept before it is added", not (s.home / ".config/mike/keys").exists())
+    s.shot("Add a Key")
+    s.olo("key", s.window, "Return")
+    s.shows("added, it is whom Mike asks", 'ComboBox "Mike asks" value="OpenAI"')
+    s.shows("which is said of the screen before Save", "What is on Mike’s screen goes to OpenAI")
+    s.check("the key is shown nowhere", KEY not in s.tree())
+    s.press("Try It")
+    s.shows("trying it says what it chose", "OpenAI chose Font ▸ Bold in")
+    s.saved('provider = "openai"')
+    s.shows("Mike starts again, and offers to do it now", 'Button "Do It Now"', 15)
+    s.shot("Mike")
+    s.press("Do It Now")
+    s.shows("done, it says who did it", r"s, GPT-6\.1 Terra")
+    s.check("the button is gone", "Do It Now" not in s.tree())
+    asked = s.model.asked[-1]
+    s.check("it was asked with the person's words and the key", "Make this sound friendlier." in json.dumps(asked["input"]) and asked["key"] == f"Bearer {KEY}")
+
+
+def wrong(s):
+    """What goes wrong has a sentence, and a button that helps."""
+    s.lisbon()
+    s.say("Make this sound friendlier.")
+    s.shows("a key that is refused", 'Button "New Key…"')
+    s.shows("somebody else can do it", 'Button "Ask Claude Instead"')
+    s.press("Ask Claude Instead")
+    s.shows("for this once", r"s, Claude Haiku 5\.5")
+    s.check("(OpenAI was asked once)", len(s.model.asked) == 1)
+    s.say("Make this sound more formal.")
+    s.shows("no credit left", 'Button "Open Billing…"')
+    s.say("Make this sound angrier.")
+    s.shows("it is too busy", 'Button "Try Again"')
+    s.shot("Mike")
+    s.press("Try Again")
+    s.shows("and then does it", r"s, GPT-6\.1 Terra")
+    s.press("New Key…") if 'Button "New Key…"' in s.tree() else s.say("Make this sound sadder.")
+    s.press("New Key…")
+    s.shows("a new key has its window at once", "Paste a key:")
+    s.shows("with the page to get one", 'Button "Get a Key…"')
+    s.olo("key", s.window, "Escape")
+
+
+def choose(s):
+    """Who is asked, for what, and with which model."""
+    s.lisbon()
+    s.tab()
+    s.shows("Claude is asked without a choice, as there is a key", 'ComboBox "Mike asks" value="Claude"')
+    s.shot()
+    s.choose("Mike asks", "OpenAI")
+    s.shows("another is chosen for both", "goes to OpenAI with each command that needs a model. A job also")
+    s.press("Another for jobs", "CheckBox")
+    s.shows("with another for jobs both are named", "goes to OpenAI with each command that needs a model, and to Claude with a job")
+    s.press("Which models", "DisclosureTriangle")
+    s.shows("the models have what was measured of them", 'Label "16 of 24"')
+    s.press("GPT-6 Luna", "RadioButton")
+    s.shot()
+    s.saved('provider = "openai"', 'operator = "gpt-6-luna"', 'worker_provider = "claude"')
+    s.tab()
+    s.shows("it is there again as it was saved", 'ComboBox "For jobs" value="Claude"')
+    s.choose("Mike asks", "Ollama")
+    s.shows("Ollama does no jobs, and nobody else is asked for them by itself", "Ollama can’t do jobs with Mike")
+    s.press("Which models", "DisclosureTriangle")
+    s.shows("its models are there, not measured", 'RadioButton "qwen3:8b" .*checked')
+    s.press("Other…", "RadioButton")
+    s.shot()
+    s.press("Save")
+    s.shows("a model without a name isn't saved", "Name the model that Mike should ask")
+    s.press("gemma4", "RadioButton")
+    s.press("See What Is Sent…", "Link")
+    s.shows("what is sent can be read", "This is Mike’s screen now, as Ollama reads it")
+    s.shows("(the screen as a model reads it)", "Three Days in Lisbon")
+    s.shot("What Is Sent")
+    s.press("Close")
+    s.saved('provider = "ollama"', 'operator = "gemma4"')
+    time.sleep(1)
+    s.sees("Listens to", within=20)
+    s.model.answers[:] = [DONE]
+    s.say("Make this sound friendlier.")
+    s.shows("nothing is paid for it, so the foot counts", "Today: 1 command asked Ollama")
+    s.shot("Mike")
+
+
+def look(s):
+    """The widest pages, in the language Olo speaks."""
+    said = words(s.language)
+    s.lisbon()
+    field = re.search(r"TextInput .* at (\d+),(\d+) ", s.tree())
+    s.olo("click", s.window, int(field[1]) + 20, int(field[2]) + 10)
+    s.olo("type", s.window, "Make this sound friendlier.")
+    s.olo("key", s.window, "Return")
+    s.shows("two buttons", re.escape(said["New Key…"]))
+    s.shot("Mike")
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    # (The third tab: its word is one of Olo's own.)
+    dialog = s.tree().rsplit("\nwindow ", 1)[1]
+    s.press(re.findall(r'Tab "([^"]+)"', dialog)[2], "Tab")
+    s.shows("the tab", re.escape(said["Which models"]))
+    s.press(said["Another for jobs"], "CheckBox")
+    s.press(said["Which models"], "DisclosureTriangle")
+    s.shot(max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"])
+    s.press(said["Add a Key…"])
+    s.shows("Add a Key", re.escape(said["Paste a key:"]))
+    s.olo("type", s.window, REFUSED)
+    time.sleep(1.5)
+    s.shot(max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"])
+
+
+def words(code):
+    """Mike's words in a language, by the English."""
+    blocks = [b.splitlines() for b in (ROOT / "overlay/src/words.txt").read_text().split("\n\n")]
+    return {b[0]: line.removeprefix(f"{code}: ") for b in blocks for line in b if line.startswith(f"{code}: ")}
+
+
+SCENES = {
+    "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
+    "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
+    "choose": (choose, {"settings": '[providers.openai]\nurl = "STAND-IN"\n[providers.ollama]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}}),
+}
+
+
+def run(name, args, results):
+    does, more = SCENES[name] if name in SCENES else (look, SCENES["wrong"][1] | {"language": name, "answers": [401, 401]})
+    s = Seen(name, args, **more)
+    try:
+        does(s)
+    except Exception as e:  # (The others go on, and what was seen until here is told.)
+        s.checks.append((f"{e}" if isinstance(e, RuntimeError) else traceback.format_exc(), False))
+        s.shot("Mike Settings")
+        s.checks.append(("(what Mike said) " + (s.home / "mike.log").read_text()[-600:], True)) if (s.home / "mike.log").exists() else None
+    finally:
+        s.end()
+    results[name] = s.checks
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("scenes", nargs="*", choices=[[], *SCENES])
+    p.add_argument("--shots", type=lambda f: Path(f).resolve())
+    p.add_argument("--languages", nargs="+", default=[])
+    p.add_argument("--mike", type=lambda f: Path(f).resolve(), default=ROOT / "target/release/mike")
+    p.add_argument("--keep", action="store_true", help="leave the home folders, to look into")
+    args = p.parse_args()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
+    results = {}
+    few = threading.Semaphore(4)
+
+    def one(name):
+        with few:
+            run(name, args, results)
+
+    threads = [threading.Thread(target=one, args=(s,)) for s in args.languages or args.scenes or SCENES]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    failed = 0
+    for name, checks in results.items():
+        print(f"\n{name}: {(SCENES[name][0] if name in SCENES else look).__doc__.splitlines()[0]}")
+        for what, ok in checks:
+            failed += not ok
+            print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+    print(f"\n{failed} failed")
+    return 1 if failed or len(results) < len(threads) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

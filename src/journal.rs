@@ -58,6 +58,9 @@ pub struct Entry {
     /// the model said at the end, and the tokens it read and wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Who was asked, as the settings name them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub model_ms: Vec<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -263,6 +266,7 @@ impl Entry {
             path: self.path.clone(),
             ms: self.ms,
             model: self.model.clone(),
+            who: self.who.clone(),
             model_ms: self.model_ms.clone(),
             tokens: self.tokens,
             ms_total: self.ms_total,

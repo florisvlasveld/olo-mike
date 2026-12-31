@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     core::Said,
     model::Model,
+    models::known_as,
     protocol::{self, Line},
-    wire::{Did, Ready, Spent, Told},
+    wire::{Did, Ready, Spent, Told, Trouble},
 };
 
 /// How Mike stands.
@@ -71,6 +72,65 @@ pub struct Entry {
     pub how: String,
     /// Seconds since 1970.
     pub at: i64,
+    /// Which one it is, for its buttons.
+    #[serde(default)]
+    pub id: u64,
+    /// What kept a model from doing it, until the person did something about
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    /// Mike started again since, with somebody to ask.
+    #[serde(default)]
+    pub now: bool,
+    /// The page for the bill was opened.
+    #[serde(default)]
+    pub billed: bool,
+}
+
+/// What helps when something was wrong: a button for each.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Help {
+    Choose,
+    AddKey(String),
+    NewKey(String),
+    Billing(String),
+    Again,
+    Now,
+    /// Somebody else for this once: their name, and what they are called.
+    Instead(String, String),
+}
+
+impl Help {
+    /// Whether it does what was asked, for which Mike has to be there.
+    pub fn does_it(&self) -> bool {
+        matches!(self, Help::Again | Help::Now | Help::Instead(..))
+    }
+}
+
+impl Entry {
+    fn new(kind: Kind, came: String, at: i64) -> Entry {
+        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, billed: false }
+    }
+
+    /// The buttons for what was wrong, the one that helps most first.
+    pub fn helps(&self) -> Vec<Help> {
+        let Some(t) = &self.trouble else { return Vec::new() };
+        let first = match t.what.as_str() {
+            "busy" | "network" | "off" => Help::Again,
+            _ if self.now => Help::Now,
+            "nobody" | "no_account" | "model" | "jobs" => Help::Choose,
+            "no_key" => Help::AddKey(t.who.clone()),
+            "key" => Help::NewKey(t.who.clone()),
+            "credit" => match &t.billing {
+                Some(page) if !self.billed => Help::Billing(page.clone()),
+                _ => Help::Again,
+            },
+            _ => return Vec::new(),
+        };
+        let instead = t.instead.iter().map(|s| Help::Instead(s.name.clone(), s.title.clone()));
+        // (Without its words there is nothing to do again.)
+        [first].into_iter().chain(instead).filter(|h| !t.words.is_empty() || !h.does_it()).collect()
+    }
 }
 
 /// The most entries kept.
@@ -83,6 +143,8 @@ pub struct Feed {
     pub listens_to: ListensTo,
     pub now: Model,
     pub entries: Vec<Entry>,
+    /// The last [`Entry::id`] there was.
+    last: u64,
     pub spent: Option<Spent>,
     /// The shortcut, as the settings write it, and whether Olo gave it.
     pub key: String,
@@ -91,7 +153,7 @@ pub struct Feed {
 
 impl Feed {
     pub fn new() -> Feed {
-        Feed { phase: Phase::Starting(String::new()), ready: None, listens_to: ListensTo::Key, now: Model::default(), entries: Vec::new(), spent: None, key: String::new(), key_taken: None }
+        Feed { phase: Phase::Starting(String::new()), ready: None, listens_to: ListensTo::Key, now: Model::default(), entries: Vec::new(), last: 0, spent: None, key: String::new(), key_taken: None }
     }
 
     /// Mike said something, at `at` (and `unix`, for the entry's clock).
@@ -112,13 +174,17 @@ impl Feed {
 
     fn line(&mut self, line: Line, at: Instant, unix: i64) {
         if let Some(Some(a)) = &line.answer {
-            self.add(Entry { kind: Kind::Answer, said: String::new(), came: a.text.clone(), how: sources(&a.sources), at: unix });
+            self.add(Entry { how: sources(&a.sources), ..Entry::new(Kind::Answer, a.text.clone(), unix) });
         }
         self.now.apply(line, at, 1);
     }
 
     fn told(&mut self, told: Told, unix: i64) {
         if let Some(ready) = told.ready {
+            // What nobody could do before, somebody may do now.
+            for e in &mut self.entries {
+                e.now = e.trouble.as_ref().is_some_and(|t| if t.what == "jobs" { ready.jobs.is_some() } else { ready.asks.is_some() });
+            }
             self.ready = Some(ready);
             self.phase = Phase::Ready;
         }
@@ -134,24 +200,47 @@ impl Feed {
             if !again {
                 let kind = if did.failed { Kind::Failed } else { Kind::Done };
                 let came = if did.came.trim().is_empty() { tr!("Done.").into() } else { did.came.clone() };
-                self.add(Entry { kind, how: how(&did), said: did.said, came, at: unix });
+                self.add(Entry { how: how(&did), said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
             }
         }
         if let Some(notice) = told.notice {
-            self.add(Entry { kind: Kind::Notice, said: String::new(), came: notice, how: String::new(), at: unix });
+            self.add(Entry::new(Kind::Notice, notice, unix));
+        }
+    }
+
+    /// The conversation of the version before this one.
+    pub fn go_on(&mut self, entries: Vec<Entry>) {
+        self.entries.clear();
+        for entry in entries {
+            self.add(entry);
+        }
+    }
+
+    /// Today's spending; when nothing is paid for a command, how many asked.
+    pub fn today(&self) -> Option<String> {
+        let spent = self.spent.as_ref()?;
+        let asks = self.ready.as_ref().and_then(|r| r.asks.as_ref());
+        match (spent.asked, asks) {
+            (Some(0), _) if spent.today < 0.005 => None,
+            (Some(n), Some(who)) if spent.today < 0.005 => Some(tr!("Today: {} asked {}", olo_kit::words::count(n, "1 command", "{n} commands"), who.title)),
+            _ => Some(tr!("Today: {} of {}", dollars(spent.today), dollars(spent.day))),
         }
     }
 
     fn add(&mut self, entry: Entry) {
-        self.entries.push(entry);
+        self.last += 1;
+        self.entries.push(Entry { id: self.last, ..entry });
         if self.entries.len() > KEPT {
             self.entries.remove(0);
         }
     }
 
-    /// It has nothing to do, and nothing to hear from the person.
-    pub fn idle(&self) -> bool {
-        self.phase != Phase::Ready || (self.now.status.is_none() && self.now.jobs.is_empty() && self.now.ask.is_none() && self.now.suggestions.is_empty())
+    /// It has nothing to do, and nothing to hear from the person. What came
+    /// of the last command is over once that has had its time, whether a
+    /// window took it away or there is none.
+    pub fn idle(&self, now: Instant) -> bool {
+        let over = self.now.status.as_ref().is_none_or(|s| s.until.is_some_and(|u| now >= u));
+        self.phase != Phase::Ready || (over && self.now.jobs.is_empty() && self.now.ask.is_none() && self.now.suggestions.is_empty())
     }
 
     /// The name Mike answers to.
@@ -166,18 +255,19 @@ impl Feed {
     }
 }
 
-/// How long it took and what it cost: “0.4 s, no model”.
+/// How long it took and who did it: “0.4 s, no model”, “1.1 s, Claude
+/// Haiku 5.5”; and what it cost, from a cent.
 fn how(did: &Did) -> String {
     let mut parts = Vec::new();
     if let Some(ms) = did.ms {
         parts.push(format!("{:.1} s", ms as f64 / 1000.0));
     }
-    match did.cost {
-        Some(cost) if cost >= 0.0005 => parts.push(dollars(cost)),
-        Some(_) => {}
+    match &did.model {
+        Some(model) => parts.push(known_as(model)),
         None if did.path == "fast" && !did.failed => parts.push(tr!("no model").into()),
         None => {}
     }
+    parts.extend(did.cost.filter(|c| *c >= 0.01).map(dollars));
     parts.join(", ")
 }
 
@@ -220,12 +310,78 @@ mod tests {
         heard(&mut f, r#"{"state":"deciding","words":"open the calculator"}"#);
         assert!(f.now.status.is_some());
         heard(&mut f, r#"{"did":{"said":"Open the calculator.","came":"Done: Open DeskCalc.","path":"fast","ms":412}}"#);
-        heard(&mut f, r#"{"did":{"said":"Delete it","came":"Nothing was done.","path":"refused","failed":true,"ms":0,"cost":0.0031}}"#);
+        heard(&mut f, r#"{"did":{"said":"Delete it","came":"Nothing was done.","path":"refused","failed":true,"ms":1140,"model":"claude-haiku-5-5","cost":0.0031}}"#);
         heard(&mut f, r#"{"answer":{"text":"Ninety-six.","sources":[{"title":"A","url":"https://www.a.org/x"},{"title":"B","url":"https://a.org/y"}]}}"#);
         heard(&mut f, r#"{"did":{"said":"Twelve times eight","came":"Ninety-six.","path":"job","cost":0.21}}"#);
         let shown: Vec<_> = f.entries.iter().map(|e| (e.kind, e.said.as_str(), e.how.as_str())).collect();
-        assert_eq!(shown, [(Kind::Done, "Open the calculator.", "0.4 s, no model"), (Kind::Failed, "Delete it", "0.0 s, $0.003"), (Kind::Answer, "", "From a.org")], "the job's answer isn't said twice");
+        assert_eq!(shown, [(Kind::Done, "Open the calculator.", "0.4 s, no model"), (Kind::Failed, "Delete it", "1.1 s, Claude Haiku 5.5"), (Kind::Answer, "", "From a.org")], "the job's answer isn't said twice");
         f.hear(Said::Ended("PipeWire didn't answer in 5 s.".into()), Instant::now(), 101);
         assert!(f.now.status.is_none() && matches!(f.phase, Phase::Ended(_)) && f.entries.len() == 3);
+    }
+
+    /// The first command that needs a model, with nobody to ask: it stays,
+    /// with a button that helps, and can be done once somebody is there.
+    #[test]
+    fn what_went_wrong_has_a_button_that_helps() {
+        let mut f = Feed::new();
+        let ready = |asks: &str| format!(r#"{{"ready":{{"screen":"mike","name":"Mike","ends_by_itself":true{asks}}}}}"#);
+        let openai = r#","asks":{"name":"openai","title":"OpenAI"}"#;
+        heard(&mut f, &ready(""));
+        let did = |what: &str, more: &str| format!(r#"{{"did":{{"said":"Write a nicer line","came":"I can't.","path":"model","failed":true,"trouble":{{"what":"{what}","who":"openai","words":"Write a nicer line"{more}}}}}}}"#);
+        heard(&mut f, &did("nobody", ""));
+        assert_eq!(f.entries[0].helps(), [Help::Choose]);
+        // Mike started again without anybody: still to be chosen.
+        heard(&mut f, &ready(""));
+        assert_eq!(f.entries[0].helps(), [Help::Choose]);
+        heard(&mut f, &ready(openai));
+        assert_eq!(f.entries[0].helps(), [Help::Now]);
+        // Each kind has its own, and somebody else who can is offered too.
+        let instead = r#","instead":{"name":"claude","title":"Claude"},"billing":"https://example.com/billing""#;
+        let claude = Help::Instead("claude".into(), "Claude".into());
+        for (what, help) in [("no_key", Help::AddKey("openai".into())), ("key", Help::NewKey("openai".into())), ("credit", Help::Billing("https://example.com/billing".into())), ("busy", Help::Again), ("network", Help::Again), ("off", Help::Again), ("model", Help::Choose), ("jobs", Help::Choose)] {
+            heard(&mut f, &did(what, instead));
+            assert_eq!(f.entries.last().unwrap().helps(), [help, claude.clone()], "{what}");
+        }
+        // Jobs wait for somebody who does those.
+        heard(&mut f, &ready(openai));
+        assert_eq!(f.entries.last().unwrap().helps()[0], Help::Choose);
+        // The bill's page once opened, it can be tried again.
+        let credit = f.entries.iter_mut().find(|e| e.trouble.as_ref().is_some_and(|t| t.what == "credit")).unwrap();
+        (credit.now, credit.billed) = (false, true);
+        assert_eq!(credit.helps()[0], Help::Again);
+        // Taken along to another version of the window, and one from before
+        // there were buttons is read too.
+        let carried: Vec<Entry> = serde_json::from_str(&serde_json::to_string(&f.entries).unwrap()).unwrap();
+        assert_eq!(carried, f.entries);
+        let old: Entry = serde_json::from_str(r#"{"kind":"Failed","said":"Hey","came":"No","how":"","at":5}"#).unwrap();
+        assert!(old.helps().is_empty());
+    }
+
+    /// New settings wait for a command to end, and not for the next one.
+    #[test]
+    fn it_is_free_once_a_command_has_ended() {
+        let mut f = Feed::new();
+        heard(&mut f, r#"{"ready":{"screen":"mike","name":"Mike","ends_by_itself":true}}"#);
+        let (now, later) = (Instant::now(), Instant::now() + std::time::Duration::from_secs(60));
+        assert!(f.idle(now));
+        heard(&mut f, r#"{"state":"deciding","words":"open the calculator"}"#);
+        assert!(!f.idle(later));
+        heard(&mut f, r#"{"state":"failed","words":"I can't."}"#);
+        assert!(!f.idle(now) && f.idle(later));
+    }
+
+    /// With a subscription or a model on this computer there is nothing to
+    /// pay for a command, so the foot counts them.
+    #[test]
+    fn the_foot_counts_what_costs_nothing() {
+        let mut f = Feed::new();
+        heard(&mut f, r#"{"ready":{"screen":"mike","name":"Mike","ends_by_itself":true,"asks":{"name":"olo","title":"ChatGPT"}},"spent":{"today":0.0,"day":2.0,"asked":14}}"#);
+        assert_eq!(f.today().unwrap(), "Today: 14 commands asked ChatGPT");
+        heard(&mut f, r#"{"spent":{"today":0.0,"day":2.0,"asked":0}}"#);
+        assert_eq!(f.today(), None);
+        heard(&mut f, r#"{"spent":{"today":0.12,"day":2.0,"asked":3}}"#);
+        assert_eq!(f.today().unwrap(), "Today: $0.12 of $2.00");
+        heard(&mut f, r#"{"spent":{"today":0.0,"day":2.0}}"#);
+        assert_eq!(f.today().unwrap(), "Today: $0.00 of $2.00");
     }
 }

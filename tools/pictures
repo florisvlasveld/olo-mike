@@ -93,8 +93,8 @@ for line in sys.stdin:
 class Stage:
     """Two screens: Mike's window is on one, and Mike acts on the other."""
 
-    def __init__(self, scene, args, size, theme="light", hand=None, steps=(), slow=0.4, pointer=(900, 600), settings=""):
-        self.name, self.args, self.pointer = scene, args, pointer
+    def __init__(self, scene, args, size, theme="light", hand=None, steps=(), slow=0.4, pointer=(900, 600), settings="", claude=True, answers=(), keys=None, language="", desk="1400x860"):
+        self.name, self.args, self.pointer, self.language = scene, args, pointer, language
         self.window, self.screen = "desk", "mike"
         self.home = Path(tempfile.mkdtemp(prefix=f"mike-pictures-{scene}-", dir="/var/tmp"))
         self.trip = self.home / "Documents/Lisbon"
@@ -102,10 +102,21 @@ class Stage:
         for name, text in FILES.items():
             (self.trip / name).write_text(text)
         config, data = self.home / ".config", self.home / ".local/share"
+        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), jobs.Model)
+        settings = settings.replace("STAND-IN", f"http://127.0.0.1:{self.model.server_port}")
         (config / "olo").mkdir(parents=True)
-        (config / "olo/app_server.json").write_text(json.dumps({"appearance": {"theme": theme}, "deskbar": {"folded": True}}))
+        (config / "olo/app_server.json").write_text(json.dumps({"language": language, "appearance": {"theme": theme}, "deskbar": {"folded": True}}))
         (config / "mike").mkdir()
         (config / "mike/settings.toml").write_text('[listen]\nmicrophone = "none"\n[feedback]\nspeech = "off"\nsounds = false\n' + settings)
+        for whose, key in (keys or {}).items():
+            file = config / "mike/keys" / whose
+            file.parent.mkdir(mode=0o700, exist_ok=True)
+            file.touch(0o600)
+            file.write_text(key)
+        if language:
+            # (Only read as well: the words of the Olo that Mike is built with.)
+            (data / "olo").mkdir(parents=True)
+            (data / "olo/words").symlink_to(next(iter(sorted(ROOT.glob("work/olo-v*/data/words"), reverse=True))))
         # (Only read: the speech models, which Mike wants before it starts.)
         mine = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
         for app in ("mike", "carbon"):
@@ -119,12 +130,12 @@ class Stage:
             shutil.copy2(f, to)
         run = self.home / "run"
         run.mkdir(mode=0o700)
-        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), jobs.Claude)
+        self.model.whose, self.model.answers, self.claude = "claude", list(answers), claude
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], list(steps), slow, 900
         self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], 0.3, 0, hand
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
-        drop = ("MIKE_", "ANTHROPIC_", "OLO_", "WAYLAND_", "CLAUDE", "DBUS_", "PULSE_", "PIPEWIRE_", "LANG", "LC_")
+        drop = ("MIKE_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_", "OLO_", "WAYLAND_", "CLAUDE", "DBUS_", "PULSE_", "PIPEWIRE_", "LANG", "LC_")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(drop)} | {
             "HOME": str(self.home), "XDG_CONFIG_HOME": str(config), "XDG_DATA_HOME": str(data),
             "XDG_STATE_HOME": str(self.home / ".local/state"), "XDG_CACHE_HOME": str(self.home / ".cache"),
@@ -132,7 +143,7 @@ class Stage:
         }
         (self.home / "silent.conf").write_text(SILENT)
         self.sound = subprocess.Popen(["pipewire", "-c", str(self.home / "silent.conf")], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.olo("start", self.window, "--size", "1400x860", "--scale", "2")
+        self.olo("start", self.window, "--size", desk, "--scale", "2")
         self.olo("start", self.screen, "--size", size, "--scale", "2")
 
     def olo(self, *what):
@@ -142,12 +153,12 @@ class Stage:
         """Opens Mike's window on its screen."""
         shown = dict(line.removeprefix("export ").split("=", 1) for line in self.olo("env", self.window).splitlines() if "=" in line)
         env = self.env | {k: v.strip("'") for k, v in shown.items()} | {
-            "ANTHROPIC_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}",
+            "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}",
             "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", "MIKE_UPDATES_FROM": "http://127.0.0.1:9",
-        }
+        } | ({"ANTHROPIC_API_KEY": "stand-in"} if self.claude else {})
         log = open(self.home / "mike.log", "w")
         self.running = subprocess.Popen([str(self.program), "--screen", self.screen], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
-        self.sees("Listens to", within=25)
+        self.sees("Listens to" if not self.language else "ComboBox", within=25)
         time.sleep(1)
         # (Mike's pointer from the corner to where it is out of the way.)
         self.olo("move", self.screen, *self.pointer)
@@ -287,6 +298,24 @@ def settings(args):
         s.end()
 
 
+def models(args):
+    """Whom Mike asks, and how the models compare."""
+    s = Stage("models", args, "860x480", keys={"openai": "stand-in"}, desk="1400x945")
+    try:
+        s.mike()
+        s.olo("key", s.window, "Cmd+,")
+        time.sleep(1)
+        dialog = next(w["id"] for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike")
+        s.olo("click", s.window, "--name", "Models")
+        s.sees("Mike asks:")
+        s.olo("click", s.window, "--name", "Which models")
+        s.sees("Tasks right")
+        time.sleep(0.8)
+        s.look(s.window, "--window", dialog, name="settings-models")
+    finally:
+        s.end()
+
+
 def services(args):
     """The MCP servers its jobs may use."""
     # (A sign-in that Mike has nothing of is told without asking the server.)
@@ -321,7 +350,7 @@ oauth = true
         s.end()
 
 
-SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings, "services": services}
+SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings, "models": models, "services": services}
 
 
 def main():

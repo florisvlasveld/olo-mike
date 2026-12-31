@@ -1,6 +1,6 @@
 //! The providers as Mike Settings shows them: who there is, with what key,
 //! adding a key or an address, taking one away, and trying one. The window
-//! asks for these through `mike providers json|add|remove|check`; without a
+//! asks for these through `mike providers json|add|remove|check|try`; without a
 //! word it lists them for a person at a terminal.
 //!
 //! A key is given on stdin, never on a command line, which other programs can
@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::brain::{Brain, Provider, ToolCall};
 use crate::claude;
-use crate::cost::{self, Check, Ledger};
+use crate::cost::{self, Check, Ledger, Week};
 use crate::journal::{self, Entry, ModelCall};
 use crate::providers::{self, KNOWN, Server};
 use crate::screen::{Action, Context};
@@ -27,6 +27,8 @@ use crate::trouble::{Trouble, What};
 
 /// How long a server on this computer may take to say it is there.
 const HERE: Duration = Duration::from_millis(500);
+/// The same for one of the person's own elsewhere.
+const ELSEWHERE: Duration = Duration::from_millis(1500);
 
 /// What the person gives: a key, an address, or both.
 #[derive(Default, Deserialize)]
@@ -40,11 +42,13 @@ struct New {
 }
 
 /// A provider as the window lists it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 struct Listed {
     name: String,
-    /// As people call it (“Ollama, on this computer”).
+    /// As people call it (“Ollama, on this computer”), and as a sentence
+    /// does (“Ollama”).
     title: String,
+    called: String,
     /// Its address, without what may be secret in it.
     place: String,
     /// The person's own, which can be taken away whole.
@@ -59,15 +63,27 @@ struct Listed {
     /// `worker`: it does no jobs.
     operator: Option<&'static str>,
     worker: Option<&'static str>,
-    /// The models it has, where it runs on this computer.
+    /// The models it has, where it runs on this computer or is the person's
+    /// own.
     models: Vec<String>,
-    /// Mike asks it for commands, and for jobs.
-    commands: bool,
-    jobs: bool,
+    /// The model Mike asks it for commands with, and for jobs; none when
+    /// Mike asks somebody else.
+    commands: Option<String>,
+    jobs: Option<String>,
+    /// Nothing is paid for a call there.
+    free: bool,
+    /// How its keys begin, the page for a new one, who sends the bill and
+    /// the page to pay it, where it has them.
+    begins: Option<&'static str>,
+    keys: Option<&'static str>,
+    bills: Option<&'static str>,
+    billing: Option<&'static str>,
+    /// How it did this week; none when it wasn't asked.
+    week: Option<Week>,
 }
 
-/// `mike providers json`: every provider there is. It asks only servers on
-/// this computer whether they run.
+/// `mike providers json`: every provider there is. It asks servers on this
+/// computer whether they run, and the person's own which models they have.
 pub fn json() -> String {
     serde_json::to_string(&listed(&Settings::load())).unwrap_or_default()
 }
@@ -106,15 +122,12 @@ pub fn told() -> String {
 }
 
 fn listed(s: &Settings) -> Vec<Listed> {
-    let whom = |r: Result<(Provider, String), Trouble>| match r {
-        Ok((Provider::Claude, _)) => "claude".to_owned(),
-        Ok((Provider::Responses(server), _)) => server.name,
-        Err(_) => String::new(),
-    };
-    let (commands, jobs) = (whom(providers::operator(s, claude::has_credential())), whom(providers::worker(s, claude::has_credential())));
+    let (commands, jobs) = (providers::operator(s, claude::has_credential()).ok(), providers::worker(s, claude::has_credential()).ok());
+    let asked = |by: &Option<(Provider, String)>, name: &str| by.as_ref().filter(|(p, _)| providers::called(p).0 == name).map(|(_, model)| model.clone());
+    let mut weeks = cost::week(&journal::path(), &s.prices, journal::now());
     let own = s.providers.keys().filter(|n| providers::known(n).is_none()).map(|n| (n.as_str(), None));
     // (At the same time, as one that hangs would hold up the rest.)
-    std::thread::scope(|scope| {
+    let mut all: Vec<Listed> = std::thread::scope(|scope| {
         let all: Vec<_> = KNOWN
             .iter()
             .map(|k| (k.name, Some(k)))
@@ -122,7 +135,8 @@ fn listed(s: &Settings) -> Vec<Listed> {
             .map(|(name, k)| {
                 scope.spawn(move || {
                     let (key, state) = state(s, name);
-                    let place = Server::named(s, name).map_or_else(|_| k.map_or(String::new(), |k| k.base.to_owned()), |server| server.base);
+                    let (place, free) = Server::named(s, name).map_or_else(|_| (k.map_or(String::new(), |k| k.base.to_owned()), false), |server| (server.base, server.free));
+                    let account = k.and_then(|k| k.account.as_ref());
                     let (trouble, models) = match state {
                         Ok(models) => (None, models),
                         Err(t) => (Some(t), Vec::new()),
@@ -130,6 +144,7 @@ fn listed(s: &Settings) -> Vec<Listed> {
                     Listed {
                         name: name.into(),
                         title: k.map_or(name, |k| k.listed).into(),
+                        called: k.map_or(name, |k| k.title).into(),
                         place: without_secrets(&place),
                         own: k.is_none(),
                         key,
@@ -138,14 +153,31 @@ fn listed(s: &Settings) -> Vec<Listed> {
                         operator: k.and_then(|k| k.operator),
                         worker: k.and_then(|k| k.worker),
                         models,
-                        commands: false,
-                        jobs: false,
+                        commands: None,
+                        jobs: None,
+                        free,
+                        begins: account.map(|a| a.begins),
+                        keys: account.map(|a| a.keys),
+                        bills: account.map(|a| a.bills),
+                        billing: account.map(|a| a.billing),
+                        week: None,
                     }
                 })
             })
             .collect();
-        all.into_iter().filter_map(|l| l.join().ok()).map(|l| Listed { commands: l.name == commands, jobs: l.name == jobs, ..l }).collect()
-    })
+        all.into_iter().filter_map(|l| l.join().ok()).collect()
+    });
+    // An address the settings give without a name (`models.responses_url`).
+    if let Some((Provider::Responses(server), _)) = &commands
+        && !all.iter().any(|l| l.name == server.name)
+    {
+        let (title, place) = (server.title.clone(), without_secrets(&server.base));
+        all.push(Listed { name: server.name.clone(), called: title.clone(), title, place, free: server.free, ..Listed::default() });
+    }
+    for l in &mut all {
+        (l.commands, l.jobs, l.week) = (asked(&commands, &l.name), asked(&jobs, &l.name), weeks.remove(&l.name));
+    }
+    all
 }
 
 /// An address without a name and password in it, or anything after a `?`.
@@ -178,14 +210,20 @@ fn state(s: &Settings, name: &str) -> (Option<&'static str>, Result<Vec<String>,
         Err(t) => return (None, Err(t)),
     };
     let key = if server.key_in_variable().is_some() { Some("environment") } else { server.file.as_ref().filter(|f| f.is_file()).map(|_| "file") };
-    let state = server.key().and_then(|k| if server.here() { runs(&server, k) } else { Ok(Vec::new()) });
+    let state = server.key().and_then(|k| match server.here() {
+        true => runs(&server, k, HERE),
+        // (Not each server says which it has.)
+        false if providers::known(name).is_none() => Ok(runs(&server, k, ELSEWHERE).unwrap_or_default()),
+        false => Ok(Vec::new()),
+    });
     (key, state)
 }
 
-/// Whether `server`, which is on this computer, runs, and the models it says
-/// it has. Token Manager says instead which accounts it has.
-fn runs(server: &Server, key: Option<String>) -> Result<Vec<String>, Trouble> {
-    let http: ureq::Agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).timeout_global(Some(HERE)).build().into();
+/// Whether `server`, on this computer or the person's own, runs, and the
+/// models it says it has, in at most `within`. Token Manager says instead
+/// which accounts it has.
+fn runs(server: &Server, key: Option<String>, within: Duration) -> Result<Vec<String>, Trouble> {
+    let http: ureq::Agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).timeout_global(Some(within)).build().into();
     let ask = |url: String| -> Result<Value, Trouble> {
         let mut request = http.get(url);
         if let Some(key) = &key {
@@ -229,10 +267,10 @@ pub fn add(name: &str, new: &str) -> Result<(), String> {
     if key.contains(|c: char| c.is_whitespace() || c.is_control()) {
         return Err("a key is one word, without spaces".into());
     }
-    if let (Some(k), Some(whose)) = (known, whose(key))
-        && k.name != whose
+    if let (Some(k), Some(whose)) = (known, providers::whose(key))
+        && k.name != whose.name
     {
-        return Err(format!("this looks like a key for {}, not for {}", providers::known(whose).map_or(whose, |k| k.title), k.title));
+        return Err(format!("this looks like a key for {}, not for {}", whose.title, k.title));
     }
     // Where the key goes: where Mike looks for it.
     let file = if name == "claude" {
@@ -275,11 +313,6 @@ fn keep(file: &Path, key: &str) -> io::Result<()> {
         _ => {}
     }
     settings::put(file, &format!("{key}\n"))
-}
-
-/// Whose key this is, by how it begins.
-fn whose(key: &str) -> Option<&'static str> {
-    [("sk-ant-", "claude"), ("sk-or-", "openrouter"), ("sk-", "openai")].into_iter().find(|(start, _)| key.starts_with(start)).map(|(_, name)| name)
 }
 
 /// `mike providers remove NAME`: forgets its key, and one of the person's own
@@ -353,17 +386,28 @@ struct Tried {
 /// What a provider is asked when it is tried, on a made-up screen.
 const TRY: &str = "Make this bold.";
 
-/// `mike providers check NAME`: has it do [`TRY`] on a screen that isn't the
-/// person's, with nothing done. A real call, which costs what one does and is
-/// counted as one.
-pub fn check(name: &str) -> Result<String, String> {
+/// `mike providers try NAME`: [`check`] with a key that isn't kept, before it
+/// is added.
+pub fn try_key(name: &str, key: &str) -> Result<String, String> {
+    let key = key.trim();
+    let var = providers::known(name).and_then(|k| k.var).ok_or_else(|| format!("{name} has no key to try"))?;
+    if key.is_empty() || key.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        return Err("a key is one word, without spaces".into());
+    }
+    // SAFETY: this program does nothing but this, and nothing else runs yet
+    // that reads the environment.
+    unsafe { std::env::set_var(var, key) };
+    check(name, None)
+}
+
+/// `mike providers check NAME [MODEL]`: has it do [`TRY`] on a screen that
+/// isn't the person's, with nothing done. A real call, which costs what one
+/// does and is counted as one.
+pub fn check(name: &str, model: Option<&str>) -> Result<String, String> {
     let s = settings::get();
     let provider = providers::named(s, name).map_err(|t| t.whole())?;
-    // With the model it would be asked with.
-    let model = match providers::operator(s, claude::has_credential()) {
-        Ok((theirs, model)) if theirs == provider => Ok(model),
-        _ => providers::known(name).and_then(|k| k.operator).map(str::to_owned).ok_or_else(|| Trouble::new(What::Model, name, "name one in models.operator")),
-    };
+    // With the model it would be asked with, unless another is named.
+    let model = model.map_or_else(|| providers::asking(s, name, false, claude::has_credential()).map(|(_, model)| model), |m| Ok(m.to_owned()));
     let mut ledger = Ledger::open(s);
     let over = match cost::check(&s.budget, &ledger.spent(journal::now())) {
         refused @ Check::Refuse(_) => Err(Trouble::from(refused.to_string())),
@@ -374,7 +418,7 @@ pub fn check(name: &str) -> Result<String, String> {
     let tried = match over.and(model.clone()).and_then(|model| Brain::new(s, provider, model).first_call(TRY, &ctx, false)) {
         Ok(first) => {
             let (mut entry, model) = (Entry { kind: journal::Kind::Tried, path: "model".into(), ..Entry::default() }, model.clone().unwrap_or_default());
-            entry.model = Some(model.clone());
+            (entry.model, entry.who) = (Some(model.clone()), Some(name.to_owned()));
             entry.calls = vec![ModelCall { model: model.clone(), ms: first.ms, usage: first.usage, cost: first.cost, free, ..ModelCall::default() }];
             journal::add(entry);
             let (right, did) = match &first.call {
@@ -445,26 +489,29 @@ mod tests {
     #[test]
     fn lists_every_provider() {
         let s = tables::read(
-            "[models]\nprovider = \"desk\"\noperator = \"mine\"\nworker_provider = \"claude\"\n[providers.desk]\nurl = \"https://me:hunter2@desk.example/v1?key=0123456789\"\n[providers.old]\nfree = true\n",
+            "[models]\nprovider = \"desk\"\noperator = \"mine\"\nworker_provider = \"claude\"\n[providers.desk]\nurl = \"http://me:hunter2@127.0.0.2:9/v1?key=0123456789\"\n[providers.old]\nfree = true\n",
         );
         // (Token Manager and Ollama may run here or not.)
         let all = listed(&s);
         assert_eq!(
-            all.iter().map(|l| (l.name.as_str(), l.own, l.commands, l.jobs)).collect::<Vec<_>>(),
+            all.iter().map(|l| (l.name.as_str(), l.own, l.commands.as_deref(), l.jobs.as_deref())).collect::<Vec<_>>(),
             [
-                ("claude", false, false, true),
-                ("openai", false, false, false),
-                ("openrouter", false, false, false),
-                ("olo", false, false, false),
-                ("ollama", false, false, false),
-                ("desk", true, true, false),
-                ("old", true, false, false),
+                ("claude", false, None, Some("claude-sonnet-5-6")),
+                ("openai", false, None, None),
+                ("openrouter", false, None, None),
+                ("olo", false, None, None),
+                ("ollama", false, None, None),
+                ("desk", true, Some("mine"), None),
+                ("old", true, None, None),
             ]
         );
-        assert_eq!((all[5].place.as_str(), all[5].trouble), ("https://desk.example/v1", None));
+        assert_eq!((all[5].place.as_str(), all[5].trouble), ("http://127.0.0.2:9/v1", None));
         assert!(all[6].trouble == Some(What::Nobody) && all[6].problem.as_ref().unwrap().contains("url"), "{:?}", all[6]);
         let told = serde_json::to_string(&all).unwrap();
         assert!(!told.contains("hunter2") && !told.contains("0123456789"), "{told}");
+        // One the settings name by its address alone is there while it is asked.
+        let all = listed(&tables::read("[models]\noperator = \"mine\"\nresponses_url = \"http://127.0.0.2:9\"\n"));
+        assert_eq!(all.last().map(|l| (l.called.as_str(), l.own, l.commands.as_deref())), Some(("127.0.0.2:9", false, Some("mine"))));
     }
 
     /// Token Manager says which accounts it has, others which models.
@@ -479,15 +526,16 @@ mod tests {
             (200, json!({"object": "list", "data": [{"id": "qwen3:8b"}, {"id": "gemma4"}]}).to_string()),
         ]);
         let olo = Server { base: format!("{base}/codex"), ..Server::known("olo").unwrap() };
-        assert_eq!(runs(&olo, None), Ok(Vec::new()));
-        assert_eq!(runs(&olo, None).unwrap_err().what, What::NoAccount);
-        assert_eq!(runs(&Server::at(&base), None).unwrap(), ["qwen3:8b", "gemma4"]);
+        assert_eq!(runs(&olo, None, HERE), Ok(Vec::new()));
+        assert_eq!(runs(&olo, None, HERE).unwrap_err().what, What::NoAccount);
+        assert_eq!(runs(&Server::at(&base), None, HERE).unwrap(), ["qwen3:8b", "gemma4"]);
         let gone = Server { base: "http://127.0.0.1:9".into(), ..Server::known("ollama").unwrap() };
-        assert_eq!(runs(&gone, None).unwrap_err().to_string(), "Ollama isn't running on this computer.");
+        assert_eq!(runs(&gone, None, HERE).unwrap_err().to_string(), "Ollama isn't running on this computer.");
     }
 
     #[test]
     fn knows_whose_a_key_is_and_what_was_chosen() {
+        let whose = |key| providers::whose(key).map(|k| k.name);
         assert_eq!((whose("sk-ant-api03-x"), whose("sk-or-v1-x"), whose("sk-proj-x"), whose("abc")), (Some("claude"), Some("openrouter"), Some("openai"), None));
         assert_eq!(without_secrets("http://127.0.0.1:17891/codex"), "http://127.0.0.1:17891/codex");
         let ctx = made_up().unwrap();

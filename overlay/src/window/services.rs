@@ -88,11 +88,15 @@ fn trouble(service: &Service, checked: Option<&Checked>) -> Option<String> {
     }
 }
 
-/// Runs `mike mcp …` with `given` on its stdin; what it printed.
 fn ask(words: &[&str], given: Option<&str>) -> Result<String, String> {
+    program("mcp", words, given)
+}
+
+/// Runs `mike WHAT …` with `given` on its stdin; what it printed.
+pub fn program(what: &str, words: &[&str], given: Option<&str>) -> Result<String, String> {
     let told = |e: std::io::Error| tr!("{} can’t be started: {}.", "Mike", e).to_string();
     let mut child =
-        Command::new(core::program()).arg("mcp").args(words).stdin(if given.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(told)?;
+        Command::new(core::program()).arg(what).args(words).stdin(if given.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(told)?;
     if let (Some(given), Some(mut to)) = (given, child.stdin.take()) {
         // (One that has ended says why itself.)
         let _ = to.write_all(given.as_bytes());
