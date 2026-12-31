@@ -2,8 +2,7 @@
 
 Written on 31 December 2026, before anything was built or measured. Floris asked
 whether Mike could know a person by their voice, and whether it should know them
-on each microphone. It is stage 11 of [the plan for providers](PROVIDERS.md#stages)
-and comes after the release that ends that one.
+on each microphone. It is stage 11 of [the plan for providers](PROVIDERS.md#stages).
 
 ## In short
 

@@ -1035,6 +1035,11 @@ The last is how the speech library of Mike waits, which is built on the same ggm
 “Save” took it 60 ms with ten threads and 55 with its usual seven. As many threads as
 processors isn't safe either, as the desktop needs one now and then.
 
+`LLAMA_ARG_THREADS=7` in the environment of `ollama serve` does the same as
+`num_thread` in the model. Twice, four sentences about the sea, 80 tokens: no answer
+within 60 s without it (ten threads), and 21 and 22 tokens a second with it (seven).
+A `num_thread` of 5 in the request went before it (23 and 26).
+
 **Thinking.** The same command (“Make this bold.”) with the instructions already
 read took 4.3 s and 17.2 s at low effort, where it thought for 87 to 506 tokens,
 and 1.4 s without thinking. Mike asks without, unless the person says otherwise.

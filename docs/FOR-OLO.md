@@ -137,9 +137,11 @@ command of Olo's own would be better, such as `olo-screen size NAME WxH
 > ```
 >
 > and the same variable for what app_server starts. llama.cpp's programs read
-> it, Ollama hands its environment on to them, and a number someone chose
-> themself still wins. Seven is the fast cores less the kept one. It comes and goes
-> with Kept Core, and nobody has to know of it.
+> it, and Ollama hands its environment on to them. Tried here with Ollama: with the
+> variable it started seven threads and wrote 22 tokens a second, and without it
+> no answer came within a minute. A number someone chose themself still wins.
+> Seven is the fast cores less the kept one. It comes and goes with Kept Core, and
+> nobody has to know of it.
 >
 > If that is too particular, a line in Olo Doctor would help: that a program has more
 > busy threads than processors it may use, and which number to give it.
@@ -149,5 +151,4 @@ command of Olo's own would be better, such as `olo-screen size NAME WxH
 > seven, when something else needed a processor.
 
 The figures are in [MEASURED.md](MEASURED.md), “A model on this computer”. The variable
-hasn't been tried with Ollama yet, only read in the code of both. That comes
-before this is sent.
+was given to Ollama's service alone, not through `DefaultEnvironment`.

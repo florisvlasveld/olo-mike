@@ -540,8 +540,36 @@ servers. Only stages 4, 7 and 9 ask a real model.
     read-through before a release.
 11. **Mike listens to you alone.** Leaving alone what other voices say, for who
     wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
-    It comes after the release and begins with measuring whether it can be good
-    enough. Added on 31 December 2026, when Floris asked for it.
+    It begins with measuring whether it can be good enough. Added on 31 December
+    2026, when Floris asked for it, and moved before the release the same day.
+12. **Services that say little about themselves.** An MCP server can say how to use
+    it when it connects. Mike gives that to jobs and not to commands. Vea's says to
+    read its guide first, and Claude did so in all three jobs that used Vea, for
+    one more step of 1 to 2 seconds and about a cent. So what works stays as it is,
+    and nothing is read ahead: every job would pay for it, also those that don't
+    need the service. Two things are missing, added on 31 December 2026 for before
+    the release:
+    - **Notes of the person's own** for each service (“Search by project name
+      first”), in Mike Settings ▸ Services and as `notes` under
+      `[mcp.servers.NAME]`. They go along with jobs only, after what the server says.
+    - **A guide that is a document.** Some servers offer theirs as a resource and
+      not as a tool, which Mike can't open. A job gets a way to see which there
+      are and read one, cut to the same length as a tool's result.
+
+    To try: a made-up server that explains itself only in a resource, with Claude's
+    API and with OpenAI's, against the stand-ins.
+13. **A Full Screen button in the window.** Asked for by Floris on 31 December 2026:
+    people may want it often, and now it is only in the View menu and under ⇧⌘F. The
+    header, the tabs and Take Control are Olo's own pane, which has no room for a
+    button of Mike's. So it goes in Mike's part:
+    - with the sidebar, either in its top row, between what Mike listens to and Talk,
+      or in its last line, at the right of what was spent today. Floris chooses from
+      pictures, with German and French beside English, as the row is narrow;
+    - without the sidebar, in the bar under the screen, beside Take Control;
+    - in the pane's Screen menu too, which does take items from the program around it.
+
+    It says “Full Screen”, shows its shortcut when the pointer rests on it, and does
+    what the menu does. The strip in full screen keeps Exit Full Screen.
 
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password
