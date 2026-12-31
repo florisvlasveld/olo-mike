@@ -1,0 +1,461 @@
+# Choosing who Mike asks: a plan
+
+Written on 31 December 2026, before anything was built. It covers OpenAI and
+other providers beside Claude, how the person chooses one, and what that is
+like to use. Floris settled the open choices the same day
+([Decided](#decided)).
+
+## In short
+
+- Mike speaks two APIs and no more: Anthropic's Messages API and OpenAI's
+  Responses API. The second also reaches OpenRouter, Ollama and, later, the
+  API accounts Olo is planning.
+- Commands can go to any of them, jobs to Claude or OpenAI.
+- The person sees one question, “Who may Mike ask?”, and it comes when a
+  command first needs a model. They paste a key, see it work, and Mike does
+  what they had asked. The one choice covers commands and jobs.
+- Mike never moves to another company by itself, and asks no one until
+  somebody has been chosen.
+- The window comes when OpenAI can do jobs too, not before.
+- Costs come first: today the budgets don't count the OpenAI path at all.
+
+## How it is now
+
+Read from the code on 31 December 2026; nothing here was run.
+
+| | Commands (the operator) | Jobs (the worker) |
+| --- | --- | --- |
+| Claude | yes | yes |
+| Responses API | yes, `gpt-6-luna` through Token Manager's Codex accounts, or `MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` | no |
+
+What is missing or wrong on the Responses path:
+
+1. **It records no tokens and no cost** (`brain.rs`, `Brain::run`), so `mike
+   cost` and the budgets don't see it. With a paid key, nothing would stop it.
+2. **It has only met stand-in servers.** `docs/MEASURED.md` has no figure for
+   any model but Claude's, and `mike eval` can only ask Claude.
+3. **Each command opens a new connection** (`agent` is made for each run).
+   That was fine for Token Manager on this computer. A server far away needs
+   one that stays open, as Claude's does.
+4. **It doesn't try again** when a server is busy (429, 503). Olo's own AI
+   features do.
+5. **Its key can only be a variable**, and Mike Settings shows nothing of
+   models or keys.
+
+What concerns both:
+
+6. **A command that fails halfway loses its costs and its actions.** When the
+   third call fails, the journal hears nothing of the first two or of what
+   they did.
+7. **Without a Claude key Mike goes to OpenAI unasked**, when Token Manager has
+   a Codex account. Without either, the person gets an error with an address
+   in it.
+8. **An `ant auth login` sign-in probably isn't noticed.** The README says it is
+   enough, but `claude::has_credential` looks only for variables and the key
+   file. Commands would go to OpenAI while jobs go to Claude.
+9. **A handed-over job fails without Claude**, after Mike has taken it on.
+   The MCP servers don't connect either, as they run on Claude's session
+   (`Live::new` in `main.rs`).
+
+What already holds for every provider: the tools, the guard, the person's yes,
+and `act.never_in` are in Mike's own code, not in the model.
+
+## Which providers
+
+| Provider | How | Commands | Jobs | Why |
+| --- | --- | --- | --- | --- |
+| Claude | as now | yes | yes | the only one measured |
+| OpenAI | Responses API, own key | yes | yes | the most likely second key |
+| Token Manager's ChatGPT accounts | Responses API, no key | yes | to be tried | what Olo's own AI features use |
+| OpenRouter | Responses API, own key | yes | no | one key for many makers' models, Gemini's too |
+| Ollama | Responses API, no key | yes | no | nothing leaves the computer |
+| Any other address | Responses API | yes | no | for people who know what they want |
+
+Jobs need a web search with its sources and a search among many tools.
+Ollama doesn't fully support either, and for OpenRouter it is unconfirmed.
+
+Price is no reason to change: GPT-6 Luna costs what Haiku 5.5 does ($0.10 a
+million tokens in, $0.50 out). The reasons are the key people already have,
+and models on their own computer.
+
+**Gemini directly: no.** Google documents only Chat Completions for its
+OpenAI-compatible address. That would be a third API for Mike to speak, for
+models OpenRouter also has.
+
+**A model on this computer: allowed, not promised.** Two things to know:
+
+- Ollama gives a model 4,000 tokens of context when the graphics memory is
+  under 24 GiB, and its OpenAI-compatible API can't ask for more. A Mike call
+  read about 2,900 tokens in the tests and grows with every step, so it
+  must be raised in Ollama itself.
+- Nobody has measured how fast one answers here. The `llama-server` installed
+  on this laptop seems to have no Responses API yet.
+
+## Olo's part
+
+Olo has nothing Mike can use for this today. Preferences ▸ AI chooses among
+OpenAI's models for Olo's own features, and Token Manager holds Claude and
+ChatGPT subscriptions.
+
+It is coming: Ben approved API accounts in Token Manager for any
+OpenAI-compatible provider
+([benmyles/olo#233](https://github.com/benmyles/olo/issues/233)). Each has an
+address of its own, a key from the password manager, a default model, prices,
+budgets and a test button. It waits for the next release, and there was no code
+for it on 30 December 2026.
+
+So Mike gets a small version of its own, shaped so that an Olo account fits in
+later as one more provider with an address and no key. Mike won't build what
+Olo will do better: a password manager's picker, a budget for each account,
+request parameters, a list of ten presets.
+
+Mike keeps away from the Claude sign-ins in Token Manager, as
+[DESIGN.md](DESIGN.md) says: those are for Claude Code.
+
+## What it is like to use
+
+Rules for all of it:
+
+- **Nothing before it is needed.** No set-up at the first start. Much of what
+  people say needs no model, and Mike should show that first.
+- **People choose who, not how.** The usual way has no “API”, “endpoint” or
+  “base URL” in it.
+- **What was said is never lost.** Whatever goes wrong, the words stay, with a
+  button to try them again.
+- **Where the screen's text goes is said before it goes there.**
+- **Quiet when it works.** One word in a line that is already there.
+
+### The first command that needs a model
+
+Today this ends in an error. Instead, the conversation shows:
+
+> **Write a nicer opening line.**
+> I can't work this one out by myself. Choose who I may ask, and I'll do it.
+> [Choose…]
+
+Mike says aloud, once: “I need a model for that one. The choice is in my
+window.” After that it only shows it.
+
+When a provider is ready, the same entry offers **Do It Now**. It doesn't start
+by itself, as the person may be somewhere else by then.
+
+### Choosing
+
+Mike Settings gets a tab, Models, after Speaking (the figures are examples):
+
+```
+ Mike does much by itself. For the rest it asks a model.
+
+ ┌───────────────────────────┬──────────────────────┐
+ │ Who                       │ State                │
+ ├───────────────────────────┼──────────────────────┤
+ │ Claude                    │ Ready                │
+ │ OpenAI                    │ Ready                │
+ │ ChatGPT, in Token Manager │ No account there     │
+ │ Ollama, on this computer  │ Not running          │
+ └───────────────────────────┴──────────────────────┘
+ [ Add a Key… ]  [ Remove… ]  [ Try It ]
+
+ Mike asks:  [ OpenAI ▾ ]     0.9 s, $0.0004 a command (yours, this week)
+             [ ] Another for jobs
+ ▸ Which models
+
+ What is on Mike's screen goes to OpenAI with each command that needs a
+ model. A job also sends what it finds in your services.
+ See What Is Sent…
+```
+
+- **One choice sets both**, with a good model for each. “Another for jobs”
+  unfolds a second menu, for OpenAI with commands and Claude with jobs, say.
+  When the one chosen can't do jobs (Ollama), the second menu is there by
+  itself, and says why.
+- **Which models** is folded. Open, it has a menu for commands and one for
+  jobs.
+- **What is there already comes first.** Mike looks for keys in its
+  environment, asks Token Manager whether it has a ChatGPT account, and looks
+  whether Ollama runs. It asks only this computer.
+- **The figures are the person's own**, from the journal. Until there are any,
+  they are the ones in MEASURED.md, and say so.
+- **The menus name models as people do** (“Claude Haiku 5.5”), with the ones
+  Mike was measured with first. “Other…” takes any name.
+- **The line about where the text goes** changes the moment another provider is
+  chosen, before Save. With two providers it names both, each with what it
+  gets.
+- **See What Is Sent…** shows the screen as the model reads it, which `mike
+  screen` prints today. It answers the question better than a promise does.
+
+### Adding a key
+
+One field: “Paste a key”. Mike sees whose it is from how it begins (`sk-ant-`,
+`sk-or-`, `sk-`) and says so: “This is an OpenAI key.” It tries the key at
+once and answers in place: “It works. OpenAI answered in 0.9 s.” Under the
+field, **Get a Key…** opens the provider's own page, and **Another Address…**
+unfolds the field for one.
+
+The key is kept in a file only the person can read. It is never shown again,
+not even in part.
+
+### Try It
+
+Try It sends a made-up screen, never the person's, and shows what came of it:
+
+> “Make this bold.” OpenAI chose Font ▸ Bold in 0.9 s, for $0.0002.
+
+It is a real check, as the model has to use Mike's tools to pass. And it lets
+the person feel how quick a provider is before they choose it.
+
+### Day to day
+
+The conversation already has a line like “10:53 PM, 0.3 s, no model”. A command
+that asked one says who: “10:54 PM, 1.1 s, Claude Haiku 5.5”.
+
+The foot of the window has “Today: $0.12 of $2.00”. With a subscription or a
+model on this computer there is nothing to pay for each command, so it says
+“Today: 14 commands asked ChatGPT”.
+
+### When something is wrong
+
+Each has one sentence without a status code, and one button:
+
+| What happened | Mike says | Button |
+| --- | --- | --- |
+| The key is refused | OpenAI doesn't take this key any more. | New Key… |
+| No credit | Your OpenAI account has no credit left. | Open Billing… |
+| Too busy, after one more try | OpenAI asks me to wait a little. | Try Again |
+| No network | I can't reach OpenAI. What I can do by myself still works. | Try Again |
+| Ollama is off | Ollama isn't running on this computer. | Try Again |
+| Unknown model | OpenAI has no model called “…”. | Choose… |
+| Nobody for jobs | This is a longer job, and Ollama can't do those with me. | Choose… |
+
+With a second provider set up there is one more button, “Ask Claude Instead”,
+for that command alone. The whole error is in the journal.
+
+### How we know it is good
+
+- With a key on the clipboard, from the first command that needs a model to
+  that command done takes less than a minute and four clicks.
+- Floris does it once from nothing, without reading the README.
+- Pictures of the tab, the card and the errors come before the code for them.
+
+## How it is built
+
+### Settings
+
+```toml
+[models]
+provider = "openai"               # commands and jobs
+worker_provider = "claude"        # only when jobs go to another
+operator = "gpt-6-luna"           # only when it isn't the provider's usual one
+
+[providers.openai]                # only what differs from the default
+key_file = "~/.config/mike/keys/openai"
+
+[providers.desk]                  # one of the person's own
+url = "http://192.168.1.20:8080"
+free = true                       # nothing to pay for each call
+```
+
+| Built in | Address | Key | What it costs |
+| --- | --- | --- | --- |
+| `claude` | Anthropic's | as now | Mike's price table |
+| `openai` | `https://api.openai.com` | `OPENAI_API_KEY`, else its file | Mike's price table |
+| `openrouter` | `https://openrouter.ai/api` | `OPENROUTER_API_KEY`, else its file | what each reply says |
+| `olo` | `http://127.0.0.1:17891/codex` | none | nothing for each call |
+| `ollama` | `http://127.0.0.1:11434` | none | nothing |
+
+- `provider` decides, not the model's name: OpenRouter calls Claude's models
+  `anthropic/…`, so a name that begins with `claude-` says too little. Without
+  it, a chosen model's name decides as it does now, so that settings people
+  have keep working. A Claude key that is there with nothing else chosen
+  counts as choosing Claude, as today.
+- Each provider has a usual model for commands and one for jobs, so changing
+  `provider` alone is enough. The defaults in `Models` become “the provider's
+  usual one”.
+- `MIKE_MODEL_BASE`, `MIKE_MODEL_KEY` and `models.responses_url` keep working
+  as a provider without a name. `MIKE_PROVIDER` is new.
+- An address may end in `/v1` or not, as people paste both.
+
+### Costs
+
+- Read `usage` from `response.completed`, and from `response.incomplete`, which
+  is billed too.
+- OpenAI's `input_tokens` seems to include what came from the cache
+  (`input_tokens_details.cached_tokens`) and what went in it
+  (`cache_write_tokens`). Mike counts these apart, so they are taken off. The
+  docs only show this in an example: check it on the first real reply.
+- What a call cost is the first of: what the reply says (OpenRouter's
+  `usage.cost`), the person's `[prices]`, Mike's table, the dearest model's
+  price. A call is never counted as free unless its provider is.
+- Mike's table gets OpenAI's prices, in dollars a million tokens as read on 31
+  December 2026:
+
+  | Model | In | From the cache | Into the cache | Out |
+  | --- | --- | --- | --- | --- |
+  | `gpt-6-luna` | 0.10 | 0.01 | 0.125 | 0.50 |
+  | `gpt-6.1-terra` | 1.00 | 0.05 | 1.25 | 5.00 |
+  | `gpt-6.1-sol` | 2.00 | 0.10 | 2.50 | 10.00 |
+  | `gpt-6-astra` | 10.00 | 1.00 | 12.50 | 50.00 |
+
+  Astra is then the dearest, so a model without a price counts at $10 and $50
+  where it was $4 and $20.
+- `eval.rs` has a price table of its own. It goes, and uses the same one.
+
+### Keys and privacy
+
+- A key goes only to an `https` address or to this computer.
+- Key files are refused when others can read them, as the Anthropic one is.
+- `settings::held_secrets` learns every provider's key, so none reaches a log.
+  `KEPT_FROM_SERVERS` in `mike-mcp` gets `OPENAI_` and `OPENROUTER_`, so no MCP
+  server sees them.
+- The window gives a key to `mike providers add` on its input, never on a
+  command line, as `mike mcp add` does.
+- Every request says `store: false`. OpenAI still keeps what is sent for up to
+  30 days to look for abuse, and says it doesn't train on it by default.
+
+### Models that differ
+
+- Luna can be told not to think (`none`), as Haiku can, and so can Terra. Sol
+  can't. `operator_thinking = false` sends that where a model takes it. Which
+  is better for Mike, `none` or `low`, is for the comparison to say.
+- `strict` tools, `include` and `prompt_cache_key` aren't on Ollama's list of
+  what it takes, and OpenRouter's pages don't confirm `strict`. Try It shows
+  what a server does with them. Fields that only OpenAI knows are sent only
+  where they work.
+
+### Jobs with either
+
+`worker.rs` is written in Anthropic's types throughout: the request, the reply,
+the results of tools and the words a person adds meanwhile. What a job does
+with them (limits, questions, suggestions, the guard, undo) has nothing to do
+with who answers.
+
+So the part that talks moves out, behind one interface with two makers:
+
+- It is given the instructions, the tools and the first message. It sends, and
+  gives back what the job acts on: the tool calls, the words, why the reply
+  ended, tokens and searches. Then it takes the tools' results and what the
+  person added.
+- **It keeps the conversation itself, in its own API's shape.** A model's sealed
+  thinking and its searches have to go back as they came, and the job never
+  needs to look in them.
+- While a reply comes in, it tells the same three things as now (`Heard`): a
+  title, a search, a search done.
+
+| What a job uses | Claude | OpenAI |
+| --- | --- | --- |
+| Web search | `web_search_20250305`, `max_uses` | `web_search`, $10 a 1,000 as well; `max_tool_calls` for each reply, and the tool left out once the job's searches are used up |
+| Sources | citations | `url_citation` |
+| Finding a tool among many | BM25 search, `defer_loading` | `tool_search`, `defer_loading` |
+| What it thinks about, for the line | thinking titles | summaries (`reasoning.summary`), which may need a verified account; else the step of the plan, as now |
+| Cache | marked in the request | by itself, from 1,024 tokens |
+| Refused | another Claude model answers | none: the job ends and says so |
+| A search left open, a reply that pauses | rules of its own | not found in the docs |
+
+The names of MCP tools need no change: OpenAI takes the same characters, and
+longer names. The MCP servers get a runtime of their own instead of Claude's.
+
+The operator's two loops stay as they are. They are short, and tuned and
+measured apart.
+
+## Stages
+
+Each ends in a commit that works by itself, with tests against stand-in
+servers. Only stages 4, 7 and 9 ask a real model.
+
+1. **Count everything.** Tokens and costs on the Responses path; a run that
+   fails halfway keeps its calls and actions, on both paths; OpenAI's prices;
+   the `ant` sign-in noticed. *Done when* a test shows a spent budget stopping
+   the Responses path.
+2. **Compare anything.** `mike eval` asks both APIs and opens a Claude session
+   only when a Claude model takes part. A contender may name its provider
+   (`openai:gpt-6-luna/off`), and a model's name may have a slash in it.
+3. **Providers in the settings.** `provider`, `worker_provider` and
+   `[providers.NAME]`, the key files, `mike providers
+   json|add|remove|check`, a connection that stays open, one more try when a
+   server is busy, and errors by kind rather than by text, for the window.
+   Without a choice Mike asks no one, and says so.
+4. **Measure Luna.** The commands and the routing cases, twice, for Haiku
+   without thinking, Luna without and Luna at `low`: about 230 calls, some
+   $0.05, stopped at $0.50. Then `tools/run-tasks` for commands of several
+   steps, within the same $0.50. Luna is the usual model for commands if it is
+   right on at least 44 of 46 commands and 30 of 32 routing cases, and its
+   middle time is within 300 ms of Haiku's in the same run. If it isn't, Terra
+   gets the same test, from the same $0.50. The figures go in MEASURED.md
+   whatever they are.
+5. **Jobs through one interface, with Claude alone.** Nothing changes for the
+   person. *Done when* every scenario of `tools/try-jobs` passes as before and
+   no type of Anthropic's is left in `worker.rs`. Meanwhile Floris gets
+   pictures of the window, as looking at them needs no code.
+6. **Jobs on OpenAI.** The second maker. The stand-in of `tools/try-jobs`
+   learns the Responses API, and each scenario runs against both.
+7. **Measure jobs.** Six jobs on Sonnet 5.6, Terra 6.1 and Sol 6.1, one run
+   each: two questions for the web, two texts to write, one with a made-up MCP
+   service of many tools, one of many steps on the screen. About $1.50, stopped
+   at $3. Judged on whether it is right, its sources, the time and the cost.
+   The best of Terra and Sol does OpenAI's jobs; Terra costs half as much, so
+   it wins a tie.
+8. **The window**, as Floris approved it in pictures: the Models tab, Add a
+   Key, Try It, the card for the first command, the errors with their buttons,
+   the line in the conversation and the foot. All words in the ten other
+   languages the window has.
+9. **OpenRouter and Ollama, tried for real.** What each does with the fields
+   above, and how long a model on this laptop takes. This needs a yes of its
+   own: an OpenRouter key with some credit, and a few GB for a model. One that
+   hasn't been tried isn't on the built-in list when Mike is released.
+10. **Docs.** README (“The model path”, “Working with Claude on a task”),
+    DESIGN.md (the model path, the worker, settings, “What leaves the
+    computer”), NEWS.md. The stages before bring their own share; this is the
+    read-through before a release.
+
+Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
+finds them by itself and lists them with the rest, with the key in the password
+manager.
+
+## Decided
+
+By Floris on 31 December 2026:
+
+1. **Jobs go to OpenAI too**, not to Claude alone.
+2. **They come before the window.** The Models tab appears once OpenAI can do
+   everything.
+3. **Without a Claude key and without a choice, Mike asks no one.** Someone who
+   relies on Token Manager's ChatGPT account today has to choose it once.
+4. **A small version in Mike now**, rather than waiting for Olo's accounts.
+5. **One choice covers commands and jobs**, with another for jobs as the
+   exception.
+6. **Nothing by voice**: which provider Mike asks is seen and changed in Mike
+   Settings only.
+7. **Two comparisons with real models:** at most $0.50 for commands (stage 4)
+   and at most $3 for jobs (stage 7). Both use saved or made-up material,
+   nothing of Floris's own. Floris puts the OpenAI key in its file.
+
+## Not known yet
+
+- Whether OpenAI allows a program like Mike to use a ChatGPT subscription
+  through Token Manager. Olo's own features do. Look it up before the window
+  offers it.
+- Whether Haiku's instructions suit other models. They were tuned on Claude.
+- What a refused request looks like on each provider. Claude's fallback to
+  another model has no counterpart on the Responses path.
+- Whether OpenAI's tool search and web search work beside Mike's own tools in
+  one reply, as Claude's do. Its docs name no restriction where we read them.
+- Whether a ChatGPT account in Token Manager takes the web search and the tool
+  search. This laptop has no such account to try.
+
+## Sources
+
+Read on 31 December 2026:
+[GPT-6 Luna](https://developers.openai.com/docs/models/gpt-6-luna),
+[OpenAI's prices](https://developers.openai.com/api/docs/pricing),
+[prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching),
+[OpenAI and your data](https://developers.openai.com/api/docs/guides/your-data),
+[tool search](https://developers.openai.com/api/docs/guides/tools-tool-search),
+[web search](https://developers.openai.com/api/docs/guides/tools-web-search),
+[reasoning](https://developers.openai.com/api/docs/guides/reasoning),
+[Terra 6.1](https://developers.openai.com/docs/models/gpt-6.1-terra),
+[Sol 6.1](https://developers.openai.com/docs/models/gpt-6.1-sol),
+[Gemini's OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai),
+[Ollama's OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility),
+[Ollama's context length](https://docs.ollama.com/context-length),
+[OpenRouter's Responses API](https://openrouter.ai/docs/api/reference/responses/overview),
+[OpenRouter's usage accounting](https://openrouter.ai/docs/use-cases/usage-accounting).
