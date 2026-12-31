@@ -10,7 +10,6 @@
 //! Every reply is counted as it comes, also one that is thrown away or that
 //! breaks off: Anthropic asks money for those too.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -24,7 +23,7 @@ use anthropic::types::beta::messages::{
 use anthropic::types::models::ModelRetrieveParams;
 use anthropic::{Client, ClientBuilder, StreamError};
 
-use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
+use crate::brain::{self, Acting, Brain, FirstCall, Outcome, Provider};
 use crate::cost::Usage;
 use crate::journal::ModelCall;
 use crate::screen::{Action, Context};
@@ -78,12 +77,7 @@ fn client_with(timeout: Duration) -> Result<(Client, String), String> {
     }
     let file = key_file();
     if file.is_file() {
-        let meta = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        if meta.permissions().mode() & 0o077 != 0 {
-            return Err(format!("{} can be read by others; `chmod 600` it first", file.display()));
-        }
-        let key = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let c = Client::builder().api_key(key.trim()).timeout(timeout).build().map_err(|e| e.to_string())?;
+        let c = Client::builder().api_key(crate::settings::secret(&file)?).timeout(timeout).build().map_err(|e| e.to_string())?;
         return Ok((c, file.display().to_string()));
     }
     let c = ClientBuilder::from_env().timeout(timeout).build().map_err(|e| e.to_string())?;
@@ -147,11 +141,10 @@ async fn run_async(
     confirm: &mut dyn FnMut(&Action, &str) -> bool,
     events: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    let thinking_off = thinking_off(&brain.model);
-    events(&format!("Claude {} at {} effort{}, key from {source}", brain.model, brain.effort, if thinking_off { ", no thinking" } else { "" }));
+    events(&format!("Claude {} at {} effort{}, key from {source}", brain.model, brain.effort, if brain.thinking_off { ", no thinking" } else { "" }));
     // Every tool call goes through `Acting`, as the Responses path's do: the
     // same guard, the same yes from the person, the same events.
-    let mut params = request(brain, thinking_off, said, &acting.ctx, true, true);
+    let mut params = request(brain, said, &acting.ctx, true, true);
     let asked = Instant::now();
     let mut steps = 0;
     loop {
@@ -205,24 +198,24 @@ async fn run_async(
 /// no sooner (docs/MEASURED.md). Returns the call, for the journal, if it
 /// sent it.
 pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<Option<ModelCall>, String> {
-    if brain.provider != crate::brain::Provider::Claude || brain.model.starts_with("claude-haiku") {
+    if brain.provider != Provider::Claude || brain.model.starts_with("claude-haiku") {
         return Ok(None);
     }
-    let (ms, usage) = session()?.prewarm(brain, thinking_off(&brain.model), ctx)?;
+    let (ms, usage) = session()?.prewarm(brain, ctx)?;
     Ok(Some(ModelCall::new(&brain.model, ms, usage, &crate::settings::get().prices)))
 }
 
 /// Whether the model answers without thinking: Haiku doesn't, unless
 /// `MIKE_THINKING=on`, as it was right as often that way and its slowest
 /// answers came sooner. Only Haiku can be asked not to think.
-fn thinking_off(model: &str) -> bool {
+pub(crate) fn thinking_off(model: &str) -> bool {
     model.starts_with("claude-haiku") && !crate::settings::get().models.operator_thinking
 }
 
 /// The first request for `said` on the screen `ctx`. What stays the same
 /// from call to call comes first (tools, then the instructions), so the
 /// prompt cache holds it.
-fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cache: bool, screen_cache: bool) -> MessageCreateParams {
+fn request(brain: &Brain, said: &str, ctx: &Context, run_cache: bool, screen_cache: bool) -> MessageCreateParams {
     let tools: Vec<BetaToolUnion> = brain::tools().into_iter().map(|t| BetaTool::new(t.name, BetaToolInputSchema::from_raw(t.schema)).description(t.description).strict(true).into()).collect();
     // The screen before the words. With a breakpoint after it, a screen
     // sent ahead ([`Session::prewarm`]) is read from the cache.
@@ -243,7 +236,7 @@ fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cac
         params = params.cache_control(BetaCacheControlEphemeral::new());
     }
     // Only Haiku can think not at all (at high effort or below).
-    if thinking_off && brain.model.starts_with("claude-haiku") {
+    if brain.thinking_off && brain.model.starts_with("claude-haiku") {
         params = params.thinking(BetaThinkingConfigDisabled::new());
     }
     // If the model refuses, another one answers (Haiku has no fallback).
@@ -271,19 +264,6 @@ fn made(model: &str, since: Instant, reply: &BetaMessage) -> ModelCall {
     ModelCall { request_id: Some(reply.id.clone()), ..call }
 }
 
-/// What a model's first call did with a command: its first tool call
-/// (mapped to an action, or why it couldn't be), any text, how long it took
-/// and the tokens it used.
-pub struct FirstCall {
-    pub call: Option<Result<ToolCall, String>>,
-    pub text: String,
-    pub ms: u64,
-    pub usage: Usage,
-    /// When the first event came, and the first block of the answer.
-    pub first_event: u64,
-    pub first_block: u64,
-}
-
 /// One client and one connection for many calls, as Mike keeps them while it
 /// runs, for comparing models on the same commands.
 pub struct Session {
@@ -309,8 +289,8 @@ impl Session {
     /// Sends the screen ahead of the person's words (`max_tokens: 0`: read
     /// and cached, not answered), so the call that follows reads it from
     /// the cache. Its time, and the tokens it used.
-    pub fn prewarm(&self, brain: &Brain, thinking_off: bool, ctx: &Context) -> Result<(u64, Usage), String> {
-        let full = request(brain, thinking_off, "", ctx, false, true);
+    pub fn prewarm(&self, brain: &Brain, ctx: &Context) -> Result<(u64, Usage), String> {
+        let full = request(brain, "", ctx, false, true);
         // The same request, but for the screen alone and with nothing to
         // write: the tools, instructions and settings must match the real
         // one's for its cache to be read.
@@ -323,10 +303,11 @@ impl Session {
         })
     }
 
-    pub fn first_call(&self, brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, screen_cache: bool) -> Result<FirstCall, String> {
+    /// [`Brain::first_call`] with Claude.
+    pub(crate) fn first_call(&self, brain: &Brain, said: &str, ctx: &Context, screen_cache: bool) -> Result<FirstCall, String> {
         // One call only: nothing follows to read the run's cache, and a later
         // run of the same command would read all of this one's.
-        let params = request(brain, thinking_off, said, ctx, false, screen_cache);
+        let params = request(brain, said, ctx, false, screen_cache);
         self.rt.block_on(async {
             // Streamed, to see when Claude began to answer (the first event,
             // once the prompt is read) and when its first block began.
@@ -341,9 +322,10 @@ impl Session {
             }
             let reply = stream.final_message().await.map_err(|e| e.to_string())?;
             let ms = t.elapsed().as_millis() as u64;
-            let usage = (&reply.usage).into();
+            let made = made(&brain.model, t, &reply);
             let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
-            Ok(FirstCall { call, text: reply.text().trim().to_owned(), ms, usage, first_event: first_event.unwrap_or(ms), first_block: first_block.unwrap_or(ms) })
+            let (first_event, first_block) = (first_event.unwrap_or(ms), first_block.unwrap_or(ms));
+            Ok(FirstCall { call, broke: false, text: reply.text().trim().to_owned(), ms, usage: made.usage, cost: made.cost, first_event, first_block })
         })
     }
 }
@@ -444,6 +426,8 @@ fn heard(event: &BetaMessageStreamEvent, so_far: Option<&BetaMessage>) -> Option
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     /// `ant auth login` leaves a profile and, beside it, the sign-in, which

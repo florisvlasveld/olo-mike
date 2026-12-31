@@ -4,8 +4,7 @@
 //! until it says it is done.
 //!
 //! The model is asked through one of two APIs ([`Provider`]): OpenAI's
-//! Responses API, here, at Olo's Token Manager gateway (which puts in an
-//! account's key) or any server that speaks it; or Anthropic's Messages
+//! Responses API, here, at one of the servers in [`crate::providers`]; or Anthropic's Messages
 //! API, in [`crate::claude`]. Both give the model the same instructions,
 //! screen and tools, and both should act through `Acting`, so the guard and
 //! the person's yes work the same whichever model is asked.
@@ -21,6 +20,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
 use std::io::{BufRead, BufReader};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -30,6 +30,7 @@ use crate::cost::Usage;
 use crate::guard;
 use crate::journal::ModelCall;
 use crate::point::Mark;
+use crate::providers::{self, Server};
 use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
 
 /// The model's instructions, the same in every request. With the tools,
@@ -75,16 +76,11 @@ const MOST_AFTER: usize = 60;
 const SCROLL: i32 = 400;
 const SCROLL_FAR: i32 = 1200;
 
-/// Olo's Token Manager: its gateway for the Responses API. The person's
-/// subscription answers there, so a call has no price.
-pub const TOKEN_MANAGER: &str = "http://127.0.0.1:17891/codex";
-
 /// Which API the model is asked through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Provider {
-    /// OpenAI's Responses API: Olo's Token Manager gateway, or any server
-    /// that speaks it.
-    Responses,
+    /// OpenAI's Responses API, at this server.
+    Responses(Server),
     /// Anthropic's Messages API, with the person's Anthropic key
     /// ([`crate::claude`]).
     Claude,
@@ -94,12 +90,10 @@ pub enum Provider {
 #[derive(Debug, Clone)]
 pub struct Brain {
     pub provider: Provider,
-    /// The Responses API's base: [`TOKEN_MANAGER`] unless `MIKE_MODEL_BASE`
-    /// says.
-    /// Claude's requests go where [`crate::claude`] sends them.
-    pub base: String,
     pub model: String,
     pub effort: String,
+    /// The model answers without thinking first. Not every model can.
+    pub thinking_off: bool,
     /// The most tool calls a run may make, not counting `done`.
     pub max_steps: usize,
     /// What the model is told beside the screen for this command: the
@@ -142,6 +136,23 @@ impl Outcome {
         self.tokens.get_or_insert_default().add(&call.usage);
         self.calls.push(call);
     }
+}
+
+/// What a model's first call did with a command: its first tool call
+/// (mapped to an action, or why it couldn't be), any text, how long it took
+/// and what it used.
+pub struct FirstCall {
+    pub call: Option<Result<ToolCall, String>>,
+    /// The answer broke off: `call` has why.
+    pub broke: bool,
+    pub text: String,
+    /// From the request to the whole answer.
+    pub ms: u64,
+    pub usage: Usage,
+    pub cost: f64,
+    /// When the first event came, and the first block of the answer.
+    pub first_event: u64,
+    pub first_block: u64,
 }
 
 /// Work for the worker ([`crate::worker`]), as the operator put it.
@@ -187,8 +198,9 @@ impl Brain {
         let claude = if chosen { s.models.operator.starts_with("claude-") } else { crate::claude::has_credential() };
         let model = if claude || chosen { s.models.operator.clone() } else { "gpt-6-luna".to_owned() };
         Brain {
-            provider: if claude { Provider::Claude } else { Provider::Responses },
-            base: s.models.responses_url.clone(),
+            provider: if claude { Provider::Claude } else { Provider::Responses(Server::at(&s.models.responses_url)) },
+            // (Whether OpenAI's do as well without isn't measured yet.)
+            thinking_off: claude && crate::claude::thinking_off(&model),
             model,
             effort: s.models.operator_effort.name().to_owned(),
             max_steps: s.limits.command_steps as usize,
@@ -205,23 +217,57 @@ impl Brain {
             Ok(acting) => acting,
             Err(e) => return Outcome { error: Some(e), ..Outcome::default() },
         };
-        let ended = match self.provider {
+        let ended = match &self.provider {
             Provider::Claude => crate::claude::run(self, said, &mut acting, confirm, events),
-            Provider::Responses => self.respond(said, &mut acting, confirm, events),
+            Provider::Responses(server) => self.respond(server, said, &mut acting, confirm, events),
         };
         Outcome { error: ended.err(), ms_total: ms(began), ..acting.out }
     }
 
+    /// What the model makes of `said` on the screen `ctx`: its first answer,
+    /// with nothing done. `warmed` says the screen was sent ahead.
+    pub fn first_call(&self, said: &str, ctx: &Context, warmed: bool) -> Result<FirstCall, String> {
+        let server = match &self.provider {
+            Provider::Claude => return crate::claude::session()?.first_call(self, said, ctx, warmed),
+            Provider::Responses(server) => server,
+        };
+        let asked = Instant::now();
+        let mut reply = self.ask(server, &function_tools(), &[self.first_message(ctx, said)])?;
+        let (mut call, mut text) = (None, String::new());
+        let ended = loop {
+            match reply.item() {
+                Ok(Some(item)) if item["type"] == "function_call" => {
+                    let (name, args) = tool_call(&item);
+                    call.get_or_insert_with(|| action_for(name, &args, ctx));
+                }
+                Ok(Some(item)) if item["type"] == "message" => text += &words_of(&item),
+                Ok(Some(_)) => {}
+                Ok(None) => break None,
+                Err(e) => break Some(e),
+            }
+        };
+        let made = self.made(server, asked, &reply, ended.as_ref());
+        // One that broke off is no answer, but it was paid for.
+        let broke = ended.is_some();
+        let call = ended.map(Err).or(call);
+        let at = |t: Option<Instant>| t.map_or(made.ms, |t| (t - asked).as_millis() as u64);
+        Ok(FirstCall { call, broke, text: text.trim().to_owned(), ms: made.ms, usage: made.usage, cost: made.cost, first_event: at(reply.first_event), first_block: at(reply.first_block) })
+    }
+
+    /// The screen and the person's words, which start a run.
+    fn first_message(&self, ctx: &Context, said: &str) -> Value {
+        json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(ctx, said, &self.notes)}]})
+    }
+
     /// [`Brain::run`] through the Responses API.
-    fn respond(&self, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
-        let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said, &self.notes)}]})];
-        let (http, tools) = (agent(&self.base), function_tools());
-        let key = std::env::var("MIKE_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
+    fn respond(&self, server: &Server, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
+        let mut input = vec![self.first_message(&acting.ctx, said)];
+        let tools = function_tools();
         let first = Instant::now();
         let mut calls = 0;
         loop {
             let asked = Instant::now();
-            let mut reply = self.ask(&http, key.as_deref(), &tools, &input)?;
+            let mut reply = self.ask(server, &tools, &input)?;
             let (mut outputs, mut words) = (Vec::new(), String::new());
             let (mut heard, mut called, mut finished) = (false, false, false);
             let ended = loop {
@@ -249,8 +295,7 @@ impl Brain {
                         if acting.out.ms_first_call.is_none() {
                             acting.out.ms_first_call = Some(ms(first));
                         }
-                        let name = item["name"].as_str().unwrap_or("");
-                        let args: Value = serde_json::from_str(item["arguments"].as_str().unwrap_or("")).unwrap_or_default();
+                        let (name, args) = tool_call(&item);
                         match acting.call(name, &args, confirm, events) {
                             Some(told) => {
                                 calls += 1;
@@ -264,7 +309,7 @@ impl Brain {
                     input.push(back);
                 }
             };
-            acting.out.count(self.made(asked, &reply, ended.as_ref().err()));
+            acting.out.count(self.made(server, asked, &reply, ended.as_ref().err()));
             // Once the model has said it is done, how its answer ends
             // changes nothing.
             if finished {
@@ -285,9 +330,9 @@ impl Brain {
     }
 
     /// The call `reply` answered, for the journal.
-    fn made(&self, asked: Instant, reply: &Reply, error: Option<&String>) -> ModelCall {
+    fn made(&self, server: &Server, asked: Instant, reply: &Reply, error: Option<&String>) -> ModelCall {
         let mut call = ModelCall::new(&self.model, ms(asked), reply.usage(), &crate::settings::get().prices);
-        if self.base.trim_end_matches('/') == TOKEN_MANAGER {
+        if server.free {
             (call.cost, call.free) = (0.0, true);
         }
         ModelCall { request_id: reply.id.clone(), error: error.cloned(), ..call }
@@ -295,10 +340,14 @@ impl Brain {
 
     /// Sends one request to the Responses API and returns its answer, to
     /// read as it streams in.
-    fn ask(&self, http: &ureq::Agent, key: Option<&str>, tools: &Value, input: &[Value]) -> Result<Reply, String> {
+    fn ask(&self, server: &Server, tools: &Value, input: &[Value]) -> Result<Reply, String> {
         // Only gpt-6.3-astra takes max. Olo's own AI features send xhigh to
         // the others.
-        let effort = if self.effort == "max" && self.model != "gpt-6.3-astra" { "xhigh" } else { self.effort.as_str() };
+        let effort = match self.effort.as_str() {
+            _ if self.thinking_off => "none",
+            "max" if self.model != "gpt-6.3-astra" => "xhigh",
+            effort => effort,
+        };
         let body = json!({
             "model": self.model,
             "instructions": INSTRUCTIONS,
@@ -314,20 +363,19 @@ impl Brain {
             // cached.
             "prompt_cache_key": "mike",
         });
-        let url = format!("{}/v1/responses", self.base.trim_end_matches('/'));
-        let mut request = http.post(url.as_str()).header("content-type", "application/json").header("accept", "text/event-stream");
-        if let Some(key) = key {
+        let mut request = agent(&server.base).post(server.url()).header("content-type", "application/json").header("accept", "text/event-stream");
+        if let Some(key) = server.key()? {
             request = request.header("authorization", format!("Bearer {key}"));
         }
         let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
         let sent = body.len();
-        let reply = request.send(body).map_err(|e| format!("The model at {} couldn't be reached: {e}", self.base))?;
+        let reply = request.send(body).map_err(|e| format!("The model at {} couldn't be reached: {e}", server.base))?;
         let status = reply.status();
         if !status.is_success() {
             let text = reply.into_body().read_to_string().unwrap_or_default();
             return Err(refused(status.as_u16(), &text));
         }
-        Ok(Reply { lines: BufReader::new(reply.into_body().into_reader()), left: VecDeque::new(), items: 0, completed: false, id: None, used: None, sent, came: 0 })
+        Ok(Reply::new(reply.into_body(), sent))
     }
 }
 
@@ -515,7 +563,7 @@ fn function_tools() -> Value {
     tools().into_iter().map(|t| json!({"type": "function", "name": t.name, "description": t.description, "strict": true, "parameters": t.schema})).collect()
 }
 
-/// What a tool call asks for. (Public, as `claude::FirstCall` hands it out.)
+/// What a tool call asks for. (Public, as [`FirstCall`] hands it out.)
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolCall {
     Act(Action),
@@ -1046,10 +1094,18 @@ fn cut(s: &str) -> String {
     }
 }
 
-/// One HTTP agent for a run, so each request after the first can reuse the
-/// connection the one before it opened. A refusal's status isn't an error
-/// here, because its body says why.
-fn agent(base: &str) -> ureq::Agent {
+/// The HTTP agent for a server: one for those on this computer and one for
+/// the rest, as long as Mike runs, so a request can go over the connection the
+/// one before it opened. A refusal's status isn't an error here, because its
+/// body says why.
+fn agent(base: &str) -> &'static ureq::Agent {
+    static HERE: OnceLock<ureq::Agent> = OnceLock::new();
+    static AWAY: OnceLock<ureq::Agent> = OnceLock::new();
+    let here = providers::here(base);
+    if here { &HERE } else { &AWAY }.get_or_init(|| new_agent(here))
+}
+
+fn new_agent(here: bool) -> ureq::Agent {
     let mut config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(2)))
@@ -1060,8 +1116,7 @@ fn agent(base: &str) -> ureq::Agent {
         .accept_encoding("");
     // A server on this computer is reached directly, never through a proxy
     // the environment names (ureq takes HTTPS_PROXY for every request).
-    let host = base.parse::<ureq::http::Uri>().ok().and_then(|u| u.host().map(str::to_owned));
-    if matches!(host.as_deref(), Some("127.0.0.1" | "localhost" | "::1" | "[::1]")) {
+    if here {
         config = config.proxy(None);
     }
     config.build().into()
@@ -1085,9 +1140,18 @@ struct Reply {
     /// The size of the request, and of the items that came, in bytes.
     sent: usize,
     came: usize,
+    /// When the first event came, and the first block of the answer.
+    first_event: Option<Instant>,
+    first_block: Option<Instant>,
 }
 
 impl Reply {
+    /// The answer to a request of `sent` bytes.
+    fn new(body: ureq::Body, sent: usize) -> Reply {
+        let lines = BufReader::new(body.into_reader());
+        Reply { lines, left: VecDeque::new(), items: 0, completed: false, id: None, used: None, sent, came: 0, first_event: None, first_block: None }
+    }
+
     /// What the answer used. Where the server didn't say (it broke off, or
     /// never says), a guess of four bytes a token, so that it isn't counted
     /// as nothing.
@@ -1114,6 +1178,10 @@ impl Reply {
             }
             let Some(data) = line.strip_prefix("data:") else { continue };
             let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            self.first_event.get_or_insert_with(Instant::now);
+            if event["type"] == "response.output_item.added" {
+                self.first_block.get_or_insert_with(Instant::now);
+            }
             // An answer that was cut off or failed says it too.
             let response = &event["response"];
             self.id = response["id"].as_str().map(str::to_owned).or(self.id.take());
@@ -1183,6 +1251,11 @@ fn echo(item: Value) -> Option<Value> {
     })
 }
 
+/// The tool a function call names, and its arguments.
+fn tool_call(item: &Value) -> (&str, Value) {
+    (item["name"].as_str().unwrap_or(""), serde_json::from_str(item["arguments"].as_str().unwrap_or("")).unwrap_or_default())
+}
+
 /// The words of a message item.
 fn words_of(item: &Value) -> String {
     item["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect()
@@ -1207,7 +1280,7 @@ fn ms(since: Instant) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -1256,13 +1329,13 @@ mod tests {
     }
 
     fn brain(base: String) -> Brain {
-        Brain { provider: Provider::Responses, base, model: "gpt-6-luna".into(), effort: "low".into(), max_steps: 8, notes: String::new() }
+        Brain { provider: Provider::Responses(Server::at(&base)), model: "gpt-6-luna".into(), effort: "low".into(), thinking_off: false, max_steps: 8, notes: String::new() }
     }
 
     /// A Responses API on loopback: it answers each request with the next
     /// of `replies` (a status, and a body: events for 200) and keeps the
     /// body of each request.
-    fn server(replies: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Value>>>) {
+    pub(crate) fn server(replies: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Value>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -1295,7 +1368,7 @@ mod tests {
 
     /// An answer streamed as the Responses API streams one: each item
     /// added, then done, then the response completed.
-    fn streamed(items: &[Value]) -> String {
+    pub(crate) fn streamed(items: &[Value]) -> String {
         let mut events = vec![json!({"type": "response.created", "response": {"status": "in_progress"}})];
         for (i, item) in items.iter().enumerate() {
             events.push(json!({"type": "response.output_item.added", "output_index": i, "item": item}));
@@ -1305,7 +1378,7 @@ mod tests {
         events.iter().map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap_or_default())).collect()
     }
 
-    fn call(id: &str, name: &str, arguments: Value) -> Value {
+    pub(crate) fn call(id: &str, name: &str, arguments: Value) -> Value {
         json!({"type": "function_call", "id": format!("fc_{id}"), "call_id": format!("call_{id}"), "name": name, "arguments": arguments.to_string(), "status": "completed"})
     }
 
@@ -1381,6 +1454,41 @@ mod tests {
         assert_eq!((&told["type"], &told["call_id"]), (&json!("function_call_output"), &json!("call_1")));
         assert!(told["output"].as_str().is_some_and(|o| o.contains("said no")), "{told}");
         assert_eq!(out.said.as_deref(), Some("Left it."));
+    }
+
+    /// A command's second request, and the next command's first, go over the
+    /// connection the first one opened.
+    #[test]
+    fn one_connection_carries_every_request() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let opened = Arc::new(Mutex::new(0));
+        let count = opened.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                *count.lock().unwrap() += 1;
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let (mut length, mut line) = (0, String::new());
+                    while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+                        if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            length = v.trim().parse().unwrap();
+                        }
+                        if line == "\r\n" {
+                            reader.read_exact(&mut vec![0u8; length]).unwrap();
+                            let reply = streamed(&[call("1", "done", json!({"message": "Hm."}))]);
+                            write!(&stream, "HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\n\r\n{reply}", reply.len()).unwrap();
+                        }
+                        line.clear();
+                    }
+                });
+            }
+        });
+        for _ in 0..3 {
+            let out = brain(base.clone()).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+            assert_eq!(out.error, None);
+        }
+        assert_eq!(*opened.lock().unwrap(), 1);
     }
 
     /// Token Manager with no account to use turns the request away (503):
@@ -1465,8 +1573,8 @@ mod tests {
         let [made] = &out.calls[..] else { panic!("{:?}", out.calls) };
         assert!(made.usage.input > 1000 && made.usage.output > 0 && made.cost > 0.0 && !made.free && made.error.is_some(), "{made:?}");
 
-        let reply = Reply { lines: BufReader::new(ureq::Body::builder().data("").into_reader()), left: VecDeque::new(), items: 0, completed: true, id: None, used: None, sent: 4000, came: 0 };
-        let olos = Brain { base: format!("{TOKEN_MANAGER}/"), ..asked }.made(Instant::now(), &reply, None);
+        let reply = Reply::new(ureq::Body::builder().data(""), 4000);
+        let olos = asked.made(&Server::known("olo").unwrap(), Instant::now(), &reply, None);
         assert!(olos.free && olos.cost == 0.0 && olos.usage.input == 1000, "{olos:?}");
         let entry = crate::journal::Entry { calls: vec![olos], ..Default::default() };
         assert_eq!(crate::cost::entry_cost(&entry, &Default::default()), 0.0);

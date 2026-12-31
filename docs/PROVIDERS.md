@@ -22,7 +22,7 @@ like to use. Floris settled the open choices the same day
 ## How it is now
 
 Read from the code on 31 December 2026, before stage 1; nothing here was run.
-Points 1, 6 and 8 are mended since ([Stages](#stages)).
+Points 1, 6 and 8 are mended since, and half of 2 and 3 ([Stages](#stages)).
 
 | | Commands (the operator) | Jobs (the worker) |
 | --- | --- | --- |
@@ -373,14 +373,19 @@ servers. Only stages 4, 7 and 9 ask a real model.
    a job that broke off, and those the person stopped. `tools/try-jobs costs`
    shows a spent budget stopping the Responses path, `tools/open-mic ahead` the
    screen sent ahead.
-2. **Compare anything.** `mike eval` asks both APIs and opens a Claude session
-   only when a Claude model takes part. A contender may name its provider
-   (`openai:gpt-6-luna/off`), and a model's name may have a slash in it.
+2. **Compare anything.** *Built on 31 December 2026.* `mike eval` asks both
+   APIs and opens a Claude session only when a Claude model takes part. A
+   contender may name its provider and its effort (`openai:gpt-6-luna/off`,
+   `openai:gpt-6.1-terra/medium`), and a model's name may have a slash in it.
+   Four parts of stage 3 came with it, as a comparison needs them: the built-in
+   providers with their addresses (`src/providers.rs`), the key files, keys that
+   go only over https or to this computer and are hidden everywhere, and a
+   connection that stays open from one request to the next.
 3. **Providers in the settings.** `provider`, `worker_provider` and
-   `[providers.NAME]`, the key files, `mike providers
-   json|add|remove|check`, a connection that stays open, one more try when a
-   server is busy, and errors by kind rather than by text, for the window.
-   Without a choice Mike asks no one, and says so.
+   `[providers.NAME]`, `mike providers json|add|remove|check`, the connection
+   opened before the first command, one more try when a server is busy, and
+   errors by kind rather than by text, for the window. Without a choice Mike
+   asks no one, and says so.
 4. **Measure Luna.** The commands and the routing cases, twice, for Haiku
    without thinking, Luna without and Luna at `low`: about 230 calls, some
    $0.05, stopped at $0.50. Then `tools/run-tasks` for commands of several

@@ -272,7 +272,13 @@ ones above cost between $0.03 and $0.12 ([docs/MEASURED.md](docs/MEASURED.md)).
 
 `mike eval` compares models on the commands in `tests/eval/commands.json`.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
-stops it there (2 unless you say). `tests/eval/routing.json` checks which
+stops it there (2 unless you say). `--models` names them, with how each is
+asked after a slash: `claude-haiku-5-5/off,openai:gpt-6-luna/off,openai:gpt-6.1-terra/medium`
+compares Haiku and Luna without thinking and Terra at medium effort. `openai:`
+and `openrouter:` take the key in `OPENAI_API_KEY` or `OPENROUTER_API_KEY`,
+else in the file `~/.config/mike/keys/openai` or `…/openrouter` (which only you
+may read); `olo:` asks Token Manager and `ollama:` this computer.
+`tests/eval/routing.json` checks which
 requests the model hands to the worker, answers or does itself, and
 `tests/eval/overheard.json` whether it leaves alone what was said to
 someone else. `cargo run --release --example everyday -- FILE… --misses`

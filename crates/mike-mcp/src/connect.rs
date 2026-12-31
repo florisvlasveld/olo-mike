@@ -42,7 +42,7 @@ impl Refusal {
 
 /// Mike's environment variables that hold its keys: a server Mike starts
 /// never sees them.
-const KEPT_FROM_SERVERS: [&str; 2] = ["ANTHROPIC_", "MIKE_"];
+const KEPT_FROM_SERVERS: [&str; 4] = ["ANTHROPIC_", "MIKE_", "OPENAI_", "OPENROUTER_"];
 
 pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path, redactor: &Redactor) -> Result<Connected, Refusal> {
     let refusal = |kind, why: String| Refusal::new(kind, redactor.clean(&why));

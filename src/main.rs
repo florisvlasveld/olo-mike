@@ -12,7 +12,7 @@
 //!                                            ways of telling a command has ended, judged
 //!   mike job WORDS… [--do] [--accept] [--screen NAME]
 //!                                            the words handed straight to the worker (costs money)
-//!   mike eval [CASES.json] [--models A,B/off,…] [--runs N] [--budget DOLLARS]
+//!   mike eval [CASES.json] [--models A,B/off,openai:C/medium,…] [--runs N] [--budget DOLLARS]
 //!                                            models compared on commands with known answers
 //!   mike press [--screen NAME]               what a tap of the key does, in the Mike that listens
 //!   mike settings [set NAME VALUE | json]    the settings in effect, and where each came from;
@@ -1358,7 +1358,7 @@ fn eval(o: &Options) -> Result<(), String> {
     use mike::eval::{self, Contender};
     let file = PathBuf::from(o.words.first().map_or("tests/eval/commands.json", String::as_str));
     let models = o.models.clone().unwrap_or_else(|| "claude-haiku-5-5/off,claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6".into());
-    let contenders: Vec<Contender> = models.split(',').map(Contender::parse).collect();
+    let contenders = models.split(',').map(Contender::parse).collect::<Result<Vec<_>, _>>()?;
     println!("{} contenders, {} runs, at most ${:.2}", contenders.len(), o.runs, o.budget);
     let results = eval::run(&file, &contenders, o.runs, o.budget, &mut |r| {
         println!("{} {:>5} ms  {:<32} “{}” → {}", if r.right { "✓" } else { "✗" }, r.ms, r.contender, r.said, r.got);

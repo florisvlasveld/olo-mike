@@ -13,6 +13,10 @@
 - A model without a price counts at that of the dearest one Mike knows, which
   is now GPT-6 Astra: $10 a million tokens in and $50 out.
 - Mike notices a sign-in from `ant auth login` by itself.
+- MCP servers that Mike starts no longer see variables that begin with
+  `OPENAI_` or `OPENROUTER_`, as they never saw your Anthropic key. Give one
+  that needs such a variable its own, under `env` in the settings.
+- A key in `MIKE_MODEL_KEY` goes only to an https address or to this computer.
 
 ## Add your own services
 

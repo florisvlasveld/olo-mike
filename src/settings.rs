@@ -299,7 +299,7 @@ impl Default for Settings {
                 operator_thinking: false,
                 worker: "claude-sonnet-5-6".into(),
                 worker_effort: Effort::Medium,
-                responses_url: crate::brain::TOKEN_MANAGER.into(),
+                responses_url: crate::providers::TOKEN_MANAGER.into(),
             },
             limits: Limits { command_steps: 20, job_calls: 60, job_minutes: 10 },
             act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], look_only: Vec::new(), instructions: String::new(), ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
@@ -1245,14 +1245,29 @@ pub fn hide<'a>(text: &'a str, held: &[String]) -> Cow<'a, str> {
     if changed { Cow::Owned(kept) } else { out }
 }
 
-/// The secrets Mike holds, read once: its keys in the environment, the
-/// Anthropic key file, the MCP servers' token files and the variables the
+/// The secret in `file`, which only its owner may read. The error names the
+/// file, never what is in it.
+pub(crate) fn secret(file: &Path) -> Result<String, String> {
+    let wrong = |e: std::io::Error| format!("{}: {e}", file.display());
+    if std::fs::metadata(file).map_err(wrong)?.permissions().mode() & 0o077 != 0 {
+        return Err(format!("{} can be read by others; `chmod 600` it first", file.display()));
+    }
+    let text = std::fs::read_to_string(file).map_err(wrong)?;
+    match text.trim() {
+        "" => Err(format!("{} is empty", file.display())),
+        text => Ok(text.to_owned()),
+    }
+}
+
+/// The secrets Mike holds, read once: its keys in the environment, the files
+/// with the Anthropic key and the other servers', the MCP servers' token files and the variables the
 /// settings give their programs.
 pub fn held_secrets() -> &'static [String] {
     static HELD: OnceLock<Vec<String>> = OnceLock::new();
     HELD.get_or_init(|| {
-        let mut held: Vec<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MIKE_MODEL_KEY"].iter().filter_map(|k| std::env::var(k).ok()).map(|v| v.trim().to_owned()).collect();
-        let mut files = vec![dir().join("anthropic-key")];
+        let (vars, mut files) = crate::providers::may_hold_keys();
+        let mut held: Vec<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].into_iter().chain(vars).filter_map(|k| std::env::var(k).ok()).map(|v| v.trim().to_owned()).collect();
+        files.push(dir().join("anthropic-key"));
         let servers = &get().mcp;
         files.extend(servers.values().filter_map(|c| path(&c.token_file.as_ref()?.to_string_lossy())));
         held.extend(servers.values().flat_map(|c| c.env.values().cloned()));

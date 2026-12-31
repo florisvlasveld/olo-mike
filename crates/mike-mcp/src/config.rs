@@ -59,8 +59,8 @@ pub struct ServerConfig {
     #[serde(default)]
     pub args: Vec<String>,
     /// Variables the program gets on top of Mike's environment. Mike's own
-    /// variables (`ANTHROPIC_*`, `MIKE_*`), which hold its keys, never reach
-    /// it.
+    /// variables (`ANTHROPIC_*`, `MIKE_*`, `OPENAI_*`, `OPENROUTER_*`), which
+    /// hold its keys, never reach it.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
     /// A file holding the bearer token an HTTP server asks for, sent as
