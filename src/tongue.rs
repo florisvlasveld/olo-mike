@@ -162,9 +162,19 @@ pub fn language_of(text: &str) -> Option<&'static str> {
         return Some("zh");
     }
     let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
-    let count = |common: &dyn Fn(&str) -> bool| words.iter().filter(|w| common(w)).count();
-    let mut counts = vec![("en", count(&|w| EN.contains(&w))), ("nl", count(&|w| NL.contains(&w)))];
-    counts.extend(all().iter().filter(|t| !t.solid).map(|t| (t.code, count(&|w| t.list("common").iter().any(|c| c[0] == w)))));
+    let mut counts = vec![("en", 0), ("nl", 0)];
+    counts.extend(all().iter().filter(|t| !t.solid).map(|t| (t.code, 0)));
+    for w in &words {
+        let has = |code: &str| match code {
+            "en" => EN.contains(&w.as_str()),
+            "nl" => NL.contains(&w.as_str()),
+            _ => all().iter().any(|t| t.code == code && t.list("common").iter().any(|c| c[0] == *w)),
+        };
+        let mut of: Vec<_> = counts.iter_mut().filter(|(code, _)| has(code)).collect();
+        // A word only one of them has says more.
+        let says = if of.len() == 1 { 2 } else { 1 };
+        of.iter_mut().for_each(|(_, n)| *n += says);
+    }
     counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
     // The same number of two languages' words says nothing.
     (counts[0].1 > counts[1].1).then_some(counts[0].0)
@@ -184,13 +194,24 @@ pub fn goes_on_in(said: &str) -> Option<&'static str> {
     (!alone).then_some(language)
 }
 
+// (A word that is English too is in both: “another ten minutes” isn't Dutch.)
 const NL: &[&str] = &[
-    "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij", "nog", "wat", "hoe", "dit",
-    "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar", "wanneer", "graag", "dank", "ja", "nee",
+    "de", "het", "een", "en", "van", "niet", "dat", "die", "ik", "je", "jij", "ze", "we", "wij", "op", "met", "voor", "naar", "heeft", "hebben", "zijn", "er", "maar", "ook", "om", "als", "bij", "nog", "wat", "hoe",
+    "dit", "deze", "geen", "uit", "wordt", "worden", "kan", "wil", "zet", "zoek", "morgen", "vandaag", "dagen", "week", "mijn", "jouw", "hier", "daar", "welke", "waar", "wanneer", "graag", "dank", "ja", "nee",
+    "aan", "acht", "al", "alle", "alleen", "alles", "altijd", "ander", "andere", "ben", "bent", "bijna", "binnen", "buiten", "dan", "dezelfde", "doe", "doen", "doet", "door", "drie", "dus", "eerst", "eerste",
+    "eigen", "elk", "elke", "euro", "gaan", "gaat", "gedaan", "haar", "had", "heb", "hebt", "hij", "hoeveel", "hun", "iemand", "iets", "in", "is", "jou", "jullie", "keer", "klaar", "kost", "kun", "kunnen", "kunt",
+    "laat", "laatste", "links", "maak", "mag", "me", "meer", "meest", "mij", "minder", "moet", "moeten", "mogen", "na", "naast", "negen", "niemand", "niets", "nieuw", "nieuwe", "nooit", "nu", "of", "omdat", "onder",
+    "ons", "onze", "open", "over", "per", "rechts", "sinds", "sluit", "staan", "staat", "te", "tegen", "ten", "terwijl", "tien", "toch", "toen", "tot", "tussen", "twee", "u", "uur", "veel", "vier", "vijf",
+    "volgende", "waarom", "waarvan", "want", "waren", "was", "weer", "weinig", "wel", "wie", "zal", "zes", "zeven", "zien", "zij", "zodat", "zonder", "zou", "zullen",
 ];
 const EN: &[&str] = &[
-    "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be", "was", "can", "will", "put",
-    "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes",
+    "the", "a", "an", "and", "of", "not", "that", "it", "i", "you", "to", "with", "for", "has", "have", "are", "there", "but", "also", "on", "what", "how", "this", "these", "no", "from", "be", "was", "can", "will",
+    "put", "find", "tomorrow", "today", "days", "week", "my", "your", "here", "which", "where", "when", "please", "thanks", "yes", "about", "after", "again", "all", "am", "any", "as", "at", "because", "been",
+    "before", "being", "bent", "between", "bin", "by", "close", "come", "comment", "con", "costs", "could", "den", "did", "die", "do", "does", "don", "done", "door", "down", "due", "encore", "era", "every", "fare",
+    "file", "first", "get", "give", "go", "had", "hat", "hay", "he", "her", "his", "if", "into", "is", "isn", "its", "just", "last", "left", "like", "list", "ll", "look", "m", "mail", "make", "many", "me", "met",
+    "minder", "more", "most", "much", "need", "new", "next", "nothing", "nova", "now", "off", "one", "only", "open", "or", "other", "our", "out", "over", "page", "par", "per", "plus", "pour", "premier", "re",
+    "right", "s", "said", "says", "she", "should", "show", "sim", "sin", "so", "solo", "some", "something", "son", "start", "still", "t", "take", "tell", "ten", "text", "than", "their", "them", "then", "they",
+    "three", "ton", "turn", "two", "up", "us", "use", "van", "very", "want", "war", "we", "went", "were", "while", "who", "why", "window", "without", "would",
 ];
 
 /// Whether `c` is of a script whose characters are read one at a time.
@@ -846,6 +867,28 @@ mod tests {
 
     /// Every file says the same commands, each in English that the fast path
     /// or the limits know (`fast::tests` tries them).
+    /// Mike's own sentences in each language, by themselves: most are told
+    /// right, and hardly any for another language. (What can't be told is
+    /// taken for the one the person spoke last.)
+    #[test]
+    fn mikes_own_sentences_are_told_apart() {
+        let (mut all, mut right, mut wrong) = (0, 0, Vec::new());
+        for line in include_str!("../data/replies.txt").lines() {
+            let Some((code, said)) = line.strip_prefix("> ").map(|s| ("en", s)).or_else(|| line.split_once(": ")) else { continue };
+            let code = code.trim_end_matches("-BR");
+            if !["en", "nl", "de", "fr", "es", "it", "pt"].contains(&code) || said.split(' ').count() < 4 {
+                continue;
+            }
+            all += 1;
+            match language_of(&said.replace("{}", "3")) {
+                Some(told) if told == code => right += 1,
+                Some(told) => wrong.push(format!("{code} as {told}: {said}")),
+                None => {}
+            }
+        }
+        assert!(all > 800 && right * 100 > all * 85 && wrong.len() * 100 < all, "{right} of {all}, and {wrong:#?}");
+    }
+
     #[test]
     fn every_language_has_every_command() {
         let known = |t: &Tongue| {
@@ -953,6 +996,10 @@ mod tests {
             ("レポートはデスクトップにあります。", Some("ja")),
             ("보고서는 바탕화면에 있습니다.", Some("ko")),
             ("42", None),
+            ("Hoeveel is 12 keer 8?", Some("nl")),
+            ("De reis kost €1.249 per persoon, inclusief ontbijt.", Some("nl")),
+            ("Give it another ten minutes.", Some("en")),
+            ("Open the door, then.", Some("en")),
         ] {
             assert_eq!(language_of(text), code, "{text}");
         }

@@ -13,6 +13,8 @@
 - Those voices speak Chinese, Japanese and Korean too, which Mike had no voice for.
 - What they cost counts in your budget. Mike's own fixed sentences are kept, so they
   are paid for once.
+- Mike tells better which language a sentence is in. A short question in Dutch, such as
+  “Hoeveel is 12 keer 8?”, no longer gets its answer in the English voice.
 
 ## You choose who Mike asks, and replies are drawn
 

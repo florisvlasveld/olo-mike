@@ -27,7 +27,7 @@ and = e, depois, então
 into = em, no, na, nos, nas, dentro
 composed = parágrafo, frase, email, e-mail, mensagem, resposta, carta, nota, resumo, história, poema, lista, rascunho, introdução, conclusão, discurso, convite
 greetings = hey, ei, oi, olá, ô, ok
-common = o, os, e, é, eu, não, um, uma, de, do, da, dos, das, que, para, pra, com, em, no, na, se, mas, como, aqui, sim, obrigado, obrigada, amanhã, hoje, meu, minha, seu, sua, você, são, mais, também, isso, este, esta, está, pode, ao, foi, tem
+common = o, os, e, é, eu, não, um, uma, de, do, da, dos, das, que, para, pra, com, em, no, na, se, mas, como, aqui, sim, obrigado, obrigada, amanhã, hoje, meu, minha, seu, sua, você, são, mais, também, isso, este, esta, está, pode, ao, foi, tem, a, agora, ainda, algo, antes, aos, as, até, bem, cada, cinco, custa, dela, dele, depois, desde, deve, direita, dois, duas, ela, elas, ele, eles, entre, era, esquerda, essa, esse, estar, estou, euros, faz, fazer, feito, horas, há, isto, já, mesma, mesmo, nada, nas, nos, nosso, nova, novo, num, numa, nunca, onde, outra, outras, outro, outros, pela, pelo, podem, por, porque, posso, primeira, primeiro, próxima, próximo, qual, quando, quanto, quantos, quatro, quem, quer, quero, sem, sempre, ser, sobre, só, temos, tenho, toda, todas, todos, três, tudo, à, às, último
 
 [words]
 button = botão

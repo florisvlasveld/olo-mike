@@ -718,6 +718,22 @@ until then, both English ones got a Dutch title (“Gratis musea in Lissabon”)
 the line that says which language they speak now, all three titles were in the right one.
 Each was asked once in each way, for $0.0023 together.
 
+**Which language a sentence is in** Mike tells from common words. “Hoeveel is 12 keer 8?”
+had none that it knew, so on 31 December 2026 a Dutch answer was read by the English voice.
+It has more words since, and one that only one language has counts double. A word that is
+English too counts for English as well, so “another ten minutes” isn't Dutch:
+
+| Sentences | | Right | Can't be told | Another language |
+| --- | --- | --- | --- | --- |
+| 375 spoken requests in German, French, Spanish, Italian and Portuguese (`tests/eval`) | before | 243 | 108 | 24 |
+| | now | 303 | 69 | 3 |
+| 1,127 lines of Mike's window in those, Dutch and English | before | 872 | 225 | 30 |
+| | now | 961 | 127 | 39 |
+
+What can't be told is taken for the language the person spoke last. None of the 345
+requests in English and Dutch were taken for a third language. The words were chosen
+before looking at either set, but for those that are English too and a few English verbs.
+
 ## Mike's voice
 
 `crates/mike-voice` speaks with Piper's medium voices (63 MB each) on ONNX
@@ -1064,6 +1080,41 @@ be heard, on a connection that was open, from this laptop:
 - Opening the connection to OpenAI took 1.7 s, once.
 - OpenRouter allows a new account 20 requests a minute for each of Google's models.
 - OpenAI's own transcript said that all 32 were read as written, also the one with 1244.
+
+**With Mike itself, that evening.** Mike spoke made-up answers with Gemini's Puck and
+OpenAI's Cedar, into a silent sound server where a recording was made. Commands went to a
+stand-in, the voices were the real ones. With the readings asked for directly, below, it
+cost $0.31. From having the answer to the first sound:
+
+| Voice | Answers | Middle | Slowest 1 in 10 | Longest |
+| --- | --- | --- | --- | --- |
+| Gemini's Puck | 24 | 658 ms | 764 ms | 775 ms |
+| OpenAI's Cedar | 36 | 739 ms | 1.0 s | 1.5 s |
+| This computer's own | 5 | 184 ms | | 257 ms |
+
+- It is about 200 ms more than for the voice alone in the table above, for this
+  computer's own voice too, so that much is Mike and the way to the speakers.
+- After Enter Gemini's was quiet in 59 ms; OpenAI's was between two sentences just then.
+- One of Mike's own sentences was paid for once and came from what was kept the second
+  time, after 179 and 68 ms. (At first OpenAI's wasn't kept: it wrote “;” for “:”.)
+- ElevenLabs wasn't tried, as its voices were about to change.
+
+**Amounts.** OpenAI's voice often says another amount than the one it is given in Dutch.
+So Mike sends amounts in words, and how they are written matters. Heard by Mike's
+speech model, and in doubt by a larger one:
+
+| Dutch, some German, sent as | Another amount heard, OpenAI | Gemini |
+| --- | --- | --- |
+| €1.249 | 10 of 12 | 1 of 12 |
+| 1249 euro | 2 of 6 | 0 of 6 |
+| duizend tweehonderdnegenenveertig euro | 1 of 24 | 0 of 6 |
+| twaalfhonderd negenenveertig euro | 5 of 14 | 0 of 4 |
+| duizend tweehonderd negenenveertig euro | 0 of 40 | 0 of 6 |
+
+Mike sends the last form now, and says only round ones in hundreds
+(“vijftienhonderd”). English amounts were right each time, 7 of 7 with each. Once in
+about 120 readings OpenAI's voice began with words of its own (“let me read that Dutch
+sentence aloud for you”). Mike can't prevent that.
 
 ## Knowing a voice
 

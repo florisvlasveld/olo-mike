@@ -39,7 +39,7 @@ pub struct Service {
     /// (docs/MEASURED.md).
     pub model: &'static str,
     /// Whose voice it is before the person chooses: the first of these it
-    /// has, else the first it has.
+    /// has, else as [`Service::usual`] says.
     usual: &'static [&'static str],
     price: Price,
     /// Its first sound after the text was sent, the middle of what was
@@ -128,9 +128,12 @@ impl Service {
         Some(name.as_str()).filter(|v| *v != "default")
     }
 
-    /// The voice it has when nothing is chosen, of those there are.
+    /// The voice it has when nothing is chosen, of those there are: a man's,
+    /// as Mike's own is, and an American one where that is said.
     pub fn usual<'a>(&self, there: &'a [Voice]) -> Option<&'a Voice> {
-        self.usual.iter().find_map(|u| there.iter().find(|v| v.id == *u)).or(there.first())
+        let man = |v: &&Voice| v.who == "man";
+        let named = self.usual.iter().find_map(|u| there.iter().find(|v| v.id == *u));
+        named.or_else(|| there.iter().filter(man).find(|v| v.accent == "american")).or_else(|| there.iter().find(man)).or(there.first())
     }
 }
 
@@ -214,7 +217,14 @@ pub fn list(s: &Settings, service: &Service) -> Vec<Voice> {
         });
         let there = models.as_ref().map(|m| of_model(m, service.model)).unwrap_or_default();
         if !there.is_empty() {
-            let voice = |id: &String| if service.name == "elevenlabs" { person(id, people.as_ref()) } else { known(id) };
+            // (When only who they are can't be read, what was known of them
+            // still counts.)
+            let before = lists.remove(service.name).unwrap_or_default();
+            let voice = |id: &String| match service.name {
+                "elevenlabs" if people.is_none() => before.iter().find(|v| v.id == *id).cloned().unwrap_or_else(|| person(id, None)),
+                "elevenlabs" => person(id, people.as_ref()),
+                _ => known(id),
+            };
             lists.insert(service.name.into(), there.iter().map(voice).collect());
             let _ = serde_json::to_vec(&lists).map(|t| write(&folder().join("lists.json"), &t));
         }
@@ -576,6 +586,13 @@ fn samples(sound: &[u8]) -> Vec<f32> {
     sound.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect()
 }
 
+/// Whether two texts have the same words. (OpenAI writes down what it read
+/// with marks of its own: “;” for “:”.)
+fn same_words(a: &str, b: &str) -> bool {
+    let words = |t: &str| t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>();
+    words(a) == words(b)
+}
+
 impl Reading {
     /// More of its sound; whether somebody still listens.
     fn sound(&mut self, sound: &[u8]) -> bool {
@@ -709,7 +726,7 @@ impl Reading {
                 Ok(read) => {
                     // What it says it read isn't always what is heard, but
                     // another text is never kept.
-                    if read.words.as_deref().is_some_and(|w| w.trim() != text.trim()) {
+                    if read.words.as_deref().is_some_and(|w| !same_words(w, &text)) {
                         self.kept = None;
                     }
                     if read.whole && self.samples == 0 {
@@ -813,6 +830,12 @@ mod tests {
                 Err(RecvTimeoutError::Disconnected | RecvTimeoutError::Timeout) => panic!("no end came"),
             }
         }
+    }
+
+    #[test]
+    fn the_same_words_are_the_same_text() {
+        assert!(same_words("I stopped listening; nobody ended it.", "I stopped listening: nobody ended it."));
+        assert!(!same_words("Okay. I heard nobody speak.", "I heard nobody speak."));
     }
 
     #[test]
@@ -1025,7 +1048,12 @@ mod tests {
         assert_eq!((gemini[1].who.as_str(), gemini[1].how.as_str()), ("man", "upbeat"));
         assert_eq!((gemini[2].called.as_str(), gemini[2].who.as_str()), ("Novum", ""));
         assert_eq!(Service::named("gemini").unwrap().usual(&gemini).unwrap().id, "Puck");
-        assert_eq!(Service::named("elevenlabs").unwrap().usual(&gemini).unwrap().id, "Zephyr");
+        // A man where none is named, an American one first; else the first.
+        let eleven = Service::named("elevenlabs").unwrap();
+        assert_eq!(eleven.usual(&gemini).unwrap().id, "Puck");
+        let of = |who: &str, accent: &str| Voice { id: format!("{who} {accent}"), who: who.into(), accent: accent.into(), ..Voice::default() };
+        assert_eq!(eleven.usual(&[of("woman", "american"), of("man", "british"), of("man", "american")]).unwrap().id, "man american");
+        assert_eq!(eleven.usual(&[of("", "a"), of("", "b")]).unwrap().id, " a");
         let people = json!({"voices": [{"voice_id": "a", "name": "George - Warm, Captivating", "labels": {"gender": "male", "descriptive": "very_mature", "accent": "british"}}, {"voice_id": "x9Kq", "name": "Ada", "labels": {"gender": "female"}}]});
         assert_eq!(person("george", Some(&people)), Voice { id: "george".into(), called: "George".into(), who: "man".into(), how: "very mature".into(), accent: "british".into() });
         assert_eq!(person("x9Kq", Some(&people)).called, "Ada");

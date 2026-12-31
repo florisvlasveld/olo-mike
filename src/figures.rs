@@ -144,6 +144,8 @@ fn english(n: u32) -> String {
     }
 }
 
+// (Dutch and German write a number as one word. A voice loses its way in a
+// long one, so here there is a space after the hundreds and the thousands.)
 fn dutch(n: u32) -> String {
     const UNDER: [&str; 20] = ["nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"];
     const TENS: [&str; 10] = ["", "", "twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"];
@@ -155,9 +157,10 @@ fn dutch(n: u32) -> String {
             0 => TENS[n as usize / 10].into(),
             ones => format!("{}{}{}", UNDER[ones as usize], if matches!(ones, 2 | 3) { "ën" } else { "en" }, TENS[n as usize / 10]),
         },
-        100..1000 => format!("{}honderd{}", one(n / 100), rest(n % 100)),
-        // (“Twaalfhonderdnegenenveertig”, and “tweeduizend zestig”.)
-        1100..10_000 if !(n / 100).is_multiple_of(10) => format!("{}honderd{}", dutch(n / 100), rest(n % 100)),
+        100..1000 => joined(&[&format!("{}honderd", one(n / 100)), &rest(n % 100)]),
+        // (“Vijftienhonderd”, but not “achtenveertighonderd zesendertig”: of
+        // ten such amounts OpenAI's voice read four as another.)
+        1100..2000 if n.is_multiple_of(100) => format!("{}honderd", dutch(n / 100)),
         _ => joined(&[&format!("{}duizend", one(n / 1000)), &rest(n % 1000)]),
     }
 }
@@ -172,8 +175,8 @@ fn german(n: u32) -> String {
             0 => TENS[n as usize / 10].into(),
             ones => format!("{}und{}", UNDER[ones as usize], TENS[n as usize / 10]),
         },
-        100..1000 => format!("{}hundert{}", UNDER[n as usize / 100], rest(n % 100)),
-        _ => format!("{}tausend{}", german(n / 1000), rest(n % 1000)),
+        100..1000 => joined(&[&format!("{}hundert", UNDER[n as usize / 100]), &rest(n % 100)]),
+        _ => joined(&[&format!("{}tausend", german(n / 1000)), &rest(n % 1000)]),
     }
 }
 
@@ -288,9 +291,10 @@ mod tests {
         for (lang, text, said) in [
             ("en", "It costs €1,249, or $1.50 a day.", "It costs one thousand two hundred forty-nine euros, or one dollar and fifty cents a day."),
             ("en", "That is $1 and 0.75 dollars.", "That is one dollar and seventy-five cents."),
-            ("nl", "Het is 1.249 euro. Of € 3,05.", "Het is twaalfhonderdnegenenveertig euro. Of drie euro en vijf cent."),
+            ("nl", "Het is 1.249 euro. Of € 3,05.", "Het is duizend tweehonderd negenenveertig euro. Of drie euro en vijf cent."),
+            ("nl", "Voor €1.500 of €4.836.", "Voor vijftienhonderd euro of vierduizend achthonderd zesendertig euro."),
             ("nl", "Het kost €22.060,- niet", "Het kost tweeëntwintigduizend zestig euro,- niet"),
-            ("de", "Es kostet 1.249,50 €.", "Es kostet eintausendzweihundertneunundvierzig Euro und fünfzig Cent."),
+            ("de", "Es kostet 1.249,50 €.", "Es kostet eintausend zweihundert neunundvierzig Euro und fünfzig Cent."),
             ("fr", "Cela coûte 1\u{202f}280 €, pas 80 euros.", "Cela coûte mille deux cent quatre-vingts euros, pas quatre-vingts euros."),
             ("es", "Cuesta 21.500 euros.", "Cuesta veintiún mil quinientos euros."),
             ("it", "Costa 1.283 euro e $2.", "Costa milleduecentoottantatré euro e due dollari."),

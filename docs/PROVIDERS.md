@@ -620,8 +620,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
     with Sonnet and Terra on three made-up jobs ([MEASURED.md](MEASURED.md), “Markdown in
     jobs”). Commands keep the instructions they had: those already ask for a few words.
 
-16. **A better voice, from a service.** *Built on 31 December 2026 against stand-ins; not
-    tried with the real services yet.* Asked for by Floris that day, to come before stage 11: they like that speech stays on this computer, but not how Mike's
+16. **A better voice, from a service.** *Built on 31 December 2026, and tried with
+    the real Gemini and OpenAI that evening; ElevenLabs follows when it has its new voices.* Asked for by Floris that day, to come before stage 11: they like that speech stays on this computer, but not how Mike's
     voice sounds. The voice on this computer stays the default.
     - **Which services:** Gemini and ElevenLabs through OpenRouter, and OpenAI. Mike has
       a place for both keys already. OpenAI's models for reading a text aloud stop on 6
@@ -637,7 +637,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
       of Mike's languages, so there is one to choose and not one for each language.
     - **One model for each service,** which Mike picks: ElevenLabs v4 Turbo and Gemini 3.8
       Flash-Lite, the [quick ones that kept to the words](MEASURED.md#voices-of-others).
-      The voice each service begins with is for Floris to name later.
+      Each begins with a man's voice, as Floris decided: Puck for Gemini, Cedar for OpenAI
+      (which doesn't say who its voices sound like; its pitch is a man's), and for
+      ElevenLabs the first American man it has, as its voices are about to change.
     - **What is sent:** all that Mike says aloud, answers that quote a mail or a note too.
       Floris agreed, for who turns this on. Mike Settings ▸ Speaking says so beside the
       choice, and of OpenAI's that they are made by a computer, as OpenAI asks.
@@ -652,14 +654,17 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **Quick all the same:** the connection is kept open, and Mike's fixed sentences
       (“Looking it up.”) are made once in the chosen voice and kept.
     - **The same words:** amounts go out in words, as three of the voices' mistakes were
-      in a number or beside one. What Mike asks before something that can't be undone is
+      in a number or beside one. In Dutch and German they have spaces (“duizend
+      tweehonderd negenenveertig”): OpenAI's voice read [none of 40 wrong like
+      that](MEASURED.md#voices-of-others), and 10 of 12 in figures. What Mike asks before something that can't be undone is
       on the screen too, in the exact words.
     - **Stopping** is as quick as now.
     - **Its key** can be added from the Speaking tab. It is for speaking alone: Mike
       doesn't ask that provider for commands because of it.
     - **In order:** pictures of the Speaking tab, of which Floris chose the one that
       compares the four; the core with a stand-in for the services; the window; then a
-      test with the real ones, which is still to be done.
+      test with the real ones, for at most $0.50. Gemini and OpenAI took $0.31 of it.
+      ElevenLabs is still to be done.
 
     Tried with `tools/open-mic elsewhere` and `elsewhere-openai` for what is heard, and
     `tools/try-window speaking` and `gone` for the window.
