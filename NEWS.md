@@ -75,8 +75,17 @@
 - After you go from one language to another, Mike follows with your next
   command. It could go on in Dutch after a single command in Dutch.
 
+## Long replies
+
+- Show Reply shows a long reply whole, over Mike's screen, when you can't see the
+  conversation: in full screen, and with the sidebar put away.
+- Of a long reply Mike says the first sentences aloud, and now also that the rest is on the
+  screen. Say “read it out” or “read the rest” to hear more. It could stop at
+  the “1.” of a list, right after saying what was in it.
+
 ## Smaller things
 
+- A reply of several lines no longer has empty boxes in Mike's status line.
 - Mike's window has a button Full Screen, at its foot. It was only in the View menu
   and under ⇧⌘F.
 - `mike COMMAND --help` prints help. It used to run the command, and

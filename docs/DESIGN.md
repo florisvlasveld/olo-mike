@@ -348,6 +348,15 @@ written anywhere but the journal.
   everything”, “wait for the key”) and, once there is one, from Mike's icon
   in Deskbar. A switch lasts until Mike quits; it starts again with what
   the settings say.
+- **A long reply.** Aloud Mike says its first sentences, at most 240 characters
+  (`aloud.rs`), and that the rest is on the screen. A sentence ends at a full stop
+  with a space after it, but not at that of “1.” or “Dr.”, and at the end of a line.
+  “Read it out” and “read the rest” say more, with speech off too; when no long answer
+  came before, those words are a command like any other. The card on Mike's screen shows eight
+  lines and goes. It has no button for the rest, as that screen is Mike's: a person would
+  have to take control to press it. So the button is in Mike's window: in the strip in full
+  screen, and in the bar without the sidebar. It shows the whole reply over the picture
+  (`reply.rs`), with Copy, until it is closed or something newer came.
 - **The microphone mark stays on while the microphone is open,** smaller
   while Mike waits than while it takes a command.
 - **Mike's own voice is no command.** Olo's voice service removes it from
@@ -471,7 +480,8 @@ it never outlives the window's program.
   and Exit Full Screen. It shows for 4 s at first, while the pointer moves,
   and as long as Mike asks something. Once the person has taken control
   only the display's top edge brings it, because the pointer is the
-  screen's then. Escape leaves, unless they have taken control: then that
+  screen's then. After a long reply it stays for 20 s, with Show Reply. Escape leaves
+  (and first closes the reply, when that shows), unless they have taken control: then that
   is the screen's too.
 - **The strip is a tip of the window** (`WindowKind::Tip`, taking the
   pointer). The compositor puts the live picture over all that the window

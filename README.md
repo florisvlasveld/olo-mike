@@ -484,9 +484,13 @@ Mike hears and does) or `off`.
 
 While it listens, Mike plays short soft taps (listening, stopped, done,
 needs your yes, failed) and says answers, questions and suggestions aloud,
-in the language you spoke, with Piper's voices on this computer. The key you
+in the language you spoke, with Piper's voices on this computer. Of a long answer
+it says the first sentences, about 15 seconds, and that the rest is on the screen.
+“Read it out” has it say all of it, and “read the rest” what it left out. The whole
+answer is in the conversation; in full screen, or with the sidebar put away, the button
+Show Reply shows it over Mike's screen. The key you
 speak with stops it talking, and so do Escape in its window (in full screen
-it goes back instead) and a command you type. While the microphone is open,
+it closes the reply or goes back instead) and a command you type. While the microphone is open,
 its name or “stop” does too, if Olo's voice service takes Mike's own voice
 out of the microphone.
 

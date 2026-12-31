@@ -579,6 +579,18 @@ servers. Only stages 4, 7 and 9 ask a real model.
     is typed above it, and at the right it stood where such a button would be.
     `tools/try-window full` presses it in all three places.
 
+14. **Long replies.** *Done on 31 December 2026.* Floris asked that day how to read a reply
+    that is longer than its card, and whether Mike reads all of it aloud. The conversation has
+    it, but not in full screen, where there is none. Now:
+    - Mike says the first sentences and that the rest is on the screen, and no longer
+      stops at the “1.” of a list;
+    - “read it out” and “read the rest” say more, in every language Mike speaks;
+    - Show Reply, in the strip in full screen and in the bar without the sidebar, shows
+      it whole over the picture. The first idea was a button on the card, but that is on
+      Mike's screen, where a person can't press anything without taking control.
+
+    Tried with `tools/open-mic aloud` and `tools/try-window reply`.
+
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password
 manager.

@@ -1,5 +1,6 @@
 //! Words that steer Mike itself rather than the screen: stop, wait, go on,
-//! yes, no, put it in, another one, undo that, start over, and what it listens to. They count only as the
+//! yes, no, put it in, another one, undo that, start over, read it out, and
+//! what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch here; the other
 //! languages' are in `data/speech` ([`crate::tongue`]).
@@ -23,6 +24,11 @@ pub enum Control {
     /// Take away the mark round what Mike pointed at. (With none there, the
     /// words are a command like any other: “Clear” is a calculator's key.)
     Clear,
+    /// Say all of the last long answer aloud, of which Mike said the first
+    /// sentences, or what is left of it. (With none, the words are a command
+    /// like any other: there may be a mail to read out.)
+    ReadOut,
+    ReadRest,
     /// What Mike listens to from now on.
     Listen(ListenTo),
 }
@@ -77,6 +83,32 @@ const WORDS: &[(Control, &[&str])] = &[
         ],
     ),
     (Control::StartOver, &["start over", "new conversation", "forget that", "begin opnieuw", "opnieuw beginnen", "nieuw gesprek"]),
+    (
+        Control::ReadOut,
+        &[
+            "read it",
+            "read it out",
+            "read it out loud",
+            "read it aloud",
+            "read it to me",
+            "read that out",
+            "read that to me",
+            "read all of it",
+            "read the whole thing",
+            "read everything",
+            "lees het voor",
+            "lees dat voor",
+            "lees alles voor",
+            "lees het hardop voor",
+            "lees het hele antwoord voor",
+            "lees voor",
+            "voorlezen",
+        ],
+    ),
+    (
+        Control::ReadRest,
+        &["read the rest", "read me the rest", "read the rest out", "read on", "read further", "the rest", "and the rest", "lees de rest", "lees de rest voor", "lees verder", "lees verder voor", "de rest", "en de rest"],
+    ),
     (
         Control::Clear,
         &[

@@ -286,6 +286,35 @@ def full(s):
     s.checks.append(("and does the same there", fills(lambda: s.press("Full Screen"))))
 
 
+def reply(s):
+    """A long reply can be read whole: in full screen, and without the sidebar."""
+    s.lisbon()
+    s.say("Which three walks are the best?")
+    s.shows("the conversation has all of it", "last part is steep")
+    s.press("Full Screen")
+    # (It is read from what the strip and the reply say, as windows of their own.)
+    s.shows("the strip has a button for it", 'Button "Show Reply"')
+    s.shot()
+    s.press("Show Reply")
+    s.shows("the reply shows, whole", "last part is steep")
+    s.shows("with Copy", 'Button "Copy"')
+    s.shot()
+    s.olo("key", s.window, "Escape")
+    time.sleep(1)
+    s.check("Escape takes it away", "last part is steep" not in s.tree())
+    s.check("and full screen stays", 'Button "Take Control"' not in s.tree() or "MenuBarItem" not in s.tree())
+    s.olo("key", s.window, "Escape")
+    s.shows("Escape again goes back to the window", "MenuBarItem")
+    s.olo("invoke", s.window, "sidebar")
+    s.shows("without the sidebar the bar has the button", 'Button "Show Reply"')
+    s.press("Show Reply")
+    s.shows("and it shows there too", 'Button "Copy"')
+    s.shot()
+    s.press("Close")
+    time.sleep(0.8)
+    s.check("Close takes it away", 'Button "Copy"' not in s.tree())
+
+
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
@@ -319,7 +348,15 @@ def words(code):
 
 
 SERVICE = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(pictures.jobs.NOTES)}]\nnotes = \"From school.\"\n"
+WALKS = """These are the three walks people like best:
+
+1. Along the river to the old mill. It takes an hour, and there is coffee at the end. Go early, as the path is narrow and it fills up after ten.
+
+2. Over the hill to the lake. It takes two hours, so take something to drink. From the top you can see the sea on a clear day.
+
+3. Through the woods to the tower. It takes three hours, and the last part is steep."""
 SCENES = {
+    "reply": (reply, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": WALKS}, 1000)], "keys": {"openai": KEY}}),
     "full": (full, {"answers": [DONE]}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),

@@ -21,6 +21,7 @@ mod models;
 #[path = "../protocol.rs"]
 #[allow(dead_code)]
 mod protocol;
+mod reply;
 mod services;
 mod settings;
 mod strip;

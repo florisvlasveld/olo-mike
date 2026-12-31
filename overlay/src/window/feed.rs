@@ -110,7 +110,7 @@ impl Help {
 }
 
 impl Entry {
-    fn new(kind: Kind, came: String, at: i64) -> Entry {
+    pub fn new(kind: Kind, came: String, at: i64) -> Entry {
         Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false }
     }
 

@@ -32,6 +32,7 @@ use crate::{
     keys,
     model::{Chosen, Job, Suggestion},
     protocol::State,
+    reply::{self, Reply},
     settings,
     strip::{self, Offer, Says, Strip},
     update,
@@ -65,6 +66,9 @@ const PANE_KEEPS: f32 = 2.0 + m::SPACING;
 const STRIP_FIRST: Duration = Duration::from_secs(4);
 const STRIP_AFTER: Duration = Duration::from_millis(2500);
 const STRIP_LEFT: Duration = Duration::from_millis(600);
+/// And after a long reply, which it has a button for: about as long as Mike's
+/// screen shows the beginning of it.
+const STRIP_REPLY: Duration = Duration::from_secs(20);
 /// How often the screen is looked for: it may be started or stopped
 /// elsewhere.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -103,6 +107,8 @@ pub enum Msg {
     OverStrip(bool),
     /// The strip may have had its time.
     HideStrip,
+    /// The last reply shows whole over the picture, or goes again.
+    Reply,
     /// The sidebar goes away, or comes back.
     Sidebar,
     /// Its divider was dragged, or clicked twice.
@@ -140,6 +146,9 @@ pub struct Mike {
     strip: Option<LocalWindow<Strip>>,
     says: Says,
     strip_wide: f32,
+    /// The last reply, whole, while it shows, and which entry that is.
+    reply: Option<LocalWindow<Reply>>,
+    replied: Option<Entry>,
     strip_until: Instant,
     strip_timed: bool,
     over_strip: bool,
@@ -204,7 +213,7 @@ impl Mike {
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false }
+        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false, reply: None, replied: None }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -361,7 +370,7 @@ impl Mike {
                 }
                 if hub().feed().now.status.as_ref().is_some_and(|s| s.state == State::Listening) {
                     hub().core.wish(Wish::Cancel);
-                } else {
+                } else if !v.end_reply(cx) {
                     cx.send(Msg::FullScreen);
                 }
             }))
@@ -411,6 +420,9 @@ impl Mike {
             buttons.extend([(tr!("No"), Chosen::Reject), (tr!("Another One"), Chosen::Another), (tr!("Put It In"), Chosen::Accept)].map(|(label, chosen)| offer(label, Msg::Chose(s.id, chosen))));
         }
         let waits = !ready || feed.now.ask.is_some() || !buttons.is_empty();
+        if feed.entries.last().is_some_and(reply::is_long) {
+            buttons.push(offer(if self.reply.is_some() { tr!("Hide Reply") } else { tr!("Show Reply") }, Msg::Reply));
+        }
         buttons.push(Offer { label: if listening { tr!("Done") } else { tr!("Talk") }, enabled: ready, does: Msg::Talk });
         buttons.push(offer(if controlling { tr!("Stop Controlling") } else { tr!("Take Control") }, Msg::Control));
         buttons.push(offer(tr!("Exit Full Screen"), Msg::FullScreen));
@@ -443,6 +455,12 @@ impl Mike {
             None => self.strip = strip::open(says.clone(), wide, cx.messenger(), cx),
         }
         (self.says, self.strip_wide) = (says, wide);
+    }
+
+    /// Whether the whole reply showed; it doesn't now.
+    fn end_reply(&mut self, cx: &mut Cx<Self>) -> bool {
+        self.replied = None;
+        self.reply.take().filter(|r| r.is_open(cx)).map(|r| r.close(cx)).is_some()
     }
 
     fn end_strip(&mut self, cx: &mut Cx<Self>) {
@@ -624,7 +642,9 @@ impl Mike {
                 let came = if failed(e) { came.color(style::c(theme::palette().failure)) } else { came };
                 let came = came.wrap(true).lines(if e.said.is_empty() { 2 } else { 1 });
                 let last = div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came);
-                return match helps(e, feed.phase == Phase::Ready, cx) {
+                // (The conversation has it whole; this line doesn't.)
+                let whole = reply::is_long(e).then(|| Button::new(if self.reply.is_some() { "Hide Reply" } else { "Show Reply" }).id("reply").on_click(cx.msg(Msg::Reply)).into_element());
+                return match helps(e, feed.phase == Phase::Ready, cx).or(whole) {
                     Some(buttons) => div().flex().items_center().gap(px(m::SPACING)).child(last.flex_1().min_w_0()).child(buttons).into_element(),
                     None => last.into_element(),
                 };
@@ -683,6 +703,12 @@ fn news(beside: bool, cx: &Cx<Mike>) -> Option<Element> {
     let row = if beside { div().flex().items_center().gap(px(m::SPACING)) } else { div().flex().flex_col().gap(px(m::TIGHT)) };
     let said = div().min_w_0().child(StringView::new(said).wrap(true));
     Some(row.child(if beside { said.flex_1() } else { said }).children(buttons).into_element())
+}
+
+/// The last of the conversation, when it is a reply that is only shown whole
+/// there.
+fn long_reply() -> Option<Entry> {
+    hub().feed().entries.last().filter(|e| reply::is_long(e)).cloned()
 }
 
 /// Escape: what is being said is for nobody.
@@ -816,6 +842,13 @@ impl View for Mike {
                 if entries != self.entries {
                     self.entries = entries;
                     self.scroll.scroll_to_bottom(cx);
+                    // (There is a button for it in the strip.)
+                    if self.full && long_reply().is_some() {
+                        self.keep_strip(STRIP_REPLY, cx);
+                    }
+                }
+                if self.reply.is_some() && self.replied != long_reply() {
+                    self.end_reply(cx);
                 }
                 // (A job's clock ticks.)
                 let next = next.map(|at| at.saturating_duration_since(Instant::now()));
@@ -920,6 +953,16 @@ impl View for Mike {
                 }
             }
             Msg::Control => self.pane.update(cx, |p, cx| if p.controlling() { p.stop_controlling(cx) } else { p.request_control_when_ready(cx) }),
+            Msg::Reply => {
+                if !self.end_reply(cx)
+                    && let Some(e) = long_reply()
+                {
+                    let size = cx.viewport_size();
+                    let (wide, tall) = (f32::from(size.width), f32::from(size.height));
+                    self.reply = reply::open(&e, wide, tall, strip::HEIGHT + 2.0 * m::SPACING, cx.messenger(), cx);
+                    self.replied = Some(e);
+                }
+            }
             Msg::Sidebar => {
                 // (One of the two shows, so the screen comes in its place.)
                 if self.screen_shown {
@@ -984,6 +1027,7 @@ impl View for Mike {
             "stop-update" => update::stop(),
             "later-update" => update::later(),
             "update-page" => update::page(),
+            "copy-reply" => _ = long_reply().map(|e| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(e.came))),
             "copy" => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(hub().feed().as_text())),
             "clear" => {
                 hub().feed().entries.clear();

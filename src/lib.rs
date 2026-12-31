@@ -13,6 +13,7 @@
 //! 5. [`guard`] holds back what can't be undone until the person says yes.
 //! 6. [`screen`] does it, through `olo-screen`.
 
+pub mod aloud;
 pub mod apps;
 pub mod arrange;
 pub mod ask;

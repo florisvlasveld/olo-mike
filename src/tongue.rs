@@ -706,6 +706,8 @@ fn control(name: &str) -> Option<Control> {
         "undo" => Control::Undo,
         "start over" => Control::StartOver,
         "clear" => Control::Clear,
+        "read out" => Control::ReadOut,
+        "read rest" => Control::ReadRest,
         "listen to name" => Control::Listen(ListenTo::Name),
         "listen to anything" => Control::Listen(ListenTo::Anything),
         "listen to key" => Control::Listen(ListenTo::Key),

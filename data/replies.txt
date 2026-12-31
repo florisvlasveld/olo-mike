@@ -2231,3 +2231,39 @@ zh-Hans: 这是一项较长的任务，{}没法和我一起做。
 zh-Hant: 這是一項較長的任務，{}沒辦法和我一起做。
 ja: これは長めの仕事で、{}は私と一緒にはできません。
 ko: 이건 더 긴 작업인데, {}은(는) 저와 함께 그런 작업을 할 수 없습니다.
+
+> The rest is on the screen.
+nl: De rest staat op het scherm.
+de: Der Rest steht auf dem Bildschirm.
+fr: La suite est à l’écran.
+es: El resto está en la pantalla.
+it: Il resto è sullo schermo.
+pt-BR: O resto está na tela.
+zh-Hans: 其余内容在屏幕上。
+zh-Hant: 其餘內容在螢幕上。
+ja: 続きは画面にあります。
+ko: 나머지는 화면에 있습니다.
+
+> Reading it out.
+nl: Ik lees het voor.
+de: Ich lese es vor.
+fr: Je le lis à voix haute.
+es: Lo leo en voz alta.
+it: Lo leggo ad alta voce.
+pt-BR: Lendo em voz alta.
+zh-Hans: 正在朗读。
+zh-Hant: 正在朗讀。
+ja: 読み上げます。
+ko: 소리 내어 읽겠습니다.
+
+> I have no voice for that here.
+nl: Ik heb hier geen stem voor.
+de: Dafür habe ich hier keine Stimme.
+fr: Je n’ai pas de voix pour cela ici.
+es: Aquí no tengo una voz para eso.
+it: Qui non ho una voce per questo.
+pt-BR: Não tenho uma voz para isso aqui.
+zh-Hans: 这里没有能读它的语音。
+zh-Hant: 這裡沒有能讀它的語音。
+ja: ここには、それを読む声がありません。
+ko: 여기에는 그것을 읽을 목소리가 없습니다.

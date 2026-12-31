@@ -3306,3 +3306,39 @@ zh-Hans: OpenRouter 会把它转给运行该模型的公司。Mike 只允许不�
 zh-Hant: OpenRouter 會把它轉給執行該模型的公司。Mike 只允許不用它來訓練、且最多只為查找濫用行為而保留它的公司。
 ja: OpenRouter は、モデルを動かしている会社にそれを渡します。Mike が認めるのは、それを学習に使わず、保存するとしても不正利用を調べるためだけの会社に限ります。
 ko: OpenRouter는 이 내용을 모델을 운영하는 회사에 전달합니다. Mike는 이를 학습에 쓰지 않고, 보관하더라도 악용을 찾기 위해서만 보관하는 회사만 허용합니다.
+
+Show Reply
+nl: Toon antwoord
+de: Antwort anzeigen
+fr: Afficher la réponse
+es: Mostrar respuesta
+it: Mostra risposta
+pt-BR: Mostrar resposta
+zh-Hans: 显示回复
+zh-Hant: 顯示回覆
+ja: 返答を表示
+ko: 답변 보기
+
+Hide Reply
+nl: Verberg antwoord
+de: Antwort ausblenden
+fr: Masquer la réponse
+es: Ocultar respuesta
+it: Nascondi risposta
+pt-BR: Ocultar resposta
+zh-Hans: 隐藏回复
+zh-Hant: 隱藏回覆
+ja: 返答を隠す
+ko: 답변 숨기기
+
+Mike’s reply
+nl: Mikes antwoord
+de: Mikes Antwort
+fr: Réponse de Mike
+es: Respuesta de Mike
+it: Risposta di Mike
+pt-BR: Resposta do Mike
+zh-Hans: Mike 的回复
+zh-Hant: Mike 的回覆
+ja: Mike の返答
+ko: Mike의 답변

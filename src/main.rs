@@ -1601,7 +1601,10 @@ fn command(
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "steer".into();
         println!("mike   {what}");
-        live.out.say(&what, false);
+        // (Reading out, it says what was asked for, and not that it does.)
+        if !live.out.is_speaking() {
+            live.out.say(&what, false);
+        }
         entry.actions.push(what.clone());
         came = what;
     } else {
@@ -1869,6 +1872,9 @@ struct Out {
     /// What it last asked, answered or offered: the next words may be a
     /// reply to that.
     reply: Arc<Mutex<Option<Replied>>>,
+    /// The last answer of which it said only the first sentences: all of it,
+    /// what is left, and its language.
+    long: Arc<Mutex<Option<(String, String, Lang)>>>,
     /// Whether it points at something, and how often it has: a thread that
     /// follows an older mark lets go of it.
     pointing: Arc<Mutex<(u64, bool)>>,
@@ -1883,9 +1889,12 @@ struct Replied {
 
 impl Default for Out {
     fn default() -> Out {
-        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default(), pointing: Default::default() }
+        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default(), long: Default::default(), pointing: Default::default() }
     }
 }
+
+/// Said after the first sentences of a long answer.
+const REST: &str = "The rest is on the screen.";
 
 /// How often the screen is read while a mark stands, so that it goes along
 /// with what it is round.
@@ -2085,9 +2094,9 @@ impl Out {
     }
 
     /// Says `text` aloud: an answer or a question (`answer`) unless speech is
-    /// off, anything else only when it is always on. Long text is cut after
-    /// its first sentences; the rest stays on the screen. What it says, to
-    /// wait for, when it says something.
+    /// off, anything else only when it is always on. Of a long text the first
+    /// sentences, and that the rest is on the screen ([`Out::read_out`] says
+    /// it too). What it says, to wait for, when it says something.
     fn say(&self, text: &str, answer: bool) -> Option<mike_voice::Speaking> {
         let go = match mike::settings::get().feedback.speech {
             Speech::Off => false,
@@ -2102,7 +2111,13 @@ impl Out {
         let code = if told == text { mike::tongue::language_of(text) } else { None }.unwrap_or(self.theirs().0);
         let text = &told;
         let lang = Lang::from_code(code);
-        let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&spoken(text), l));
+        let (first, rest) = mike::aloud::parts(text);
+        if answer {
+            let left = if go { rest } else { text };
+            *self.long.lock().unwrap() = lang.filter(|_| !rest.is_empty()).map(|l| (text.clone(), left.to_owned(), l));
+        }
+        let first = if rest.is_empty() { first.to_owned() } else { format!("{first}\n{}", mike::retell::into(REST, mike::retell::code(code, text))) };
+        let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&first, l));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
         }
@@ -2111,6 +2126,17 @@ impl Out {
             *self.reply.lock().unwrap() = Some(Replied { saying: saying.clone(), ended });
         }
         saying
+    }
+
+    /// Says all of the last long answer aloud, or what is `left` of it, as
+    /// the person asks: also with speech off. None without such an answer.
+    fn read_out(&self, left: bool) -> Option<String> {
+        let (all, rest, lang) = self.long.lock().unwrap().clone()?;
+        let Some(voice) = self.voice().filter(|v| v.langs().contains(&lang)) else {
+            return Some("I have no voice for that here.".into());
+        };
+        *self.saying.lock().unwrap() = Some(voice.say(if left { &rest } else { &all }, lang));
+        Some("Reading it out.".into())
     }
 
     /// Whether Mike is saying something now.
@@ -2210,22 +2236,6 @@ fn trial(lang: Lang) -> &'static str {
         Lang::It => "Ciao. Ho salvato il tuo file e hai tre nuovi messaggi. Vuoi che apra il primo?",
         Lang::Pt => "Olá. Salvei o seu arquivo, e você tem três mensagens novas. Quer que eu abra a primeira?",
     }
-}
-
-/// What of `text` is said aloud: the sentences that fit in about 15 seconds.
-fn spoken(text: &str) -> String {
-    const MOST: usize = 240;
-    if text.chars().count() <= MOST {
-        return text.to_owned();
-    }
-    let mut out = String::new();
-    for sentence in text.split_inclusive(['.', '!', '?', '。', '！', '？']) {
-        if !out.is_empty() && out.chars().count() + sentence.chars().count() > MOST {
-            break;
-        }
-        out.push_str(sentence);
-    }
-    out.chars().take(MOST).collect()
 }
 
 /// A desk that shows what Mike does on it: before each action, the
@@ -2683,9 +2693,11 @@ impl Live {
             match (c, waiting.clone()) {
                 (Control::StartOver, _) => {
                     self.conversation.lock().unwrap().clear();
+                    *self.out.long.lock().unwrap() = None;
                     return Some("Starting over.".into());
                 }
                 (Control::Clear, _) if self.out.unpoint() => return Some("Cleared.".into()),
+                (Control::ReadOut | Control::ReadRest, None) if let Some(came) = self.out.read_out(c == Control::ReadRest) => return Some(came),
                 (Control::Listen(to), _) => return Some(self.out.listen_to(to)),
                 (Control::Yes, Some((job, Waiting::Yes))) => {
                     self.answered(job);
@@ -2731,6 +2743,11 @@ impl Live {
                     if let Some((j, ..)) = self.jobs.list().into_iter().rev().find(|(_, _, _, paused)| *paused) {
                         self.out.show(Update::Job(mike::overlay::Job { id: j, state: Some(mike::overlay::JobState::Running), ..Default::default() }));
                         return to(j, Input::Resume, "Going on");
+                    }
+                    if waiting.is_none()
+                        && let Some(came) = self.out.read_out(true)
+                    {
+                        return Some(came);
                     }
                 }
                 _ => {}

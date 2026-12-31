@@ -41,6 +41,12 @@ pub fn alpha(until: Option<Instant>, now: Instant) -> f32 {
     .clamp(0.0, 1.0)
 }
 
+/// The status is one line, whatever a reply has: a line break has no letter to
+/// show for it.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// The status line: what Mike does now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {
@@ -167,7 +173,7 @@ impl Model {
                 State::Failed => Some(now + FAILED_FOR),
                 _ => None,
             };
-            self.status = text.map(|text| Status { owner, state, text, until });
+            self.status = text.map(|text| Status { owner, state, text: one_line(&text), until });
         } else if let Some(status) = &mut self.status {
             // (Only the words: the line it names goes on.)
             let text = match status.state {
@@ -177,7 +183,7 @@ impl Model {
                 State::Idle => None,
             };
             if let Some(text) = text {
-                status.text = text;
+                status.text = one_line(&text);
             }
         }
         if let Some(m) = line.microphone {
@@ -425,6 +431,13 @@ mod tests {
 
     /// A job's line keeps what a later line leaves out, its clock counts
     /// on by itself while it runs and stands still while it's paused.
+    #[test]
+    fn the_status_is_one_line() {
+        let mut m = Model::default();
+        m.apply(line(r#"{"state": "done", "said": "These two:\n\n1. One\n2. Two"}"#), Instant::now(), 1);
+        assert_eq!(m.status.unwrap().text, "These two: 1. One 2. Two");
+    }
+
     #[test]
     fn a_job_keeps_what_isnt_said_again_and_counts_its_own_seconds() {
         let t = Instant::now();

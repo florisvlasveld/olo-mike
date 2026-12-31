@@ -103,6 +103,8 @@ CLIPS = {
     "name-only": ("piper", "Only listen to your name."),
     "mike-sum": ("piper", "Mike, what is twelve times eight?"),
     "twice": ("piper", "And what is twice that?"),
+    "mike-walks": ("piper", "Mike, which three walks are the best?"),
+    "read-rest": ("piper", "Read the rest."),
     "mike-quote": ("piper", "Mike, find a quote about patience."),
     "mike-yes": ("piper", "Mike, yes."),
     "click-revert": ("piper", "Click revert."),
@@ -116,6 +118,15 @@ CLIPS = {
     # The speech model gives no text at all for this one.
     "uh": ("kal16", "Uh."),
 }
+# Longer than Mike says aloud: it stops after the second.
+WALKS = "\n".join(
+    [
+        "These are the three walks people like best.",
+        "1. Along the river to the old mill. It takes an hour, and there is coffee at the end.",
+        "2. Over the hill to the lake. It takes two hours, so take something to drink.",
+        "3. Through the woods to the tower. It takes three hours, and the last part is steep.",
+    ]
+)
 LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
 
 
@@ -185,6 +196,8 @@ class Claude(http.server.BaseHTTPRequestHandler):
             return
         if "twelve" in said or "12" in said:
             name, args = "done", {"message": LONG_ANSWER}
+        elif "walks" in said:
+            name, args = "done", {"message": WALKS}
         elif "twice" in said:
             name, args = "done", {"message": "A hundred and ninety-two."}
         elif wrote:
@@ -427,6 +440,36 @@ class Scene:
         if self.model:
             self.model.shutdown()
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def aloud(clips, args):
+    """A long answer: its first sentences aloud, and the rest when asked for."""
+    s = Scene("aloud", clips, args, "--to", "name", mic="olo_voice")
+    try:
+        s.wait("The microphone is open")
+        s.until(lambda: "speakers:monitor_MONO" in s.link("-o"), "the speakers")
+        time.sleep(1)
+        s.play("mike-walks")
+        end = s.side_by_side("olo_voice")
+        s.check("a question with a long answer", s.wait("^said .*three walks"))
+        s.wait("^time")
+        time.sleep(18)
+        _, spoke = end()
+        first = spoke[-1] - spoke[0]
+        s.check(f"its first sentences are said, in {first:.1f} s", 9 < first < 16)
+        end = s.side_by_side("olo_voice")
+        s.takes("“Read the rest.”, without the name", "read-rest", "Reading it out")
+        time.sleep(9)
+        said, spoke = end()
+        spoke = [t for t in spoke if t > said[-1]]
+        # (As fast as the first part, that is about 4 s.)
+        s.check(f"the third is said then, in {spoke[-1] - spoke[0]:.1f} s", 3 < spoke[-1] - spoke[0] < 6)
+        s.check("no model was asked for that", len(s.model.asked) == 1)
+        s.quit()
+        s.nowhere()
+    finally:
+        s.end()
+    return s
 
 
 def by_name(clips, args):
@@ -895,7 +938,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
+SCENARIOS = {"replies": replies, "aloud": aloud, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}
