@@ -1037,6 +1037,34 @@ don't train on it and keep it at most to look for abuse. With that, Haiku was ri
 price. The one it missed was “Clear the screen.”, for which it typed `clear`. Terra and
 Gemini 3.8 Flash each did Try It right, in 1.6 s.
 
+## Voices of others
+
+On 31 December 2026, for stage 16 of [PROVIDERS.md](PROVIDERS.md#stages): eight made-up
+sentences of 1 to 7 seconds, four in English and four in Dutch, read by eleven voices of
+three makers. Together it cost about $0.25. Gemini and ElevenLabs went through
+OpenRouter's `/api/v1/audio/speech` with `zdr` and `data_collection: "deny"`, OpenAI
+through its Realtime API. The time is from sending the text to the first sound that can
+be heard, on a connection that was open, from this laptop:
+
+| Voice by | Sentences | Middle | Slowest 1 in 10 | Longest | 1,000 replies | Other words |
+| --- | --- | --- | --- | --- | --- | --- |
+| ElevenLabs v4 Turbo | 40 | 211 ms | 1.1 s | 1.5 s | $3.20 | none of 24 |
+| ElevenLabs Flash v2.5 | 24 | 200 ms | 271 ms | 1.5 s | $3.20 | 1 of 8: stumbles over “1.249 euro” |
+| Gemini 3.8 Flash-Lite | 36 | 471 ms | 532 ms | 1.5 s | $1.50 | none of 24 |
+| Gemini 3.8 Flash | 28 | 1.9 s | 2.5 s | 3.4 s | $2.25 | 2 of 16: adds “just under” before 0.98 kilos, and “Die” for “Dit” |
+| OpenAI `gpt-realtime-2.1-mini` | 32 | 542 ms | 609 ms | 843 ms | $2.20 | 1 of 16: 1244 for 1.249 |
+
+- Mike's own voice starts after 56 to 166 ms ([Mike's voice](#mikes-voice)) and is free.
+- The cost is for replies of five seconds or 80 characters, at the prices from 1 January
+  2027, when Google's double.
+- Other words: one recording of each sentence by each voice was written down by Mike's own
+  speech model, and what differed was written down again at two other speeds. What it
+  heard the same each time is counted. Nobody has listened to them for this.
+- Sound came faster than it plays with all of them, so none would stutter.
+- Opening the connection to OpenAI took 1.7 s, once.
+- OpenRouter allows a new account 20 requests a minute for each of Google's models.
+- OpenAI's own transcript said that all 32 were read as written, also the one with 1244.
+
 ## Knowing a voice
 
 Could Mike leave alone what other voices say? On 31 December 2026, for

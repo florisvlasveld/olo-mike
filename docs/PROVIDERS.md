@@ -541,8 +541,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
 11. **Mike listens to you alone.** Leaving alone what other voices say, for who
     wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
     It begins with measuring whether it can be good enough. Added on 31 December
-    2026, when Floris asked for it. It comes after the release, as Floris decided that
-    evening: it waits for recordings of their voice on two days.
+    2026, when Floris asked for it. It comes after the release and after stage 16, as
+    Floris decided that evening: it waits for recordings of their voice on two days.
 12. **Services that say little about themselves.** *Done on 31 December 2026.* An MCP server can say how to use
     it when it connects. Mike gives that to jobs and not to commands. Vea's says to
     read its guide first, and Claude did so in all three jobs that used Vea, for
@@ -620,6 +620,46 @@ servers. Only stages 4, 7 and 9 ask a real model.
     with Sonnet and Terra on three made-up jobs ([MEASURED.md](MEASURED.md), “Markdown in
     jobs”). Commands keep the instructions they had: those already ask for a few words.
 
+16. **A better voice, from a service.** Asked for by Floris on 31 December 2026, to come
+    before stage 11: they like that speech stays on this computer, but not how Mike's
+    voice sounds. The voice on this computer stays the default.
+    - **Which services:** Gemini and ElevenLabs through OpenRouter, and OpenAI. Mike has
+      a place for both keys already. OpenAI's models for reading a text aloud stop on 6
+      January 2027. The one it names instead, `gpt-realtime-2.1-mini`, may change the
+      words, as OpenAI says itself, and Mike says so beside it. Google Cloud's own voices
+      need a sign-in to Google Cloud, not a key.
+    - **All of a service's voices** are offered, to choose from by listening, as with the
+      voices on this computer. Floris decided that rather than a few picked for people:
+      on that day 30 of Gemini's, 21 of ElevenLabs' and 10 of OpenAI's. OpenRouter
+      publishes the lists, so a new voice needs no new Mike. A service's voice speaks all
+      of Mike's languages, so there is one to choose and not one for each language.
+    - **One model for each service,** which Mike picks: ElevenLabs v4 Turbo and Gemini 3.8
+      Flash-Lite, the [quick ones that kept to the words](MEASURED.md#voices-of-others).
+      The voice each service begins with is for Floris to name later.
+    - **What is sent:** all that Mike says aloud, answers that quote a mail or a note too.
+      Floris agreed, for who turns this on. Mike Settings ▸ Speaking says so beside the
+      choice, and that the voice is made by a computer.
+    - **When it can't:** the voice on this computer takes over when the service is slow,
+      refuses or can't be reached, or when the day's budget is spent. The person is told
+      that this happened and why, once and not at every sentence.
+    - **Costs** count in the budget and are shown beside the choice, as a reply costs more
+      than most commands do.
+    - **Quick all the same:** the connection is kept open, and Mike's fixed sentences
+      (“Looking it up.”) are made once in the chosen voice and kept.
+    - **The same words:** amounts go out in words, as three of the voices' mistakes were
+      in a number or beside one. What Mike asks before something that can't be undone is
+      on the screen too, in the exact words.
+    - **Stopping** is as quick as now.
+    - **In order:** pictures of the Speaking tab; the core with a stand-in for the
+      services; the window; then a test with the real ones.
+
+Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
+same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
+app runs. It could be a way to talk something through, beside commands and not in their
+place: the microphone's sound goes to OpenAI for as long as it is open, it has no wake word
+and no push to talk, it costs $0.05 a minute and $0.02 on standby, and Mike's own model
+would still do each command. OpenAI's pages don't name Dutch, so that is tried first.
+
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password
 manager.
@@ -679,6 +719,10 @@ By Floris on 31 December 2026:
 
 Read on 31 December 2026:
 [GPT-6 Luna](https://developers.openai.com/docs/models/gpt-6-luna),
+[OpenAI's text to speech](https://developers.openai.com/api/docs/guides/text-to-speech.md),
+[GPT-Live and delegation](https://developers.openai.com/api/docs/guides/live-delegation.md),
+[Gemini's speech](https://aistudio.google.com/docs/speech-generation),
+[OpenRouter's text to speech](https://openrouter.ai/docs/guides/overview/multimodal/tts.md),
 [OpenAI's prices](https://developers.openai.com/api/docs/pricing),
 [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching),
 [OpenAI and your data](https://developers.openai.com/api/docs/guides/your-data),

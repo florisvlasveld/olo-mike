@@ -1,9 +1,9 @@
 # Mike
 
-Say what to do, and an Olo screen does it. Mike is a prototype of fast
-computer use by voice for [Olo](https://olo-desktop.com): it writes down
-what you say on your own computer, matches it against what the screen
-shows, and acts through Olo's interface for agents. A model
+Say what to do, and an Olo screen does it. Mike is fast computer use by
+voice for [Olo](https://olo-desktop.com): it writes down what you say on
+your own computer, matches it against what the screen shows, and acts
+through Olo's interface for agents. A model
 ([Claude, OpenAI's or another](#the-model-path)) is asked only when the words
 don't match anything on the screen. Longer work goes to Claude or OpenAI, and
 can use [your own services](#your-own-services-mcp) too: any MCP server,
