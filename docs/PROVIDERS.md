@@ -160,7 +160,11 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
  [ Add a Key… ]  [ Remove… ]  [ Try It ]
 
  Mike asks:  [ OpenAI ▾ ]     This week: 41 commands, $0.04, usually 0.9 s
+             Does what Mike can't work out by itself, such as “make this
+             sound friendlier”.
              [ ] Another for jobs
+                 A job takes several steps, such as looking something up and
+                 writing a mail about it.
  ▸ Which models
 
  What is on Mike's screen goes to OpenAI with each command that needs a
@@ -172,11 +176,16 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
   unfolds a second menu, for OpenAI with commands and Claude with jobs, say.
   When the one chosen can't do jobs (Ollama), the second menu is there by
   itself, and says why.
+- **What the two choices mean is under them**, in a dim line, as in Olo's own
+  settings and Mike's other tabs. Floris asked whether an info icon with a
+  bubble would do it. Olo has none, and the words would be hidden from whoever
+  needs them.
 - **Which models** is folded. Open, it has the models for commands and those
   for jobs, with how each did in Mike's own tests ([below](#comparing-models)).
 - **What is there already comes first.** Mike looks for keys in its
   environment, asks Token Manager whether it has a ChatGPT account, and looks
-  whether Ollama runs. It asks only this computer.
+  whether Ollama runs. It asks only this computer, and servers the person added
+  for the models they have.
 - **The line under the menu is the person's own**, from the journal: how many
   commands, what they cost and how long they usually took. Until there are any
   it isn't there.
@@ -278,7 +287,9 @@ for that command alone. The whole error is in the journal.
 ### How we know it is good
 
 - With a key on the clipboard, from the first command that needs a model to
-  that command done takes less than a minute and four clicks.
+  that command done takes less than a minute and four clicks. (As built: Choose…,
+  Add a Key…, Save and Do It Now, with Enter for Add. With the mouse alone it is
+  five.)
 - Floris does it once from nothing, without reading the README.
 - Pictures of the tab, the card and the errors come before the code for them.
 
@@ -479,10 +490,16 @@ servers. Only stages 4, 7 and 9 ask a real model.
    at $3. Judged on whether it is right, its sources, the time and the cost.
    The best of Terra and Sol does OpenAI's jobs; Terra costs half as much, so
    it wins a tie.
-8. **The window**, as Floris approved it in pictures: the Models tab, Add a
-   Key, Try It, the card for the first command, the errors with their buttons,
-   the line in the conversation and the foot. All words in the ten other
-   languages the window has.
+8. **The window.** *Built on 31 December 2026, against stand-ins.* As Floris
+   approved it in pictures: the Models tab, Add a Key, Try It, the card for the
+   first command, the errors with their buttons, the line in the conversation and
+   the foot. All words are in the ten other languages the window has, which no
+   native speaker has checked. New beside the plan are the lines that say what
+   the two choices mean. `tools/try-window` goes through it as a person would,
+   and with `--languages` it takes pictures of the widest pages in each. On the
+   way it turned out that new settings could wait for the next command before
+   they took effect, for services too; they now wait only for the last one to
+   end.
 9. **OpenRouter and Ollama, tried for real.** What each does with the fields
    above, and how long a model on this laptop takes. This needs a yes of its
    own: an OpenRouter key with some credit, and a few GB for a model. One that
@@ -517,8 +534,15 @@ By Floris on 31 December 2026:
 ## Not known yet
 
 - Whether OpenAI allows a program like Mike to use a ChatGPT subscription
-  through Token Manager. Olo's own features do. Look it up before the window
-  offers it.
+  through Token Manager. Looked up on 31 December 2026: its [terms for signing in
+  with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/), of 4
+  November 2026, say “Use the user's plan only for the application they
+  connected” and “Do not provide general-purpose API access for other tools or
+  unrelated requests.” They don't mention a token manager on the person's own
+  computer, but read plainly they are against it: the person connected Olo, not
+  Mike. A sign-in of Mike's own is what they provide for. The window lists
+  ChatGPT until Floris has decided, and it can only be chosen where Token Manager
+  has an account.
 - Whether Haiku's instructions can be made to suit Luna. They were tuned on
   Claude. Terra does as well with them as Haiku, and Luna doesn't: it makes up
   menu commands and hands over work it could do itself.

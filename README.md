@@ -219,8 +219,25 @@ Commands the fast path isn't sure of go to a model, with the screen as
 text and a tool for each kind of action.
 
 You choose who that is, and until you do Mike asks no one and says so. What the
-fast path matches still works. `mike providers` lists who there is and whether
-each is ready:
+fast path matches still works. The first command that needs a model gets a
+button, Choose…, that opens Mike Settings ▸ Models. When you have chosen, the
+same command has one that says Do It Now.
+
+![The settings, at Models: who Mike can ask, whom it asks, and how each model did in Mike's own tests](docs/pictures/settings-models.png)
+
+- **Add a Key…** takes a key, sees whose it is and tries it at once.
+- **Try It** has the one you selected make a word bold on a made-up screen, and
+  says what it chose, how fast and for how much.
+- **Which models** shows how each did in Mike's own tests, and takes the name of
+  another.
+- **See What Is Sent…** shows Mike's screen as a model reads it.
+
+When a model can't be asked, the conversation says why, with a button for what
+helps: another key, the provider's page for your credit, or trying again. With a
+second provider ready there is also Ask Claude Instead (or whoever it is), for
+that command alone.
+
+`mike providers` lists the same in a terminal:
 
 | Name | Who answers | What it needs |
 | --- | --- | --- |
@@ -548,9 +565,10 @@ target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
+tools/try-window         # whom Mike asks, in its window: choosing, a key, and what goes wrong
 tools/run-jobs           # six jobs done by several models and checked; this one asks real models and costs money
 tools/pictures           # the pictures on this page, again
 ```
 
-`open-mic`, `try-jobs` and `pictures` put a stand-in in the place of Claude, and
-`try-jobs` of OpenAI too, so they cost nothing. (`run-jobs` stops at `--budget`, $1 unless you say.) Each says at its top which Agent Screens it needs.
+`open-mic`, `try-jobs`, `try-window` and `pictures` put a stand-in in the place of
+Claude, and the middle two of OpenAI too, so they cost nothing. (`run-jobs` stops at `--budget`, $1 unless you say.) Each says at its top which Agent Screens it needs.

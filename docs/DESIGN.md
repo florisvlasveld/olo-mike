@@ -622,11 +622,26 @@ default; an MCP server with a wrong line is left out, so a misspelled
 `refuse` can't let a tool through, and a wrong line about who is asked means no
 one is.
 
-`mike providers json`, `add`, `remove` and `check` do for providers what `mike
-mcp` does for services: a key comes on the input, and only that provider's part
-of the file changes (`keys.rs`, `tables.rs`). `check` asks the provider to make
-a word bold on a made-up screen, does nothing with the answer, and counts what
-it cost.
+`mike providers json`, `add`, `remove`, `check` and `try` do for providers what
+`mike mcp` does for services: a key comes on the input, and only that provider's
+part of the file changes (`keys.rs`, `tables.rs`). `check NAME [MODEL]` asks the
+provider to make a word bold on a made-up screen, does nothing with the answer,
+and counts what it cost. `try NAME` does so with a key from the input that it
+doesn't keep. The list asks Token Manager for its accounts, and Ollama and the
+person's own servers for their models: half a second for one on this computer,
+and 1.5 seconds for one elsewhere. The others are asked nothing. `mike screen text` prints the screen as a model reads it.
+
+The window's tab Models (`overlay/src/window/models.rs`) is these commands with a
+face, as Services is for `mike mcp`. It writes `models.provider`,
+`models.worker_provider`, `models.operator` and `models.worker`, and leaves a
+model empty when it is the provider's usual one. Choosing somebody who can't do
+jobs chooses nobody for those: the person does, as a job sends more. The figures
+come from `measured.json`, which `tools/measured` makes from the results of
+`tools/run-tasks` and `tools/run-jobs`. When something can't be asked, the core
+tells the window the kind of trouble, whose it is, where the billing page is and
+who else is ready (`Trouble` in `wire.rs`), and the window has the buttons. “Ask
+Claude Instead” sends the same words again with a name to ask that once.
+`tools/try-window` goes through it on Agent Screens, with stand-ins for models.
 
 The Anthropic key stays in `~/.config/mike/anthropic-key` and the others in
 `~/.config/mike/keys/NAME` (mode 600) for the prototype; an Olo version would

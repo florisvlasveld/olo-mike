@@ -3,10 +3,15 @@
 ## You choose who Mike asks
 
 - Mike can ask OpenAI, OpenRouter, a ChatGPT account in Olo's Token Manager,
-  Ollama on this computer, or a server of your own, as well as Claude. `mike
-  providers` lists them and says which are ready, `mike providers add NAME`
-  takes a key, and `mike settings set models.provider NAME` chooses. At OpenAI
+  Ollama on this computer, or a server of your own, as well as Claude. At OpenAI
   Mike asks GPT-6.1 Terra, which did as well as Claude Haiku in our tests.
+- **Mike Settings has a tab for it, Models.** It says who is ready, takes a key
+  and tries it at once, and shows how each model did in Mike's own tests: how
+  often it was right, how long it took and what it cost. See What Is Sent… shows
+  Mike's screen as a model reads it. In a terminal `mike providers` does the
+  same.
+- The first command that needs a model has a button to choose one, and then a
+  button to do that command after all.
 - Longer jobs go to the one you choose too, if that is Claude or OpenAI: with the
   web, your own services and the screen, and within the same limits. Name another
   for jobs alone in `models.worker_provider`.
@@ -16,7 +21,12 @@
   sign-in for Claude and nothing chosen, nothing changes.
 - When a model can't be asked, Mike says why in a sentence and in your
   language: the key is refused, the account has no credit left, the server is
-  busy or can't be reached.
+  busy or can't be reached. The window has a button for what helps, and one to
+  ask somebody else that once, if you have a second provider.
+- The conversation says which model answered. The foot of the window counts
+  commands when there is nothing to pay for them.
+- New settings take effect once the last command is over. They could wait until
+  you gave the next one.
 - A server that is busy is asked once more before Mike gives up.
 - A job whose model stops before it has an answer says so. It used to say “Done.”
 - A job can read a long document, mail or page whole. It used to see the first 80
