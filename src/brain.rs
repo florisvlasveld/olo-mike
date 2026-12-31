@@ -199,9 +199,9 @@ impl Brain {
         use crate::settings::{Named, Source};
         let thinking_off = match provider {
             Provider::Claude => crate::claude::thinking_off(&model),
-            // Only when the person says so: whether OpenAI's do as well
-            // without isn't measured yet.
-            Provider::Responses(_) => s.source("models.operator_thinking") != Source::Default && !s.models.operator_thinking,
+            // OpenAI's do as well without (docs/MEASURED.md). Elsewhere only
+            // when the person says so: a server may not know “none”.
+            Provider::Responses(ref server) => !s.models.operator_thinking && (server.name == "openai" || s.source("models.operator_thinking") != Source::Default),
         };
         Brain { provider, model, thinking_off, effort: s.models.operator_effort.name().to_owned(), max_steps: s.limits.command_steps as usize, notes: String::new() }
     }
@@ -1577,6 +1577,20 @@ pub(crate) mod tests {
         let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let out = brain(format!("http://{gone}")).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
         assert_eq!(out.error.map(|t| t.what), Some(What::Off));
+    }
+
+    /// OpenAI is asked without thinking unless the person turns it on, and
+    /// another server only when they turn it off.
+    #[test]
+    fn openai_is_asked_without_thinking() {
+        use crate::settings::Settings;
+        let off = |name: &str, text: &str| {
+            let s = Settings::read(Some(text), std::path::Path::new("settings.toml"), &|_| None);
+            Brain::new(&s, Provider::Responses(Server { name: name.into(), ..Server::at("http://127.0.0.1:9") }), "m".into()).thinking_off
+        };
+        let given = |on: bool| format!("[models]\noperator_thinking = {on}\n");
+        assert_eq!((off("openai", ""), off("openai", &given(true)), off("openai", &given(false))), (true, false, true));
+        assert_eq!((off("desk", ""), off("desk", &given(true)), off("desk", &given(false))), (false, false, true));
     }
 
     /// What a reply says it cost goes before any table; `max` goes only to

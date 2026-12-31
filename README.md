@@ -272,8 +272,11 @@ Opus's price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
 its effort (`low`), and `MIKE_THINKING=on` lets Haiku think.
 
 Each of the others has a usual model too, apart from Ollama and your own
-servers. OpenAI's is GPT-6 Luna, which Mike hasn't been measured with yet. If
-you named a model in `models.operator` for one provider, change or remove that
+servers. OpenAI's is GPT-6.1 Terra, without thinking: it was as good and as
+fast as Haiku in our tests, and costs about three times as much, a quarter of
+a cent for a task of a few steps. GPT-6 Luna (`models.operator = "gpt-6-luna"`)
+is twice as fast and cheaper than both, and got a third of those tasks wrong
+([docs/MEASURED.md](docs/MEASURED.md)). If you named a model in `models.operator` for one provider, change or remove that
 line when you choose another. `MIKE_PROVIDER` chooses for one run, and
 `MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point one run at an address of your own.
 

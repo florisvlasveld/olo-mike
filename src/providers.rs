@@ -33,8 +33,9 @@ pub(crate) struct Known {
     pub worker: Option<&'static str>,
 }
 
-/// The model asked at an address without a name.
-const LUNA: &str = "gpt-6-luna";
+/// OpenAI's usual model for commands, also asked at an address without a name.
+/// GPT-6 Luna is faster and cheaper and missed too much (docs/MEASURED.md).
+const TERRA: &str = "gpt-6.1-terra";
 
 pub(crate) const KNOWN: [Known; 5] = [
     Known {
@@ -47,7 +48,7 @@ pub(crate) const KNOWN: [Known; 5] = [
         operator: Some("claude-haiku-5-5"),
         worker: Some("claude-sonnet-5-6"),
     },
-    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(LUNA), worker: None },
+    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(TERRA), worker: None },
     Known {
         name: "openrouter",
         listed: "OpenRouter",
@@ -58,7 +59,7 @@ pub(crate) const KNOWN: [Known; 5] = [
         operator: Some("anthropic/claude-haiku-5.5"),
         worker: None,
     },
-    Known { name: "olo", listed: "ChatGPT, in Token Manager", title: "ChatGPT", base: TOKEN_MANAGER, var: None, free: true, operator: Some(LUNA), worker: None },
+    Known { name: "olo", listed: "ChatGPT, in Token Manager", title: "ChatGPT", base: TOKEN_MANAGER, var: None, free: true, operator: Some(TERRA), worker: None },
     Known { name: "ollama", listed: "Ollama, on this computer", title: "Ollama", base: "http://127.0.0.1:11434", var: None, free: true, operator: None, worker: None },
 ];
 
@@ -235,7 +236,7 @@ pub fn operator(s: &Settings, claude: bool) -> Result<(Provider, String), Troubl
     if let Some(name) = chosen(s, "models.provider", &m.provider)? {
         // An address for this once goes before the file's provider.
         if from_env("models.responses_url") && !from_env("models.provider") {
-            return Ok((elsewhere(), model.unwrap_or(LUNA.into())));
+            return Ok((elsewhere(), model.unwrap_or(TERRA.into())));
         }
         let provider = named(s, name)?;
         let usual = known(name).and_then(|k| k.operator).map(str::to_owned);
@@ -246,7 +247,7 @@ pub fn operator(s: &Settings, claude: bool) -> Result<(Provider, String), Troubl
         Some(model) if model.starts_with("claude-") => Ok((Provider::Claude, model)),
         Some(model) => Ok((elsewhere(), model)),
         None if claude => Ok((Provider::Claude, KNOWN[0].operator.unwrap_or_default().into())),
-        None if given("models.responses_url") => Ok((elsewhere(), LUNA.into())),
+        None if given("models.responses_url") => Ok((elsewhere(), TERRA.into())),
         None => Err(Trouble::new(What::Nobody, "", "no provider is chosen; `mike providers` shows which there are")),
     }
 }
@@ -310,12 +311,12 @@ mod tests {
             // Without one and without a choice, nobody.
             ("", &[], false, "Nobody", "Nobody"),
             ("[models]\noperator = \"gpt-6-luna\"", &[], false, "olo gpt-6-luna", "Jobs"),
-            ("[models]\nresponses_url = \"http://10.0.0.2:8080\"", &[], false, "http://10.0.0.2:8080 gpt-6-luna", "Jobs"),
+            ("[models]\nresponses_url = \"http://10.0.0.2:8080\"", &[], false, "http://10.0.0.2:8080 gpt-6.1-terra", "Jobs"),
             // One choice for both, with its usual models; jobs never go to
             // somebody who wasn't chosen.
             ("[models]\nprovider = \"claude\"", &[], false, haiku, sonnet),
-            ("[models]\nprovider = \"openai\"", &[], true, "openai gpt-6-luna", "Jobs"),
-            ("[models]\nprovider = \"openai\"\nworker_provider = \"claude\"", &[], true, "openai gpt-6-luna", sonnet),
+            ("[models]\nprovider = \"openai\"", &[], true, "openai gpt-6.1-terra", "Jobs"),
+            ("[models]\nprovider = \"openai\"\nworker_provider = \"claude\"", &[], true, "openai gpt-6.1-terra", sonnet),
             ("[models]\nprovider = \"openrouter\"\noperator = \"claude-like\"", &[], true, "openrouter claude-like", "Jobs"),
             ("[models]\nprovider = \"ollama\"", &[], true, "Model", "Jobs"),
             ("[models]\nprovider = \"ollama\"\noperator = \"qwen3:8b\"", &[], true, "ollama qwen3:8b", "Jobs"),

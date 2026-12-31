@@ -57,7 +57,9 @@ MODELS = "claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6"
 
 # Dollars per million tokens: input, output, cache read, cache write (five
 # minutes), as src/eval.rs has them (Anthropic's pricing page, 29 December
-# 2026). A model not listed is counted at the dearest prices below.
+# 2026), for a Mike that doesn't write down what each call cost, as it does
+# since 31 December 2026. A model not listed is counted at the dearest prices
+# below.
 PRICES = {
     "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
     "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.50),
@@ -67,7 +69,7 @@ UNLISTED_PRICES = (5.0, 25.0, 0.50, 6.25)
 # What one run of a task is expected to cost at most, before a run of that
 # model has been seen: up to nine calls, each reading the run so far, most of
 # it from the prompt cache.
-FIRST_GUESS = {"claude-opus-5-6": 0.25, "claude-sonnet-5-6": 0.12, "claude-haiku-5-5": 0.01}
+FIRST_GUESS = {"claude-opus-5-6": 0.25, "claude-sonnet-5-6": 0.12, "claude-haiku-5-5": 0.01, "openai:gpt-6-luna": 0.01, "openai:gpt-6.1-terra": 0.04}
 UNLISTED_GUESS = 0.30
 # How many runs in a row may end in an error with no tokens counted before
 # the runner stops: a key that is missing, a service that is down.
@@ -808,8 +810,8 @@ def run_all(args, tasks):
         raise Stop(f"{MIKE} isn't built (cargo build --release)")
     models = [m.strip() for m in args.models.split(",") if m.strip()]
     for m in models:
-        if m not in PRICES:
-            print(f"(no prices known for {m}: counted at ${UNLISTED_PRICES[0]:g} and ${UNLISTED_PRICES[1]:g} per million tokens in and out)")
+        if m not in PRICES and m not in FIRST_GUESS:
+            print(f"(no prices known for {m}: without Mike's own figures counted at ${UNLISTED_PRICES[0]:g} and ${UNLISTED_PRICES[1]:g} per million tokens in and out)")
     stamp = int(time.time())
     out = WORK / f"tasks-{stamp}.json"
     meta = {
@@ -906,7 +908,10 @@ def one_run(args, mike, task, model, run):
     r["actions"] = len((j or {}).get("actions") or [])
     r["calls"] = len((j or {}).get("model_ms") or [])
     tokens = (j or {}).get("tokens")
-    if tokens:
+    counted = [c["cost"] for c in (j or {}).get("calls") or [] if "cost" in c]
+    if counted:
+        r["cost"], r["cost_estimated"] = sum(counted), False
+    elif tokens:
         r["cost"], r["cost_estimated"] = cost_of(model, tokens), False
     elif j is not None and not j.get("error") and not j.get("model_ms"):
         r["cost"], r["cost_estimated"] = 0.0, False

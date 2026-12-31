@@ -77,7 +77,8 @@ Jobs need a web search with its sources and a search among many tools.
 Ollama doesn't fully support either, and for OpenRouter it is unconfirmed.
 
 Price is no reason to change: GPT-6 Luna costs what Haiku 5.5 does ($0.10 a
-million tokens in, $0.50 out). The reasons are the key people already have,
+million tokens in, $0.50 out), and Terra, which Mike asks since stage 4, ten
+times that for each token. The reasons are the key people already have,
 and models on their own computer.
 
 **Gemini directly: no.** Google documents only Chat Completions for its
@@ -247,7 +248,7 @@ for that command alone. The whole error is in the journal.
 [models]
 provider = "openai"               # commands and jobs
 worker_provider = "claude"        # only when jobs go to another
-operator = "gpt-6-luna"           # only when it isn't the provider's usual one
+operator = "gpt-6.1-sol"          # only when it isn't the provider's usual one
 
 [providers.openai]                # only what differs from the default
 key_file = "~/.config/mike/keys/openai"
@@ -281,10 +282,11 @@ free = true                       # nothing to pay for each call
 
 - Read `usage` from `response.completed`, and from `response.incomplete`, which
   is billed too.
-- OpenAI's `input_tokens` seems to include what came from the cache
+- OpenAI's `input_tokens` includes what came from the cache
   (`input_tokens_details.cached_tokens`) and what went in it
   (`cache_write_tokens`). Mike counts these apart, so they are taken off. The
-  docs only show this in an example: check it on the first real reply.
+  docs only show this in an example. The first real reply agrees (31 December
+  2026): 2,680 tokens in, of which 2,677 went in the cache.
 - What a call cost is the first of: what the reply says (OpenRouter's
   `usage.cost`), the person's `[prices]`, Mike's table, the dearest model's
   price. A call is never counted as free unless its provider is.
@@ -394,7 +396,10 @@ servers. Only stages 4, 7 and 9 ask a real model.
    down before Mike takes it on. What a call cost comes from OpenRouter's reply.
    `tools/try-jobs providers` goes through all of it with stand-ins; no real
    server but Token Manager's, which has no account here, has been asked yet.
-4. **Measure Luna.** The commands and the routing cases, twice, for Haiku
+4. **Measure Luna.** *Done on 31 December 2026, for $0.28.* Luna missed the bar
+   and Terra met it, so Terra without thinking is the usual model for commands
+   at OpenAI ([MEASURED.md](MEASURED.md), “OpenAI's models beside Haiku”). The
+   plan was: the commands and the routing cases, twice, for Haiku
    without thinking, Luna without and Luna at `low`: about 230 calls, some
    $0.05, stopped at $0.50. Then `tools/run-tasks` for commands of several
    steps, within the same $0.50. Luna is the usual model for commands if it is
@@ -454,7 +459,10 @@ By Floris on 31 December 2026:
 - Whether OpenAI allows a program like Mike to use a ChatGPT subscription
   through Token Manager. Olo's own features do. Look it up before the window
   offers it.
-- Whether Haiku's instructions suit other models. They were tuned on Claude.
+- Whether Haiku's instructions can be made to suit Luna. They were tuned on
+  Claude. Terra does as well with them as Haiku, and Luna doesn't: it makes up
+  menu commands and hands over work it could do itself.
+- Whether a ChatGPT account in Token Manager may ask Terra.
 - What a refused request looks like on each provider. Claude's fallback to
   another model has no counterpart on the Responses path.
 - Whether OpenAI's tool search and web search work beside Mike's own tools in

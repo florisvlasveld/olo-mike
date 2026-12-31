@@ -6,7 +6,8 @@
   Ollama on this computer, or a server of your own, as well as Claude. `mike
   providers` lists them and says which are ready, `mike providers add NAME`
   takes a key, and `mike settings set models.provider NAME` chooses. Longer
-  jobs are still Claude's alone.
+  jobs are still Claude's alone. At OpenAI Mike asks GPT-6.1 Terra, which did as
+  well as Claude Haiku in our tests.
 - **If you used Mike without a Claude key, through Token Manager, choose it
   once:** `mike settings set models.provider olo`. Mike used to go there by
   itself. Now it asks no one until you have chosen, and says so. With a key or

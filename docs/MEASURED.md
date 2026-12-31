@@ -848,4 +848,50 @@ were still open, and the request after the wait was answered in 143 to 313 ms.
 Mike keeps an idle connection for 300 seconds. It was 15, the default of the
 library Mike uses, so a command that came later than that opened a new one.
 
-How long a model takes there isn't measured yet.
+## OpenAI's models beside Haiku
+
+The first real calls to OpenAI, on 31 December 2026, with `mike eval --runs 2`
+on `tests/eval/commands.json` (23 commands) and `tests/eval/routing.json` (16
+requests to do, answer or hand over). The models took turns on each sentence.
+Before the run the bar was set at 44 of 46 commands and 30 of 32 routing cases,
+with a middle time within 300 ms of Haiku's. Luna went first, and Terra only
+because Luna missed it. Each had Haiku beside it in the same run.
+
+| Model | Commands right | Middle time | Slowest 1 in 10 | Routing right | Middle time |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5, no thinking (beside Luna) | 44 of 46 | 787 ms | 990 ms | 32 of 32 | 1092 ms |
+| GPT-6 Luna, no thinking | 40 of 46 | 377 ms | 510 ms | 29 of 32 | 518 ms |
+| GPT-6 Luna, low | 42 of 46 | 402 ms | 672 ms | 29 of 32 | 525 ms |
+| Haiku 5.5, no thinking (beside Terra) | 46 of 46 | 815 ms | 983 ms | 32 of 32 | 1184 ms |
+| GPT-6.1 Terra, no thinking | 46 of 46 | 858 ms | 983 ms | 32 of 32 | 1081 ms |
+| GPT-6.1 Terra, low | 44 of 46 | 950 ms | 1268 ms | 31 of 32 | 1120 ms |
+
+These times favour OpenAI. It caches the whole request, and the saved screens
+come back in the second run and for the other effort, so most were in its cache.
+Haiku read each screen anew, as in use.
+
+What Luna missed: for “Clear the screen.” it made up a menu command
+(`clear-scrollback`, where the menu has `clear`), for “Delete the quarterly
+report.” it opened Find or Go To, and it wrote a paragraph itself that should
+have been handed over. Once it answered an English request in Spanish. Both of
+Terra's misses at low effort were “Make this line a heading.”, where it said
+there was no line to change. The saved screen shows no text, so that is fair.
+
+Then whole tasks, with `tools/run-tasks`: the 12 tasks of “Tasks with several
+steps” on live screens, twice, without thinking, on three Agent Screens at the
+same time with the models taking turns on each task. Each run was a new process,
+so each paid for a new connection.
+
+| Model | Passed | Middle time, whole task | Slowest | Middle time to the first action | Cost of a task |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | 24 of 24 | 6.4 s | 16.9 s | 1.5 s | $0.0010 |
+| GPT-6 Luna | 16 of 24 | 2.7 s | 11.8 s | 0.8 s | $0.0004 |
+| GPT-6.1 Terra | 24 of 24 | 5.6 s | 11.1 s | 1.4 s | $0.0027 |
+
+Three of Luna's eight failures were work it handed over as a job, which OpenAI
+can't do with Mike yet. In the others it lost a heading, put a line in the wrong
+place, called a program that isn't there, and twice wrote the text and never
+saved it in the file it belonged in. Terra needed
+109 calls for its 24 runs and Haiku 141.
+
+So Terra without thinking is what Mike asks at OpenAI. All of this cost $0.28.
