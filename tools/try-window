@@ -256,6 +256,36 @@ def notes(s):
     s.check("without words they go", "notes = " not in s.settings())
 
 
+def full(s):
+    """Full screen in one press: from the sidebar, the bar and the Screen menu."""
+
+    def fills(what):
+        # (Full, Mike's screen has the whole display.)
+        display = lambda: next((w["content"]["width"], w["content"]["height"]) for w in json.loads(s.olo("windows", s.window)) if w["title"] == "Mike")
+        before, end = display(), time.monotonic() + 5
+        what()
+        while time.monotonic() < end and display() == before:
+            time.sleep(0.2)
+        now = display()
+        s.shot("Mike")
+        s.olo("key", s.window, "Shift+Cmd+f")
+        end = time.monotonic() + 5
+        while time.monotonic() < end and display() != before:
+            time.sleep(0.2)
+        return now[0] >= before[0] and now[1] > before[1] and display() == before
+
+    s.lisbon()
+    s.shows("the button is under the conversation", 'Button "Full Screen"')
+    s.checks.append(("Full Screen beside what was spent fills the display, and ⇧⌘F ends it", fills(lambda: s.press("Full Screen"))))
+    s.press("Screen")
+    time.sleep(0.5)
+    s.checks.append(("Enter Full Screen in the Screen menu does the same", fills(lambda: s.press("Enter Full Screen", "MenuItem"))))
+    s.olo("invoke", s.window, "sidebar")
+    time.sleep(1)
+    s.shows("without the sidebar it is beside Take Control", 'Button "Full Screen"')
+    s.checks.append(("and does the same there", fills(lambda: s.press("Full Screen"))))
+
+
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
@@ -290,6 +320,7 @@ def words(code):
 
 SERVICE = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(pictures.jobs.NOTES)}]\nnotes = \"From school.\"\n"
 SCENES = {
+    "full": (full, {"answers": [DONE]}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),

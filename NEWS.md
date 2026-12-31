@@ -75,6 +75,13 @@
 - After you go from one language to another, Mike follows with your next
   command. It could go on in Dutch after a single command in Dutch.
 
+## Smaller things
+
+- Mike's window has a button Full Screen, at its foot. It was only in the View menu
+  and under ⇧⌘F.
+- `mike COMMAND --help` prints help. It used to run the command, and
+  `mike listen --help` listened. A mistyped option ends `mike listen` too.
+
 ## Add your own services
 
 - Mike Settings has a new tab, Services, with the MCP servers Mike's jobs can

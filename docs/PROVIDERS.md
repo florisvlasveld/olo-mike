@@ -560,7 +560,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
     Claude's API and with OpenAI's, against the stand-ins (`tools/try-jobs guide`),
     and the notes in the window (`tools/try-window notes`). Not tried: whether a real
     model opens such a guide by itself.
-13. **A Full Screen button in the window.** Asked for by Floris on 31 December 2026:
+13. **A Full Screen button in the window.** *Done on 31 December 2026.* Asked for by Floris that day:
     people may want it often, and now it is only in the View menu and under ⇧⌘F. The
     header, the tabs and Take Control are Olo's own pane, which has no room for a
     button of Mike's. So it goes in Mike's part:
@@ -572,6 +572,12 @@ servers. Only stages 4, 7 and 9 ask a real model.
 
     It says “Full Screen”, shows its shortcut when the pointer rests on it, and does
     what the menu does. The strip in full screen keeps Exit Full Screen.
+
+    Floris chose the last line. In the top row the menu beside it lost its words in
+    Dutch (“Luistert na…”). The button is at the left of that line and what was spent
+    at the right: they asked whether people would take it for the one that sends what
+    is typed above it, and at the right it stood where such a button would be.
+    `tools/try-window full` presses it in all three places.
 
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password

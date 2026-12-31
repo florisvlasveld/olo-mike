@@ -158,9 +158,11 @@ impl Mike {
                 cx.send(Msg::Type);
             }
         });
+        let to = cx.messenger();
         let pane = cx.new_view(|cx| {
             let mut p = ScreenPane::new(Tab::Live, cx);
             p.set_host_lifecycle(true);
+            p.set_host_overflow(vec![(tr!("Enter Full Screen").into(), "fullscreen".into())], move |_, _| _ = to.send(Msg::FullScreen), cx);
             p
         });
         cx.subscribe(&pane, |v, e: &ScreenPaneEvent, cx| match e {
@@ -494,6 +496,12 @@ impl Mike {
         )
     }
 
+    /// Full screen in one press; the View menu has it too, and the Screen
+    /// menu of the pane.
+    fn full_button(&self, cx: &Cx<Self>) -> Button {
+        Button::new("Full Screen").id("full-screen").tip("⇧⌘F").enabled(self.bound.is_some()).on_click(cx.msg(Msg::FullScreen))
+    }
+
     fn top(&self, cx: &Cx<Self>) -> Element {
         let (taken, key) = {
             let feed = hub().feed();
@@ -560,7 +568,17 @@ impl Mike {
             .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation(cx)))
             .child(TextControl::new(cx, &self.field))
             .children(news(false, cx))
-            .children(today.map(|s| StringView::new(s).dim(true).small(true)))
+            // (At the left: at the right, under what is typed, it would
+            // look like the button that sends it.)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(m::SPACING))
+                    .child(self.full_button(cx).small())
+                    .children(today.map(|s| StringView::new(s).dim(true).small(true))),
+            )
             .into_element()
     }
 
@@ -573,12 +591,13 @@ impl Mike {
         let stands = div().flex_1().min_w_0().child(self.last(cx));
         let controlling = self.pane.read(cx).controlling();
         let control = Button::new(if controlling { "Stop Controlling" } else { "Take Control" }).id("bar-control").enabled(self.bound.is_some()).on_click(cx.msg(Msg::Control));
+        let full = self.full_button(cx);
         let row = || div().flex().items_center().gap(px(m::SPACING));
         let field = TextControl::new(cx, &self.field);
         let rows = if wide >= ONE_ROW {
-            vec![row().child(back).child(stands).child(control).child(listens_to).child(div().w(px(BAR_FIELD)).flex_shrink_0().child(field)).child(talk)]
+            vec![row().child(back).child(stands).child(control).child(full).child(listens_to).child(div().w(px(BAR_FIELD)).flex_shrink_0().child(field)).child(talk)]
         } else {
-            vec![row().child(back).child(stands).child(control), row().child(listens_to).child(div().flex_1().min_w_0().child(field)).child(talk)]
+            vec![row().child(back).child(stands).child(control).child(full), row().child(listens_to).child(div().flex_1().min_w_0().child(field)).child(talk)]
         };
         let now = self.now(cx);
         div()

@@ -445,7 +445,10 @@ it never outlives the window's program.
   with it before any program sees it. Fn with it is F5, which can.
 - **Closed, it stays,** with an icon in Deskbar, because the shortcut has
   to work from any app. Quit ends Mike too.
-- **Full screen** shows Mike's screen on the whole of the person's. Both
+- **Full screen** shows Mike's screen on the whole of the person's. Its button
+  is at the left of the window's last line, away from where one that sends what
+  is typed would be; the bar without the sidebar, the View menu and the pane's
+  Screen menu have it too. Both
   are Olo desktops, so an orange line of 4 points stays round it (whole
   pixels at 125, 150 and 175%).
 - **Mike's screen has the display's size then** (`fit.rs`): its points and

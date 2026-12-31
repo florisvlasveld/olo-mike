@@ -75,9 +75,9 @@ shortcut, its name, or anything.
   what came of your last command. The arrow in that bar brings the sidebar
   back. You can also drag its edge to make it wider or put it away. Mike
   remembers how you left it.
-- **Full screen:** View ▸ Enter Full Screen (⇧⌘F) shows Mike's screen on
-  the whole of yours, in your display's own size and just as sharp, with an
-  orange line round it so that you can't take it for your own. Back in its
+- **Full screen:** the button at the foot of the window (or ⇧⌘F) shows Mike's
+  screen on the whole of yours, in your display's own size and just as sharp,
+  with an orange line round it so that you can't take it for your own. Back in its
   window it is 1440×900 again. (A screen that an older Mike or `olo-screen`
   started keeps its size until you stop and start it, in the Screen menu
   above it.) A strip over its top says what Mike does and has the
