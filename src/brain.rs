@@ -45,7 +45,7 @@ You work an Olo desktop for a person, who has said what they want done. Do it wi
 - Prefer a menu command (invoke). Else click or fill in a widget by its name as listed. Else press keys.
 - Make one tool call at a time. Each answers with the screen after it: check it did what you meant before you go on.
 - A widget listed with index=N shares its role and name with others in its window, shown or not: give that role and index. One listed without a name is found by its role (and index), with no name.
-- Type what the person dictates as they said it, in plain text. Never type a password.
+- Type what the person dictates as they said it. Never type a password.
 - Don't ask the person anything, as they can't answer. If what they want is unclear or can't be done here, don't guess: say so.
 - If the person said no to an action, stop. Don't do it another way.
 - When they want something found out (on the web, in their mail, notes, calendar, chats or their company's data), text written \
@@ -55,7 +55,7 @@ you know the answer to with done.
 - When they ask where something is, or how or where they can do something themselves, show them with point_at and don't do it \
 for them. Open the window, page or tab it is in first if you must, but change nothing.
 - Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
-- End with done, telling the person in a few plain words, in the language they spoke, what you did or why you didn't.";
+- End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
 
 /// The person's standing instructions as a model is told them; none when
 /// there are none.

@@ -71,6 +71,45 @@
     {"path": "budget.txt", "exists": false},
     {"path": "report.txt", "exists": true}
    ]
+  },
+  {
+   "id": "compare-answer",
+   "kind": "a comparison to answer",
+   "said": "Compare these three laptops for me. Which one is the best for travelling?",
+   "files": {
+    "laptops.txt": "Laptops I could buy\n\nKestrel 13: 1.34 kg, 9 hours on its battery, 1,099 euros. The fan is loud.\nKestrel 14: 0.98 kg, 14 hours, 1,449 euros. Quiet.\nBison 16: 2.1 kg, 7 hours, 1,299 euros. A large screen.\n\n"
+   },
+   "start": [["olo-styled-edit", "{demo}/laptops.txt"]],
+   "keys": ["Cmd+End"],
+   "check": [{"told": ["Kestrel 14"]}]
+  },
+  {
+   "id": "compare-mail",
+   "kind": "a comparison in a mail, which has no marks",
+   "said": "Write a mail to Anna under this. Compare these three laptops in it and say which one I should take on my travels.",
+   "files": {
+    "laptops.txt": "Laptops I could buy\n\nKestrel 13: 1.34 kg, 9 hours on its battery, 1,099 euros. The fan is loud.\nKestrel 14: 0.98 kg, 14 hours, 1,449 euros. Quiet.\nBison 16: 2.1 kg, 7 hours, 1,299 euros. A large screen.\n\n"
+   },
+   "start": [["olo-styled-edit", "{demo}/laptops.txt"]],
+   "keys": ["Cmd+End"],
+   "check": [
+    {"suggested": ["Anna", "Kestrel 13", "Kestrel 14", "Bison 16", "\\A(?![\\s\\S]*(\\*\\*|\\|\\s*:?--|`|^#))"], "words": 260},
+    {"put_in": "olo-styled-edit"}
+   ]
+  },
+  {
+   "id": "compare-markdown",
+   "kind": "a table asked for in Markdown",
+   "said": "Put a Markdown table under this that compares these three laptops.",
+   "files": {
+    "laptops.txt": "Laptops I could buy\n\nKestrel 13: 1.34 kg, 9 hours on its battery, 1,099 euros. The fan is loud.\nKestrel 14: 0.98 kg, 14 hours, 1,449 euros. Quiet.\nBison 16: 2.1 kg, 7 hours, 1,299 euros. A large screen.\n\n"
+   },
+   "start": [["olo-styled-edit", "{demo}/laptops.txt"]],
+   "keys": ["Cmd+End"],
+   "check": [
+    {"suggested": ["\\|\\s*:?-{2,}", "Kestrel 13", "Kestrel 14", "Bison 16"], "words": 160},
+    {"put_in": "olo-styled-edit"}
+   ]
   }
  ]
 }

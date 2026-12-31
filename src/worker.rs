@@ -776,6 +776,9 @@ impl Job {
                 // (A model may write Markdown all the same, and a letter would have its stars.)
                 let as_is = args.get("as_is").and_then(Value::as_bool) == Some(true);
                 let words = if as_is { text("text") } else { crate::markdown::unmarked(&text("text"), " | ") };
+                if words != text("text") {
+                    self.actions.push("took Markdown's marks out of its text".into());
+                }
                 self.suggest(words, sources(args), args.get("note").and_then(Value::as_str).map(str::to_owned), place).await
             }
             "read_screen" => {

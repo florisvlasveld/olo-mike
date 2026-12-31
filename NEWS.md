@@ -1,10 +1,16 @@
 # What changed
 
-## You choose who Mike asks
+## You choose who Mike asks, and replies are drawn
+
+Mike can ask OpenAI and others as well as Claude, and Mike Settings has a tab to choose.
+Replies show as they are meant, with tables and lists, and a long one can be read whole.
+
+### Who Mike asks
 
 - Mike can ask OpenAI, OpenRouter, a ChatGPT account in Olo's Token Manager,
   Ollama on this computer, or a server of your own, as well as Claude. At OpenAI
-  Mike asks GPT-6.1 Terra, which did as well as Claude Haiku in our tests.
+  Mike asks GPT-6.1 Terra, which did about as well as Claude Haiku in
+  our tests.
 - **Mike Settings has a tab for it, Models.** It says who is ready, takes a key
   and tries it at once, and shows how each model did in Mike's own tests: how
   often it was right, how long it took and what it cost. See What Is Sent… shows
@@ -42,7 +48,7 @@
   characters of a text, so “summarize this” took a minute of detours or failed.
 - When one of its steps on the screen fails, a job looks again before it goes on.
 
-## Your budgets count everything
+### Your budgets count everything
 
 - What a command spent and did is kept when it fails halfway, and Mike says
   what it had done by then. It used to forget both.
@@ -60,14 +66,14 @@
   that needs such a variable its own, under `env` in the settings.
 - A key in `MIKE_MODEL_KEY` goes only to an https address or to this computer.
 
-## Services that say little about themselves
+### Services that say little about themselves
 
 - Tell Mike what a service is for and how you use it: Mike Settings ▸ Services ▸
   Notes…. Longer jobs read it, after what the service says of itself.
 - A job can read the documents a service offers, such as a guide to its tools.
   `mike mcp` lists them.
 
-## Your answers and your language
+### Your answers and your language
 
 - When you answer Mike's question and it can't make out what you said, it asks
   “Yes or no?” once more. It could take a short “yes” that the speech model gave
@@ -75,7 +81,7 @@
 - After you go from one language to another, Mike follows with your next
   command. It could go on in Dutch after a single command in Dutch.
 
-## Replies with tables, lists and code
+### Replies with tables, lists and code
 
 - Models write Markdown, and Mike showed its marks as they were. The conversation and
   Show Reply now draw it: headings, bold, lists, quotes, code, links and tables. A table
@@ -86,7 +92,7 @@
 - What Mike puts into your letter or mail has no marks, unless you ask for Markdown.
 - Copy copies a reply without them too, and a table so that a spreadsheet takes it.
 
-## Long replies
+### Long replies
 
 - Show Reply shows a long reply whole, over Mike's screen, when you can't see the
   conversation: in full screen, and with the sidebar put away. “Show me the rest” does it
@@ -95,7 +101,7 @@
   screen. Say “read it out” or “read the rest” to hear more. It could stop at
   the “1.” of a list, right after saying what was in it.
 
-## Smaller things
+### Smaller things
 
 - A reply of several lines no longer has empty boxes in Mike's status line.
 - Mike's window has a button Full Screen, at its foot. It was only in the View menu

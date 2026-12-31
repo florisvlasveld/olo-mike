@@ -541,7 +541,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
 11. **Mike listens to you alone.** Leaving alone what other voices say, for who
     wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
     It begins with measuring whether it can be good enough. Added on 31 December
-    2026, when Floris asked for it, and moved before the release the same day.
+    2026, when Floris asked for it. It comes after the release, as Floris decided that
+    evening: it waits for recordings of their voice on two days.
 12. **Services that say little about themselves.** *Done on 31 December 2026.* An MCP server can say how to use
     it when it connects. Mike gives that to jobs and not to commands. Vea's says to
     read its guide first, and Claude did so in all three jobs that used Vea, for
@@ -615,8 +616,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **The models** are asked for plain sentences in short answers, and may use Markdown
       where it helps, as in a comparison.
 
-    Tried with `tools/try-window marked`, `wide` and `card`, and `tools/try-jobs place`. Not
-    tried: what real models make of the new instructions.
+    Tried with `tools/try-window marked`, `wide` and `card`, and `tools/try-jobs place`, and
+    with Sonnet and Terra on three made-up jobs ([MEASURED.md](MEASURED.md), “Markdown in
+    jobs”). Commands keep the instructions they had: those already ask for a few words.
 
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password

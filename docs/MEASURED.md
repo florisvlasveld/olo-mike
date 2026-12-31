@@ -961,6 +961,40 @@ the screen gives a model no more of a text. With `read_text` it can:
 So Terra does OpenAI's jobs: as good as Sol here, for half of the money. All 64
 runs cost $2.35.
 
+## Markdown in jobs, and the commands once more
+
+On 31 December 2026, before the release, on made-up material, for $0.27 in all. Jobs
+are now asked for plain text in a letter or a mail, and may add a table or a list under
+the sentences of an answer. Three jobs in `tests/tasks/jobs.json` ask for that, each
+done once by both models (`tools/run-jobs --only compare-answer,compare-mail,compare-markdown`):
+
+| Job | Sonnet 5.6 | GPT-6.1 Terra |
+| --- | --- | --- |
+| Compare three laptops | 4.6 s, $0.025 | 15.8 s, $0.032 |
+| A mail that compares them | 12.0 s, $0.024 | 24.8 s, $0.026 |
+| A Markdown table under the text | 6.7 s, $0.029 | 19.7 s, $0.011 |
+
+All six were right. Both answered in a sentence or two with a table under it, wrote the
+mail without a mark, and gave the Markdown they were asked for, so Mike had none to take
+out. When it does, the job's `actions` in the journal say so.
+
+The commands, `mike eval --runs 2` on the 23 of `tests/eval/commands.json`, with the
+instructions of the release:
+
+| Model | Right | Middle time | Slowest 1 in 10 | A command |
+| --- | --- | --- | --- | --- |
+| Haiku 5.5, no thinking | 45 of 46 | 784 ms | 971 ms | $0.0002 |
+| GPT-6.1 Terra, no thinking | 44 of 46 | 903 ms | 1054 ms | $0.0007 |
+
+Terra's 46 of 46 above was partly luck. On its three hardest sentences, eight times
+each, it had 20 of 24 right. It presses Ctrl+L for “Clear the screen.”, which the
+check counts as wrong because the menu has a command for it, and it says that there is
+no line for “Make this line a heading.”
+
+Two instructions for commands were tried as well (type “in plain text”, end in “a few
+plain words”). Terra had 43 of 46 with them, and 18 of 24 on those three sentences. That
+is too close to tell apart, and nothing asked for the change, so it was left out.
+
 ## Through OpenRouter
 
 On 31 December 2026, with a new account, for $0.27 in all. `mike eval --runs 1` on
