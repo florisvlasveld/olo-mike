@@ -1,7 +1,7 @@
 //! What Mike's model calls cost, and the budgets that stop them.
 //!
-//! - [`Prices`]: dollars per million tokens for each model (Anthropic's
-//!   own, [`PRICES`], unless `[prices.MODEL]` in the settings says
+//! - [`Prices`]: dollars per million tokens for each model (Anthropic's and
+//!   OpenAI's own, [`PRICES`], unless `[prices.MODEL]` in the settings says
 //!   otherwise) and per web search.
 //! - [`check`]: a budget for the day, the month and a job. Below 80% all is
 //!   well, from 80% the person is told, and at 100% the model path refuses
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::journal::Entry;
+use crate::journal::{Entry, Kind, ModelCall};
 use crate::settings::{Budget, Settings};
 
 /// Dollars per million tokens.
@@ -27,22 +27,29 @@ pub struct Price {
     pub input: f64,
     pub output: f64,
     pub cache_read: f64,
-    /// Writing to the 5-minute cache, the only one Mike uses.
+    /// Writing to the cache; of Anthropic's, the 5-minute one, the only one
+    /// Mike uses.
     pub cache_write: f64,
 }
 
-/// Anthropic's prices, from its pricing page as read on 29 December 2026.
-pub const PRICES: [(&str, Price); 3] = [
+/// Anthropic's prices, from its pricing page as read on 29 December 2026,
+/// and OpenAI's (developers.openai.com/api/docs/pricing) as read on 31
+/// December 2026.
+pub const PRICES: [(&str, Price); 7] = [
     ("claude-opus-5-6", Price { input: 4.0, output: 20.0, cache_read: 0.20, cache_write: 5.0 }),
     ("claude-sonnet-5-6", Price { input: 2.0, output: 10.0, cache_read: 0.10, cache_write: 2.50 }),
     ("claude-haiku-5-5", Price { input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125 }),
+    ("gpt-6-astra", Price { input: 10.0, output: 50.0, cache_read: 1.0, cache_write: 12.50 }),
+    ("gpt-6.1-sol", Price { input: 2.0, output: 10.0, cache_read: 0.10, cache_write: 2.50 }),
+    ("gpt-6.1-terra", Price { input: 1.0, output: 5.0, cache_read: 0.05, cache_write: 1.25 }),
+    ("gpt-6-luna", Price { input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125 }),
 ];
 
 /// Dollars per web search: $10 per 1,000, on top of the tokens of its
 /// results, which count as input. A search that fails isn't billed. From
 /// Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing)
-/// as read on 29 December 2026. The API counts them in
-/// `usage.server_tool_use.web_search_requests`.
+/// as read on 29 December 2026; OpenAI asks the same. Anthropic's API counts
+/// them in `usage.server_tool_use.web_search_requests`.
 pub const WEB_SEARCH: f64 = 0.01;
 
 /// The price of each model, and of a web search.
@@ -105,12 +112,6 @@ fn is_zero(n: &i64) -> bool {
 impl From<crate::brain::Tokens> for Usage {
     fn from(t: crate::brain::Tokens) -> Usage {
         Usage { input: t.input, output: t.output, cache_read: t.cache_read, cache_write: t.cache_write, web_searches: 0 }
-    }
-}
-
-impl From<crate::claude::Usage> for Usage {
-    fn from(u: crate::claude::Usage) -> Usage {
-        Usage { input: u.input, output: u.output, cache_read: u.cache_read, cache_write: u.cache_write, web_searches: 0 }
     }
 }
 
@@ -261,21 +262,24 @@ struct Priced {
     usage: Usage,
     cost: f64,
     calls: u64,
+    free: bool,
 }
 
 /// An entry's model calls, priced. A call keeps the cost it had when it
-/// was made; one recorded without a cost, and a line from before Mike kept
-/// each call (its run's model and tokens), is priced at `prices`.
+/// was made; one recorded without a cost (and not as free), and a line from
+/// before Mike kept each call (its run's model and tokens), is priced at
+/// `prices`.
 fn priced(e: &Entry, prices: &Prices) -> Vec<Priced> {
     if !e.calls.is_empty() {
-        return e.calls.iter().map(|c| Priced { model: c.model.clone(), usage: c.usage, cost: if c.cost > 0.0 { c.cost } else { prices.cost(&c.model, &c.usage) }, calls: 1 }).collect();
+        let cost = |c: &ModelCall| if c.free || c.cost > 0.0 { c.cost } else { prices.cost(&c.model, &c.usage) };
+        return e.calls.iter().map(|c| Priced { model: c.model.clone(), usage: c.usage, cost: cost(c), calls: 1, free: c.free }).collect();
     }
     match (&e.model, e.tokens) {
         (Some(m), Some(t)) => {
             let usage = Usage::from(t);
-            vec![Priced { model: m.clone(), usage, cost: prices.cost(m, &usage), calls: e.model_ms.len().max(1) as u64 }]
+            vec![Priced { model: m.clone(), usage, cost: prices.cost(m, &usage), calls: e.model_ms.len().max(1) as u64, free: false }]
         }
-        (Some(m), None) if !e.model_ms.is_empty() => vec![Priced { model: m.clone(), usage: Usage::default(), cost: 0.0, calls: e.model_ms.len() as u64 }],
+        (Some(m), None) if !e.model_ms.is_empty() => vec![Priced { model: m.clone(), usage: Usage::default(), cost: 0.0, calls: e.model_ms.len() as u64, free: false }],
         _ => Vec::new(),
     }
 }
@@ -435,18 +439,20 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
             continue;
         }
         first = Some(first.map_or(e.at, |f| f.min(e.at)));
-        unpriced.extend(calls.iter().filter(|c| !prices.knows(&c.model)).map(|c| c.model.clone()));
+        unpriced.extend(calls.iter().filter(|c| !c.free && !prices.knows(&c.model)).map(|c| c.model.clone()));
         let keys: Vec<String> = match by {
             By::Model if calls.is_empty() => vec!["(no model)".into()],
             By::Model => calls.iter().map(|c| c.model.clone()).collect::<BTreeSet<_>>().into_iter().collect(),
-            By::Path if e.path.is_empty() => vec![format!("({})", if e.kind == crate::journal::Kind::Job { "job" } else { "none" })],
+            By::Path if e.path.is_empty() => vec![format!("({})", if e.kind == Kind::Job { "job" } else { "none" })],
             By::Path => vec![e.path.clone()],
             By::Day => vec![date(e.at)],
         };
+        // The screen sent ahead is no command, only what it cost.
+        let commands = u64::from(e.kind != Kind::Ahead);
         for k in &keys {
-            rows.entry(k.clone()).or_default().commands += 1;
+            rows.entry(k.clone()).or_default().commands += commands;
         }
-        all.commands += 1;
+        all.commands += commands;
         for c in &calls {
             let key = if by == By::Model { &c.model } else { &keys[0] };
             rows.entry(key.clone()).or_default().add(c);
@@ -467,7 +473,7 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
         By::Day => "day",
     };
     let _ = writeln!(out, "Mike's spending {what}, by {split}\n");
-    if all.commands == 0 {
+    if all.commands + all.calls == 0 {
         let _ = writeln!(out, "Nothing in the journal for this time.");
     } else {
         let mut table: Vec<(&String, &Row)> = rows.iter().collect();
@@ -529,8 +535,8 @@ fn grid(head: &[&str], rows: &[Vec<String>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::journal::Journal;
     use crate::journal::tests::Scratch;
-    use crate::journal::{Journal, ModelCall};
 
     /// A command that cost `dollars`, at `at`.
     fn spend(journal: &Journal, at: u64, dollars: f64) {

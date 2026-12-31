@@ -14,6 +14,9 @@
 //! carries the run so far: the person's words with the screen, each item
 //! the model sent (its reasoning sealed, as it came) and what each of its
 //! tool calls did.
+//!
+//! What a run did and spent is kept however it ends: [`Outcome`] has the
+//! failure beside it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
@@ -22,8 +25,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::guard;
 use crate::arrange::{Part, Placed};
+use crate::cost::Usage;
+use crate::guard;
+use crate::journal::ModelCall;
 use crate::point::Mark;
 use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
 
@@ -70,6 +75,10 @@ const MOST_AFTER: usize = 60;
 const SCROLL: i32 = 400;
 const SCROLL_FAR: i32 = 1200;
 
+/// Olo's Token Manager: its gateway for the Responses API. The person's
+/// subscription answers there, so a call has no price.
+pub const TOKEN_MANAGER: &str = "http://127.0.0.1:17891/codex";
+
 /// Which API the model is asked through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
@@ -85,8 +94,8 @@ pub enum Provider {
 #[derive(Debug, Clone)]
 pub struct Brain {
     pub provider: Provider,
-    /// The Responses API's base: Olo's Token Manager gateway
-    /// (`http://127.0.0.1:17891/codex`) unless `MIKE_MODEL_BASE` says.
+    /// The Responses API's base: [`TOKEN_MANAGER`] unless `MIKE_MODEL_BASE`
+    /// says.
     /// Claude's requests go where [`crate::claude`] sends them.
     pub base: String,
     pub model: String,
@@ -121,7 +130,18 @@ pub struct Outcome {
     /// Where the model points; the run ended there, with what it said.
     pub point: Option<Mark>,
     /// Each model call, with what it cost, for the journal.
-    pub calls: Vec<crate::journal::ModelCall>,
+    pub calls: Vec<ModelCall>,
+    /// Why the run failed, when it did. What it did and spent until then is
+    /// in the rest.
+    pub error: Option<String>,
+}
+
+impl Outcome {
+    /// Counts a model call.
+    pub(crate) fn count(&mut self, call: ModelCall) {
+        self.tokens.get_or_insert_default().add(&call.usage);
+        self.calls.push(call);
+    }
 }
 
 /// Work for the worker ([`crate::worker`]), as the operator put it.
@@ -139,6 +159,15 @@ pub struct Tokens {
     pub output: i64,
     pub cache_read: i64,
     pub cache_write: i64,
+}
+
+impl Tokens {
+    pub(crate) fn add(&mut self, u: &Usage) {
+        self.input += u.input;
+        self.output += u.output;
+        self.cache_read += u.cache_read;
+        self.cache_write += u.cache_write;
+    }
 }
 
 impl Brain {
@@ -170,12 +199,21 @@ impl Brain {
     /// Does what `said` asks on `desk`. `confirm` is asked before an
     /// action [`crate::guard::risky`] names (with its reason); `events`
     /// hears what happens, a line at a time.
-    pub fn run(&self, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
-        if self.provider == Provider::Claude {
-            return crate::claude::run(self, said, desk, confirm, events);
-        }
+    pub fn run(&self, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Outcome {
         let began = Instant::now();
-        let mut acting = Acting::new(desk)?;
+        let mut acting = match Acting::new(desk) {
+            Ok(acting) => acting,
+            Err(e) => return Outcome { error: Some(e), ..Outcome::default() },
+        };
+        let ended = match self.provider {
+            Provider::Claude => crate::claude::run(self, said, &mut acting, confirm, events),
+            Provider::Responses => self.respond(said, &mut acting, confirm, events),
+        };
+        Outcome { error: ended.err(), ms_total: ms(began), ..acting.out }
+    }
+
+    /// [`Brain::run`] through the Responses API.
+    fn respond(&self, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
         let mut input = vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text(&acting.ctx, said, &self.notes)}]})];
         let (http, tools) = (agent(&self.base), function_tools());
         let key = std::env::var("MIKE_MODEL_KEY").ok().filter(|k| !k.trim().is_empty());
@@ -186,7 +224,12 @@ impl Brain {
             let mut reply = self.ask(&http, key.as_deref(), &tools, &input)?;
             let (mut outputs, mut words) = (Vec::new(), String::new());
             let (mut heard, mut called, mut finished) = (false, false, false);
-            while let Some(item) = reply.item()? {
+            let ended = loop {
+                let item = match reply.item() {
+                    Ok(Some(item)) => item,
+                    Ok(None) => break Ok(()),
+                    Err(e) => break Err(e),
+                };
                 let kind = item["type"].as_str().unwrap_or("").to_owned();
                 if !heard && (kind == "function_call" || kind == "message") {
                     heard = true;
@@ -220,10 +263,14 @@ impl Brain {
                 if let Some(back) = echo(item) {
                     input.push(back);
                 }
-            }
+            };
+            acting.out.count(self.made(asked, &reply, ended.as_ref().err()));
+            // Once the model has said it is done, how its answer ends
+            // changes nothing.
             if finished {
                 break;
             }
+            ended?;
             if !called {
                 acting.out.said = Some(words.trim().to_owned()).filter(|w| !w.is_empty());
                 break;
@@ -234,8 +281,16 @@ impl Brain {
             }
             input.extend(outputs);
         }
-        acting.out.ms_total = ms(began);
-        Ok(acting.out)
+        Ok(())
+    }
+
+    /// The call `reply` answered, for the journal.
+    fn made(&self, asked: Instant, reply: &Reply, error: Option<&String>) -> ModelCall {
+        let mut call = ModelCall::new(&self.model, ms(asked), reply.usage(), &crate::settings::get().prices);
+        if self.base.trim_end_matches('/') == TOKEN_MANAGER {
+            (call.cost, call.free) = (0.0, true);
+        }
+        ModelCall { request_id: reply.id.clone(), error: error.cloned(), ..call }
     }
 
     /// Sends one request to the Responses API and returns its answer, to
@@ -265,13 +320,14 @@ impl Brain {
             request = request.header("authorization", format!("Bearer {key}"));
         }
         let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
+        let sent = body.len();
         let reply = request.send(body).map_err(|e| format!("The model at {} couldn't be reached: {e}", self.base))?;
         let status = reply.status();
         if !status.is_success() {
             let text = reply.into_body().read_to_string().unwrap_or_default();
             return Err(refused(status.as_u16(), &text));
         }
-        Ok(Reply { lines: BufReader::new(reply.into_body().into_reader()), left: VecDeque::new(), items: 0, completed: false })
+        Ok(Reply { lines: BufReader::new(reply.into_body().into_reader()), left: VecDeque::new(), items: 0, completed: false, id: None, used: None, sent, came: 0 })
     }
 }
 
@@ -1022,9 +1078,23 @@ struct Reply {
     /// Output items handed out so far.
     items: usize,
     completed: bool,
+    /// The API's id for the answer.
+    id: Option<String>,
+    /// What the server says it used, which comes at the end.
+    used: Option<Usage>,
+    /// The size of the request, and of the items that came, in bytes.
+    sent: usize,
+    came: usize,
 }
 
 impl Reply {
+    /// What the answer used. Where the server didn't say (it broke off, or
+    /// never says), a guess of four bytes a token, so that it isn't counted
+    /// as nothing.
+    fn usage(&self) -> Usage {
+        self.used.unwrap_or_else(|| Usage { input: self.sent.div_ceil(4) as i64, output: self.came.div_ceil(4) as i64, ..Usage::default() })
+    }
+
     /// The next output item, once it is whole; None at the end.
     fn item(&mut self) -> Result<Option<Value>, String> {
         if let Some(item) = self.left.pop_front() {
@@ -1044,31 +1114,48 @@ impl Reply {
             }
             let Some(data) = line.strip_prefix("data:") else { continue };
             let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            // An answer that was cut off or failed says it too.
+            let response = &event["response"];
+            self.id = response["id"].as_str().map(str::to_owned).or(self.id.take());
+            self.used = used(&response["usage"]).or(self.used);
             match event["type"].as_str().unwrap_or("") {
                 "response.output_item.done" => {
                     self.items += 1;
+                    self.came += event["item"].to_string().len();
                     return Ok(Some(event["item"].clone()));
                 }
                 "response.completed" | "response.done" => {
                     self.completed = true;
                     if self.items == 0 {
-                        self.left.extend(event["response"]["output"].as_array().into_iter().flatten().cloned());
+                        self.left.extend(response["output"].as_array().into_iter().flatten().cloned());
                         self.items = self.left.len();
+                        self.came = response["output"].to_string().len();
                         if let Some(item) = self.left.pop_front() {
                             return Ok(Some(item));
                         }
                     }
                 }
                 "response.incomplete" => {
-                    let why = event["response"]["incomplete_details"]["reason"].as_str().unwrap_or("no reason given");
+                    let why = response["incomplete_details"]["reason"].as_str().unwrap_or("no reason given");
                     return Err(format!("The model's answer was cut off ({why})."));
                 }
-                "response.failed" => return Err(format!("The model failed: {}", says(&event["response"]["error"]))),
+                "response.failed" => return Err(format!("The model failed: {}", says(&response["error"]))),
                 "error" => return Err(format!("The model's server said: {}", says(&event))),
                 _ => {}
             }
         }
     }
+}
+
+/// What an answer used, from its `usage`. The API's `input_tokens` has in it
+/// what was read from the cache and what was written to it, which cost
+/// otherwise and are counted apart.
+fn used(usage: &Value) -> Option<Usage> {
+    let count = |v: &Value| v.as_i64().unwrap_or(0).max(0);
+    let input = usage["input_tokens"].as_i64()?.max(0);
+    let details = &usage["input_tokens_details"];
+    let (cache_read, cache_write) = (count(&details["cached_tokens"]), count(&details["cache_write_tokens"]));
+    Some(Usage { input: (input - cache_read - cache_write).max(0), output: count(&usage["output_tokens"]), cache_read, cache_write, web_searches: 0 })
 }
 
 /// An output item as the next request carries it back. The server keeps
@@ -1231,7 +1318,7 @@ mod tests {
         let reasoning = json!({"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "sealed"});
         let (base, requests) = server(vec![(200, streamed(&[reasoning, call("1", "invoke", json!({"command": "save"}))])), (200, streamed(&[call("2", "done", json!({"message": "Saved."}))]))]);
         let desk = Fake::new("styled-edit");
-        let out = brain(base).run("Save this.", &desk, &mut |_, _| panic!("saving needs no yes"), &mut |_| {}).unwrap();
+        let out = brain(base).run("Save this.", &desk, &mut |_, _| panic!("saving needs no yes"), &mut |_| {});
         assert_eq!(*desk.done.borrow(), [Action::Invoke { command: "save".into(), window: None }]);
         assert_eq!(out.said.as_deref(), Some("Saved."));
         let requests = requests.lock().unwrap();
@@ -1286,7 +1373,7 @@ mod tests {
             asked.push((action.clone(), why.to_owned()));
             false
         };
-        let out = brain(base).run("Throw this away.", &desk, &mut confirm, &mut |_| {}).unwrap();
+        let out = brain(base).run("Throw this away.", &desk, &mut confirm, &mut |_| {});
         assert!(desk.done.borrow().is_empty());
         assert!(matches!(&asked[..], [(Action::Invoke { command, .. }, why)] if command == "trash" && !why.is_empty()), "{asked:?}");
         let requests = requests.lock().unwrap();
@@ -1302,8 +1389,88 @@ mod tests {
     fn says_why_the_server_turned_the_request_away() {
         let why = "There are no Codex accounts in the pool to use (open Token Pool to add one).";
         let (base, _) = server(vec![(503, json!({"error": {"type": "server_error", "message": why}}).to_string())]);
-        let err = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).unwrap_err();
+        let err = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).error.unwrap();
         assert!(err.contains("503") && err.contains(why), "{err}");
+    }
+
+    /// The end of an answer that used this much, `cached` of the input read
+    /// from the cache and `written` to it.
+    fn ends(kind: &str, input: i64, cached: i64, written: i64, output: i64) -> String {
+        let usage = json!({"input_tokens": input, "input_tokens_details": {"cached_tokens": cached, "cache_write_tokens": written}, "output_tokens": output});
+        let end = json!({"type": kind, "response": {"id": "resp_1", "usage": usage, "error": {"message": "the server fell over"}}});
+        format!("event: {kind}\ndata: {end}\n\n")
+    }
+
+    /// An answer with one call, then `end` as it comes.
+    fn calls_then(call: Value, end: &str) -> String {
+        format!("event: response.output_item.done\ndata: {}\n\n{end}", json!({"type": "response.output_item.done", "output_index": 0, "item": call}))
+    }
+
+    /// What a run through the Responses API spends is in the journal, each
+    /// kind of token at its own price, and a budget it spends refuses the
+    /// next call.
+    #[test]
+    fn what_the_responses_path_spends_counts_for_the_budgets() {
+        use crate::cost::{Check, Ledger, Prices, check};
+        let (base, _) = server(vec![
+            (200, calls_then(call("1", "invoke", json!({"command": "save"})), &ends("response.completed", 1_000_000, 600_000, 300_000, 10_000))),
+            (200, calls_then(call("2", "done", json!({"message": "Saved."})), &ends("response.completed", 1_000_000, 0, 0, 0))),
+        ]);
+        let out = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+        assert_eq!((out.error.as_deref(), out.calls.len()), (None, 2));
+        assert_eq!(out.calls[0].usage, Usage { input: 100_000, output: 10_000, cache_read: 600_000, cache_write: 300_000, web_searches: 0 });
+        assert_eq!(out.calls[0].request_id.as_deref(), Some("resp_1"));
+        // 0.1 million at $0.10, 0.6 at $0.01, 0.3 at $0.125, 0.01 at $0.50.
+        assert!((out.calls[0].cost - 0.0585).abs() < 1e-9 && (out.calls[1].cost - 0.1).abs() < 1e-9, "{:?}", out.calls);
+        assert_eq!(out.tokens.map(|t| (t.input, t.cache_read)), Some((1_100_000, 600_000)));
+
+        let scratch = crate::journal::tests::Scratch::new("responses-budget");
+        let journal = crate::journal::Journal { file: scratch.0.join("commands.jsonl"), log_contents: false, secrets: Vec::new() };
+        let mut entry = crate::journal::Entry::default();
+        entry.ran("gpt-6-luna", &out);
+        journal.add(entry).unwrap();
+        let spent = Ledger::new(journal.file.clone(), Prices::default()).spent(crate::journal::now());
+        assert!((spent.day - 0.1585).abs() < 1e-9, "{spent:?}");
+        let day = |day| crate::settings::Budget { day, month: 20.0, job: 0.5 };
+        assert!(matches!(check(&day(0.15), &spent), Check::Refuse(_)));
+        assert_eq!(check(&day(1.0), &spent), Check::Fine);
+    }
+
+    /// The second answer fails: what the first did and both cost is kept,
+    /// beside why it failed.
+    #[test]
+    fn a_run_that_fails_halfway_keeps_what_it_did_and_spent() {
+        let saves = calls_then(call("1", "invoke", json!({"command": "save"})), &ends("response.completed", 1000, 0, 0, 10));
+        let (base, _) = server(vec![(200, saves), (200, ends("response.failed", 2000, 0, 0, 0))]);
+        let desk = Fake::new("styled-edit");
+        let out = brain(base).run("Save this, then close it.", &desk, &mut |_, _| true, &mut |_| {});
+        assert!(out.error.as_deref().is_some_and(|e| e.contains("the server fell over")), "{:?}", out.error);
+        assert!(matches!(&out.steps[..], [(Action::Invoke { .. }, Ok(_))]) && desk.done.borrow().len() == 1, "{:?}", out.steps);
+        assert_eq!(out.calls.iter().map(|c| (c.usage.input, c.error.is_some())).collect::<Vec<_>>(), [(1000, false), (2000, true)]);
+        let mut entry = crate::journal::Entry::default();
+        entry.ran("gpt-6-luna", &out);
+        assert_eq!((entry.actions.len(), entry.calls.len(), entry.error), (1, 2, out.error));
+    }
+
+    /// A model that has said it is done is done, whatever becomes of the
+    /// rest of its answer. That answer never said what it used, so it is
+    /// counted at a guess; through Token Manager nothing is paid for it.
+    #[test]
+    fn an_answer_that_breaks_off_is_still_counted() {
+        let broken = || (200, calls_then(call("1", "done", json!({"message": "Nothing to do."})), "event: error\ndata: {\"type\": \"error\", \"message\": \"gone\"}\n\n"));
+        let (base, _) = server(vec![broken()]);
+        let asked = brain(base);
+        let out = asked.run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+        assert_eq!((out.error.as_deref(), out.said.as_deref()), (None, Some("Nothing to do.")));
+        let [made] = &out.calls[..] else { panic!("{:?}", out.calls) };
+        assert!(made.usage.input > 1000 && made.usage.output > 0 && made.cost > 0.0 && !made.free && made.error.is_some(), "{made:?}");
+
+        let reply = Reply { lines: BufReader::new(ureq::Body::builder().data("").into_reader()), left: VecDeque::new(), items: 0, completed: true, id: None, used: None, sent: 4000, came: 0 };
+        let olos = Brain { base: format!("{TOKEN_MANAGER}/"), ..asked }.made(Instant::now(), &reply, None);
+        assert!(olos.free && olos.cost == 0.0 && olos.usage.input == 1000, "{olos:?}");
+        let entry = crate::journal::Entry { calls: vec![olos], ..Default::default() };
+        assert_eq!(crate::cost::entry_cost(&entry, &Default::default()), 0.0);
+        assert_eq!(crate::cost::entry_cost(&entry.numbers_only(), &Default::default()), 0.0);
     }
 
     /// The models clicked a file in Tracker, then pressed Delete. Each
@@ -1322,7 +1489,7 @@ mod tests {
             asked.push((action.clone(), why.to_owned()));
             false
         };
-        brain(base).run("Delete notes.md.", &desk, &mut confirm, &mut |_| {}).unwrap();
+        brain(base).run("Delete notes.md.", &desk, &mut confirm, &mut |_| {});
         assert!(matches!(&asked[..], [(Action::Key { .. }, why)] if why.contains("Trash")), "{asked:?}");
         assert!(matches!(&desk.done.borrow()[..], [Action::Click { .. }]), "{:?}", desk.done.borrow());
     }

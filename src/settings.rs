@@ -299,7 +299,7 @@ impl Default for Settings {
                 operator_thinking: false,
                 worker: "claude-sonnet-5-6".into(),
                 worker_effort: Effort::Medium,
-                responses_url: "http://127.0.0.1:17891/codex".into(),
+                responses_url: crate::brain::TOKEN_MANAGER.into(),
             },
             limits: Limits { command_steps: 20, job_calls: 60, job_minutes: 10 },
             act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], look_only: Vec::new(), instructions: String::new(), ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
@@ -1139,7 +1139,8 @@ impl Settings {
         match std::fs::metadata(&key) {
             Ok(m) if m.permissions().mode() & 0o077 != 0 => format!("{}, which others can read: chmod 600 it", key.display()),
             Ok(_) => format!("{} (only you can read it)", key.display()),
-            Err(_) => "an `ant auth login` sign-in, if there is one".into(),
+            Err(_) if crate::claude::signed_in() => "an `ant auth login` sign-in".into(),
+            Err(_) => "none".into(),
         }
     }
 }

@@ -234,8 +234,12 @@ price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
 
 Without one, Mike uses OpenAI's Responses API through Olo's Token Manager
 (`http://127.0.0.1:17891/codex`, a Codex account), as Olo's AI features do;
-`MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point it elsewhere. Without either,
-Mike still does what the fast path matches.
+`MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point it elsewhere. Elsewhere, its
+calls count for your budgets as Claude's do; Token Manager's have no price, as
+your subscription answers them. Mike knows the prices of Anthropic's and
+OpenAI's models. One it doesn't know counts at the dearest one's price, unless
+`[prices.MODEL]` in the settings gives its own. Without either, Mike still does
+what the fast path matches.
 
 ## Working with Claude on a task
 
@@ -484,7 +488,7 @@ tools/make-pauses        # the ones with pauses, in tests/speech/pauses
 target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
-tools/try-jobs           # jobs, their limits and “undo that”, on an Agent Screen
+tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
 tools/pictures           # the pictures on this page, again
 ```
 

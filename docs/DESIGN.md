@@ -548,7 +548,9 @@ pointer movement of theirs pauses Mike.
   answers; interruptions and steering; each model call (model, request id,
   time, input, output, cache read and cache write tokens, cost); each MCP
   call (server, tool, time, size of the result, success); the number of web
-  searches; errors.
+  searches; errors. A command that fails halfway keeps what it did and spent
+  until then. The screen sent ahead to a model gets a line of its own, with
+  only its cost.
 - **Not written down:** keys and tokens, ever; sound, unless `--keep` or
   `keep_audio`; words that weren't meant for Mike (when it answers to its
   name);
@@ -559,9 +561,14 @@ pointer movement of theirs pauses Mike.
   model: input, output, cache read, cache write; per web search). `mike
   cost` adds them up for today, the week or the month, by model, by path or
   by day.
+- **Every reply counts,** also one that Mike throws away, that breaks off or
+  that the person stops, as far as it said what it used. A server of the
+  Responses API that never says it is counted at a guess: four bytes a token.
+  Through Token Manager the person's subscription answers, so those calls have
+  their tokens written down and no cost.
 - **Budgets:** a day, a month and a job. At 80% the overlay says so;
-  past it the model path refuses with a reason and the fast path goes on
-  working. A job stops at its cap and says what it did.
+  past it the model path refuses with a reason, no screen is sent ahead, and
+  the fast path goes on working. A job stops at its cap and says what it did.
 - Anthropic's Console has the account's own figures. In an Olo version,
   Mike's calls would go through Token Manager, as Olo's own AI features do,
   so the person sees one total.

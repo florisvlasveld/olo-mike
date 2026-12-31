@@ -1,5 +1,19 @@
 # What changed
 
+## Your budgets count everything
+
+- What a command spent and did is kept when it fails halfway, and Mike says
+  what it had done by then. It used to forget both.
+- Models reached with `MIKE_MODEL_BASE` count for your budgets now, at
+  OpenAI's prices for its models. Calls through Olo's Token Manager are
+  written down without a cost, as your subscription answers them.
+- Replies that break off, or that you stop, count too, and so does the screen
+  Mike sends ahead to Sonnet or Opus while you speak. Once a budget is spent,
+  it no longer sends that.
+- A model without a price counts at that of the dearest one Mike knows, which
+  is now GPT-6 Astra: $10 a million tokens in and $50 out.
+- Mike notices a sign-in from `ant auth login` by itself.
+
 ## Add your own services
 
 - Mike Settings has a new tab, Services, with the MCP servers Mike's jobs can

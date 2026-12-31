@@ -1,10 +1,11 @@
 //! The journal, `$XDG_STATE_HOME/mike/commands.jsonl` (else
 //! `~/.local/state/mike/`), which only the person may read: one JSON line
-//! per command and per job. A line says what was said, which path took it,
-//! what was done and how long each part took; each model call with its
-//! tokens and cost; each MCP tool call; what the guard asked and the
-//! answers; stops and steering; and what failed. The misses tell how much
-//! the fast path covers, and `mike cost` adds up the spending.
+//! per command and per job, and one for each screen sent ahead to a model.
+//! A line says what was said, which path took it, what was done and how long
+//! each part took; each model call with its tokens and cost; each MCP tool
+//! call; what the guard asked and the answers; stops and steering; and what
+//! failed. The misses tell how much the fast path covers, and `mike cost`
+//! adds up the spending.
 //!
 //! Never written: a key or a token (one that reaches a line is hidden, see
 //! [`crate::settings::hide_secrets`]); what MCP tools were asked and
@@ -91,6 +92,9 @@ pub enum Kind {
     #[default]
     Command,
     Job,
+    /// The screen sent to a model while the person spoke. Not a command: it
+    /// has only what it cost.
+    Ahead,
     /// A kind a later Mike wrote.
     #[serde(other)]
     Other,
@@ -124,6 +128,9 @@ pub struct ModelCall {
     pub usage: Usage,
     /// Dollars, at the prices when it was made.
     pub cost: f64,
+    /// Nothing is paid for the call itself: a subscription answered.
+    #[serde(skip_serializing_if = "is_false")]
+    pub free: bool,
     /// Why it failed, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -220,6 +227,18 @@ fn tokens<'de, D: Deserializer<'de>>(d: D) -> Result<Option<crate::brain::Tokens
 }
 
 impl Entry {
+    /// Puts in what the model path did, said and spent, also when it failed
+    /// on the way.
+    pub fn ran(&mut self, model: &str, out: &crate::brain::Outcome) {
+        self.model = Some(model.to_owned());
+        self.model_ms = out.ms_model.clone();
+        self.model_said = out.said.clone();
+        self.tokens = out.tokens;
+        self.calls = out.calls.clone();
+        self.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
+        self.error = out.error.clone();
+    }
+
     /// The entry with only what the budgets and `mike cost` count: no
     /// words, actions or contents.
     pub fn numbers_only(&self) -> Entry {
@@ -233,7 +252,7 @@ impl Entry {
             model_ms: self.model_ms.clone(),
             tokens: self.tokens,
             ms_total: self.ms_total,
-            calls: self.calls.iter().map(|c| ModelCall { model: c.model.clone(), ms: c.ms, usage: c.usage, cost: c.cost, ..ModelCall::default() }).collect(),
+            calls: self.calls.iter().map(|c| ModelCall { model: c.model.clone(), ms: c.ms, usage: c.usage, cost: c.cost, free: c.free, ..ModelCall::default() }).collect(),
             pruned: true,
             ..Entry::default()
         }

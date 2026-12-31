@@ -206,11 +206,11 @@ SCENES = []
 class Scene:
     """One Mike with its own sound, model and journal."""
 
-    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False):
+    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False, model=None):
         self.name, self.clips, self.verbose = name, clips, args.verbose
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
-        self.headset, self.worn = headset, []
+        self.headset, self.worn, self.operator = headset, [], model
         self.came = threading.Condition()
         self.began = time.monotonic()
         SCENES.append(self)
@@ -253,6 +253,8 @@ class Scene:
             "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state",
             "ANTHROPIC_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
+        if self.operator:
+            env["MIKE_MODEL"] = self.operator
         self.mike = self.start([args.mike, "listen", *(["--dry-run"] if dry else []), "--screen", screen, *mike], env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -810,6 +812,38 @@ def headset(clips, args):
     return s
 
 
+def ahead(clips, args):
+    """The screen sent ahead to Opus counts, also when no model is needed
+    after all, and none is sent once the budget is spent."""
+    # The stand-in says a call reads and writes a token: $0.000024 for Opus.
+    s = Scene("ahead", clips, args, "--to", "name", listen="[budget]\nday = 0.00006\n", model="claude-opus-5-6")
+
+    def typed(words):
+        s.mike.stdin.write(words + "\n")
+        s.mike.stdin.flush()
+        s.check(f"“{words}” is taken", s.wait("^time"))
+        # (Sent beside the command, which doesn't wait for it.)
+        time.sleep(1)
+
+    def calls(kind):
+        return [len(j.get("calls", [])) for j in s.journal() if j.get("kind") == kind]
+
+    try:
+        s.wait("The microphone is open")
+        typed("scroll down")
+        s.check("a command that needed no model has its screen counted", (calls("command"), calls("ahead")) == ([0], [1]))
+        typed("make this more cheerful")
+        s.check("so has one that did, beside its own call", (calls("command"), calls("ahead")) == ([0, 1], [1, 1]))
+        asked = len(s.model.asked)
+        typed("scroll down")
+        typed("make this more cheerful")
+        s.check(f"with the budget spent, no more is sent ({asked} requests, then {len(s.model.asked)})", asked == len(s.model.asked) == 3)
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
 def cost(clips, args):
     """What listening costs: processor time over 20 s, four Mikes side by side."""
     cases = {
@@ -857,7 +891,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything}
+SCENARIOS = {"replies": replies, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost}

@@ -3,8 +3,9 @@
 
     tools/try-jobs [SCENARIO ...] [--screen NAME] [--mike PROGRAM] [-v]
 
-A stand-in on this computer answers for Claude, so nothing is sent anywhere
-and nothing costs money; each Mike has settings and a journal of its own.
+A stand-in on this computer answers for Claude (and in `costs` for OpenAI's
+Responses API), so nothing is sent anywhere and nothing costs money; each Mike
+has settings and a journal of its own.
 --screen is an Agent Screen with StyledEdit in front, on a saved file whose
 text has changed (`stopped` asks for Revert to Saved, which is never done).
 `undo` types in that document and takes it back again, and so do `line` and
@@ -114,9 +115,29 @@ class Claude(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
+    def respond(self, body):
+        """The next of the scenario's `answers`, as the Responses API streams
+        it: an item, and what it used; or a status to turn it away with."""
+        s = self.server
+        s.asked.append(body)
+        answer = s.answers.pop(0) if s.answers else 500
+        if isinstance(answer, int):
+            self.reply({"error": {"message": "the stand-in is out of answers"}}, answer)
+            return
+        name, args, used = answer
+        item = {"type": "function_call", "id": "fc_1", "call_id": f"call_{len(s.asked)}", "name": name, "arguments": json.dumps(args), "status": "completed"}
+        usage = {"input_tokens": used, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 0}
+        self.stream([
+            (0, {"type": "response.output_item.done", "output_index": 0, "item": item}),
+            (0, {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": [item], "usage": usage}}),
+        ])
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         s = self.server
+        if self.path.endswith("/v1/responses"):
+            self.respond(body)
+            return
         if why := open_search(body["messages"]):
             self.reply({"type": "error", "error": {"type": "invalid_request_error", "message": why}}, 400)
             return
@@ -164,13 +185,14 @@ def progress(n):
 
 
 class Chat:
-    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0):
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
         self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], pause, breaks, None
+        self.model.answers = answers or []
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         (self.dir / "config/mike").mkdir(parents=True)
         (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
@@ -179,6 +201,8 @@ class Chat:
             "MIKE_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_API_KEY": "stand-in",
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
+        if answers:
+            env |= {"MIKE_MODEL": "gpt-6-luna", "MIKE_MODEL_BASE": f"http://127.0.0.1:{self.model.server_port}"}
         self.lines, self.came = [], threading.Condition()
         self.mike = subprocess.Popen([str(args.mike), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -205,6 +229,10 @@ class Chat:
                         return self.lines[i]
                 if not self.came.wait(max(0.0, end - time.monotonic())) and time.monotonic() >= end:
                     return None
+
+    def journal(self):
+        file = self.dir / "state/mike/commands.jsonl"
+        return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
 
     def check(self, what, ok):
         self.checks.append((what, bool(ok)))
@@ -438,7 +466,49 @@ def stopped(args):
     return s
 
 
-SCENARIOS = {"line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+def costs(args):
+    """Every call counts for the budgets: the Responses API's, those of a
+    command that fails halfway, and those of a reply nobody waits for."""
+    # Luna's price is $0.10 a million tokens in: $0.02 an answer.
+    s = Chat("costs", args, [], "[budget]\nday = 0.05\n", answers=[
+        ("click", {"name": "No Such Button", "role": None, "index": None, "double": False}, 200_000), 503, ("done", {"message": "Hm."}, 200_000), ("done", {"message": "Hm."}, 200_000),
+    ])
+    # Sonnet's is $2 in: $0.000002 for the token each reply says it read.
+    jobs = Chat("replies", args, progress(8), slow=0.0, pause=3.0, breaks=1)
+    jobs.model.steps = [("progress", {"now": "step 1", "steps_done": 0}), [{"type": "thinking", "titles": ["Reading"]}, use("done", {"said": "Never said."})]]
+    try:
+        s.say("Make this more cheerful.")
+        s.shows("a command whose second call fails says so", "failed .*503")
+        s.wait("^time")
+        # (The journal's line is written after the last thing shown.)
+        time.sleep(0.3)
+        e = (s.journal() or [{}])[-1]
+        s.check("the journal has its first call and what that cost", [round(c["cost"], 6) for c in e.get("calls", [])] == [0.02])
+        s.check("with what it tried and why it failed", len(e.get("actions", [])) == 1 and "503" in (e.get("error") or ""))
+        for _ in range(2):
+            s.say("Make this more cheerful.")
+            s.wait("^time")
+        asked = len(s.model.asked)
+        s.say("Make this more cheerful.")
+        s.shows("at $0.06 of $0.05 the Responses API is asked no more", r"Today's budget of \$0\.05 is spent")
+        s.check(f"(asked {asked} times before, {len(s.model.asked)} after)", asked == len(s.model.asked) == 4)
+
+        jobs.say("Find a quote about patience.")
+        jobs.wait("step 1")
+        time.sleep(1)
+        jobs.say("Stop.")
+        jobs.wait("job 1 ended")
+        time.sleep(0.3)
+        job = next((e for e in jobs.journal() if e.get("kind") == "job"), {})
+        s.check(f"a reply that broke off and one that was stopped are counted ({len(job.get('calls', []))} calls)", len(job.get("calls", [])) == 3)
+        s.check("the one that broke off with why", [bool(c.get("error")) for c in job.get("calls", [])] == [True, False, False])
+    finally:
+        s.end()
+        jobs.end()
+    return s
+
+
+SCENARIOS = {"costs": costs, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
 def tried(name, args):

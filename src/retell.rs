@@ -276,6 +276,7 @@ mod tests {
         // What a model wrote stays as it is, beside Mike's own.
         assert_eq!(nl("Did: click “Save”, press Enter. This is a letter."), "Gedaan: klik “Save”, druk op Enter. This is a letter.");
         assert_eq!(nl("Did: something new. Het staat er."), "Gedaan: something new. Het staat er.");
+        assert_eq!(nl("Did: click “Save”. Failed: The model's server answered 503."), "Gedaan: klik “Save”. Mislukt: The model's server answered 503.");
         assert_eq!(nl("Ada Lovelace was born in 1815. Shall I say more?"), "Ada Lovelace was born in 1815. Shall I say more?");
         assert_eq!(into("Save is in the File menu. It is off now.", "ja"), "Save は「File」メニューにあります。今は使えません。");
         assert_eq!(into("Go ahead?", "en"), "Go ahead?");

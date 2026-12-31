@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::brain::{self, Acting, Tokens};
-use crate::claude::{self, Heard, Usage};
+use crate::claude::{self, Heard};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::screen::{Action, Desk, Screen, Wait};
 use crate::undo::{self, Watched};
@@ -572,14 +572,15 @@ impl Job {
     async fn ask(&mut self, client: &'static anthropic::Client, params: &MessageCreateParams) -> Result<Option<BetaMessage>, String> {
         let t = Instant::now();
         let (tx, mut heard) = unbounded_channel();
-        let call = claude::follow(client, params, move |h| {
+        let (model, spent) = (self.spec.model.clone(), std::sync::Mutex::default());
+        let call = claude::follow(client, params, &model, &spent, move |h| {
             let _ = tx.send(h);
         });
         tokio::pin!(call);
         let mut falls_back = (!self.searching).then(|| t + LINGER);
-        let reply = loop {
+        let ended = loop {
             tokio::select! {
-                r = &mut call => break r?,
+                r = &mut call => break r.map(Some),
                 Some(h) = heard.recv() => falls_back = self.hear(h),
                 () = tokio::time::sleep_until(falls_back.unwrap_or(t).into()), if falls_back.is_some() => {
                     falls_back = None;
@@ -587,12 +588,12 @@ impl Job {
                     self.show(&step);
                 }
                 i = self.input.recv() => match i {
-                    None | Some(Input::Stop) => return Ok(None),
+                    None | Some(Input::Stop) => break Ok(None),
                     Some(Input::Words(w)) => self.words.push(w),
                     Some(Input::Limits(l)) => self.limit(l),
                     Some(Input::Pause) => {
                         if !self.paused().await {
-                            return Ok(None);
+                            break Ok(None);
                         }
                     }
                     Some(_) => {}
@@ -602,21 +603,16 @@ impl Job {
         while let Ok(h) = heard.try_recv() {
             self.hear(h);
         }
+        // One that broke off, or that the person stopped, costs money too.
+        for made in std::mem::take(&mut *spent.lock().unwrap()) {
+            self.tokens.add(&made.usage);
+            self.searches += made.usage.web_searches;
+            self.dollars += made.cost;
+            self.model_calls.push(made);
+        }
+        let Some(reply) = ended? else { return Ok(None) };
         self.searching = open_search(&reply.content);
         self.calls += 1;
-        let u = &reply.usage;
-        let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
-        let searches = u.server_tool_use.as_ref().map_or(0, |s| s.web_search_requests);
-        self.tokens.input += usage.input;
-        self.tokens.output += usage.output;
-        self.tokens.cache_read += usage.cache_read;
-        self.tokens.cache_write += usage.cache_write;
-        self.searches += searches;
-        let priced = crate::cost::Usage { input: usage.input, output: usage.output, cache_read: usage.cache_read, cache_write: usage.cache_write, web_searches: searches };
-        let mut record = crate::journal::ModelCall::new(&self.spec.model, t.elapsed().as_millis() as u64, priced, &crate::settings::get().prices);
-        record.request_id = Some(reply.id.clone());
-        self.dollars += record.cost;
-        self.model_calls.push(record);
         self.tell(Event::Spent { job: self.id, dollars: self.dollars, calls: self.calls, seconds: self.started.elapsed().as_secs() });
         Ok(Some(reply))
     }

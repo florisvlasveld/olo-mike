@@ -6,22 +6,28 @@
 //! variables) in Mike's environment, the file `~/.config/mike/anthropic-key`
 //! (only its owner may read it), an `ant auth login` sign-in. It never goes
 //! in a log or an event.
+//!
+//! Every reply is counted as it comes, also one that is thrown away or that
+//! breaks off: Anthropic asks money for those too.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use anthropic::credentials::profiles::{Authentication, ConfigDir};
 use anthropic::types::beta::messages::{
     BetaCacheControlEphemeral, BetaContentBlock, BetaContentBlockDelta, BetaContentBlockStartEventContentBlock as Begun, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam,
     BetaMessageStreamEvent, BetaOutputConfig, BetaServerToolUseBlockName, BetaStopReason, BetaTextBlockParam, BetaThinkingConfigDisabled, BetaTool, BetaToolChoiceAuto, BetaToolInputSchema,
-    BetaToolUnion, MessageCreateParams,
+    BetaToolUnion, BetaUsage, MessageCreateParams,
 };
 use anthropic::types::models::ModelRetrieveParams;
 use anthropic::{Client, ClientBuilder, StreamError};
 
 use crate::brain::{self, Acting, Brain, Outcome, ToolCall};
-use crate::screen::{Action, Context, Desk};
+use crate::cost::Usage;
+use crate::journal::ModelCall;
+use crate::screen::{Action, Context};
 
 /// The file a person saves a Platform API key in.
 /// `MIKE_CONFIG_HOME` says where Mike's own settings are when
@@ -37,7 +43,23 @@ pub fn key_file() -> PathBuf {
 
 /// Whether Mike has a way to reach Claude: a variable, the file, or a sign-in.
 pub fn has_credential() -> bool {
-    ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty())) || key_file().is_file()
+    ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty())) || key_file().is_file() || signed_in()
+}
+
+/// Whether there is an `ant auth login` sign-in, where the SDK looks for one.
+pub fn signed_in() -> bool {
+    ConfigDir::from_env().is_ok_and(|dir| signed_in_at(&dir))
+}
+
+/// A profile alone is no sign-in: signing out leaves it there.
+fn signed_in_at(dir: &ConfigDir) -> bool {
+    let Ok(name) = dir.active_profile() else { return false };
+    dir.load(&name).is_ok_and(|profile| match profile.authentication {
+        // (The SDK finds the home folder in a path by itself.)
+        Authentication::UserOAuth(login) => login.credentials_path.map_or_else(|| dir.path().join(format!("credentials/{name}.json")).is_file(), |p| p.starts_with("~") || p.is_file()),
+        Authentication::OidcFederation(_) => true,
+        _ => false,
+    })
 }
 
 /// A client, and where its credential came from (for the person; never the
@@ -78,10 +100,11 @@ fn effort(level: &str) -> BetaEffortLevel {
     }
 }
 
-/// [`Brain::run`] with Claude.
-pub fn run(brain: &Brain, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
+/// [`Brain::run`] with Claude: what it does and spends is in `acting`, also
+/// when it fails.
+pub(crate) fn run(brain: &Brain, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
     let session = session()?;
-    session.rt.block_on(run_async(brain, &session.client, &session.source, said, desk, confirm, events))
+    session.rt.block_on(run_async(brain, &session.client, &session.source, said, acting, confirm, events))
 }
 
 static SESSION: OnceLock<Session> = OnceLock::new();
@@ -115,37 +138,27 @@ pub fn warm(model: &str) -> Result<(), String> {
     s.rt.block_on(async { s.client.models().retrieve(ModelRetrieveParams::new(model)).await.map(|_| ()).map_err(|e| e.to_string()) })
 }
 
-async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, desk: &dyn Desk, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<Outcome, String> {
-    let start = Instant::now();
+async fn run_async(
+    brain: &Brain,
+    client: &Client,
+    source: &str,
+    said: &str,
+    acting: &mut Acting<'_>,
+    confirm: &mut dyn FnMut(&Action, &str) -> bool,
+    events: &mut dyn FnMut(&str),
+) -> Result<(), String> {
     let thinking_off = thinking_off(&brain.model);
     events(&format!("Claude {} at {} effort{}, key from {source}", brain.model, brain.effort, if thinking_off { ", no thinking" } else { "" }));
     // Every tool call goes through `Acting`, as the Responses path's do: the
     // same guard, the same yes from the person, the same events.
-    let mut acting = Acting::new(desk)?;
     let mut params = request(brain, thinking_off, said, &acting.ctx, true, true);
     let asked = Instant::now();
     let mut steps = 0;
     loop {
         let t = Instant::now();
-        let mut reply = ask(client, &params).await?;
+        let mut reply = ask(client, &params, &brain.model, &mut acting.out).await?;
         let took = t.elapsed().as_millis() as u64;
         acting.out.ms_model.push(took);
-        let u = &reply.usage;
-        let usage = crate::cost::Usage {
-            input: u.input_tokens,
-            output: u.output_tokens,
-            cache_read: u.cache_read_input_tokens.unwrap_or(0),
-            cache_write: u.cache_creation_input_tokens.unwrap_or(0),
-            web_searches: 0,
-        };
-        let mut call = crate::journal::ModelCall::new(&brain.model, took, usage, &crate::settings::get().prices);
-        call.request_id = Some(reply.id.clone());
-        acting.out.calls.push(call);
-        let tokens = acting.out.tokens.get_or_insert_default();
-        tokens.input += u.input_tokens;
-        tokens.output += u.output_tokens;
-        tokens.cache_read += u.cache_read_input_tokens.unwrap_or(0);
-        tokens.cache_write += u.cache_creation_input_tokens.unwrap_or(0);
         events(&format!("model {took} ms"));
         // Blocks before the last fallback came from a model that refused:
         // the API takes them back only without them.
@@ -184,20 +197,19 @@ async fn run_async(brain: &Brain, client: &Client, source: &str, said: &str, des
         }
         params = params.add_message(reply).add_message(BetaMessageParam::user(results));
     }
-    let mut outcome = acting.out;
-    outcome.ms_total = start.elapsed().as_millis() as u64;
-    Ok(outcome)
+    Ok(())
 }
 
 /// Sends `ctx`'s screen ahead for `brain`'s model, when that helps: Opus
 /// and Sonnet answered about 220 ms sooner with the screen cached, Haiku
-/// no sooner (docs/MEASURED.md). Returns whether it sent it.
-pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<bool, String> {
+/// no sooner (docs/MEASURED.md). Returns the call, for the journal, if it
+/// sent it.
+pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<Option<ModelCall>, String> {
     if brain.provider != crate::brain::Provider::Claude || brain.model.starts_with("claude-haiku") {
-        return Ok(false);
+        return Ok(None);
     }
-    session()?.prewarm(brain, thinking_off(&brain.model), ctx)?;
-    Ok(true)
+    let (ms, usage) = session()?.prewarm(brain, thinking_off(&brain.model), ctx)?;
+    Ok(Some(ModelCall::new(&brain.model, ms, usage, &crate::settings::get().prices)))
 }
 
 /// Whether the model answers without thinking: Haiku doesn't, unless
@@ -241,13 +253,22 @@ fn request(brain: &Brain, thinking_off: bool, said: &str, ctx: &Context, run_cac
     params
 }
 
-/// Tokens one call used, by kind.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Usage {
-    pub input: i64,
-    pub output: i64,
-    pub cache_read: i64,
-    pub cache_write: i64,
+impl From<&BetaUsage> for Usage {
+    fn from(u: &BetaUsage) -> Usage {
+        Usage {
+            input: u.input_tokens,
+            output: u.output_tokens,
+            cache_read: u.cache_read_input_tokens.unwrap_or(0),
+            cache_write: u.cache_creation_input_tokens.unwrap_or(0),
+            web_searches: u.server_tool_use.as_ref().map_or(0, |s| s.web_search_requests),
+        }
+    }
+}
+
+/// The call `reply` answered (as far as it came), for the journal.
+fn made(model: &str, since: Instant, reply: &BetaMessage) -> ModelCall {
+    let call = ModelCall::new(model, since.elapsed().as_millis() as u64, (&reply.usage).into(), &crate::settings::get().prices);
+    ModelCall { request_id: Some(reply.id.clone()), ..call }
 }
 
 /// What a model's first call did with a command: its first tool call
@@ -298,9 +319,7 @@ impl Session {
         self.rt.block_on(async {
             let t = Instant::now();
             let reply = self.client.beta().messages().create(&params).await.map_err(|e| e.to_string())?;
-            let u = &reply.usage;
-            let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
-            Ok((t.elapsed().as_millis() as u64, usage))
+            Ok((t.elapsed().as_millis() as u64, (&reply.usage).into()))
         })
     }
 
@@ -322,8 +341,7 @@ impl Session {
             }
             let reply = stream.final_message().await.map_err(|e| e.to_string())?;
             let ms = t.elapsed().as_millis() as u64;
-            let u = &reply.usage;
-            let usage = Usage { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens.unwrap_or(0), cache_write: u.cache_creation_input_tokens.unwrap_or(0) };
+            let usage = (&reply.usage).into();
             let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
             Ok(FirstCall { call, text: reply.text().trim().to_owned(), ms, usage, first_event: first_event.unwrap_or(ms), first_block: first_block.unwrap_or(ms) })
         })
@@ -331,11 +349,14 @@ impl Session {
 }
 
 /// One call. A strict tool call that didn't match its schema is thrown away
-/// and asked again once, as the API advises; none of its calls are run.
-async fn ask(client: &Client, params: &MessageCreateParams) -> Result<BetaMessage, String> {
+/// and asked again once, as the API advises; none of its calls are run. Each
+/// reply is counted in `out`.
+async fn ask(client: &Client, params: &MessageCreateParams, model: &str, out: &mut Outcome) -> Result<BetaMessage, String> {
     let mut tries = 0;
     loop {
+        let t = Instant::now();
         let reply = client.beta().messages().create(params).await.map_err(|e| e.to_string())?;
+        out.count(made(model, t, &reply));
         if !unmatched(&reply) || tries == 1 {
             return Ok(reply);
         }
@@ -361,10 +382,19 @@ pub(crate) enum Heard {
 
 /// [`ask`], streamed: `hear` is told what the reply shows as it comes in. A
 /// reply that breaks off halfway is asked for again once too: the SDK only
-/// does that for one that never began.
-pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, hear: impl Fn(Heard)) -> Result<BetaMessage, String> {
+/// does that for one that never began. `spent` has each reply's call as far
+/// as it has come, for when nobody waits for its end.
+pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, model: &str, spent: &Mutex<Vec<ModelCall>>, hear: impl Fn(Heard)) -> Result<BetaMessage, String> {
     let mut tries = 0;
     loop {
+        let (t, mut counted) = (Instant::now(), None);
+        // What a reply has used comes at its start, and again at its end.
+        let mut count = |so_far: &BetaMessage| {
+            let mut spent = spent.lock().unwrap();
+            let at = *counted.get_or_insert(spent.len());
+            spent.truncate(at);
+            spent.push(made(model, t, so_far));
+        };
         let mut stream = client.beta().messages().create_stream(params).accumulate().await.map_err(|e| e.to_string())?;
         let ended = loop {
             match stream.try_next().await {
@@ -372,11 +402,17 @@ pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, hear: 
                     if let Some(h) = heard(&event, stream.message_so_far()) {
                         hear(h);
                     }
+                    if let (BetaMessageStreamEvent::MessageStart(_) | BetaMessageStreamEvent::MessageDelta(_), Some(so_far)) = (&event, stream.message_so_far()) {
+                        count(so_far);
+                    }
                 }
                 Ok(None) => break stream.final_message().await,
                 Err(e) => break Err(e),
             }
         };
+        if let (Some(at), Err(e)) = (counted, &ended) {
+            spent.lock().unwrap()[at].error = Some(e.to_string());
+        }
         let again = match &ended {
             Ok(reply) => unmatched(reply),
             Err(e) => matches!(e, StreamError::Event(_) | StreamError::Timeout(_) | StreamError::Connection(_)),
@@ -403,5 +439,33 @@ fn heard(event: &BetaMessageStreamEvent, so_far: Option<&BetaMessage>) -> Option
         },
         BetaMessageStreamEvent::ContentBlockStart(e) => matches!(e.content_block, Begun::WebSearchToolResult(_) | Begun::ToolSearchToolResult(_)).then_some(Heard::Found),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `ant auth login` leaves a profile and, beside it, the sign-in, which
+    /// signing out takes away again.
+    #[test]
+    fn an_ant_sign_in_is_noticed() {
+        let scratch = crate::journal::tests::Scratch::new("ant");
+        let dir = ConfigDir::new(&scratch.0);
+        let put = |file: &str, text: &str| {
+            let file = scratch.0.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, text).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        assert!(!signed_in_at(&dir));
+        put("configs/default.json", r#"{"version": "1.0", "authentication": {"type": "user_oauth"}}"#);
+        assert!(!signed_in_at(&dir), "a profile without a sign-in");
+        put("credentials/default.json", "{}");
+        assert!(signed_in_at(&dir));
+        put("active_config", "work");
+        assert!(!signed_in_at(&dir), "another profile is the active one");
+        put("configs/work.json", r#"{"version": "1.0", "authentication": {"type": "oidc_federation"}}"#);
+        assert!(signed_in_at(&dir));
     }
 }

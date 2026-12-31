@@ -893,10 +893,12 @@ impl Ahead {
             let read = Screen::new(&name).context().map(|c| (c, t.elapsed().as_millis() as u64));
             if let (Some(brain), Ok((c, _))) = (brain, &read) {
                 let c = c.clone();
-                let _ = tx.send(std::thread::spawn(move || {
-                    if let Err(e) = mike::claude::prewarm_if_it_helps(&brain, &c) {
-                        eprintln!("sending the screen ahead failed: {e}");
-                    }
+                let _ = tx.send(std::thread::spawn(move || match mike::claude::prewarm_if_it_helps(&brain, &c) {
+                    // A line of its own: the words may be done without a
+                    // model, or never come.
+                    Ok(Some(call)) => journal::add(Entry { kind: journal::Kind::Ahead, path: "model".into(), model: Some(brain.model.clone()), calls: vec![call], ..Entry::default() }),
+                    Ok(None) => {}
+                    Err(e) => eprintln!("sending the screen ahead failed: {e}"),
                 }));
             }
             read
@@ -958,6 +960,11 @@ fn name_alone(ear: &mut Ear, open: &mut open::Open, sound: &[f32], text: &str, n
 }
 
 impl Listener<'_> {
+    /// The model to send the screen ahead to; none once a budget is spent.
+    fn warm(&self) -> Option<&Brain> {
+        (self.model_path && !matches!(self.live.budget(), mike::cost::Check::Refuse(_))).then_some(&self.brain)
+    }
+
     fn models(&mut self) -> Result<std::rc::Rc<mike::endpoint::Models>, String> {
         if self.models.is_none() {
             self.models = Some(std::rc::Rc::new(mike::endpoint::Models::load()?));
@@ -1000,8 +1007,8 @@ impl Listener<'_> {
         let mut ahead = None;
         let models = self.by_itself.then(|| self.models()).transpose()?;
         let auto = models.as_deref().map(|m| (self.way, m));
-        let warm = self.model_path.then_some(&self.brain);
-        let taken = record(&mut self.mic, &self.live.out, &self.keys, auto, None, || ahead = Some(Ahead::start(&self.o.screen, warm)))?;
+        let warm = self.warm().cloned();
+        let taken = record(&mut self.mic, &self.live.out, &self.keys, auto, None, || ahead = Some(Ahead::start(&self.o.screen, warm.as_ref())))?;
         let sound = match taken.how {
             How::Said if taken.sound.len() >= LEAST => taken.sound,
             How::Quit => return Ok(false),
@@ -1085,7 +1092,7 @@ impl Listener<'_> {
     fn typed(&mut self, words: String) {
         self.live.out.quiet();
         let start = Instant::now();
-        match Ahead::start(&self.o.screen, self.model_path.then_some(&self.brain)).done() {
+        match Ahead::start(&self.o.screen, self.warm()).done() {
             Ok((ctx, read, warming)) => self.act(&[], &Heard { text: words, language: None, ms: 0 }, ctx, Timings { read, ..Default::default() }, start, warming, None),
             Err(e) => self.unread(&words, &e),
         }
@@ -1244,7 +1251,7 @@ impl Listener<'_> {
                         // Said to Mike by its name or the key: the screen can
                         // go ahead to the model too.
                         let sure = u.then.named || matches!(u.then.expected, Some(By::Name | By::Key));
-                        u.ahead = Some(Ahead::start(&self.o.screen, (sure && self.model_path).then_some(&self.brain)));
+                        u.ahead = Some(Ahead::start(&self.o.screen, self.warm().filter(|_| sure)));
                     }
                     Step::Nothing => {
                         if now_said.take().is_some_and(|u| u.shown) {
@@ -1602,18 +1609,18 @@ fn command(
             }
             let decide = Instant::now();
             let before = decide.duration_since(start).as_millis() as u64;
-            let outcome = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
-            entry.model = Some(brain.model.clone());
-            ms.decide = outcome.as_ref().ok().and_then(|o| o.ms_first_call).unwrap_or_else(|| decide.elapsed().as_millis() as u64);
-            match outcome {
-                Ok(out) => {
-                    ms.act = out.steps.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
-                    ms.to_first_action = before + ms.decide + out.steps.first().and_then(|(_, r)| r.as_ref().ok()).copied().unwrap_or(0);
-                    entry.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
-                    entry.model_ms = out.ms_model.clone();
-                    entry.model_said = out.said.clone();
-                    entry.tokens = out.tokens;
-                    entry.calls = out.calls.clone();
+            let out = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
+            entry.ran(&brain.model, &out);
+            ms.decide = out.ms_first_call.unwrap_or_else(|| decide.elapsed().as_millis() as u64);
+            ms.act = out.steps.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
+            if out.error.is_none() || !out.steps.is_empty() {
+                ms.to_first_action = before + ms.decide + out.steps.first().and_then(|(_, r)| r.as_ref().ok()).copied().unwrap_or(0);
+            }
+            // What it did, also when it failed after that: the person sees
+            // it, and the next command's model hears of it.
+            let did = if entry.actions.is_empty() { String::new() } else { format!("Did: {}. ", entry.actions.join(", ")) };
+            match &out.error {
+                None => {
                     let mut said = out.said.clone().unwrap_or_default();
                     if let Some(mark) = out.point.clone() {
                         live.out.point(mark, &o.screen, shown.last.lock().unwrap().clone().unwrap_or_default());
@@ -1664,14 +1671,12 @@ fn command(
                         live.out.tone(Tone::Done);
                         live.out.say(&said, entry.actions.is_empty());
                     }
-                    let did: Vec<&String> = entry.actions.iter().collect();
-                    came = if did.is_empty() { said } else { format!("Did: {}. {said}", did.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", ")) };
+                    came = did + &said;
                 }
-                Err(e) => {
+                Some(e) => {
                     println!("failed {e}");
                     live.out.tone(Tone::Failed);
-                    came = format!("Failed: {e}");
-                    entry.error = Some(e);
+                    came = format!("{did}Failed: {e}");
                 }
             }
         }

@@ -21,7 +21,8 @@ like to use. Floris settled the open choices the same day
 
 ## How it is now
 
-Read from the code on 31 December 2026; nothing here was run.
+Read from the code on 31 December 2026, before stage 1; nothing here was run.
+Points 1, 6 and 8 are mended since ([Stages](#stages)).
 
 | | Commands (the operator) | Jobs (the worker) |
 | --- | --- | --- |
@@ -298,7 +299,7 @@ free = true                       # nothing to pay for each call
 
   Astra is then the dearest, so a model without a price counts at $10 and $50
   where it was $4 and $20.
-- `eval.rs` has a price table of its own. It goes, and uses the same one.
+- Token Manager's calls are marked free in the journal, with their tokens.
 
 ### Keys and privacy
 
@@ -317,6 +318,8 @@ free = true                       # nothing to pay for each call
 - Luna can be told not to think (`none`), as Haiku can, and so can Terra. Sol
   can't. `operator_thinking = false` sends that where a model takes it. Which
   is better for Mike, `none` or `low`, is for the comparison to say.
+- Mike sends `xhigh` where `max` is asked, except to one model. OpenAI's pages
+  now say Luna, Terra and Sol take `max` (stage 3).
 - `strict` tools, `include` and `prompt_cache_key` aren't on Ollama's list of
   what it takes, and OpenRouter's pages don't confirm `strict`. Try It shows
   what a server does with them. Fields that only OpenAI knows are sent only
@@ -362,10 +365,14 @@ measured apart.
 Each ends in a commit that works by itself, with tests against stand-in
 servers. Only stages 4, 7 and 9 ask a real model.
 
-1. **Count everything.** Tokens and costs on the Responses path; a run that
-   fails halfway keeps its calls and actions, on both paths; OpenAI's prices;
-   the `ant` sign-in noticed. *Done when* a test shows a spent budget stopping
-   the Responses path.
+1. **Count everything.** *Built on 31 December 2026.* Tokens and costs on the
+   Responses path; a run that fails halfway keeps its calls and actions, on both
+   paths; OpenAI's prices; the `ant` sign-in noticed. Four things came up on
+   the way and are counted too: the screen sent ahead (which also went on after
+   a budget was spent), replies thrown away for not matching a tool, replies of
+   a job that broke off, and those the person stopped. `tools/try-jobs costs`
+   shows a spent budget stopping the Responses path, `tools/open-mic ahead` the
+   screen sent ahead.
 2. **Compare anything.** `mike eval` asks both APIs and opens a Claude session
    only when a Claude model takes part. A contender may name its provider
    (`openai:gpt-6-luna/off`), and a model's name may have a slash in it.
