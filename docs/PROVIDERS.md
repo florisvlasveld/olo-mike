@@ -22,7 +22,7 @@ like to use. Floris settled the open choices the same day
 ## How it is now
 
 Read from the code on 31 December 2026, before stage 1; nothing here was run.
-Points 1, 3, 4, 6, 7 and 8 are mended since, and half of 2, 5 and 9
+Points 1 to 4 and 6 to 9 are mended since, and half of 5
 ([Stages](#stages)).
 
 | | Commands (the operator) | Jobs (the worker) |
@@ -159,7 +159,7 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
  └───────────────────────────┴──────────────────────┘
  [ Add a Key… ]  [ Remove… ]  [ Try It ]
 
- Mike asks:  [ OpenAI ▾ ]     0.9 s, $0.0004 a command (yours, this week)
+ Mike asks:  [ OpenAI ▾ ]     This week: 41 commands, $0.04, usually 0.9 s
              [ ] Another for jobs
  ▸ Which models
 
@@ -172,13 +172,14 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
   unfolds a second menu, for OpenAI with commands and Claude with jobs, say.
   When the one chosen can't do jobs (Ollama), the second menu is there by
   itself, and says why.
-- **Which models** is folded. Open, it has a menu for commands and one for
-  jobs.
+- **Which models** is folded. Open, it has the models for commands and those
+  for jobs, with how each did in Mike's own tests ([below](#comparing-models)).
 - **What is there already comes first.** Mike looks for keys in its
   environment, asks Token Manager whether it has a ChatGPT account, and looks
   whether Ollama runs. It asks only this computer.
-- **The figures are the person's own**, from the journal. Until there are any,
-  they are the ones in MEASURED.md, and say so.
+- **The line under the menu is the person's own**, from the journal: how many
+  commands, what they cost and how long they usually took. Until there are any
+  it isn't there.
 - **The menus name models as people do** (“Claude Haiku 5.5”), with the ones
   Mike was measured with first. “Other…” takes any name.
 - **The line about where the text goes** changes the moment another provider is
@@ -186,6 +187,36 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
   gets.
 - **See What Is Sent…** shows the screen as the model reads it, which `mike
   screen` prints today. It answers the question better than a promise does.
+
+### Comparing models
+
+Which models shows what Mike's tests found, and nothing else:
+
+```
+ For commands:                 Tasks right   Time for a task     100 tasks cost
+ (•) Claude Haiku 5.5            24 of 24    ██████▍  6.4 s      ███▋       $0.10
+ ( ) GPT-6.1 Terra               24 of 24    █████▌   5.6 s      ██████████ $0.27
+ ( ) GPT-6 Luna                  16 of 24    ██▋      2.7 s      █▌         $0.04
+ ( ) Other…                      not measured
+
+ From Mike's own tests, 31 December 2026.
+```
+
+- **How often it is right comes first.** By speed and cost alone Luna would look
+  best, and it got a third of the tasks wrong.
+- **What a hundred tasks cost**, as nobody can weigh $0.0004.
+- **Counts, not percentages or stars.** “16 of 24” shows how small the test was.
+- **The person's own figures aren't among them.** Mike knows what their commands
+  cost and how long they took, not whether they were right, and they were other
+  commands.
+- **Nothing made up.** A model that wasn't tested says “not measured”.
+- **One source.** The tests write a small file that comes with Mike, and the
+  window reads it, so each figure has a date and was measured.
+- Jobs get the same after stage 7.
+- No larger charts: people choose once and rarely look again. The Budget tab may
+  have one bar for today and one for this month.
+
+Floris sees it in pictures twice, with the bars and with the numbers alone.
 
 ### Adding a key
 
@@ -330,12 +361,13 @@ free = true                       # nothing to pay for each call
 
 ### Jobs with either
 
-`worker.rs` is written in Anthropic's types throughout: the request, the reply,
+`worker.rs` was written in Anthropic's types throughout: the request, the reply,
 the results of tools and the words a person adds meanwhile. What a job does
 with them (limits, questions, suggestions, the guard, undo) has nothing to do
 with who answers.
 
-So the part that talks moves out, behind one interface with two makers:
+So the part that talks moved out (stage 5), behind one interface with two
+makers:
 
 - It is given the instructions, the tools and the first message. It sends, and
   gives back what the job acts on: the tool calls, the words, why the reply
@@ -358,7 +390,7 @@ So the part that talks moves out, behind one interface with two makers:
 | A search left open, a reply that pauses | rules of its own | not found in the docs |
 
 The names of MCP tools need no change: OpenAI takes the same characters, and
-longer names. The MCP servers get a runtime of their own instead of Claude's.
+longer names.
 
 The operator's two loops stay as they are. They are short, and tuned and
 measured apart.
@@ -407,10 +439,15 @@ servers. Only stages 4, 7 and 9 ask a real model.
    middle time is within 300 ms of Haiku's in the same run. If it isn't, Terra
    gets the same test, from the same $0.50. The figures go in MEASURED.md
    whatever they are.
-5. **Jobs through one interface, with Claude alone.** Nothing changes for the
-   person. *Done when* every scenario of `tools/try-jobs` passes as before and
-   no type of Anthropic's is left in `worker.rs`. Meanwhile Floris gets
-   pictures of the window, as looking at them needs no code.
+5. **Jobs through one interface, with Claude alone.** *Built on 31 December
+   2026.* `src/talk.rs` has the interface and `src/talk/claude.rs` Claude's side;
+   `worker.rs` has no type of Anthropic's left. Nothing changes for the person:
+   the scenarios of `tools/try-jobs` pass as before, and the 103 requests they
+   send are the same as those of the Mike before it, but for what the screen
+   showed. Jobs and MCP servers have a runtime of their own. A job's rules can
+   now be tested without a server, and `tools/try-jobs service` has a job use one
+   of the person's own services. Meanwhile Floris gets pictures of the window, as
+   looking at them needs no code.
 6. **Jobs on OpenAI.** The second maker. The stand-in of `tools/try-jobs`
    learns the Responses API, and each scenario runs against both.
 7. **Measure jobs.** Six jobs on Sonnet 5.6, Terra 6.1 and Sol 6.1, one run

@@ -585,7 +585,47 @@ def providers(args):
     return s
 
 
-SCENARIOS = {"costs": costs, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+# One of the person's services: an MCP server of one tool, on its stdin.
+NOTES = """
+import json, sys
+tool = {"name": "lookup", "description": "Finds a note.", "inputSchema": {"type": "object", "properties": {"words": {"type": "string"}}}, "annotations": {"readOnlyHint": True}}
+for line in sys.stdin:
+    m = json.loads(line)
+    does = {
+        "initialize": lambda p: {"protocolVersion": p["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "notes", "version": "1"}, "instructions": "The person's notes."},
+        "tools/list": lambda p: {"tools": [tool]},
+        "tools/call": lambda p: {"content": [{"type": "text", "text": "The note on " + p["arguments"]["words"] + " says: wait."}]},
+        "ping": lambda p: {},
+    }.get(m.get("method"))
+    if "id" in m:
+        said = {"result": does(m.get("params") or {})} if does else {"error": {"code": -32601, "message": "Method not found"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], **said}), flush=True)
+"""
+
+
+def service(args):
+    """A job looks something up in one of the person's own services."""
+    settings = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(NOTES)}]\n"
+    s = Chat("service", args, [("notes__lookup", {"words": "patience"}), ("done", {"said": "It says to wait."})], settings)
+    nobody = Chat("no-service", args, [], settings, claude=False)
+    try:
+        s.shows("the service connects", "MCP servers: .*notes")
+        s.say("Find a quote about patience.")
+        s.shows("the line says who is asked", "Asking Notes")
+        s.shows("the job ends", "It says to wait")
+        s.check("what the service said went back to the model", len(s.model.worker) == 2 and "The note on patience says: wait." in s.model.worker[1])
+        time.sleep(0.3)
+        job = next((e for e in s.journal() if e.get("kind") == "job"), {})
+        s.check("the journal has the call", [(t["server"], t["tool"], t["ok"]) for t in job.get("tools", [])] == [("notes", "notes__lookup", True)])
+        nobody.shows("with nobody to do jobs, no service is started", "wait for somebody who does jobs")
+        s.checks += nobody.checks
+    finally:
+        s.end()
+        nobody.end()
+    return s
+
+
+SCENARIOS = {"costs": costs, "service": service, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
 def tried(name, args):

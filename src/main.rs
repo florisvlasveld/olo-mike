@@ -2352,10 +2352,12 @@ impl Live {
         if config.is_empty() {
             return (live, rx);
         }
-        let session = match mike::claude::session() {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("mike: the MCP servers wait for Claude: {}", e.whole());
+        // Only jobs use them.
+        let who = mike::providers::worker(mike::settings::get(), mike::claude::has_credential()).and_then(|(who, _)| mike::talk::ready(&who));
+        let runtime = match who.and_then(|()| Ok(mike::worker::runtime()?)) {
+            Ok(r) => r,
+            Err(t) => {
+                eprintln!("mike: the MCP servers wait for somebody who does jobs: {}", t.whole());
                 return (live, rx);
             }
         };
@@ -2369,9 +2371,9 @@ impl Live {
             *servers.lock().unwrap() = Some(s);
         };
         if wait {
-            session.runtime().block_on(connect);
+            runtime.block_on(connect);
         } else {
-            session.runtime().spawn(connect);
+            runtime.spawn(connect);
         }
         (live, rx)
     }
@@ -2505,7 +2507,7 @@ impl Live {
     /// limits when the person set them (“take up to twenty minutes”).
     fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<(u64, Option<mike::worker::Limits>), Trouble> {
         let s = mike::settings::get();
-        let (_, model) = mike::providers::worker(s, mike::claude::has_credential())?;
+        let (provider, model) = mike::providers::worker(s, mike::claude::has_credential())?;
         let place = ctx.focused_window().and_then(|w| Place::of(ctx, w.id));
         let limits = mike::worker::Limits {
             calls: s.limits.job_calls,
@@ -2522,6 +2524,7 @@ impl Live {
             screen: o.screen.clone(),
             place,
             conversation: self.conversation.lock().unwrap().text(),
+            provider,
             model,
             effort: s.models.worker_effort.name().to_owned(),
             limits: set.unwrap_or(limits),

@@ -698,7 +698,11 @@ keep it in Olo's secret store.
   2.3 GB), patching nothing in Olo. Mike starts it on the screen it acts on
   (`olo-screen run`) and talks to it over a Unix socket, one JSON object a
   line ([Overlay protocol](#overlay-protocol)).
-- Jobs run on Mike's Tokio runtime; the listening loop never waits for one.
+- Jobs and MCP servers have a Tokio runtime of their own; the listening loop
+  never waits for one.
+- A job (`worker.rs`) knows no provider. It hands its tools and its task to a
+  `Talk` (`talk.rs`), which keeps the conversation in the shape its API wants
+  and gives back what the job acts on. `talk/claude.rs` is the first.
 - The operator has three tools beside the screen's: `hand_off` (a task, a
   title for the person, find or do) starts a job and ends the command,
   `steer` passes words to a running job, and `point_at` marks something for

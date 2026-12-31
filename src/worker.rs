@@ -1,28 +1,23 @@
-//! The worker: Claude with thinking, web search, the person's MCP servers
+//! The worker: a model with thinking, web search, the person's MCP servers
 //! and the screen tools, doing a job the operator handed over, in the
-//! background. It tells the person what it does through [`Event`]s (a plan,
+//! background. Which model, and in whose words, is in [`crate::talk`]. It tells the person what it does through [`Event`]s (a plan,
 //! progress, suggestions, answers, questions) and hears them through
 //! [`Input`]s: an answer, a yes, a correction, “stop”. See docs/DESIGN.md,
 //! “The next stage”.
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use anthropic::types::beta::messages::{
-    BetaCacheControlEphemeral, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTextBlockParam,
-    BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, BetaTool, BetaToolInputSchema, BetaToolSearchToolBm25_20251119, BetaToolSearchToolBm25_20251119Type, BetaToolUnion, BetaWebSearchTool20260318,
-    MessageCreateParams,
-};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use crate::brain::{self, Acting, Tokens};
-use crate::claude::{self, Heard};
+use crate::brain::{self, Acting, Provider, Tokens};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::screen::{Action, Desk, Screen, Wait};
+use crate::talk::{self, Ended, Heard, Opening, Outcome, Reply, Talk, Tool};
 use crate::trouble::Trouble;
 use crate::undo::{self, Watched};
 
@@ -41,6 +36,8 @@ pub struct Spec {
     pub place: Option<Place>,
     /// The conversation so far ([`crate::conversation`]), as text.
     pub conversation: String,
+    /// Who does it, and with which model.
+    pub provider: Provider,
     pub model: String,
     pub effort: String,
     pub limits: Limits,
@@ -203,6 +200,16 @@ pub const MAX_JOBS: usize = 3;
 /// has told by then what it is thinking about.
 const LINGER: Duration = Duration::from_secs(2);
 
+/// What jobs and the person's MCP servers run on, beside the commands.
+pub fn runtime() -> Result<&'static tokio::runtime::Runtime, String> {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    if let Some(r) = RUNTIME.get() {
+        return Ok(r);
+    }
+    let r = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
+    Ok(RUNTIME.get_or_init(|| r))
+}
+
 /// Starts a job in the background; its id.
 pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> Result<u64, Trouble> {
     let running = jobs.list();
@@ -210,15 +217,15 @@ pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> 
         let titles: Vec<String> = running.iter().map(|(id, title, ..)| format!("{id} ({title})")).collect();
         return Err(format!("{MAX_JOBS} jobs are running already: {}. Stop one first.", titles.join(", ")).into());
     }
-    let session = claude::session()?;
-    let client = claude::worker_client()?;
+    talk::ready(&spec.provider)?;
+    let runtime = runtime()?;
     let (tx, rx) = unbounded_channel();
     let id = jobs.add(&spec.title, spec.limits, tx);
     let job = Job::new(id, spec, jobs.clone(), events.clone(), around, rx);
     let jobs = jobs.clone();
-    session.runtime().spawn(async move {
+    runtime.spawn(async move {
         let _ = events.send(Event::Started { job: id, title: job.spec.title.clone() });
-        let end = job.run(client).await;
+        let end = job.run().await;
         jobs.remove(id);
         let _ = events.send(Event::Ended { job: id, end });
     });
@@ -339,8 +346,8 @@ impl Job {
         None
     }
 
-    async fn run(mut self, client: &'static anthropic::Client) -> End {
-        let (how, said, trouble) = match self.go(client).await {
+    async fn run(mut self) -> End {
+        let (how, said, trouble) = match self.begin().await {
             Ok((how, said)) => (how, said, None),
             Err(t) => (How::Failed, t.to_string(), Some(t)),
         };
@@ -361,79 +368,67 @@ impl Job {
         }
     }
 
-    async fn go(&mut self, client: &'static anthropic::Client) -> Result<(How, String), Trouble> {
+    async fn begin(&mut self) -> Result<(How, String), Trouble> {
         let ext = self.toolbox.as_ref().map(|t| t.tools()).unwrap_or_default();
-        let mut params = self.request(&ext)?;
+        let mut talk = talk::open(&self.spec.provider, self.opening(&ext)?)?;
+        self.go(&mut *talk).await
+    }
+
+    /// The job itself: a reply, what it asks for, and again.
+    async fn go(&mut self, talk: &mut dyn Talk) -> Result<(How, String), Trouble> {
+        let stopped = || Ok((How::Stopped, "Stopped, as you asked.".into()));
         loop {
             // What was said while a tool ran, before the limits it may raise.
             if !self.caught_up().await {
-                return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                return stopped();
             }
             if let Some(over) = self.over_limit() {
                 return Ok((How::Limit, over));
             }
-            let reply = match self.ask(client, &params).await? {
-                Some(r) => r,
-                None => return Ok((How::Stopped, "Stopped, as you asked.".into())),
-            };
-            let mut reply = reply;
-            // Blocks before the last fallback came from a model that refused.
-            if let Some(i) = reply.content.iter().rposition(|b| b.kind() == "fallback") {
-                reply.content.drain(..i);
-            }
-            reply.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));
-            match reply.stop_reason {
-                // A server tool (web search) ran long: send it back to go on.
-                Some(BetaStopReason::PauseTurn) => {
-                    params = params.add_message(reply);
-                    continue;
-                }
-                Some(BetaStopReason::ToolUse) => {}
-                _ => {
-                    let text = reply.text().trim().to_owned();
+            let Some(reply) = self.ask(talk).await? else { return stopped() };
+            match reply.ended {
+                Ended::Paused => continue,
+                Ended::Calls => {}
+                Ended::Said | Ended::Cut => {
                     // Said as the job was ending: it goes on with that.
-                    if reply.stop_reason == Some(BetaStopReason::EndTurn) {
+                    if reply.ended == Ended::Said {
                         if !self.caught_up().await {
-                            return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                            return stopped();
                         }
                         if !self.words.is_empty() {
                             let mut added = self.added();
-                            if !text.is_empty() {
-                                added.push(BetaTextBlockParam::new("They haven't seen your last message.").into());
+                            if !reply.text.is_empty() {
+                                added.push("They haven't seen your last message.".into());
                             }
-                            if !reply.content.is_empty() {
-                                params = params.add_message(reply);
-                            }
-                            params = params.add_message(BetaMessageParam::user(added));
+                            talk.answer(Vec::new(), added);
                             continue;
                         }
                     }
-                    return Ok((How::Done, if text.is_empty() { "Done.".into() } else { text }));
+                    return Ok((How::Done, if reply.text.is_empty() { "Done.".into() } else { reply.text }));
                 }
             }
-            let calls: Vec<_> = reply.tool_uses().cloned().collect();
-            let mut results: Vec<BetaContentBlockParam> = Vec::new();
+            let mut results = Vec::new();
             let mut end = None;
-            for call in &calls {
+            for call in reply.calls {
                 if end.is_some() {
-                    results.push(call.error_result("Not done: the job had ended.").into());
+                    results.push(Outcome { id: call.id, told: "Not done: the job had ended.".into(), ok: false });
                     continue;
                 }
-                let (mut told, mut ok, mut next) = self.tool(&call.name, &call.input).await;
+                let (mut told, mut ok, mut next) = self.tool(&call.name, &call.args).await;
                 // Stopped at a question: that is no “no” to it, after which
                 // the job would go on.
                 if self.stopped && matches!(next, Next::Go) {
-                    return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                    return stopped();
                 }
                 if matches!(next, Next::End(How::Done, _)) {
                     if !self.caught_up().await {
-                        return Ok((How::Stopped, "Stopped, as you asked.".into()));
+                        return stopped();
                     }
                     if !self.words.is_empty() {
                         (told, ok, next) = ("Not ended yet: the person has added something, which you get next. They haven't seen what you said here.".into(), false, Next::Go);
                     }
                 }
-                results.push(if ok { call.result(told).into() } else { call.error_result(told).into() });
+                results.push(Outcome { id: call.id, told, ok });
                 if let Next::End(how, said) = next {
                     end = Some((how, said));
                 }
@@ -442,20 +437,17 @@ impl Job {
                 return Ok(end);
             }
             // The person's words since the last call go with the results. But
-            // while a search has no result yet, the API takes results alone (it
-            // runs the search with the next call), and the words wait for the
-            // reply after that.
-            if !open_search(&reply.content) {
-                results.extend(self.added());
-            }
-            params = params.add_message(reply).add_message(BetaMessageParam::user(results));
+            // while a search has no result yet, some APIs take results
+            // alone (they run the search with the next call), and the words
+            // wait for the reply after that.
+            let words = if reply.searching { Vec::new() } else { self.added() };
+            talk.answer(results, words);
         }
     }
 
     /// What the person said since the model was last told, for the model.
-    fn added(&mut self) -> Vec<BetaContentBlockParam> {
-        let words: Vec<String> = self.allowed.take().into_iter().chain(self.words.drain(..)).collect();
-        words.into_iter().map(|w| BetaTextBlockParam::new(format!("The person adds: “{w}”")).into()).collect()
+    fn added(&mut self) -> Vec<String> {
+        self.allowed.take().into_iter().chain(self.words.drain(..)).map(|w| format!("The person adds: “{w}”")).collect()
     }
 
     fn over_limit(&self) -> Option<String> {
@@ -471,14 +463,12 @@ impl Job {
         }
     }
 
-    /// The first request: tools, instructions and the task.
-    fn request(&self, ext: &[ExtTool]) -> Result<MessageCreateParams, String> {
-        let mut tools: Vec<BetaToolUnion> =
-            worker_tools().into_iter().map(|(name, description, schema)| BetaTool::new(name, BetaToolInputSchema::from_raw(schema)).description(description).strict(true).into()).collect();
+    /// What it starts with: tools, instructions and the task.
+    fn opening(&self, ext: &[ExtTool]) -> Result<Opening, String> {
+        let mut tools: Vec<Tool> = worker_tools().into_iter().map(|(name, description, schema)| Tool { name: name.into(), description: description.into(), schema }).collect();
+        let screens = brain::tools().into_iter().filter(|t| !NOT_FOR_JOBS.contains(&t.name));
+        tools.extend(screens.map(|t| Tool { name: t.name.into(), description: t.description.into(), schema: t.schema }));
         let mut first = String::new();
-        for t in brain::tools().into_iter().filter(|t| !NOT_FOR_JOBS.contains(&t.name)) {
-            tools.push(BetaTool::new(t.name, BetaToolInputSchema::from_raw(t.schema)).description(t.description).strict(true).into());
-        }
         let screen = Screen::new(&self.spec.screen).context();
         match self.spec.kind {
             Kind::Do => first.push_str(&brain::screen_text(&screen?)),
@@ -486,34 +476,17 @@ impl Job {
             Kind::Find => first.push_str(&screen.as_ref().map(brain::apps_and_windows).unwrap_or_default()),
         }
         first.push_str("\n\n");
-        if self.spec.limits.searches > 0 {
-            // The search without the code that filters its results answered
-            // in about 5.5 s with one search, where the newer one took 13 to
-            // 17 s and three to five (docs/MEASURED.md, “Searching the
-            // web”). `MIKE_WEB_SEARCH=filtered` takes the newer one.
-            if std::env::var("MIKE_WEB_SEARCH").as_deref() == Ok("filtered") {
-                tools.push(BetaWebSearchTool20260318::new().max_uses(self.spec.limits.searches).into());
-            } else {
-                tools.push(anthropic::types::beta::messages::BetaWebSearchTool20250305::new().max_uses(self.spec.limits.searches).into());
-            }
-        }
-        let usable: Vec<&ExtTool> = ext.iter().filter(|t| !t.refused).collect();
-        if !usable.is_empty() {
-            tools.push(BetaToolSearchToolBm25_20251119::new(BetaToolSearchToolBm25_20251119Type::ToolSearchToolBm25).into());
-            for t in usable {
-                tools.push(BetaTool::new(t.name.clone(), BetaToolInputSchema::from_raw(t.schema.clone())).description(t.description.clone()).defer_loading(true).into());
-            }
-        }
+        let services = ext.iter().filter(|t| !t.refused).map(|t| Tool { name: t.name.clone(), description: t.description.clone(), schema: t.schema.clone() }).collect();
         let mut system = format!("{INSTRUCTIONS}\n{SCREEN_INSTRUCTIONS}");
-        let services = connected(ext);
-        if let Some(services) = &services {
+        let connected = connected(ext);
+        if let Some(services) = &connected {
             system.push('\n');
             system.push_str(services);
         }
         if self.spec.kind == Kind::Do {
             system.push('\n');
             system.push_str(DO_INSTRUCTIONS);
-            if services.is_some() {
+            if connected.is_some() {
                 system.push('\n');
                 system.push_str(SERVICES_FIRST);
             }
@@ -544,41 +517,15 @@ impl Job {
             l.dollars,
             l.searches
         ));
-        let mut params = MessageCreateParams::new(self.spec.model.as_str(), [BetaMessageParam::user(first)], 16000)
-            .system([BetaTextBlockParam::new(system).cache_control(BetaCacheControlEphemeral::new())])
-            .tools(tools)
-            // The newer web search filters its results in code, which can't
-            // be combined with one tool call at a time; the loop runs
-            // several in order either way.
-            .output_config(BetaOutputConfig::new().effort(match self.spec.effort.as_str() {
-                "low" => BetaEffortLevel::Low,
-                "high" => BetaEffortLevel::High,
-                "xhigh" => BetaEffortLevel::XHigh,
-                "max" => BetaEffortLevel::Max,
-                _ => BetaEffortLevel::Medium,
-            }))
-            // The conversation grows call by call: cache it as it goes.
-            .cache_control(BetaCacheControlEphemeral::new());
-        if !self.spec.model.starts_with("claude-haiku") {
-            params = params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default);
-        }
-        // Short titles of what it is thinking about, for the line. Only from
-        // models that think unless told not to: asking changes nothing else.
-        if ["claude-sonnet-5", "claude-opus-5", "claude-haiku-5", "claude-fable-5"].iter().any(|m| self.spec.model.starts_with(m)) {
-            params = params.add_beta("thinking-display-titles-2026-12-01").thinking(BetaThinkingConfigAdaptive::new().display(BetaThinkingDisplayMode::Titles));
-        }
-        Ok(params)
+        Ok(Opening { model: self.spec.model.clone(), effort: self.spec.effort.clone(), instructions: system, tools, services, searches: l.searches, first })
     }
 
     /// One model call, which the person can stop. None: stopped.
-    async fn ask(&mut self, client: &'static anthropic::Client, params: &MessageCreateParams) -> Result<Option<BetaMessage>, Trouble> {
+    async fn ask(&mut self, talk: &mut dyn Talk) -> Result<Option<Reply>, Trouble> {
         let t = Instant::now();
         let (tx, mut heard) = unbounded_channel();
-        let (model, spent) = (self.spec.model.clone(), std::sync::Mutex::default());
-        let call = claude::follow(client, params, &model, &spent, move |h| {
-            let _ = tx.send(h);
-        });
-        tokio::pin!(call);
+        let spent = Mutex::default();
+        let mut call = talk.reply(tx, &spent);
         let mut falls_back = (!self.searching).then(|| t + LINGER);
         let ended = loop {
             tokio::select! {
@@ -613,7 +560,7 @@ impl Job {
             self.model_calls.push(made);
         }
         let Some(reply) = ended? else { return Ok(None) };
-        self.searching = open_search(&reply.content);
+        self.searching = reply.searching;
         self.calls += 1;
         self.tell(Event::Spent { job: self.id, dollars: self.dollars, calls: self.calls, seconds: self.started.elapsed().as_secs() });
         Ok(Some(reply))
@@ -925,13 +872,6 @@ impl Job {
     }
 }
 
-/// Whether a reply asks for a search (or another tool of Anthropic's) whose
-/// result isn't in it. That happens when it also calls a tool of Mike's.
-fn open_search(reply: &[BetaContentBlock]) -> bool {
-    let blocks: Vec<Value> = reply.iter().filter_map(|b| serde_json::to_value(b).ok()).collect();
-    blocks.iter().any(|b| b["type"] == "server_tool_use" && !blocks.iter().any(|r| r["tool_use_id"] == b["id"]))
-}
-
 fn sources(args: &Value) -> Vec<Source> {
     args.get("sources")
         .and_then(Value::as_array)
@@ -1047,5 +987,113 @@ mod tests {
     fn a_job_gets_no_tool_that_hands_over() {
         let names: Vec<&str> = brain::tools().iter().map(|t| t.name).collect();
         assert!(NOT_FOR_JOBS.iter().all(|n| names.contains(n)), "{names:?}");
+    }
+
+    /// What a reply was answered with: results, and the person's words.
+    type Answer = (Vec<Outcome>, Vec<String>);
+
+    /// A model that says what it is told to: each reply, with what the person
+    /// says while it comes in.
+    #[derive(Default)]
+    struct Told {
+        replies: std::collections::VecDeque<(Reply, Vec<Input>)>,
+        person: Option<tokio::sync::mpsc::UnboundedSender<Input>>,
+        answers: Vec<Answer>,
+    }
+
+    impl Talk for Told {
+        fn reply<'a>(&'a mut self, _: tokio::sync::mpsc::UnboundedSender<Heard>, spent: &'a Mutex<Vec<crate::journal::ModelCall>>) -> talk::Replying<'a> {
+            Box::pin(async move {
+                spent.lock().unwrap().push(crate::journal::ModelCall { cost: 0.01, ..Default::default() });
+                let (reply, said) = self.replies.pop_front().ok_or_else(|| Trouble::from("nothing more to say".to_owned()))?;
+                for i in said {
+                    let _ = self.person.as_ref().unwrap().send(i);
+                }
+                Ok(reply)
+            })
+        }
+
+        fn answer(&mut self, results: Vec<Outcome>, words: Vec<String>) {
+            self.answers.push((results, words));
+        }
+    }
+
+    fn calls(all: &[(&str, Value)]) -> Reply {
+        let calls = all.iter().enumerate().map(|(i, (name, args))| talk::Call { id: format!("{name}-{i}"), name: (*name).into(), args: args.clone() }).collect();
+        Reply { calls, ended: Ended::Calls, ..Reply::default() }
+    }
+
+    /// How a job with these replies ends, what it answered them with, and
+    /// what it spent.
+    fn job(limits: Limits, replies: Vec<(Reply, Vec<Input>)>) -> (Result<(How, String), Trouble>, Vec<Answer>, f64) {
+        let spec = Spec {
+            said: "Find a quote.".into(),
+            task: "Find a quote.".into(),
+            title: "A quote".into(),
+            kind: Kind::Find,
+            screen: "none".into(),
+            place: None,
+            conversation: String::new(),
+            provider: Provider::Claude,
+            model: "claude-sonnet-5-6".into(),
+            effort: "medium".into(),
+            limits,
+        };
+        let around = Around { toolbox: None, did: Default::default(), over_budget: Arc::new(|_, _| None) };
+        let (events, _heard) = std::sync::mpsc::channel();
+        let (person, input) = unbounded_channel();
+        let mut job = Job::new(1, spec, Jobs::default(), events, around, input);
+        let mut told = Told { replies: replies.into(), person: Some(person), answers: Vec::new() };
+        let ended = runtime().unwrap().block_on(job.go(&mut told));
+        (ended, told.answers, job.dollars)
+    }
+
+    fn words(w: &str) -> Vec<Input> {
+        vec![Input::Words(w.into())]
+    }
+
+    /// What the person says while a job works goes with the results of its
+    /// calls, or once a search that is still open has its own; and a job that
+    /// was ending goes on with it.
+    #[test]
+    fn a_job_hears_what_the_person_adds() {
+        let progress = || ("progress", json!({"now": "Reading", "steps_done": 1}));
+        let done = || ("done", json!({"said": "Found."}));
+        let said = |text: &str| Reply { text: text.into(), ..Reply::default() };
+        let (ended, answers, spent) = job(
+            Limits::default(),
+            vec![
+                (Reply { searching: true, ..calls(&[progress()]) }, words("A short one.")),
+                (Reply { ended: Ended::Paused, ..Reply::default() }, Vec::new()),
+                (calls(&[progress(), progress()]), Vec::new()),
+                (calls(&[done()]), words("In Dutch.")),
+                (said("Here it is."), words("And the year.")),
+                (said(""), Vec::new()),
+            ],
+        );
+        assert_eq!(ended, Ok((How::Done, "Done.".into())));
+        let adds = |w: &str| format!("The person adds: “{w}”");
+        let heard: Vec<_> = answers.iter().map(|(_, words)| words.clone()).collect();
+        assert_eq!(heard, [vec![], vec![adds("A short one.")], vec![adds("In Dutch.")], vec![adds("And the year."), "They haven't seen your last message.".into()]]);
+        assert_eq!(answers[1].0.iter().map(|o| (o.id.as_str(), o.ok)).collect::<Vec<_>>(), [("progress-0", true), ("progress-1", true)]);
+        assert!(!answers[2].0[0].ok && answers[2].0[0].told.starts_with("Not ended yet"), "{:?}", answers[2]);
+        assert!((spent - 0.06).abs() < 1e-9);
+    }
+
+    /// A job ends when it says so, at its limits, when the person stops it,
+    /// and when the model can't be asked, with that call counted.
+    #[test]
+    fn a_job_ends() {
+        let done = calls(&[("done", json!({"said": "Found."}))]);
+        assert_eq!(job(Limits::default(), vec![(done, Vec::new())]).0, Ok((How::Done, "Found.".into())));
+        let go_on = || (calls(&[("progress", json!({"now": "Reading", "steps_done": 0}))]), Vec::new());
+        let (ended, answers, _) = job(Limits { calls: 2, ..Limits::default() }, vec![go_on(), go_on(), go_on()]);
+        assert_eq!((ended, answers.len()), (Ok((How::Limit, "I stopped after 2 model calls, the limit for a job.".into())), 2));
+        assert!(matches!(job(Limits { dollars: 0.01, ..Limits::default() }, vec![go_on(), go_on()]).0, Ok((How::Limit, _))));
+        assert!(matches!(job(Limits::default(), vec![(go_on().0, vec![Input::Stop])]).0, Ok((How::Stopped, _))));
+        let cut = Reply { text: "Halfway".into(), ended: Ended::Cut, ..Reply::default() };
+        assert_eq!(job(Limits::default(), vec![(cut, words("Go on."))]).0, Ok((How::Done, "Halfway".into())));
+        let (ended, _, spent) = job(Limits::default(), Vec::new());
+        assert!(ended.unwrap_err().whole().contains("nothing more to say") && spent == 0.01);
     }
 }

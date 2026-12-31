@@ -247,9 +247,14 @@ mod tests {
     #[test]
     fn the_code_says_what_the_replies_know() {
         let mut code = String::new();
-        for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
-            if file.file_name() != "retell.rs" {
-                code += &std::fs::read_to_string(file.path()).unwrap();
+        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+        while let Some(folder) = folders.pop() {
+            for file in std::fs::read_dir(folder).unwrap().flatten() {
+                if file.path().is_dir() {
+                    folders.push(file.path());
+                } else if file.file_name() != "retell.rs" {
+                    code += &std::fs::read_to_string(file.path()).unwrap();
+                }
             }
         }
         let mut missing = Vec::new();

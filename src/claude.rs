@@ -27,6 +27,7 @@ use crate::brain::{self, Acting, Brain, FirstCall, Outcome, Provider};
 use crate::cost::Usage;
 use crate::journal::ModelCall;
 use crate::screen::{Action, Context};
+use crate::talk::Heard;
 use crate::trouble::{Trouble, What};
 
 /// The file a person saves a Platform API key in.
@@ -85,7 +86,7 @@ fn client_with(timeout: Duration) -> Result<(Client, String), String> {
     Ok((c, "the ant sign-in".into()))
 }
 
-fn effort(level: &str) -> BetaEffortLevel {
+pub(crate) fn effort(level: &str) -> BetaEffortLevel {
     match level {
         "medium" => BetaEffortLevel::Medium,
         "high" => BetaEffortLevel::High,
@@ -301,11 +302,6 @@ pub struct Session {
 }
 
 impl Session {
-    /// The runtime jobs run on, beside the operator's calls.
-    pub fn runtime(&self) -> &tokio::runtime::Runtime {
-        &self.rt
-    }
-
     pub fn open() -> Result<Session, String> {
         // Two threads of its own, so a screen can be sent ahead from one
         // thread while another waits on the speech model.
@@ -376,18 +372,6 @@ async fn ask(client: &Client, params: &MessageCreateParams, model: &str, out: &m
 
 fn unmatched(reply: &BetaMessage) -> bool {
     reply.stop_details.as_ref().is_some_and(|d| d.kind() == "schema_enforcement_failed")
-}
-
-/// What a reply tells of itself while it streams in, for the line that says
-/// what a job does now.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Heard {
-    /// What Claude is thinking about, in a few words.
-    Title(String),
-    /// It searches the web for this.
-    Search(String),
-    /// A search has its result.
-    Found,
 }
 
 /// [`ask`], streamed: `hear` is told what the reply shows as it comes in. A

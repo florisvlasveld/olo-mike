@@ -44,6 +44,7 @@ pub mod services;
 pub mod settings;
 pub mod sound;
 pub mod tables;
+pub mod talk;
 pub mod tongue;
 pub mod trouble;
 pub mod undo;
