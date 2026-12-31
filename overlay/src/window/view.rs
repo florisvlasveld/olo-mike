@@ -146,9 +146,10 @@ pub struct Mike {
     strip: Option<LocalWindow<Strip>>,
     says: Says,
     strip_wide: f32,
-    /// The last reply, whole, while it shows, and which entry that is.
+    /// A reply, whole, while it shows; which one that is, and the last of the
+    /// conversation then.
     reply: Option<LocalWindow<Reply>>,
-    replied: Option<Entry>,
+    replied: Option<(Entry, u64)>,
     strip_until: Instant,
     strip_timed: bool,
     over_strip: bool,
@@ -210,6 +211,8 @@ impl Mike {
         }
         field.focus(cx);
         cx.send(Msg::Look);
+        // (It may have been opened to show a reply.)
+        cx.send(Msg::Changed);
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
@@ -420,7 +423,7 @@ impl Mike {
             buttons.extend([(tr!("No"), Chosen::Reject), (tr!("Another One"), Chosen::Another), (tr!("Put It In"), Chosen::Accept)].map(|(label, chosen)| offer(label, Msg::Chose(s.id, chosen))));
         }
         let waits = !ready || feed.now.ask.is_some() || !buttons.is_empty();
-        if feed.entries.last().is_some_and(reply::is_long) {
+        if self.reply.is_some() || reply::latest(&feed.entries).is_some_and(reply::is_long) {
             buttons.push(offer(if self.reply.is_some() { tr!("Hide Reply") } else { tr!("Show Reply") }, Msg::Reply));
         }
         buttons.push(Offer { label: if listening { tr!("Done") } else { tr!("Talk") }, enabled: ready, does: Msg::Talk });
@@ -461,6 +464,15 @@ impl Mike {
     fn end_reply(&mut self, cx: &mut Cx<Self>) -> bool {
         self.replied = None;
         self.reply.take().filter(|r| r.is_open(cx)).map(|r| r.close(cx)).is_some()
+    }
+
+    /// Shows `e` whole, in place of another that did.
+    fn show_reply(&mut self, e: Entry, cx: &mut Cx<Self>) {
+        self.end_reply(cx);
+        let size = cx.viewport_size();
+        let (wide, tall) = (f32::from(size.width), f32::from(size.height));
+        self.reply = reply::open(&e, wide, tall, strip::HEIGHT + 2.0 * m::SPACING, cx.messenger(), cx);
+        self.replied = Some((e, latest()));
     }
 
     fn end_strip(&mut self, cx: &mut Cx<Self>) {
@@ -643,7 +655,7 @@ impl Mike {
                 let came = came.wrap(true).lines(if e.said.is_empty() { 2 } else { 1 });
                 let last = div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came);
                 // (The conversation has it whole; this line doesn't.)
-                let whole = reply::is_long(e).then(|| Button::new(if self.reply.is_some() { "Hide Reply" } else { "Show Reply" }).id("reply").on_click(cx.msg(Msg::Reply)).into_element());
+                let whole = (self.reply.is_some() || reply::latest(&feed.entries).is_some_and(reply::is_long)).then(|| Button::new(if self.reply.is_some() { "Hide Reply" } else { "Show Reply" }).id("reply").on_click(cx.msg(Msg::Reply)).into_element());
                 return match helps(e, feed.phase == Phase::Ready, cx).or(whole) {
                     Some(buttons) => div().flex().items_center().gap(px(m::SPACING)).child(last.flex_1().min_w_0()).child(buttons).into_element(),
                     None => last.into_element(),
@@ -708,7 +720,12 @@ fn news(beside: bool, cx: &Cx<Mike>) -> Option<Element> {
 /// The last of the conversation, when it is a reply that is only shown whole
 /// there.
 fn long_reply() -> Option<Entry> {
-    hub().feed().entries.last().filter(|e| reply::is_long(e)).cloned()
+    reply::latest(&hub().feed().entries).filter(|e| reply::is_long(e)).cloned()
+}
+
+/// Which entry is the last, but for what is about a reply itself.
+fn latest() -> u64 {
+    reply::latest(&hub().feed().entries).map_or(0, |e| e.id)
 }
 
 /// Escape: what is being said is for nobody.
@@ -847,8 +864,12 @@ impl View for Mike {
                         self.keep_strip(STRIP_REPLY, cx);
                     }
                 }
-                if self.reply.is_some() && self.replied != long_reply() {
+                if self.replied.as_ref().is_some_and(|(_, last)| *last != latest()) {
                     self.end_reply(cx);
+                }
+                if let Some(text) = hub().asked() {
+                    let e = reply::saying(&hub().feed().entries, &text);
+                    self.show_reply(e, cx);
                 }
                 // (A job's clock ticks.)
                 let next = next.map(|at| at.saturating_duration_since(Instant::now()));
@@ -957,10 +978,7 @@ impl View for Mike {
                 if !self.end_reply(cx)
                     && let Some(e) = long_reply()
                 {
-                    let size = cx.viewport_size();
-                    let (wide, tall) = (f32::from(size.width), f32::from(size.height));
-                    self.reply = reply::open(&e, wide, tall, strip::HEIGHT + 2.0 * m::SPACING, cx.messenger(), cx);
-                    self.replied = Some(e);
+                    self.show_reply(e, cx);
                 }
             }
             Msg::Sidebar => {
@@ -1027,7 +1045,7 @@ impl View for Mike {
             "stop-update" => update::stop(),
             "later-update" => update::later(),
             "update-page" => update::page(),
-            "copy-reply" => _ = long_reply().map(|e| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(e.came))),
+            "copy-reply" => _ = self.replied.as_ref().map(|(e, _)| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(e.came.clone()))),
             "copy" => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(hub().feed().as_text())),
             "clear" => {
                 hub().feed().entries.clear();

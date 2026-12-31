@@ -1597,9 +1597,9 @@ fn command(
         live.out.tone(if came.starts_with("Undone") { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
         entry.actions.push(came.clone());
-    } else if let Some(what) = if opens { None } else { live.steer(&heard.text) } {
+    } else if let Some((what, path)) = if opens { None } else { live.on_reply(&heard.text).map(|w| (w, "reply")).or_else(|| Some((live.steer(&heard.text)?, "steer"))) } {
         ms.decide = decide.elapsed().as_millis() as u64;
-        entry.path = "steer".into();
+        entry.path = path.into();
         println!("mike   {what}");
         // (Reading out, it says what was asked for, and not that it does.)
         if !live.out.is_speaking() {
@@ -1872,12 +1872,21 @@ struct Out {
     /// What it last asked, answered or offered: the next words may be a
     /// reply to that.
     reply: Arc<Mutex<Option<Replied>>>,
-    /// The last answer of which it said only the first sentences: all of it,
-    /// what is left, and its language.
-    long: Arc<Mutex<Option<(String, String, Lang)>>>,
+    /// The last answer, when it was a long one.
+    long: Arc<Mutex<Option<Long>>>,
     /// Whether it points at something, and how often it has: a thread that
     /// follows an older mark lets go of it.
     pointing: Arc<Mutex<(u64, bool)>>,
+}
+
+/// An answer of which more can be said or shown than was.
+#[derive(Clone)]
+struct Long {
+    all: String,
+    /// What Mike didn't say of it.
+    left: String,
+    /// Its language; none of which Mike could have a voice.
+    lang: Option<Lang>,
 }
 
 /// Something Mike said that the person may reply to.
@@ -2114,7 +2123,7 @@ impl Out {
         let (first, rest) = mike::aloud::parts(text);
         if answer {
             let left = if go { rest } else { text };
-            *self.long.lock().unwrap() = lang.filter(|_| !rest.is_empty()).map(|l| (text.clone(), left.to_owned(), l));
+            *self.long.lock().unwrap() = (!rest.is_empty() || mike::window::is_long(text)).then(|| Long { all: text.clone(), left: left.to_owned(), lang });
         }
         let first = if rest.is_empty() { first.to_owned() } else { format!("{first}\n{}", mike::retell::into(REST, mike::retell::code(code, text))) };
         let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&first, l));
@@ -2131,12 +2140,24 @@ impl Out {
     /// Says all of the last long answer aloud, or what is `left` of it, as
     /// the person asks: also with speech off. None without such an answer.
     fn read_out(&self, left: bool) -> Option<String> {
-        let (all, rest, lang) = self.long.lock().unwrap().clone()?;
-        let Some(voice) = self.voice().filter(|v| v.langs().contains(&lang)) else {
+        let long = self.long.lock().unwrap().clone()?;
+        let text = Some(if left { long.left } else { long.all }).filter(|t| !t.is_empty())?;
+        let Some((voice, lang)) = self.voice().zip(long.lang).filter(|(v, l)| v.langs().contains(l)) else {
             return Some("I have no voice for that here.".into());
         };
-        *self.saying.lock().unwrap() = Some(voice.say(if left { &rest } else { &all }, lang));
+        *self.saying.lock().unwrap() = Some(voice.say(&text, lang));
         Some("Reading it out.".into())
+    }
+
+    /// Has the window show the last long answer whole. None without such an
+    /// answer.
+    fn show_reply(&self) -> Option<String> {
+        let long = self.long.lock().unwrap().clone()?;
+        if !self.windows.as_ref().is_some_and(Windows::anyone) {
+            return Some("I can show it only in my window, and that isn’t open.".into());
+        }
+        self.tell(Told { reply: Some(long.all), ..Told::default() });
+        Some("Here it is.".into())
     }
 
     /// Whether Mike is saying something now.
@@ -2682,6 +2703,23 @@ impl Live {
         self.names.lock().unwrap().extend(names);
     }
 
+    /// When the whole of what was said is about the last long answer (“read
+    /// the rest”, “show me the rest”), and no job waits for words: what came
+    /// of it, for the person. “Go on” is that too, with no job paused.
+    fn on_reply(&self, said: &str) -> Option<String> {
+        let c = control::control(said)?;
+        if self.jobs.waiting().is_some() {
+            return None;
+        }
+        match c {
+            Control::ReadOut => self.out.read_out(false),
+            Control::ReadRest => self.out.read_out(true),
+            Control::Resume if !self.jobs.list().iter().any(|(_, _, _, paused)| *paused) => self.out.read_out(true),
+            Control::ShowRest => self.out.show_reply(),
+            _ => None,
+        }
+    }
+
     /// When the whole of what was said steers Mike or a job (“stop”, “doe
     /// maar”, “another one”), or answers a job's question, it goes there:
     /// what came of it, for the person.
@@ -2697,7 +2735,6 @@ impl Live {
                     return Some("Starting over.".into());
                 }
                 (Control::Clear, _) if self.out.unpoint() => return Some("Cleared.".into()),
-                (Control::ReadOut | Control::ReadRest, None) if let Some(came) = self.out.read_out(c == Control::ReadRest) => return Some(came),
                 (Control::Listen(to), _) => return Some(self.out.listen_to(to)),
                 (Control::Yes, Some((job, Waiting::Yes))) => {
                     self.answered(job);
@@ -2743,11 +2780,6 @@ impl Live {
                     if let Some((j, ..)) = self.jobs.list().into_iter().rev().find(|(_, _, _, paused)| *paused) {
                         self.out.show(Update::Job(mike::overlay::Job { id: j, state: Some(mike::overlay::JobState::Running), ..Default::default() }));
                         return to(j, Input::Resume, "Going on");
-                    }
-                    if waiting.is_none()
-                        && let Some(came) = self.out.read_out(true)
-                    {
-                        return Some(came);
                     }
                 }
                 _ => {}

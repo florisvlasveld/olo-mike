@@ -1,6 +1,6 @@
 //! Words that steer Mike itself rather than the screen: stop, wait, go on,
-//! yes, no, put it in, another one, undo that, start over, read it out, and
-//! what it listens to. They count only as the
+//! yes, no, put it in, another one, undo that, start over, read it out, show
+//! me the rest, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch here; the other
 //! languages' are in `data/speech` ([`crate::tongue`]).
@@ -29,6 +29,8 @@ pub enum Control {
     /// like any other: there may be a mail to read out.)
     ReadOut,
     ReadRest,
+    /// Show that answer whole, in Mike's window. (The same goes for these.)
+    ShowRest,
     /// What Mike listens to from now on.
     Listen(ListenTo),
 }
@@ -108,6 +110,39 @@ const WORDS: &[(Control, &[&str])] = &[
     (
         Control::ReadRest,
         &["read the rest", "read me the rest", "read the rest out", "read on", "read further", "the rest", "and the rest", "lees de rest", "lees de rest voor", "lees verder", "lees verder voor", "de rest", "en de rest"],
+    ),
+    (
+        Control::ShowRest,
+        &[
+            "show the rest",
+            "show me the rest",
+            "show reply",
+            "show the reply",
+            "show me the reply",
+            "show the whole reply",
+            "show me the whole reply",
+            "show the answer",
+            "show me the answer",
+            "show the whole answer",
+            "show me the whole answer",
+            "show me the whole thing",
+            "show me all of it",
+            "let me read it",
+            "let me read the rest",
+            "toon de rest",
+            "toon antwoord",
+            "toon het antwoord",
+            "toon het hele antwoord",
+            "laat de rest zien",
+            "laat me de rest zien",
+            "laat het antwoord zien",
+            "laat me het antwoord zien",
+            "laat het hele antwoord zien",
+            "laat me het hele antwoord zien",
+            "laat het helemaal zien",
+            "laat het me lezen",
+            "laat me de rest lezen",
+        ],
     ),
     (
         Control::Clear,
@@ -205,6 +240,9 @@ mod tests {
         assert_eq!(control("Undo that, please."), Some(Control::Undo));
         assert_eq!(control("Maak dat ongedaan."), Some(Control::Undo));
         assert_eq!(control("Undo."), None);
+        assert_eq!(control("Show me the rest, please."), Some(Control::ShowRest));
+        assert_eq!(control("Laat me de rest zien."), Some(Control::ShowRest));
+        assert_eq!(control("Show me the rest of the page."), None);
         assert_eq!(control("Another one."), Some(Control::Another));
         assert_eq!(control("Only listen to your name."), Some(Control::Listen(ListenTo::Name)));
         assert_eq!(control("Listen to the last recording."), None);
@@ -212,5 +250,31 @@ mod tests {
         assert_eq!(control("Finally listen to your name."), Some(Control::Listen(ListenTo::Name)));
         assert_eq!(control("Don't listen to your name."), None);
         assert_eq!(control("Finally listen to everything."), None);
+    }
+
+    #[test]
+    fn the_rest_is_shown_in_every_language() {
+        let said = [
+            "Zeig mir den Rest.",
+            "Zeig die Antwort an.",
+            "Montre-moi le reste.",
+            "Affiche la réponse.",
+            "Muéstrame el resto.",
+            "Enséñame toda la respuesta.",
+            "Mostrami il resto.",
+            "Fammi vedere tutta la risposta.",
+            "Mostre o resto.",
+            "Mostra a resposta inteira.",
+            "显示完整回复。",
+            "給我看剩下的。",
+            "続きを見せて。",
+            "나머지 보여줘.",
+        ];
+        for s in said {
+            assert_eq!(control(s), Some(Control::ShowRest), "{s}");
+        }
+        for s in ["Zeig die Datei an.", "Affiche le menu.", "Muestra la barra lateral.", "Mostra i segnalibri.", "显示行号。"] {
+            assert_eq!(control(s), None, "{s}");
+        }
     }
 }

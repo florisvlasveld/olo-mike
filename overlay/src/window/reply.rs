@@ -13,6 +13,7 @@ use olo_kit::{
 
 use crate::feed::{Entry, Kind};
 use crate::view::Msg;
+use crate::wire;
 
 /// Wide enough for a line to be read with ease.
 const WIDE: f32 = 620.0;
@@ -20,14 +21,24 @@ const WIDE: f32 = 620.0;
 const ROUND: f32 = 130.0;
 /// At most this much of the window's height.
 const MOST: f32 = 0.7;
-/// What Mike says aloud of a reply, and about what the bar has room for.
-const LONG: usize = 240;
 /// Between a tip and what it is beside (`popup_positioner`'s).
 const TIP_GAP: f32 = 4.0;
 
 /// Whether `e` says more than is shown of it elsewhere.
 pub fn is_long(e: &Entry) -> bool {
-    e.kind != Kind::Failed && (e.came.chars().count() > LONG || e.came.trim().lines().count() > 3)
+    e.kind != Kind::Failed && wire::is_long(&e.came)
+}
+
+/// The last of the conversation, but for what is about a reply itself
+/// (“Read the rest.”).
+pub fn latest(entries: &[Entry]) -> Option<&Entry> {
+    entries.iter().rev().find(|e| !e.on_reply)
+}
+
+/// The reply that says `text`, with what it answers where the conversation
+/// has that still.
+pub fn saying(entries: &[Entry], text: &str) -> Entry {
+    entries.iter().rev().find(|e| e.came.trim() == text.trim()).cloned().unwrap_or_else(|| Entry::new(Kind::Answer, text.to_owned(), 0))
 }
 
 pub struct Reply {
@@ -108,6 +119,12 @@ mod tests {
         assert!(is_long(&e("These three:\n1. One\n2. Two\n3. Three")));
         assert!(!is_long(&Entry { kind: Kind::Failed, ..e(&"word ".repeat(60)) }));
         assert_eq!(lines("one\n\ntwo"), 3);
+        let walks = Entry { said: "Which walks?".into(), ..e("These three.") };
+        let read = Entry { said: "Read the rest.".into(), on_reply: true, ..e("Reading it out.") };
+        let all = [walks.clone(), read];
+        assert_eq!(latest(&all), Some(&walks));
+        assert_eq!(saying(&all, "These three.\n").said, "Which walks?");
+        assert_eq!(saying(&all, "Gone since.").came, "Gone since.");
         assert_eq!(lines(&"字".repeat(100)), 3);
     }
 }

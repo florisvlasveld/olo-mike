@@ -1,8 +1,8 @@
 //! How much of a text Mike says aloud: the first sentences of a long one. The
-//! rest is there to read, or to ask for (“read it out”, “read the rest”).
+//! rest is there to read, or to ask for (“read it out”, “read the rest”, “show
+//! me the rest”).
 
-/// About fifteen seconds.
-const MOST: usize = 240;
+const MOST: usize = crate::window::LONG;
 
 /// Shorter words before a full stop that ends no sentence.
 const SHORT: &[&str] = &["e.g", "i.e", "etc", "mr", "mrs", "ms", "dr", "st", "vs", "no", "nr", "ca", "bijv", "bv", "dhr", "mevr", "o.a", "d.w.z", "z.b", "d.h", "bzw", "usw", "p.ex", "sr", "sra"];

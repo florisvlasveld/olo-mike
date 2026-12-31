@@ -708,6 +708,7 @@ fn control(name: &str) -> Option<Control> {
         "clear" => Control::Clear,
         "read out" => Control::ReadOut,
         "read rest" => Control::ReadRest,
+        "show rest" => Control::ShowRest,
         "listen to name" => Control::Listen(ListenTo::Name),
         "listen to anything" => Control::Listen(ListenTo::Anything),
         "listen to key" => Control::Listen(ListenTo::Key),

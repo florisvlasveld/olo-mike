@@ -488,7 +488,8 @@ in the language you spoke, with Piper's voices on this computer. Of a long answe
 it says the first sentences, about 15 seconds, and that the rest is on the screen.
 “Read it out” has it say all of it, and “read the rest” what it left out. The whole
 answer is in the conversation; in full screen, or with the sidebar put away, the button
-Show Reply shows it over Mike's screen. The key you
+Show Reply shows it over Mike's screen. “Show me the rest” does that anywhere, and opens
+Mike's window for it when that is closed. The key you
 speak with stops it talking, and so do Escape in its window (in full screen
 it closes the reply or goes back instead) and a command you type. While the microphone is open,
 its name or “stop” does too, if Olo's voice service takes Mike's own voice

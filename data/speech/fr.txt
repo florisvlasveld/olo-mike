@@ -130,6 +130,7 @@ start over = recommence depuis_le_début|à_zéro|du_début|depuis_début ; nouv
 clear = enlève|efface|retire marque|la_marque|repère|le_repère ; j'ai trouvé|vu|compris ; je le|la vois ; je l'ai trouvé|vu ; c'est vu ; trouvé|compris
 read out = lis-le|lis-la ; lis le|la|ça|cela|tout ; lis-le|lis-la à_voix_haute|à_haute_voix ; lis tout|toute la? réponse? ; lis-moi ça|tout
 read rest = lis|lis-moi reste|le_reste|la_suite|suite ; continue à|de lire ; et? reste|le_reste|la_suite
+show rest = $show|affiche-moi|montre-moi reste|le_reste|la_suite|suite ; $show|affiche-moi|montre-moi toute? la? réponse ; montre moi reste|le_reste|la_suite ; montre moi toute? la? réponse ; voir réponse|la_réponse|reste|le_reste|la_suite ; laisse-moi le? lire
 listen to name = écoute seulement|uniquement? ton nom ; n'écoute que ton nom ; réponds seulement|uniquement? à ton nom
 listen to anything = écoute tout ; écoute tout ce que je dis
 listen to key = attends la? touche ; arrête d'écouter ; n'écoute plus

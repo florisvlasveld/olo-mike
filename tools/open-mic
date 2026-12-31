@@ -105,6 +105,7 @@ CLIPS = {
     "twice": ("piper", "And what is twice that?"),
     "mike-walks": ("piper", "Mike, which three walks are the best?"),
     "read-rest": ("piper", "Read the rest."),
+    "mike-show-rest": ("piper", "Mike, show me the rest."),
     "mike-quote": ("piper", "Mike, find a quote about patience."),
     "mike-yes": ("piper", "Mike, yes."),
     "click-revert": ("piper", "Click revert."),
@@ -464,6 +465,7 @@ def aloud(clips, args):
         spoke = [t for t in spoke if t > said[-1]]
         # (As fast as the first part, that is about 4 s.)
         s.check(f"the third is said then, in {spoke[-1] - spoke[0]:.1f} s", 3 < spoke[-1] - spoke[0] < 6)
+        s.takes("“Mike, show me the rest.”, with no window to do it in", "mike-show-rest", "only in my window")
         s.check("no model was asked for that", len(s.model.asked) == 1)
         s.quit()
         s.nowhere()

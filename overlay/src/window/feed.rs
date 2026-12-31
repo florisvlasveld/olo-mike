@@ -85,6 +85,9 @@ pub struct Entry {
     /// The page that helps was opened.
     #[serde(default)]
     pub opened: bool,
+    /// It is about the reply before it: that was read out, or shown.
+    #[serde(default)]
+    pub on_reply: bool,
 }
 
 /// What helps when something was wrong: a button for each.
@@ -111,7 +114,7 @@ impl Help {
 
 impl Entry {
     pub fn new(kind: Kind, came: String, at: i64) -> Entry {
-        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false }
+        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false, on_reply: false }
     }
 
     /// The buttons for what was wrong, the one that helps most first.
@@ -204,7 +207,7 @@ impl Feed {
             if !again {
                 let kind = if did.failed { Kind::Failed } else { Kind::Done };
                 let came = if did.came.trim().is_empty() { tr!("Done.").into() } else { did.came.clone() };
-                self.add(Entry { how: how(&did), said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
+                self.add(Entry { how: how(&did), on_reply: did.path == "reply", said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
             }
         }
         if let Some(notice) = told.notice {

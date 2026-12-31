@@ -587,7 +587,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - “read it out” and “read the rest” say more, in every language Mike speaks;
     - Show Reply, in the strip in full screen and in the bar without the sidebar, shows
       it whole over the picture. The first idea was a button on the card, but that is on
-      Mike's screen, where a person can't press anything without taking control.
+      Mike's screen, where a person can't press anything without taking control;
+    - “show me the rest” does the same by voice, and opens Mike's window when it is closed.
+      Floris chose that it doesn't open by itself, for now: it covers what Mike does.
 
     Tried with `tools/open-mic aloud` and `tools/try-window reply`.
 

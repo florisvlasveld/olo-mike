@@ -20,6 +20,7 @@ import importlib.machinery
 import importlib.util
 import json
 import re
+import socket
 import sys
 import threading
 import time
@@ -287,7 +288,14 @@ def full(s):
 
 
 def reply(s):
-    """A long reply can be read whole: in full screen, and without the sidebar."""
+    """A long reply can be read whole: in full screen, without the sidebar, and when asked for by voice."""
+    def says(words):
+        # (As a voice does: in full screen there is no field to type in.)
+        with socket.socket(socket.AF_UNIX) as to:
+            to.connect(str(next((s.home / "run/mike").glob("listen-*.sock"))))
+            to.sendall((json.dumps({"say": words}) + "\n").encode())
+        time.sleep(1.2)
+
     s.lisbon()
     s.say("Which three walks are the best?")
     s.shows("the conversation has all of it", "last part is steep")
@@ -302,6 +310,15 @@ def reply(s):
     s.olo("key", s.window, "Escape")
     time.sleep(1)
     s.check("Escape takes it away", "last part is steep" not in s.tree())
+    says("Show me the rest.")
+    s.shows("“Show me the rest” shows it too", 'Button "Copy"')
+    s.shows("and the strip can hide it", 'Button "Hide Reply"')
+    s.shot()
+    s.check("no model was asked for that", len(s.model.asked) == 1)
+    says("Read the rest.")
+    s.check("it stays while Mike says something of it", 'Button "Copy"' in s.tree())
+    s.olo("key", s.window, "Escape")
+    time.sleep(1)
     s.check("and full screen stays", 'Button "Take Control"' not in s.tree() or "MenuBarItem" not in s.tree())
     s.olo("key", s.window, "Escape")
     s.shows("Escape again goes back to the window", "MenuBarItem")
@@ -313,6 +330,18 @@ def reply(s):
     s.press("Close")
     time.sleep(0.8)
     s.check("Close takes it away", 'Button "Copy"' not in s.tree())
+    says("Show me the rest.")
+    s.shows("asked for, it shows there too", 'Button "Copy"')
+    says("Scroll down.")
+    s.check("and goes with the next command", 'Button "Copy"' not in s.tree())
+    says("Laat de rest zien.")
+    s.shows("asked for later, in Dutch", 'Button "Copy"')
+    s.olo("invoke", s.window, "close")
+    time.sleep(1.5)
+    s.check("the window is closed", '"Mike"' not in s.olo("windows", s.window))
+    says("Show me the rest.")
+    s.shows("it opens the window again to show it", 'Button "Copy"')
+    s.shot()
 
 
 def look(s):

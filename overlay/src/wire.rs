@@ -17,6 +17,15 @@ pub fn socket_path(screen: &str) -> std::path::PathBuf {
     runtime.join("mike").join(format!("listen-{screen}.sock"))
 }
 
+/// About fifteen seconds aloud, and what the cards have room for.
+pub const LONG: usize = 240;
+
+/// Whether `text` is more than is said and shown of a reply at once.
+pub fn is_long(text: &str) -> bool {
+    let text = text.trim();
+    text.chars().count() > LONG || text.lines().count() > 3
+}
+
 /// What the person wants, by the window: `{"key": true}`, `"cancel"`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +68,9 @@ pub struct Told {
     /// Something the person should know that no command brought.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+    /// The person asked to see this reply, whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
 }
 
 /// How this Mike was started.
@@ -97,7 +109,8 @@ pub struct Did {
     pub came: String,
     #[serde(default)]
     pub failed: bool,
-    /// Which way it went: `fast`, `model`, `steer`, `job`, …
+    /// Which way it went: `fast`, `model`, `steer`, `job`, …; `reply` for
+    /// what is about the reply before it (reading it out, showing it).
     #[serde(default)]
     pub path: String,
     /// From the end of speech to the first action, in milliseconds.

@@ -78,7 +78,8 @@
 ## Long replies
 
 - Show Reply shows a long reply whole, over Mike's screen, when you can't see the
-  conversation: in full screen, and with the sidebar put away.
+  conversation: in full screen, and with the sidebar put away. “Show me the rest” does it
+  by voice.
 - Of a long reply Mike says the first sentences aloud, and now also that the rest is on the
   screen. Say “read it out” or “read the rest” to hear more. It could stop at
   the “1.” of a list, right after saying what was in it.

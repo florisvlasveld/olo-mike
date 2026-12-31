@@ -136,6 +136,7 @@ start over = ricomincia da_capo|dall'inizio|da_zero? ; nuova conversazione ; dim
 clear = togli|cancella|rimuovi segno|il_segno|contrassegno ; l'ho|ho trovato|trovata|visto|vista|capito ; lo|la vedo ; trovato|capito
 read out = leggilo|leggimelo|leggila ; leggi|leggimi questo|quello|tutto ; leggilo ad_alta_voce|tutto ; leggi tutta la? risposta
 read rest = leggi|leggimi resto|il_resto ; continua|vai a leggere ; e? resto|il_resto
+show rest = $show|mostrami|fammi_vedere resto|il_resto ; $show|mostrami|fammi_vedere tutta? la? risposta ; fammi leggere resto|il_resto? ; fammelo leggere
 listen to name = ascolta solo|soltanto|solamente? il? tuo nome ; rispondi solo|soltanto|solamente? al tuo nome
 listen to anything = ascolta tutto ; ascolta tutto quello|ciò che dico
 listen to key = aspetta il? tasto ; smetti di ascoltare|ascoltarmi ; non ascoltare più

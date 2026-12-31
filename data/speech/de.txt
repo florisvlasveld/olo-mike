@@ -124,6 +124,7 @@ start over = von_vorne|von_vorn ; fang|fange von_vorne|von_vorn an ; neues gespr
 clear = markierung weg|entfernen|löschen ; entferne|lösch|lösche markierung ; nimm markierung weg ; hab_ich|ich_hab_es|ich_habs|gefunden ; ich sehe es|sie|ihn ; verstanden
 read out = lies|lese es|das|alles? vor ; lies|lese ganze|die_ganze antwort vor ; vorlesen ; laut vorlesen
 read rest = lies|lese rest|den_rest vor? ; lies|lese weiter ; und? rest|der_rest|den_rest
+show rest = $show rest|den_rest an? ; lass mich rest|den_rest sehen|lesen ; $show antwort|die_antwort|ganze_antwort|die_ganze_antwort an? ; lass mich antwort|die_antwort|die_ganze_antwort sehen|lesen ; antwort|rest anzeigen
 listen to name = hör|höre nur? noch? auf deinen namen ; reagier|reagiere nur? auf deinen namen
 listen to anything = hör|höre auf alles ; hör|höre auf alles was ich sage ; hör|höre alles
 listen to key = warte auf die? taste ; hör|höre auf zuzuhören ; hör|höre nicht mehr zu ; nicht mehr zuhören

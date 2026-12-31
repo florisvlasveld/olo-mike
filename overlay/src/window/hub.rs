@@ -31,6 +31,8 @@ pub struct Hub {
     restart: Mutex<bool>,
     icon: Option<DeskbarItem>,
     typed: Mutex<Option<String>>,
+    /// The reply the person asked to see, until the window shows it.
+    asked: Mutex<Option<String>>,
 }
 
 /// What the program takes along when it goes on as another version.
@@ -84,6 +86,7 @@ pub fn start(screen: Option<String>, args: Vec<String>) {
         restart: Mutex::new(false),
         icon,
         typed: Mutex::default(),
+        asked: Mutex::default(),
     };
     if HUB.set(hub).is_ok() {
         self::hub().shortcut.set(&key);
@@ -161,7 +164,19 @@ impl Hub {
         self.typed.lock().unwrap().take()
     }
 
+    /// The reply the person asked to see, once.
+    pub fn asked(&self) -> Option<String> {
+        self.asked.lock().unwrap().take()
+    }
+
     fn hear(&self, said: Said) {
+        if let Said::Told(told) = &said
+            && let Some(reply) = &told.reply
+        {
+            *self.asked.lock().unwrap() = Some(reply.clone());
+            // (It may be closed, or behind another.)
+            olo_kit::proxy().send(crate::Show);
+        }
         let free = {
             let mut feed = self.feed();
             feed.hear(said, Instant::now(), olo_kit::when::now());

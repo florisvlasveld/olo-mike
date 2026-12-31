@@ -131,6 +131,7 @@ start over = empieza|empezar|vuelve_a_empezar de_nuevo|de_cero|desde_cero|otra_v
 clear = quita|borra marca|la_marca|señal ; ya lo|la veo|tengo|encontré ; lo|la veo|encontré|tengo ; encontrado|entendido
 read out = léelo|léemelo|leelo|leemelo ; lee|léeme eso|esto|todo ; léelo|leelo en_voz_alta|todo ; lee toda la? respuesta
 read rest = lee|léeme resto|el_resto ; sigue|continúa leyendo ; y? resto|el_resto
+show rest = $show|muéstrame|muestrame|enséñame|enseñame resto|el_resto ; $show|muéstrame|muestrame|enséñame|enseñame toda? la? respuesta ; ver respuesta|la_respuesta|resto|el_resto ; déjame|dejame leerlo|leerla|ver_el_resto|leer_el_resto
 listen to name = escucha solo|sólo|solamente? tu nombre ; responde solo|sólo|solamente? a tu nombre
 listen to anything = escucha todo ; escúchalo todo ; escucha todo lo_que_digo|lo_que_diga
 listen to key = espera a? la? tecla ; deja de escuchar ; no escuches más

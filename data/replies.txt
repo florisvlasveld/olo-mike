@@ -2256,6 +2256,30 @@ zh-Hant: 正在朗讀。
 ja: 読み上げます。
 ko: 소리 내어 읽겠습니다.
 
+> Here it is.
+nl: Hier is het.
+de: Hier ist es.
+fr: Voilà.
+es: Aquí está.
+it: Ecco qui.
+pt-BR: Aqui está.
+zh-Hans: 在这里。
+zh-Hant: 在這裡。
+ja: こちらです。
+ko: 여기 있습니다.
+
+> I can show it only in my window, and that isn’t open.
+nl: Ik kan het alleen in mijn venster laten zien, en dat is niet open.
+de: Ich kann es nur in meinem Fenster zeigen, und das ist nicht geöffnet.
+fr: Je ne peux l’afficher que dans ma fenêtre, et elle n’est pas ouverte.
+es: Solo puedo mostrarlo en mi ventana, y no está abierta.
+it: Posso mostrarlo solo nella mia finestra, che non è aperta.
+pt-BR: Só posso mostrar na minha janela, e ela não está aberta.
+zh-Hans: 我只能在我的窗口里显示，但它没有打开。
+zh-Hant: 我只能在我的視窗裡顯示，但它沒有開啟。
+ja: 私のウインドウにしか表示できませんが、開いていません。
+ko: 제 창에서만 보여 드릴 수 있는데, 창이 열려 있지 않습니다.
+
 > I have no voice for that here.
 nl: Ik heb hier geen stem voor.
 de: Dafür habe ich hier keine Stimme.

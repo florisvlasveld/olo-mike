@@ -22,7 +22,7 @@ use crate::overlay::Update;
 #[path = "../overlay/src/wire.rs"]
 mod wire;
 
-pub use wire::{Did, Ready, Somebody, Spent, Told, Trouble, Wish, socket_path};
+pub use wire::{Did, LONG, Ready, Somebody, Spent, Told, Trouble, Wish, is_long, socket_path};
 
 /// The windows that follow Mike. Cloned handles share them.
 #[derive(Clone, Default)]

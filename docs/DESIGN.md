@@ -356,7 +356,11 @@ written anywhere but the journal.
   lines and goes. It has no button for the rest, as that screen is Mike's: a person would
   have to take control to press it. So the button is in Mike's window: in the strip in full
   screen, and in the bar without the sidebar. It shows the whole reply over the picture
-  (`reply.rs`), with Copy, until it is closed or something newer came.
+  (`reply.rs`), with Copy, until it is closed or something newer came. It doesn't open by
+  itself, as it covers what Mike does. “Show me the rest” opens it too: Mike sends its
+  window the text (`reply`, below), and the window comes to the front, or opens, for it.
+  With no window that follows Mike, it says that it can show it only there. What is about
+  the reply itself (“read the rest”) is no newer thing: its `path` is `reply`.
 - **The microphone mark stays on while the microphone is open,** smaller
   while Mike waits than while it takes a command.
 - **Mike's own voice is no command.** Olo's voice service removes it from
@@ -844,6 +848,7 @@ so both read the same). The first line a window gets says Mike is ready.
 ```json
 {"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
 {"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
+{"reply": "These are the three walks people like best: …"}
 {"did": {"said": "Make this friendlier.", "came": "…", "failed": true, "path": "model", "trouble": {"what": "busy", "who": "openai", "words": "Make this friendlier.", "instead": {"name": "claude", "title": "Claude"}}}}
 {"notice": "…"}
 ```
