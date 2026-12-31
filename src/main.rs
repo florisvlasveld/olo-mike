@@ -99,12 +99,43 @@ struct Options {
     words: Vec<String>,
 }
 
+const HELP: &str = "\
+Usage: mike COMMAND [OPTIONS]. Without a command, Mike's window opens.
+
+  listen          listens to the microphone in this terminal, and does what it hears
+  chat            the same, typed
+  say WORDS…      does one command
+  hear FILE…      does what is said in recordings
+  job WORDS…      works something out in the background
+  settings        what is set, and where; settings set NAME VALUE changes it
+  providers       who Mike can ask, and whether it has a key
+  mcp             your own services
+  voices          Mike's voices
+  cost            what Mike has spent
+  screen          the screen as the model reads it
+
+Options:
+  --screen NAME   the Agent Screen to act on
+  --dry-run       says what it would do, and does nothing
+  --fast-only     only what needs no model
+  --to WHAT       listen: key, name or anything
+  --auto          listen: hears when you've finished
+  --keep FOLDER   listen: keeps each recording there
+
+The README has the rest: https://github.com/florisvlasveld/olo-mike
+";
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let Some(verb) = args.next() else {
-        eprintln!("usage: mike listen|hear FILE…|say TEXT…|bench FILE… [--screen NAME] [--dry-run] [--fast-only] [--model-only] [--keep DIR]");
+        eprint!("{HELP}");
         return ExitCode::from(2);
     };
+    // Asked for help, no command runs: some act on the screen or listen.
+    if matches!(verb.as_str(), "help" | "--help" | "-h") || std::env::args().skip(2).any(|a| a == "--help" || a == "-h") {
+        print!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
     let mut o = Options {
         screen: String::new(),
         dry_run: false,
@@ -839,6 +870,10 @@ fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, keys:
 }
 
 fn listen(o: &Options) -> Result<(), String> {
+    // (A mistyped option isn't a reason to open the microphone.)
+    if let Some(w) = o.words.first() {
+        return Err(format!("listen takes no “{w}”; mike --help says what it takes"));
+    }
     let screen = Screen::new(&o.screen);
     // The model loads while the person gets ready, and the connection to
     // who does the commands opens (one to this computer takes no time). That
