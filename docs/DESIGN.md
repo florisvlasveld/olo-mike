@@ -1,10 +1,10 @@
 # Mike: design
 
-Mike is a prototype of computer use by voice for Olo, called Hark until 30
+Mike is computer use by voice for Olo, called Hark until 30
 December 2026. A person says what to do and an Olo screen does it. It
 started from a question on 29 December 2026: could Olo have something like
 OpenAI's Skydive (computer use in the ChatGPT desktop app, announced 14
-December 2026), and what would it take? The prototype answers the part that
+December 2026), and what would it take? Mike answers the part that
 decides whether it feels fast: how long it takes from the end of a spoken
 command to the action.
 
@@ -678,7 +678,7 @@ Claude Instead” sends the same words again with a name to ask that once.
 `tools/try-window` goes through it on Agent Screens, with stand-ins for models.
 
 The Anthropic key stays in `~/.config/mike/anthropic-key` and the others in
-`~/.config/mike/keys/NAME` (mode 600) for the prototype; an Olo version would
+`~/.config/mike/keys/NAME` (mode 600) for now; an Olo version would
 keep it in Olo's secret store.
 
 ### Safety

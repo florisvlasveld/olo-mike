@@ -631,7 +631,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **All of a service's voices** are offered, to choose from by listening, as with the
       voices on this computer. Floris decided that rather than a few picked for people:
       on that day 30 of Gemini's, 21 of ElevenLabs' and 10 of OpenAI's. OpenRouter
-      publishes the lists, so a new voice needs no new Mike. A service's voice speaks all
+      publishes the lists, and Mike asks for them each time: ElevenLabs ends [all of its
+      standard voices](https://elevenlabs.io/docs/overview/capabilities/voices) on 31
+      December 2026, for new ones. When a chosen voice is gone, the person is told. A service's voice speaks all
       of Mike's languages, so there is one to choose and not one for each language.
     - **One model for each service,** which Mike picks: ElevenLabs v4 Turbo and Gemini 3.8
       Flash-Lite, the [quick ones that kept to the words](MEASURED.md#voices-of-others).

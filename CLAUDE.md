@@ -1,6 +1,6 @@
 # Rules for agents working on Mike
 
-Mike is a prototype of computer use by voice for Olo, the desktop at
+Mike is computer use by voice for Olo, the desktop at
 `~/Projects/olo`. Floris asked for it on 29 December 2026, after a
 brainstorm about OpenAI's Skydive. It was called Hark until 30 December
 2026; the folder of this repository still is. `docs/DESIGN.md` has the design and the

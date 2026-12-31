@@ -1,6 +1,6 @@
 [package]
 name = "mike"
-description = "Say what to do, and an Olo desktop does it: a prototype of fast computer use by voice"
+description = "Say what to do, and an Olo desktop does it: fast computer use by voice"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
