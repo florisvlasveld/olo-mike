@@ -105,16 +105,36 @@ pub trait Toolbox: Send + Sync {
     fn call<'a>(&'a self, name: &'a str, args: Value, asked: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>>;
 }
 
-/// What the operator is told of the services a job can use: their names,
-/// and the first sentence of what each says of itself.
-pub fn services(toolbox: &dyn Toolbox) -> Option<String> {
+/// The services `tools` are of, by the name each tool's begins with; one
+/// whose tools are all refused isn't there.
+fn service_names(tools: &[ExtTool]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for t in toolbox.tools().iter().filter(|t| !t.refused) {
+    for t in tools.iter().filter(|t| !t.refused) {
         let name = t.name.split("__").next().unwrap_or(&t.name).to_owned();
         if !names.contains(&name) {
             names.push(name);
         }
     }
+    names
+}
+
+/// Tells a job which services the person has connected and how to reach
+/// their tools; nothing when there are none.
+fn connected(tools: &[ExtTool]) -> Option<String> {
+    let names = service_names(tools);
+    let first = names.first()?;
+    Some(format!(
+        "- The person has services of their own connected: {}. Use them too to find things out. Their tools are hidden until you look for \
+         them with the tool search tool; each one's name starts with its service's, such as {first}__.",
+        names.join(", ")
+    ))
+}
+
+/// What the operator is told of the services a job can use: their names,
+/// and the first sentence of what each says of itself.
+pub fn services(toolbox: &dyn Toolbox) -> Option<String> {
+    let tools = toolbox.tools();
+    let names = service_names(&tools);
     let about = toolbox.instructions();
     let lines: Vec<String> = names
         .iter()
@@ -139,9 +159,7 @@ progress on screen, and hear or see what you tell them.
 with how many plan steps are done.
 - A simple fact (the weather, a date, an opening time, a price) takes one search: answer as soon as a source gives it, and \
 search again only when none does or sources disagree. Call plan in the same turn as your first search or tool call.
-- To find things out, use web search, and the tools of the person's own services. Those are hidden until you look for them with \
-the tool search tool; their names start with the service, such as vea__ for Vea (the person's knowledge graph, and search over \
-their mail, calendar, Slack, Jira, Confluence and notes) or fabric__ for their company's data warehouse.
+- To find things out, use web search.
 - Text meant for the person's document or mail goes through suggest, never typed by you. Quote exactly as the source has it and \
 give the sources you used. If you can't find a source, say so in the note (“from memory, not checked”) rather than inventing \
 one. Keep it the length the person would write there. It goes in the window they were in, unless you give suggest another \
@@ -164,10 +182,11 @@ asked you to write.";
 const DO_INSTRUCTIONS: &str = "\
 - This task is done on the screen: you have it below as it was when they asked.";
 
-/// Told a job on the screen when the person has services connected.
+/// Told a job on the screen when the person has services connected, after
+/// [`connected`].
 const SERVICES_FIRST: &str = "\
-- The person has services connected. When one of them can do a step (a calendar, tasks, mail, tickets), use its tools for it: \
-look for them with the tool search tool before you go to the screen. A service's tool is surer than clicking through its page. \
+- When one of these services can do a step (a calendar, tasks, mail, tickets), use its tools for it: \
+look for them before you go to the screen. A service's tool is surer than clicking through its page. \
 Use the screen for the rest, and for what they want done in the app or page they have open.";
 
 /// The operator's tools a job doesn't get: it ends with its own done, and
@@ -484,10 +503,15 @@ impl Job {
             }
         }
         let mut system = format!("{INSTRUCTIONS}\n{SCREEN_INSTRUCTIONS}");
+        let services = connected(ext);
+        if let Some(services) = &services {
+            system.push('\n');
+            system.push_str(services);
+        }
         if self.spec.kind == Kind::Do {
             system.push('\n');
             system.push_str(DO_INSTRUCTIONS);
-            if ext.iter().any(|t| !t.refused) {
+            if services.is_some() {
                 system.push('\n');
                 system.push_str(SERVICES_FIRST);
             }
@@ -1004,6 +1028,19 @@ mod tests {
     fn names_the_services_a_job_can_use() {
         let told = services(&Two).unwrap();
         assert!(told.ends_with(":\n- todo: The person's tasks."), "{told}");
+    }
+
+    /// A job hears of the services that are connected and of no other: the
+    /// instructions everyone's jobs get name none.
+    #[test]
+    fn a_job_hears_only_of_services_that_are_connected() {
+        let told = connected(&Two.tools()).unwrap();
+        assert!(told.contains("connected: todo. ") && told.ends_with("such as todo__."), "{told}");
+        assert_eq!(connected(&[]), None);
+        assert_eq!(connected(&Two.tools()[2..]), None);
+        for everyones in [INSTRUCTIONS, SCREEN_INSTRUCTIONS, DO_INSTRUCTIONS, SERVICES_FIRST] {
+            assert!(!everyones.contains("__") && !everyones.to_lowercase().contains("vea") && !everyones.contains("abric"), "{everyones}");
+        }
     }
 
     /// A job's screen tools are the operator's without those that end its

@@ -246,7 +246,9 @@ when Floris says so.
   the calls on Anthropic's side, so Mike couldn't stop a write before it
   happens, log it, time it out or reach a server on this computer. Each
   server is a setting: its address (streamable HTTP) or command (stdio),
-  and its credentials.
+  and its credentials. Mike names none itself: a job hears which servers are
+  connected and what each says of itself, and nothing of MCP when there are
+  none. Two examples:
   - **Vea** (`~/Projects/Vea`) serves 81 tools, 13 resources and 3 prompts
     over HTTP on loopback, with a bearer token when it binds wider. Its
     tools mark results `sensitive`, and Mike keeps those out of its
