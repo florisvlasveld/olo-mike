@@ -224,6 +224,70 @@ def choose(s):
     s.shot("Mike")
 
 
+def speaking(s):
+    """Who speaks for Mike: a key for that alone, a voice to hear and to keep, and what is said when it can't."""
+    s.lisbon()
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    s.press("Speaking", "Tab")
+    s.shows("this computer speaks, and nothing goes anywhere", "What Mike says stays on this computer")
+    s.check("the services are beside it, with what they take", all(re.search(w, s.tree()) for w in ("ElevenLabs", "through OpenRouter", r"\$0\.32", r"0\.5 s")))
+    s.shot()
+    s.press("Gemini", "RadioButton")
+    s.shows("Gemini says where the words go", "What Mike says aloud goes to Google through OpenRouter")
+    s.shows("and that there is no key", "Mike has no key for OpenRouter")
+    s.shot()
+    s.press("Add a Key…")
+    s.shows("a key is asked for", 'TextInput "Key"')
+    s.olo("type", s.window, "sk-or-v1-0123456789-good")
+    s.shows("it is known whose it is", "This is a key for OpenRouter")
+    s.olo("key", s.window, "Return")
+    s.shows("then there are voices, the usual one first", 'ComboBox "Voice" value="Puck"')
+    s.press("Voice", "ComboBox")
+    s.shows("the women's together", "Women")
+    s.shot()
+    s.press("Kore", "MenuItem")
+    s.shows("another is chosen", 'ComboBox "Voice" value="Kore"')
+    s.press("Listen")
+    s.shows("it is heard", 'Button "Stop"')
+    end = time.monotonic() + 5
+    while not hasattr(s.model, "spoken") and time.monotonic() < end:
+        time.sleep(0.1)
+    # (There is no output here to end it: tools/open-mic hears a whole one.)
+    s.press("Stop")
+    s.shows("and stops", 'Button "Listen"')
+    heard = s.model.spoken[-1]
+    s.check("as Kore, by nobody who keeps it", heard["voice"] == "Kore" and heard["provider"] == {"zdr": True, "data_collection": "deny"})
+    s.model.speech = 402
+    s.press("Listen")
+    s.shows("what goes wrong is told", "This voice can’t be heard: .*credit")
+    s.shot()
+    s.press("OpenAI", "RadioButton")
+    s.shows("OpenAI wants a key of its own, and may change a word", "OpenAI’s voices are made by a computer and may change a word")
+    s.press("Gemini", "RadioButton")
+    s.choose("Says aloud", "Answers only")
+    s.saved('voice_from = "gemini"', 'voice_gemini = "Kore"')
+    s.check("the key is for speaking alone: nobody is asked for commands", "provider =" not in s.settings())
+    s.shows("Mike starts again", 'TextInput "Command"', 15)
+    time.sleep(4)
+    s.say("Make this sound friendlier.")
+    s.shows("when it can't speak, the window says why", "Your OpenRouter account has no credit left.* I speak with my own voice for now", 15)
+    s.shot("Mike")
+
+
+def gone(s):
+    """A voice that the service has no more gives way to its usual one."""
+    s.lisbon()
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    s.press("Speaking", "Tab")
+    s.shows("the usual voice is shown for one that is gone", 'ComboBox "Voice" value="Puck"')
+    s.press("ElevenLabs", "RadioButton")
+    s.shows("a service whose voices nobody describes has them too", 'ComboBox "Voice" value="Ada"')
+    s.press("Gemini", "RadioButton")
+    s.saved('voice_gemini = "default"')
+
+
 def notes(s):
     """What the person notes about a service is kept with it, and goes again."""
     s.lisbon()
@@ -410,6 +474,17 @@ def look(s):
     dialog = s.tree().rsplit("\nwindow ", 1)[1]
     s.press(re.findall(r'Tab "([^"]+)"', dialog)[2], "Tab")
     s.shows("the tab", re.escape(said["Which models"]))
+    title = max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"]
+    s.press(re.findall(r'Tab "([^"]+)"', dialog)[1], "Tab")
+    s.press("OpenAI", "RadioButton")
+    s.shows("who gets what it says", "OpenAI")
+    s.shot(title)
+    s.press("Gemini", "RadioButton")
+    s.shows("its voice", 'value="Puck"')
+    s.press(re.search(r'ComboBox "([^"]+)" value="Puck"', s.tree())[1], "ComboBox")
+    s.shot(title)
+    s.olo("key", s.window, "Escape")
+    s.press(re.findall(r'Tab "([^"]+)"', dialog)[2], "Tab")
     s.press(said["Another for jobs"], "CheckBox")
     s.press(said["Which models"], "DisclosureTriangle")
     s.shot(max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"])
@@ -487,6 +562,8 @@ SCENES = {
     "marked": (marked, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": TABLE}, 1000)], "keys": {"openai": KEY}}),
     "reply": (reply, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": WALKS}, 1000)], "keys": {"openai": KEY}}),
     "full": (full, {"answers": [DONE]}),
+    "speaking": (speaking, {"claude": False, "settings": '[providers.openrouter]\nurl = "STAND-IN"\n'}),
+    "gone": (gone, {"settings": 'voice_from = "gemini"\nvoice_gemini = "Oldie"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openrouter": "sk-or-v1-0123456789"}}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
@@ -495,7 +572,7 @@ SCENES = {
 
 
 def run(name, args, results):
-    does, more = SCENES[name] if name in SCENES else (look, SCENES["wrong"][1] | {"language": name, "answers": [401, 401]})
+    does, more = SCENES[name] if name in SCENES else (look, {"language": name, "answers": [401, 401], "settings": SCENES["wrong"][1]["settings"] + '[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}})
     s = Seen(name, args, **more)
     try:
         does(s)

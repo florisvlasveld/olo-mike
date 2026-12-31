@@ -532,15 +532,25 @@ languages you speak, `mike voices fetch` gets the usual ones at once:
 mike voices fetch
 ```
 
+**A service can speak for Mike**, if you like its voices better: ElevenLabs or
+Gemini through OpenRouter, or OpenAI. Mike Settings ▸ Speaking compares how soon
+each begins and what it costs, and has all the voices of the one you choose. They
+are made by a computer too. All that Mike says aloud goes to that service then, answers that
+quote a mail or a note as well. When it can't speak, or your budget is spent, the voice on
+this computer takes over, and Mike tells you once. OpenAI's may change a word now and then.
+
 `mike voices` lists the voices it knows and `mike voices try NAME` lets you
-hear one. If you use two languages, each answer comes in the one you just
+hear one. `mike voices of gemini` has those of a service, and `mike voices try
+gemini:Puck` costs what a reply does. If you use two languages, each answer comes in the one you just
 spoke, with that language's voice. Mike needs espeak-ng's library
 (`espeak-ng` on Fedora) for the phonemes; without it, or without the
 voices, Mike shows what it would have said. `[feedback]` in the settings
 sets `speech` (always, answers, off), `sounds`, `speech_rate` and a voice for each
 language (`voice_en`, `voice_nl`, `voice_de`, `voice_fr`, `voice_es`,
-`voice_it`, `voice_pt`). There is none for Chinese, Japanese and Korean, so Mike
-shows its answers in those and says nothing. `mike chat`, `say` and `hear` stay silent.
+`voice_it`, `voice_pt`), and `voice_from` who speaks (here, elevenlabs, gemini,
+openai), with a voice for each (`voice_gemini`). Mike has no voice of its own for
+Chinese, Japanese and Korean, so unless a service speaks it shows its answers in
+those and says nothing. `mike chat`, `say` and `hear` stay silent.
 [crates/mike-voice](crates/mike-voice/README.md) says how the voice was
 chosen and measured.
 
@@ -640,7 +650,7 @@ work.
 
 | What Mike may do | How it speaks |
 | --- | --- |
-| ![The settings, at Permissions: the apps Mike stays out of, and what it asks before](docs/pictures/settings-permissions.png) | ![The settings, at Speaking: a voice for each language, and its speed](docs/pictures/settings-speaking.png) |
+| ![The settings, at Permissions: the apps Mike stays out of, and what it asks before](docs/pictures/settings-permissions.png) | ![The settings, at Speaking: who speaks for Mike, what each costs, and the voice](docs/pictures/settings-speaking.png) |
 
 ## Looking inside
 

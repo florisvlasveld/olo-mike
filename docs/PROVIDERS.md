@@ -620,8 +620,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
     with Sonnet and Terra on three made-up jobs ([MEASURED.md](MEASURED.md), “Markdown in
     jobs”). Commands keep the instructions they had: those already ask for a few words.
 
-16. **A better voice, from a service.** Asked for by Floris on 31 December 2026, to come
-    before stage 11: they like that speech stays on this computer, but not how Mike's
+16. **A better voice, from a service.** *Built on 31 December 2026 against stand-ins; not
+    tried with the real services yet.* Asked for by Floris that day, to come before stage 11: they like that speech stays on this computer, but not how Mike's
     voice sounds. The voice on this computer stays the default.
     - **Which services:** Gemini and ElevenLabs through OpenRouter, and OpenAI. Mike has
       a place for both keys already. OpenAI's models for reading a text aloud stop on 6
@@ -640,10 +640,13 @@ servers. Only stages 4, 7 and 9 ask a real model.
       The voice each service begins with is for Floris to name later.
     - **What is sent:** all that Mike says aloud, answers that quote a mail or a note too.
       Floris agreed, for who turns this on. Mike Settings ▸ Speaking says so beside the
-      choice, and that the voice is made by a computer.
+      choice, and of OpenAI's that they are made by a computer, as OpenAI asks.
     - **When it can't:** the voice on this computer takes over when the service is slow,
-      refuses or can't be reached, or when the day's budget is spent. The person is told
-      that this happened and why, once and not at every sentence.
+      refuses or can't be reached, or when the day's budget is spent. It waits 2.5 seconds
+      for the first sound and goes on at the sentence that broke off. The person is told
+      that this happened and why, once and not at every sentence: a line in the window, and
+      aloud after the answer. The service is left alone for a minute then, and twice as
+      long each time it fails again, up to ten minutes.
     - **Costs** count in the budget and are shown beside the choice, as a reply costs more
       than most commands do.
     - **Quick all the same:** the connection is kept open, and Mike's fixed sentences
@@ -652,8 +655,14 @@ servers. Only stages 4, 7 and 9 ask a real model.
       in a number or beside one. What Mike asks before something that can't be undone is
       on the screen too, in the exact words.
     - **Stopping** is as quick as now.
-    - **In order:** pictures of the Speaking tab; the core with a stand-in for the
-      services; the window; then a test with the real ones.
+    - **Its key** can be added from the Speaking tab. It is for speaking alone: Mike
+      doesn't ask that provider for commands because of it.
+    - **In order:** pictures of the Speaking tab, of which Floris chose the one that
+      compares the four; the core with a stand-in for the services; the window; then a
+      test with the real ones, which is still to be done.
+
+    Tried with `tools/open-mic elsewhere` and `elsewhere-openai` for what is heard, and
+    `tools/try-window speaking` and `gone` for the window.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the

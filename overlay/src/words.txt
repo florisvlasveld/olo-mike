@@ -3366,3 +3366,507 @@ zh-Hans: Mike 的回复
 zh-Hant: Mike 的回覆
 ja: Mike の返答
 ko: Mike의 답변
+
+Voice from:
+nl: Stem van:
+de: Stimme von:
+fr: Voix de :
+es: Voz de:
+it: Voce di:
+pt-BR: Voz de:
+zh-Hans: 语音来自：
+zh-Hant: 語音來自：
+ja: 声の提供元:
+ko: 음성 제공:
+
+This computer
+nl: Deze computer
+de: Dieser Computer
+fr: Cet ordinateur
+es: Este ordenador
+it: Questo computer
+pt-BR: Este computador
+zh-Hans: 这台电脑
+zh-Hant: 這台電腦
+ja: このコンピュータ
+ko: 이 컴퓨터
+
+through {}
+nl: via {}
+de: über {}
+fr: par {}
+es: a través de {}
+it: tramite {}
+pt-BR: via {}
+zh-Hans: 通过 {}
+zh-Hant: 透過 {}
+ja: {} 経由
+ko: {} 경유
+
+{} through {}
+nl: {} via {}
+de: {} über {}
+fr: {} par {}
+es: {} a través de {}
+it: {} tramite {}
+pt-BR: {} via {}
+zh-Hans: {}（通过 {}）
+zh-Hant: {}（透過 {}）
+ja: {}（{} 経由）
+ko: {}({} 경유)
+
+Starts after
+nl: Begint na
+de: Beginnt nach
+fr: Commence après
+es: Empieza tras
+it: Inizia dopo
+pt-BR: Começa após
+zh-Hans: 开始前等待
+zh-Hant: 開始前等待
+ja: 話し始めるまで
+ko: 시작까지
+
+100 replies cost
+nl: 100 antwoorden kosten
+de: 100 Antworten kosten
+fr: Prix de 100 réponses
+es: 100 respuestas cuestan
+it: Costo di 100 risposte
+pt-BR: Custo de 100 respostas
+zh-Hans: 100 条回答花费
+zh-Hant: 100 則回答花費
+ja: 返答 100 件の費用
+ko: 답변 100개 비용
+
+free
+nl: gratis
+de: kostenlos
+fr: gratuit
+es: gratis
+it: gratis
+pt-BR: grátis
+zh-Hans: 免费
+zh-Hant: 免費
+ja: 無料
+ko: 무료
+
+What Mike says stays on this computer.
+nl: Wat Mike zegt blijft op deze computer.
+de: Was Mike sagt, bleibt auf diesem Computer.
+fr: Ce que dit Mike reste sur cet ordinateur.
+es: Lo que dice Mike se queda en este ordenador.
+it: Quello che dice Mike resta su questo computer.
+pt-BR: O que o Mike diz fica neste computador.
+zh-Hans: Mike 说的话只留在这台电脑上。
+zh-Hant: Mike 說的話只留在這台電腦上。
+ja: Mike の話す内容はこのコンピュータの外に出ません。
+ko: Mike가 하는 말은 이 컴퓨터에만 남습니다.
+
+What Mike says aloud goes to {}, also where it quotes a mail or a note. When it can’t speak, this computer’s voice takes over and Mike tells you.
+nl: Wat Mike hardop zegt gaat naar {}, ook als het een mail of notitie aanhaalt. Lukt het spreken daar niet, dan neemt de stem van deze computer het over en zegt Mike dat.
+de: Was Mike laut sagt, geht an {}, auch wenn Mike eine Mail oder Notiz zitiert. Klappt das Sprechen dort nicht, übernimmt die Stimme dieses Computers und Mike sagt es Ihnen.
+fr: Ce que Mike dit à voix haute va à {}, même quand il cite un mail ou une note. Si ce service ne peut pas parler, la voix de cet ordinateur prend le relais et Mike vous prévient.
+es: Lo que Mike dice en voz alta va a {}, también cuando cita un correo o una nota. Si ese servicio no puede hablar, sigue la voz de este ordenador y Mike se lo dice.
+it: Quello che Mike dice ad alta voce va a {}, anche quando cita una mail o una nota. Se il servizio non può parlare, subentra la voce di questo computer e Mike te lo dice.
+pt-BR: O que o Mike diz em voz alta vai para {}, também quando cita um e-mail ou uma nota. Se o serviço não puder falar, a voz deste computador assume e o Mike avisa você.
+zh-Hans: Mike 读出的内容会发送给{}，引用邮件或笔记时也一样。对方无法发声时，由这台电脑的语音接替，Mike 会告诉您。
+zh-Hant: Mike 讀出的內容會傳送給{}，引用郵件或筆記時也一樣。對方無法發聲時，由這台電腦的語音接替，Mike 會告訴您。
+ja: Mike が声に出す内容は{}に送られます。メールやメモを引用するときも同じです。話せないときはこのコンピュータの声に切り替わり、Mike がお知らせします。
+ko: Mike가 소리 내어 말하는 내용은 {}에 전송됩니다. 메일이나 메모를 인용할 때도 마찬가지입니다. 서비스가 말할 수 없으면 이 컴퓨터의 음성이 이어받고 Mike가 알려 줍니다.
+
+What Mike says aloud goes to {}, also where it quotes a mail or a note. When it can’t speak, Mike shows its answers.
+nl: Wat Mike hardop zegt gaat naar {}, ook als het een mail of notitie aanhaalt. Lukt het spreken daar niet, dan zijn de antwoorden te lezen.
+de: Was Mike laut sagt, geht an {}, auch wenn Mike eine Mail oder Notiz zitiert. Klappt das Sprechen dort nicht, werden die Antworten angezeigt.
+fr: Ce que Mike dit à voix haute va à {}, même quand il cite un mail ou une note. Si ce service ne peut pas parler, les réponses s’affichent.
+es: Lo que Mike dice en voz alta va a {}, también cuando cita un correo o una nota. Si ese servicio no puede hablar, Mike muestra sus respuestas.
+it: Quello che Mike dice ad alta voce va a {}, anche quando cita una mail o una nota. Se il servizio non può parlare, Mike mostra le sue risposte.
+pt-BR: O que o Mike diz em voz alta vai para {}, também quando cita um e-mail ou uma nota. Se o serviço não puder falar, o Mike mostra as respostas.
+zh-Hans: Mike 读出的内容会发送给{}，引用邮件或笔记时也一样。对方无法发声时，Mike 会把回答显示出来。
+zh-Hant: Mike 讀出的內容會傳送給{}，引用郵件或筆記時也一樣。對方無法發聲時，Mike 會把回答顯示出來。
+ja: Mike が声に出す内容は{}に送られます。メールやメモを引用するときも同じです。話せないときは答えを画面に表示します。
+ko: Mike가 소리 내어 말하는 내용은 {}에 전송됩니다. 메일이나 메모를 인용할 때도 마찬가지입니다. 서비스가 말할 수 없으면 답을 화면에 표시합니다.
+
+{}’s voices are made by a computer and may change a word now and then.
+nl: De stemmen van {} zijn door een computer gemaakt en veranderen af en toe een woord.
+de: Die Stimmen von {} sind computererzeugt und ändern ab und zu ein Wort.
+fr: Les voix de {} sont créées par ordinateur et peuvent changer un mot de temps en temps.
+es: Las voces de {} están generadas por ordenador y pueden cambiar alguna palabra de vez en cuando.
+it: Le voci di {} sono generate dal computer e possono cambiare qualche parola di tanto in tanto.
+pt-BR: As vozes de {} são geradas por computador e podem trocar uma palavra de vez em quando.
+zh-Hans: {}的声音由计算机生成，偶尔可能会改动个别词语。
+zh-Hant: {}的聲音由電腦產生，偶爾可能會改動個別詞語。
+ja: {}の声はコンピュータが作ったもので、ときどき言葉を少し変えることがあります。
+ko: {}의 음성은 컴퓨터가 만든 것이며 가끔 단어를 조금 바꿀 수 있습니다.
+
+Looking up the voices…
+nl: Stemmen opzoeken…
+de: Stimmen werden abgerufen …
+fr: Recherche des voix…
+es: Buscando las voces…
+it: Ricerca delle voci…
+pt-BR: Buscando as vozes…
+zh-Hans: 正在查找语音…
+zh-Hant: 正在查詢語音…
+ja: 声を調べています…
+ko: 음성을 찾는 중…
+
+The list of voices of {} can’t be read now.
+nl: De lijst met stemmen van {} is nu niet op te halen.
+de: Die Stimmen von {} lassen sich gerade nicht abrufen.
+fr: La liste des voix de {} est inaccessible pour l’instant.
+es: Ahora no se puede leer la lista de voces de {}.
+it: Al momento non si può leggere l’elenco delle voci di {}.
+pt-BR: Não é possível ler agora a lista de vozes de {}.
+zh-Hans: 暂时无法读取{}的语音列表。
+zh-Hant: 暫時無法讀取{}的語音清單。
+ja: {}の声の一覧を今は読み込めません。
+ko: 지금은 {}의 음성 목록을 읽을 수 없습니다.
+
+Women
+nl: Vrouwen
+de: Frauen
+fr: Femmes
+es: Mujeres
+it: Donne
+pt-BR: Mulheres
+zh-Hans: 女声
+zh-Hant: 女聲
+ja: 女性
+ko: 여성
+
+Men
+nl: Mannen
+de: Männer
+fr: Hommes
+es: Hombres
+it: Uomini
+pt-BR: Homens
+zh-Hans: 男声
+zh-Hant: 男聲
+ja: 男性
+ko: 남성
+
+Others
+nl: Andere
+de: Andere
+fr: Autres
+es: Otras
+it: Altre
+pt-BR: Outras
+zh-Hans: 其他
+zh-Hant: 其他
+ja: その他
+ko: 기타
+
+American
+nl: Amerikaans
+de: amerikanisch
+fr: américaine
+es: estadounidense
+it: americana
+pt-BR: americana
+zh-Hans: 美式
+zh-Hant: 美式
+ja: アメリカ英語
+ko: 미국식
+
+British
+nl: Brits
+de: britisch
+fr: britannique
+es: británica
+it: britannica
+pt-BR: britânica
+zh-Hans: 英式
+zh-Hant: 英式
+ja: イギリス英語
+ko: 영국식
+
+Australian
+nl: Australisch
+de: australisch
+fr: australienne
+es: australiana
+it: australiana
+pt-BR: australiana
+zh-Hans: 澳式
+zh-Hant: 澳式
+ja: オーストラリア英語
+ko: 호주식
+
+Irish
+nl: Iers
+de: irisch
+fr: irlandaise
+es: irlandesa
+it: irlandese
+pt-BR: irlandesa
+zh-Hans: 爱尔兰式
+zh-Hant: 愛爾蘭式
+ja: アイルランド英語
+ko: 아일랜드식
+
+bright
+nl: helder
+de: hell
+fr: claire
+es: brillante
+it: brillante
+pt-BR: brilhante
+zh-Hans: 明亮
+zh-Hant: 明亮
+ja: 明るい
+ko: 밝은
+
+upbeat
+nl: opgewekt
+de: munter
+fr: enjouée
+es: animada
+it: allegra
+pt-BR: animada
+zh-Hans: 欢快
+zh-Hant: 歡快
+ja: 陽気
+ko: 경쾌한
+
+informative
+nl: informatief
+de: informativ
+fr: informative
+es: informativa
+it: informativa
+pt-BR: informativa
+zh-Hans: 讲解风格
+zh-Hant: 講解風格
+ja: 説明調
+ko: 설명하는 듯한
+
+firm
+nl: ferm
+de: bestimmt
+fr: ferme
+es: firme
+it: decisa
+pt-BR: firme
+zh-Hans: 坚定
+zh-Hant: 堅定
+ja: 力強い
+ko: 단호한
+
+excitable
+nl: uitbundig
+de: aufgeregt
+fr: exaltée
+es: entusiasta
+it: entusiasta
+pt-BR: empolgada
+zh-Hans: 激动
+zh-Hant: 激動
+ja: 興奮気味
+ko: 들뜬
+
+youthful
+nl: jeugdig
+de: jugendlich
+fr: jeune
+es: juvenil
+it: giovanile
+pt-BR: jovem
+zh-Hans: 年轻
+zh-Hant: 年輕
+ja: 若々しい
+ko: 젊은
+
+breezy
+nl: luchtig
+de: locker
+fr: légère
+es: desenfadada
+it: leggera
+pt-BR: leve
+zh-Hans: 轻快
+zh-Hant: 輕快
+ja: 軽やか
+ko: 산뜻한
+
+easy-going
+nl: ontspannen
+de: entspannt
+fr: décontractée
+es: relajada
+it: rilassata
+pt-BR: tranquila
+zh-Hans: 随和
+zh-Hant: 隨和
+ja: おおらか
+ko: 느긋한
+
+breathy
+nl: fluisterig
+de: hauchig
+fr: soufflée
+es: susurrante
+it: soffiata
+pt-BR: sussurrada
+zh-Hans: 气声
+zh-Hant: 氣聲
+ja: 息まじり
+ko: 숨소리 섞인
+
+clear
+nl: duidelijk
+de: klar
+fr: nette
+es: clara
+it: chiara
+pt-BR: clara
+zh-Hans: 清晰
+zh-Hant: 清晰
+ja: はっきり
+ko: 또렷한
+
+smooth
+nl: soepel
+de: geschmeidig
+fr: fluide
+es: fluida
+it: fluida
+pt-BR: fluida
+zh-Hans: 流畅
+zh-Hant: 流暢
+ja: なめらか
+ko: 매끄러운
+
+gravelly
+nl: rauw
+de: rau
+fr: rocailleuse
+es: áspera
+it: roca
+pt-BR: rouca
+zh-Hans: 沙哑
+zh-Hant: 沙啞
+ja: しわがれた
+ko: 걸걸한
+
+soft
+nl: zacht
+de: sanft
+fr: douce
+es: suave
+it: morbida
+pt-BR: suave
+zh-Hans: 柔和
+zh-Hant: 柔和
+ja: やわらかい
+ko: 부드러운
+
+even
+nl: gelijkmatig
+de: gleichmäßig
+fr: régulière
+es: uniforme
+it: uniforme
+pt-BR: uniforme
+zh-Hans: 平稳
+zh-Hant: 平穩
+ja: 落ち着いた
+ko: 고른
+
+mature
+nl: rijp
+de: reif
+fr: mûre
+es: madura
+it: matura
+pt-BR: madura
+zh-Hans: 成熟
+zh-Hant: 成熟
+ja: 大人びた
+ko: 성숙한
+
+forward
+nl: direct
+de: direkt
+fr: directe
+es: directa
+it: diretta
+pt-BR: direta
+zh-Hans: 直率
+zh-Hant: 直率
+ja: 率直
+ko: 적극적인
+
+friendly
+nl: vriendelijk
+de: freundlich
+fr: amicale
+es: amistosa
+it: amichevole
+pt-BR: amigável
+zh-Hans: 亲切
+zh-Hant: 親切
+ja: 親しみやすい
+ko: 친근한
+
+casual
+nl: informeel
+de: lässig
+fr: informelle
+es: informal
+it: informale
+pt-BR: informal
+zh-Hans: 随意
+zh-Hant: 隨意
+ja: くだけた
+ko: 편안한
+
+gentle
+nl: zachtaardig
+de: behutsam
+fr: délicate
+es: delicada
+it: delicata
+pt-BR: delicada
+zh-Hans: 温柔
+zh-Hant: 溫柔
+ja: 優しい
+ko: 다정한
+
+lively
+nl: levendig
+de: lebhaft
+fr: vive
+es: vivaz
+it: vivace
+pt-BR: vivaz
+zh-Hans: 活泼
+zh-Hant: 活潑
+ja: 生き生き
+ko: 활기찬
+
+knowledgeable
+nl: deskundig
+de: sachkundig
+fr: experte
+es: experta
+it: competente
+pt-BR: experiente
+zh-Hans: 博学
+zh-Hant: 博學
+ja: 知的
+ko: 박식한
+
+warm
+nl: warm
+de: warm
+fr: chaleureuse
+es: cálida
+it: calda
+pt-BR: calorosa
+zh-Hans: 温暖
+zh-Hant: 溫暖
+ja: 温かい
+ko: 따뜻한

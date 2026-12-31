@@ -641,7 +641,7 @@ tools are only in the file.
 | `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
-| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `speech_rate`, `speaker` |
+| `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `voice_from` (here, elevenlabs, gemini, openai), `voice_elevenlabs`, `voice_gemini` and `voice_openai`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
@@ -720,7 +720,10 @@ keep it in Olo's secret store.
   and nowhere before they have chosen or have a key or sign-in for Claude. A job
   also sends what it finds in the person's services. OpenRouter passes the text
   on, and Mike allows it only companies that don't train on it and keep it at
-  most to look for abuse. With a model on this computer nothing leaves. Mike
+  most to look for abuse. With a model on this computer nothing leaves, unless
+  a service is chosen to speak for Mike (`feedback.voice_from`): it gets all that
+  is said aloud, answers that quote a mail too, and through OpenRouter only a
+  service that keeps nothing. Mike
   never sends a password field's value, and never reads a window of an app in
   `never_in`.
 - **Undo:** “undo that” takes back all of the last command or job that

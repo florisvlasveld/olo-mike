@@ -2375,3 +2375,27 @@ zh-Hans: {}已经没有“{}”这个声音了。
 zh-Hant: {}已經沒有「{}」這個聲音了。
 ja: {}には「{}」という声がもうありません。
 ko: {}에는 이제 “{}” 목소리가 없습니다.
+
+> Today's budget is spent.
+nl: Het dagbudget is op.
+de: Das Tagesbudget ist verbraucht.
+fr: Le budget du jour est dépensé.
+es: El presupuesto de hoy se ha gastado.
+it: Il budget di oggi è esaurito.
+pt-BR: O orçamento de hoje acabou.
+zh-Hans: 今天的预算已用完。
+zh-Hant: 今天的預算已用完。
+ja: 今日の予算を使い切りました。
+ko: 오늘 예산을 다 썼습니다.
+
+> This month's budget is spent.
+nl: Het maandbudget is op.
+de: Das Monatsbudget ist verbraucht.
+fr: Le budget du mois est dépensé.
+es: El presupuesto de este mes se ha gastado.
+it: Il budget di questo mese è esaurito.
+pt-BR: O orçamento deste mês acabou.
+zh-Hans: 本月的预算已用完。
+zh-Hant: 本月的預算已用完。
+ja: 今月の予算を使い切りました。
+ko: 이번 달 예산을 다 썼습니다.

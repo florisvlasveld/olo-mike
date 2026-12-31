@@ -163,6 +163,10 @@ def open_search(messages):
     return None
 
 
+GEMINI = """Achernar Achird Algenib Algieba Alnilam Aoede Autonoe Callirrhoe Charon Despina Enceladus Erinome Fenrir Gacrux Iapetus
+    Kore Laomedeia Leda Orus Puck Pulcherrima Rasalgethi Sadachbia Sadaltager Schedar Sulafat Umbriel Vindemiatrix Zephyr Zubenelgenubi"""
+
+
 class Model(http.server.BaseHTTPRequestHandler):
     """Claude or OpenAI. The operator hands over what has “quote” or “line” in it; the worker
     does what its scenario says, step by step."""
@@ -207,6 +211,11 @@ class Model(http.server.BaseHTTPRequestHandler):
         if self.path.endswith("/api/ps"):
             self.reply({"models": getattr(self.server, "loaded", [])})
             return
+        # (OpenRouter's list of what reads aloud, with a voice nobody knows.)
+        if self.path.endswith("/audio/speech/models"):
+            voices = {"elevenlabs/eleven-v4-turbo": ["ada", "bo", "cy"], "google/gemini-3.8-flash-lite-tts": GEMINI.split()}
+            self.reply({"data": [{"id": m, "output_modalities": [{"type": "speech", "supported_parameters": {"voice": {"type": "enum", "values": v}}}]} for m, v in voices.items()]})
+            return
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
     def respond(self, body):
@@ -231,6 +240,18 @@ class Model(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         s = self.server
+        if self.path.endswith("/audio/speech"):
+            # (Two seconds of a soft hum, or a status.)
+            s.spoken = [*getattr(s, "spoken", []), body]
+            if (status := getattr(s, "speech", 200)) != 200:
+                self.reply({"error": {"message": f"the stand-in says {status}", "code": status}}, status)
+                return
+            self.send_response(200)
+            self.send_header("content-type", "audio/pcm;rate=24000;channels=1")
+            self.send_header("content-length", "96000")
+            self.end_headers()
+            self.wfile.write(b"".join((800 if i // 27 % 2 else -800).to_bytes(2, "little", signed=True) for i in range(48000)))
+            return
         openai = self.path.endswith("/v1/responses")
         if openai and s.whose != "openai":
             self.respond(body)

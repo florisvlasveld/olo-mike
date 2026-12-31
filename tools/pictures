@@ -123,6 +123,10 @@ class Stage:
             (data / app / "models").mkdir(parents=True)
             for m in (mine / app / "models").glob("*.gguf"):
                 (data / app / "models" / m.name).symlink_to(m)
+        # (And its voices, which it would fetch.)
+        (data / "mike/voices").mkdir()
+        for v in (mine / "mike/voices").glob("*"):
+            (data / "mike/voices" / v.name).symlink_to(v)
         # (The programs too: the window shows the path of what it ran last.)
         self.program = self.home / ".local/bin/mike"
         for f, to in ((args.mike, self.program), *((args.mike.with_name(n), self.home / ".local/lib/mike" / n) for n in ("mike-core", "mike-overlay"))):

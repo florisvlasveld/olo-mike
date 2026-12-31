@@ -2412,7 +2412,7 @@ fn voices(o: &Options) -> Result<(), String> {
             // Nothing else speaks when it can't.
             let reader = Arc::new(mike::voices::Reader::trying(mike::settings::get(), service, voice));
             let said = mike_voice::Voice::load_with(&mike_voice::Options { voices: Vec::new(), ..options }, Some(reader.clone()))?.say(trial(lang), lang).wait();
-            reader.trouble().map_or(said, |t| Err(t.whole()))
+            reader.why().map_or(said, |why| Err(mike::retell::into(&why, mike::retell::olos().1)))
         }
         Some("fetch") => {
             let names: Vec<String> = if o.words.len() > 1 { o.words[1..].to_vec() } else { voiced().map(voice_for).filter(|n| mike_voice::known(n).is_some()).collect() };

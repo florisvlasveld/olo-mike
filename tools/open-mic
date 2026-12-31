@@ -366,6 +366,7 @@ class Scene:
         }
         if self.operator:
             env["MIKE_MODEL"] = self.operator
+        self.env = env
         self.mike = self.start([args.mike, "listen", *(["--dry-run"] if dry else []), "--screen", screen, *mike], env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -651,6 +652,12 @@ def elsewhere(clips, args, service="elevenlabs"):
             s.check("by the first voice it has, and kept by nobody", ask["voice"] == "ada" and ask["provider"] == {"zdr": True, "data_collection": "deny"})
         else:
             s.check("over the connection that was open", [a["type"] for a in s.speaks.asked] == ["session.update", "response.create"])
+        if service == "elevenlabs":
+            end = s.side_by_side("olo_voice")
+            tried = subprocess.run([str(args.mike), "voices", "try", "elevenlabs:bo", "1.4"], env=s.env, capture_output=True, text=True, timeout=20)
+            end()
+            hum, words, _ = s.hum_and_words()
+            s.check(f"another voice can be tried, and faster ({hum:.2f} s of 2)", tried.returncode == 0 and s.speaks.asked[-1]["voice"] == "bo" and 1.3 < hum < 1.55 and words < 0.15)
         s.speaks.hums = 20
         hum, words, _ = answer(after=1.5, at=enter)
         s.check(f"Enter stops it ({hum:.1f} s)", 0.5 < hum < 2.2 and words < 0.6)

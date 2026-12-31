@@ -1,5 +1,19 @@
 # What changed
 
+## A service can speak for Mike
+
+- Mike can speak with a voice of ElevenLabs or Gemini, through OpenRouter, or of
+  OpenAI. **Mike Settings ▸ Speaking** compares how soon each begins and what a hundred
+  replies cost, and lets you hear all of its voices. The voice on this computer is
+  still the one Mike begins with, and it stays free.
+- What Mike says aloud goes to the service you choose, also where it quotes a mail or a
+  note. Through OpenRouter, Mike allows only services that keep none of it.
+- When the service doesn't answer, or your budget is spent, the voice on this computer
+  takes over in the middle of an answer. Mike shows why, and says so once.
+- Those voices speak Chinese, Japanese and Korean too, which Mike had no voice for.
+- What they cost counts in your budget. Mike's own fixed sentences are kept, so they
+  are paid for once.
+
 ## You choose who Mike asks, and replies are drawn
 
 Mike can ask OpenAI and others as well as Claude, and Mike Settings has a tab to choose.

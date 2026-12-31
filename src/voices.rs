@@ -317,6 +317,8 @@ struct Inner {
     tell: Tell,
     /// The budget that is spent, if one is.
     spent: Budget,
+    /// It is only tried: who tries it says what goes wrong.
+    trial: bool,
     /// Where Mike's own sentences are kept, and what is written down of each
     /// reading.
     kept: PathBuf,
@@ -340,7 +342,7 @@ impl Reader {
         // The one chosen is asked for until the list says that it is gone;
         // with none chosen the list says who it is.
         let first = || Some(service.usual(&kept_lists().remove(service.name)?)?.id.clone());
-        let reader = Reader::of(s, service, chosen.clone().or_else(|| service.usual.first().map(|v| (*v).into())).or_else(first), Box::new(tell), Box::new(spent));
+        let reader = Reader::of(s, service, chosen.clone().or_else(|| service.usual.first().map(|v| (*v).into())).or_else(first), Box::new(tell), Box::new(spent), false);
         let (me, s) = (reader.0.clone(), s.clone());
         std::thread::spawn(move || {
             let before = kept_lists().remove(service.name).unwrap_or_default();
@@ -359,7 +361,7 @@ impl Reader {
     }
 
     /// `service` with its voice `voice`, whatever the settings choose, to
-    /// try it: nobody is told anything but [`Reader::trouble`].
+    /// try it: what goes wrong is only in [`Reader::why`].
     pub fn trying(s: &Settings, service: &'static Service, voice: &str) -> Reader {
         let budget = (s.budget, Mutex::new(crate::cost::Ledger::open(s)));
         let spent = move || match crate::cost::check(&budget.0, &budget.1.lock().unwrap().spent(journal::now())) {
@@ -367,17 +369,24 @@ impl Reader {
             _ => None,
         };
         let voice = if voice == "default" { service.usual(&list(s, service)).map(|v| v.id.clone()) } else { Some(voice.to_owned()) };
-        Reader::of(s, service, voice, Box::new(|_| ()), Box::new(spent))
+        Reader::of(s, service, voice, Box::new(|_| ()), Box::new(spent), true)
     }
 
-    fn of(s: &Settings, service: &'static Service, voice: Option<String>, tell: Tell, spent: Budget) -> Reader {
+    fn of(s: &Settings, service: &'static Service, voice: Option<String>, tell: Tell, spent: Budget, trial: bool) -> Reader {
         let state = Mutex::new(State { voice, ..State::default() });
-        Reader(Arc::new(Inner { service, server: Server::named(s, service.through), state, tell, spent, kept: folder(), journal: journal::add, asks: OnceLock::new() }))
+        Reader(Arc::new(Inner { service, server: Server::named(s, service.through), state, tell, spent, trial, kept: folder(), journal: journal::add, asks: OnceLock::new() }))
     }
 
-    /// What went wrong last, if something did.
-    pub fn trouble(&self) -> Option<Trouble> {
-        self.0.state.lock().unwrap().trouble.clone()
+    /// Why it didn't speak, if something went wrong, for the person.
+    pub fn why(&self) -> Option<String> {
+        let state = self.0.state.lock().unwrap();
+        Some(match &state.told.last()?.0 {
+            Why::Silent => state.trouble.as_ref()?.to_string(),
+            Why::Refused(why) => why.clone(),
+            Why::Spent(Which::Month) => "This month's budget is spent.".into(),
+            Why::Spent(_) => "Today's budget is spent.".into(),
+            Why::Gone(voice) => format!("{} no longer has the voice “{voice}”.", self.0.service.title),
+        })
     }
 }
 
@@ -458,9 +467,15 @@ impl Inner {
         (self.tell)(&said);
     }
 
+    fn log(&self, what: &str) {
+        if !self.trial {
+            eprintln!("mike: {what}");
+        }
+    }
+
     /// The service failed: it is left alone for a while.
     fn failed(&self, t: &Trouble) {
-        eprintln!("mike: {} didn't speak: {}", self.service.title, t.whole());
+        self.log(&format!("{} didn't speak: {}", self.service.title, t.whole()));
         {
             let mut state = self.state.lock().unwrap();
             let long = state.rests.map_or(REST, |(_, long)| (long * 2).min(MOST_REST));
@@ -506,7 +521,7 @@ impl Inner {
                     match ask {
                         Ok(Ask::Soon) => {
                             if let Err(t) = me.open(&mut line) {
-                                eprintln!("mike: {} can't be reached to speak: {}", me.service.title, t.whole());
+                                me.log(&format!("{} can't be reached to speak: {}", me.service.title, t.whole()));
                             }
                         }
                         Ok(Ask::Read(reading)) => reading.over(&mut line),
@@ -616,7 +631,7 @@ impl Reading {
         // It names the voice it doesn't have.
         let why = t.whole().to_lowercase();
         if matches!(t.what, What::Other | What::Model) && why.contains("voice") && why.contains(&self.voice.to_lowercase()) {
-            eprintln!("mike: {}", t.whole());
+            self.me.log(&t.whole());
             let mut state = self.me.state.lock().unwrap();
             let name = called(&kept_lists().remove(self.me.service.name).unwrap_or_default(), &self.voice);
             (state.voice, state.gone, state.trouble) = (None, Some(name.clone()), Some(t.clone()));
@@ -749,7 +764,7 @@ mod tests {
         let state = Mutex::new(State { voice: Some(voice.into()), ..State::default() });
         let server = Server { name: "stand-in".into(), title: "OpenRouter".into(), base: format!("http://127.0.0.1:{port}"), var: None, file: None, needs_key: false, free: false };
         let tell = { let shown = shown.clone(); move |said: &str| shown.lock().unwrap().push(said.to_owned()) };
-        let inner = Inner { service, server: Ok(server), state, tell: Box::new(tell), spent: Box::new(|| None), kept: kept.to_owned(), journal: written, asks: OnceLock::new() };
+        let inner = Inner { service, server: Ok(server), state, tell: Box::new(tell), spent: Box::new(|| None), trial: false, kept: kept.to_owned(), journal: written, asks: OnceLock::new() };
         (Reader(Arc::new(inner)), shown)
     }
 
@@ -823,7 +838,7 @@ mod tests {
         assert_eq!(asked.recv().unwrap()["input"], "I heard nobody speak.");
         assert!(asked.recv_timeout(Duration::from_millis(100)).is_err());
         assert_eq!(std::fs::read_dir(scratch.0.join("gemini-Puck")).unwrap().count(), 1);
-        assert!(shown.lock().unwrap().is_empty() && reader.excuse("en").is_none() && reader.trouble().is_none());
+        assert!(shown.lock().unwrap().is_empty() && reader.excuse("en").is_none() && reader.why().is_none());
     }
 
     #[test]
@@ -838,6 +853,7 @@ mod tests {
         assert!(reader.read("Hello there.", "nl").is_none(), "it rests");
         assert_eq!(reader.excuse("nl").unwrap(), "OpenRouter accepteert deze sleutel niet meer. Ik spreek voorlopig met mijn eigen stem.");
         assert_eq!(*shown.lock().unwrap(), ["OpenRouter doesn't take this key any more. I speak with my own voice for now."]);
+        assert_eq!(reader.why().unwrap(), "OpenRouter doesn't take this key any more.");
         again();
         assert!(!all(&reader.read("Hello there.", "nl").unwrap()).1);
         assert_eq!(reader.excuse("nl"), None, "it was told");
@@ -861,6 +877,7 @@ mod tests {
         let (reader, shown) = reader("elevenlabs", "will", port, &scratch.0);
         assert!(!all(&reader.read("Hello there.", "en").unwrap()).1);
         assert_eq!(*shown.lock().unwrap(), ["ElevenLabs no longer has the voice “Will”. I speak with my own voice for now."]);
+        assert_eq!(reader.why().unwrap(), "ElevenLabs no longer has the voice “Will”.");
         assert!(reader.read("Hello there.", "en").is_none() && reader.excuse("en").is_some());
         assert!(reader.read("Hello there.", "en").is_none() && reader.excuse("en").is_none() && shown.lock().unwrap().len() == 1);
     }
@@ -872,7 +889,7 @@ mod tests {
         Arc::get_mut(&mut reader.0).unwrap().spent = Box::new(|| Some(Which::Day));
         assert!(reader.read("Hello there.", "en").is_none() && reader.read("And more.", "en").is_none());
         assert_eq!(*shown.lock().unwrap(), ["Today's budget is spent, so I speak with my own voice for now."]);
-        assert!(reader.0.asks.get().is_none());
+        assert!(reader.0.asks.get().is_none() && reader.why().unwrap() == "Today's budget is spent.");
     }
 
     /// OpenAI's side of a session: what it is asked, and the sound of

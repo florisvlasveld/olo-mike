@@ -62,7 +62,7 @@ struct Week {
 /// What stands in the way of asking them (`src/trouble.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Trouble {
+pub(crate) enum Trouble {
     NoKey,
     Key,
     Credit,
@@ -101,7 +101,7 @@ fn state(p: &Provider) -> SharedString {
 }
 
 /// What is wrong, in a sentence.
-fn wrong(trouble: Trouble, called: &str, problem: Option<&str>) -> String {
+pub(crate) fn wrong(trouble: Trouble, called: &str, problem: Option<&str>) -> String {
     match trouble {
         Trouble::NoKey => tr!("Mike has no key for {}.", called),
         Trouble::Key => tr!("{} doesn’t take this key.", called),
@@ -362,6 +362,8 @@ pub enum Msg {
     Selected,
     /// A key, for the one with this name if it is for one.
     Add(Option<String>),
+    /// A key for who is to speak for Mike, which isn't to be asked for that.
+    AddToSpeak(String),
     /// The window for a key closed; whom it added.
     Added(Option<String>),
     Remove,
@@ -403,8 +405,10 @@ pub struct Models {
     adding: bool,
     /// A key is to be added once it is known who there is: for whom.
     add: Option<Option<String>>,
-    /// Who was added, to be asked when nobody is.
+    /// Who was added, to be asked when nobody is; and whether the key is
+    /// only for speaking.
     added: Option<String>,
+    to_speak: bool,
     /// Who is being tried, and what came of the last.
     trying: Option<String>,
     tried: Option<(String, Tried)>,
@@ -451,6 +455,7 @@ impl Models {
             adding: false,
             add: None,
             added: None,
+            to_speak: false,
             trying: None,
             tried: None,
             error: None,
@@ -537,6 +542,7 @@ impl View for Models {
                 self.list.select_row(row);
                 self.all = Some(all);
                 self.settle(cx);
+                self.save.send(settings::Msg::Keys);
                 if let Some(who) = self.add.take() {
                     self.open_add(who, cx);
                 }
@@ -547,14 +553,21 @@ impl View for Models {
                 self.error = None;
             }
             Msg::Add(who) => {
-                self.error = None;
+                (self.error, self.to_speak) = (None, false);
                 self.open_add(who, cx);
+            }
+            Msg::AddToSpeak(who) => {
+                self.to_speak = true;
+                if self.all.is_none() {
+                    cx.work(read, Msg::Read);
+                }
+                self.open_add(Some(who), cx);
             }
             Msg::Added(name) => {
                 self.adding = false;
                 if name.is_some() {
                     self.selected.clone_from(&name);
-                    (self.added, self.tried) = (name, None);
+                    (self.added, self.tried) = (name.filter(|_| !self.to_speak), None);
                     cx.work(read, Msg::Read);
                 }
             }
