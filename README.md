@@ -4,7 +4,9 @@ Say what to do, and an Olo screen does it. Mike is a prototype of fast
 computer use by voice for [Olo](https://olo-desktop.com): it writes down
 what you say on your own computer, matches it against what the screen
 shows, and acts through Olo's interface for agents. A model is asked only
-when the words don't match anything on the screen.
+when the words don't match anything on the screen. Longer work goes to Claude,
+which can use [your own services](#your-own-services-mcp) too: any MCP server,
+added in Mike's settings.
 
 ![Mike's window: what was said on the left, and the screen it acts on beside it](docs/pictures/window.png)
 
@@ -241,7 +243,7 @@ Some requests are work rather than commands: “find a quote by Le Guin about
 patience for this mail”, “what do my notes say about the roadmap?”, “make
 a folder for each month of next year”. The model hands these to a worker,
 Claude Sonnet 5.6, which runs beside Mike while you go on. It can search
-the web, ask the MCP servers in your settings (Vea, say) and act on the
+the web, use [your own services](#your-own-services-mcp) and act on the
 screen. “Summarize the front page of Hacker News in a draft email” needs no
 open mail: the job opens your mail app, starts the message and offers you the
 text there. One line says what it is doing: what it searches for, the menu
@@ -271,6 +273,46 @@ requests the model hands to the worker, answers or does itself, and
 `tests/eval/overheard.json` whether it leaves alone what was said to
 someone else. `cargo run --release --example everyday -- FILE… --misses`
 says how many of a file's commands need no model, which costs nothing.
+
+## Your own services (MCP)
+
+Mike's jobs can use any [MCP](https://modelcontextprotocol.io) server: your
+notes, your calendar, your team's tasks. Add one in Mike Settings ▸ Services,
+and then ask as you would ask for anything else: “what do my notes say about
+the roadmap?”.
+
+![The settings, at Services: three MCP servers, two with their tools and one to sign in to](docs/pictures/settings-services.png)
+
+- **Add…** takes a server with an address, or a program that Mike starts. It
+  can get in without signing in, with a token, or by a sign-in in your browser
+  (Sign In…).
+- **The list** says of each whether it answers and how many tools it has, or
+  what is wrong.
+- **Remove…** takes one out again, with its sign-in or the token Mike kept.
+
+Adding and removing take effect at once, without Save. A token you type there
+goes in a file of its own in `~/.config/mike/tokens` that only you can read,
+and never in `settings.toml`.
+
+A tool that its server marks as read-only runs without a question. Any other
+asks you first, unless you turn that off (Permissions ▸ Changes in connected
+services). What a tool finds goes to Claude with the rest of the job.
+
+The same in a terminal:
+
+```sh
+echo '{"url": "https://example.com/mcp", "oauth": true}' | mike mcp add notes
+mike mcp sign-in notes       # prints the address to open in your browser
+mike mcp check notes         # does it answer, and with how many tools?
+mike mcp                     # every server's tools, and which ask first
+mike mcp remove notes
+```
+
+`add` reads `url` or `command`, and one of `token`, `token_file` and `oauth`.
+What a server needs beyond that goes in [the settings file](#settings), under
+`[mcp.servers.NAME]`: `env` for a program, `client_id`, `scopes` and
+`redirect_uri` for a sign-in, `timeout_s`, and `allow`, `ask` and `refuse` with
+the names of its tools.
 
 ## The overlay
 
@@ -336,12 +378,12 @@ Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 Every setting has a default, so the file holds only what you change. File ▸
 Mike Settings… has the ones you are most likely to change: how Mike listens
 and speaks, the names it should know, the apps it stays out of or only looks
-in, what it should always keep to, what it asks before, the MCP servers its
-jobs may use and what it may spend. That window and `mike settings set NAME VALUE`
-change one line of the file and leave the rest, your comments too. A list
-with spaces in its names goes in brackets (`mike settings set
-listen.vocabulary '["Ursula Le Guin", "Olo"]'`), and a list you wrote over
-several lines is left for you to change:
+in, what it should always keep to, what it asks before, [the MCP servers its
+jobs may use](#your-own-services-mcp) and what it may spend. That window and
+`mike settings set NAME VALUE` change one line of the file and leave the rest,
+your comments too. A list with spaces in its names goes in brackets (`mike
+settings set listen.vocabulary '["Ursula Le Guin", "Olo"]'`), and a list you
+wrote over several lines is left for you to change:
 
 ```toml
 [models]
@@ -413,33 +455,6 @@ takes another instead.
 Names in `vocabulary` need no question, and are offered when Mike heard
 something near them. A speech model that takes words to listen for (Parakeet
 Ultra, not Cohere Transcribe) gets them too.
-
-### MCP servers
-
-Mike Settings ▸ Services lists the MCP servers Mike's jobs can look things up
-in and change things in, and says of each whether it answers and how many tools
-it has. Add… takes a server with an address or a program that Mike starts, and
-how it gets in: without signing in, with a token, or by a sign-in in your
-browser. Remove… takes one out again, with its sign-in or the token Mike kept
-for it. Both take effect at once, without Save.
-
-A token you type there goes in a file of its own in `~/.config/mike/tokens`
-that only you can read, and never in `settings.toml`. The same can be done in a
-terminal:
-
-```sh
-mike mcp json                # the servers in your settings
-mike mcp check notes         # does it answer, and with how many tools?
-echo '{"url": "https://example.com/mcp", "oauth": true}' | mike mcp add notes
-mike mcp sign-in notes       # prints the address to open in your browser
-mike mcp remove notes
-```
-
-`add` reads `url` or `command`, and one of `token`, `token_file` and `oauth`.
-What a server needs beyond that goes in the file: `env` for a program,
-`client_id`, `scopes` and `redirect_uri` for a sign-in, `timeout_s`, and
-`allow`, `ask` and `refuse` with the names of its tools. A tool the server
-doesn't mark as read-only asks you first.
 
 `mike settings` prints every setting in effect and where it came from, and
 never a key or a token. `mike cost [today|week|month|all] [--by

@@ -18,6 +18,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,22 @@ context.modules = [
   { name = libpipewire-module-adapter }
   { name = libpipewire-module-link-factory }
 ]
+"""
+
+
+# A service that isn't one: an MCP server that only says which tools it has.
+SERVICE = """#!/usr/bin/python3 -I
+import json, sys
+for line in sys.stdin:
+    asked = json.loads(line)
+    if "id" not in asked:
+        continue
+    said = {"error": {"code": -32601, "message": "no such method"}}
+    if asked["method"] == "initialize":
+        said = {"result": {"protocolVersion": asked["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "stand-in", "version": "1"}}}
+    elif asked["method"] == "tools/list":
+        said = {"result": {"tools": [{"name": f"tool-{n}", "inputSchema": {"type": "object"}} for n in range(TOOLS)]}}
+    print(json.dumps({"jsonrpc": "2.0", "id": asked["id"], **said}), flush=True)
 """
 
 
@@ -143,7 +160,7 @@ class Stage:
             if words in self.olo("tree", screen or self.window):
                 return
             time.sleep(0.2)
-        raise SystemExit(f"pictures: {self.name}: “{words}” didn't come\n{self.olo('tree', self.window)}")
+        raise RuntimeError(f"pictures: {self.name}: “{words}” didn't come\n{self.olo('tree', self.window)}")
 
     def say(self, words, wait=1.6):
         """What a person says, typed: the window shows both alike."""
@@ -270,7 +287,41 @@ def settings(args):
         s.end()
 
 
-SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings}
+def services(args):
+    """The MCP servers its jobs may use."""
+    # (A sign-in that Mike has nothing of is told without asking the server.)
+    s = Stage("services", args, "860x480", settings='''
+[mcp.servers.calendar]
+command = "calendar-mcp"
+[mcp.servers.notes]
+command = "notes-mcp"
+[mcp.servers.team]
+url = "https://team.example.com/mcp"
+oauth = true
+''')
+    try:
+        for name, tools in (("calendar-mcp", 9), ("notes-mcp", 14)):
+            program = s.home / ".local/bin" / name
+            program.write_text(SERVICE.replace("TOOLS", str(tools)))
+            program.chmod(0o755)
+        s.env["PATH"] = f"{s.home / '.local/bin'}:{s.env['PATH']}"
+        s.mike()
+        s.olo("key", s.window, "Cmd+,")
+        time.sleep(1)
+        dialog = next(w["id"] for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike")
+        s.olo("click", s.window, "--name", "Services")
+        s.sees("14 tools")
+        s.sees("Not signed in")
+        row = re.search(r'Row "team .* at (\d+),(\d+) ', s.olo("tree", s.window))
+        s.olo("click", s.window, int(row[1]) + 30, int(row[2]) + 8)
+        s.sees("Sign In…")
+        time.sleep(0.8)
+        s.look(s.window, "--window", dialog, name="settings-services")
+    finally:
+        s.end()
+
+
+SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings, "services": services}
 
 
 def main():
