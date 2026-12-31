@@ -621,7 +621,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
     jobs”). Commands keep the instructions they had: those already ask for a few words.
 
 16. **A better voice, from a service.** *Built on 31 December 2026, and tried with
-    the real Gemini and OpenAI that evening; ElevenLabs follows when it has its new voices.* Asked for by Floris that day, to come before stage 11: they like that speech stays on this computer, but not how Mike's
+    all three of the real services that night.* Asked for by Floris that day, to come before stage 11: they like that speech stays on this computer, but not how Mike's
     voice sounds. The voice on this computer stays the default.
     - **Which services:** Gemini and ElevenLabs through OpenRouter, and OpenAI. Mike has
       a place for both keys already. OpenAI's models for reading a text aloud stop on 6
@@ -663,8 +663,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
       doesn't ask that provider for commands because of it.
     - **In order:** pictures of the Speaking tab, of which Floris chose the one that
       compares the four; the core with a stand-in for the services; the window; then a
-      test with the real ones, for at most $0.50. Gemini and OpenAI took $0.31 of it.
-      ElevenLabs is still to be done.
+      test with the real ones, for at most $0.50, which took $0.36. ElevenLabs still
+      had its old voices then; Mike reads its list each time, so the new ones come by
+      themselves.
 
     Tried with `tools/open-mic elsewhere` and `elsewhere-openai` for what is heard, and
     `tools/try-window speaking` and `gone` for the window.

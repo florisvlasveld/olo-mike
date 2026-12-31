@@ -1081,23 +1081,25 @@ be heard, on a connection that was open, from this laptop:
 - OpenRouter allows a new account 20 requests a minute for each of Google's models.
 - OpenAI's own transcript said that all 32 were read as written, also the one with 1244.
 
-**With Mike itself, that evening.** Mike spoke made-up answers with Gemini's Puck and
-OpenAI's Cedar, into a silent sound server where a recording was made. Commands went to a
-stand-in, the voices were the real ones. With the readings asked for directly, below, it
-cost $0.31. From having the answer to the first sound:
+**With Mike itself, that night.** Mike spoke made-up answers with Gemini's Puck, OpenAI's
+Cedar and ElevenLabs' Adam, into a silent sound server where a recording was made.
+Commands went to a stand-in, the voices were the real ones. With the readings asked for
+directly, below, it cost $0.36. From having the answer to the first sound:
 
 | Voice | Answers | Middle | Slowest 1 in 10 | Longest |
 | --- | --- | --- | --- | --- |
+| ElevenLabs' Adam | 16 | 290 ms | 596 ms | 597 ms |
 | Gemini's Puck | 24 | 658 ms | 764 ms | 775 ms |
 | OpenAI's Cedar | 36 | 739 ms | 1.0 s | 1.5 s |
 | This computer's own | 5 | 184 ms | | 257 ms |
 
-- It is about 200 ms more than for the voice alone in the table above, for this
-  computer's own voice too, so that much is Mike and the way to the speakers.
-- After Enter Gemini's was quiet in 59 ms; OpenAI's was between two sentences just then.
+- It is 80 to 200 ms more than for the voice alone in the table above. ElevenLabs' two
+  slowest were the first after Mike started.
+- After Enter ElevenLabs' was quiet in 32 ms and Gemini's in 59; OpenAI's was between two
+  sentences just then.
 - One of Mike's own sentences was paid for once and came from what was kept the second
-  time, after 179 and 68 ms. (At first OpenAI's wasn't kept: it wrote “;” for “:”.)
-- ElevenLabs wasn't tried, as its voices were about to change.
+  time, after 68 to 179 ms. (At first OpenAI's wasn't kept: it wrote “;” for “:”.)
+- Adam is one of the voices that ElevenLabs was about to end. The model stays the same.
 
 **Amounts.** OpenAI's voice often says another amount than the one it is given in Dutch.
 So Mike sends amounts in words, and how they are written matters. Heard by Mike's
@@ -1112,7 +1114,8 @@ speech model, and in doubt by a larger one:
 | duizend tweehonderd negenenveertig euro | 0 of 40 | 0 of 6 |
 
 Mike sends the last form now, and says only round ones in hundreds
-(“vijftienhonderd”). English amounts were right each time, 7 of 7 with each. Once in
+(“vijftienhonderd”). ElevenLabs got only that form, and read all nine right. English
+amounts were right each time, 7 of 7 with Gemini and with OpenAI. Once in
 about 120 readings OpenAI's voice began with words of its own (“let me read that Dutch
 sentence aloud for you”). Mike can't prevent that.
 
