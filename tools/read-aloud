@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Records a person reading 24 short commands, to see whether Mike can know their voice.
+
+    tools/read-aloud MICROPHONE      what you call the one in use: laptop, headset
+
+It takes about two minutes. It is for the person to run: it opens the microphone
+Olo uses, between one Enter and the next and at no other time. The recordings stay
+on this computer, in ~/.local/share/mike/recordings/voice/MICROPHONE/DAY, for
+tools/whose-voice (docs/VOICE.md). Delete that folder and they are gone.
+"""
+
+import datetime
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+FOLDER = Path.home() / ".local/share/mike/recordings/voice"
+# Of about one, two and three seconds, as Mike hears them.
+LINES = """
+Save this.
+Mike, stop.
+Make this bold.
+Mike, yes.
+Open the calculator.
+Scroll down a little.
+Mike, close this window.
+Click the button that says Refresh.
+Mike, what is on my calendar tomorrow?
+Find the notes I made about the trip to Lisbon.
+Turn off line wrapping and make the text a bit bigger.
+Give me a summary of what is on the screen right now, please.
+Bewaar dit.
+Mike, stop.
+Maak dit vet.
+Mike, ja.
+Open de rekenmachine.
+Scrol een stukje omlaag.
+Mike, sluit dit venster.
+Klik op de knop waar Vernieuwen op staat.
+Mike, wat staat er morgen in mijn agenda?
+Zoek de notities die ik over de reis naar Lissabon heb gemaakt.
+Zet de regelafbreking uit en maak de tekst wat groter.
+Geef me een samenvatting van wat er nu op het scherm staat.
+""".strip().splitlines()
+
+
+def record(file):
+    # (As Mike asks for it: Olo's voice service, where that is the default.)
+    recorder = subprocess.Popen(["pw-record", "--media-role", "Communication", "--rate", "16000", "--channels", "1", "--format", "s16", str(file)], stdin=subprocess.DEVNULL)
+    time.sleep(0.5)
+    return recorder
+
+
+def main():
+    if len(sys.argv) != 2 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", sys.argv[1]):
+        sys.exit(__doc__)
+    folder = FOLDER / sys.argv[1] / datetime.date.today().isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    FOLDER.chmod(0o700)
+    print(f"{len(LINES)} lines, on the microphone “{sys.argv[1]}”. Speak as you do to Mike.")
+    print("Enter begins, and Enter goes to the next line. Type b first to do the last one again, q to stop.\n")
+    i = 0
+    said = input("Ready? ").strip()
+    while i < len(LINES) and said != "q":
+        file = folder / f"{i + 1:02}.wav"
+        recorder = record(file)
+        try:
+            if recorder.poll() is not None:
+                sys.exit("The microphone can't be opened (pw-record ended).")
+            said = input(f"● {i + 1:2}  {LINES[i]}  ").strip()
+        finally:
+            recorder.send_signal(signal.SIGINT)
+            recorder.wait()
+        if said == "b":
+            # (What was recorded just now was the b.)
+            file.unlink(missing_ok=True)
+            i = max(i - 1, 0)
+        elif said == "q":
+            file.unlink(missing_ok=True)
+        else:
+            i += 1
+    print(f"\n{len(list(folder.glob('*.wav')))} recordings in {folder}. The microphone is closed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. The microphone is closed.")

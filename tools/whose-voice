@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Can Mike know a person by their voice? For docs/MEASURED.md, "Knowing a voice".
+
+    tools/whose-voice pack FOLDER      puts the recordings in one file
+    tools/whose-voice figures FOLDER MODEL...   what the numbers of each model say
+
+Between the two, for each model:
+
+    cargo build --release --example whose
+    target/release/examples/whose prints MODEL.onnx FOLDER/list.tsv FOLDER/pack.s16 FOLDER/MODEL
+
+It needs numpy, soundfile and pyarrow (a venv of its own will do). FOLDER has:
+
+    slurp/slurp_real/*.flac and slurp.tsv   SLURP, commands to an assistant, from a
+                    headset and from a microphone further off at the same time
+                    (https://zenodo.org/records/4274930, CC BY-NC 4.0). The .tsv has
+                    a line for each: person, headset or far, day, file
+    mls/*.parquet   the Dutch of Multilingual LibriSpeech (CC BY 4.0)
+    own/PERSON/MICROPHONE/DAY/*.wav         recordings of one's own, if there are any
+                    (tools/read-aloud makes them)
+    made/VOICE/*.wav                        voices a computer made, if there are any
+
+No sound and no numbers of anyone's voice leave FOLDER.
+"""
+
+import io
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+
+RATE = 16_000
+# So many of a person's recordings are learned from: about half a minute.
+LEARN = 10
+# So many moments of each person of SLURP are used, on both microphones.
+MOMENTS = 30
+# The bar of docs/VOICE.md: how often the person may be left alone, and another
+# taken for them.
+REFUSED = 1 / 50
+TAKEN = 1 / 20
+# Milliseconds of speech, as examples/whose.rs has them; 0 is all of it.
+CUTS = (1000, 1500, 2000, 0)
+
+
+def pack(folder):
+    import pyarrow.parquet as pq
+    import soundfile as sf
+
+    chance = random.Random(11)
+    out, lines, at = open(folder / "pack.s16", "wb"), [], 0
+
+    def add(name, sound):
+        nonlocal at
+        data = (np.clip(sound, -1, 1) * 32767).astype("<i2")
+        out.write(data.tobytes())
+        lines.append(f"{'|'.join(name)}\t{at}\t{len(data)}\n")
+        at += len(data)
+
+    def read(what):
+        sound, rate = sf.read(what, dtype="float32", always_2d=True)
+        sound = sound.mean(axis=1)
+        if rate != RATE:
+            to = int(len(sound) * RATE / rate)
+            sound = np.interp(np.arange(to) * rate / RATE, np.arange(len(sound)), sound)
+        return sound
+
+    rows = [l.split("\t") for l in (folder / "slurp.tsv").read_text().splitlines()]
+    rows = [r for r in rows if (folder / "slurp/slurp_real" / r[3]).exists()]
+    moment = lambda r: r[3].replace("-headset", "").removesuffix(".flac")
+    kept = {}
+    for r in rows:
+        kept.setdefault(r[0], set()).add(moment(r))
+    kept = {p: set(chance.sample(sorted(m), min(MOMENTS, len(m)))) for p, m in kept.items()}
+    rows = [r for r in rows if moment(r) in kept[r[0]]]
+    near = [r for r in rows if r[1] == "headset"]
+    for row in rows:
+        person, mic, day, file = row
+        sound = read(folder / "slurp/slurp_real" / file)
+        add(("slurp", person, mic, day, moment(row)), sound)
+        if mic == "headset" and len(sound):
+            # A television: three others talking at once, 10 dB below.
+            others = np.zeros(len(sound), "float32")
+            for r in chance.sample([r for r in chance.sample(near, 12) if r[0] != person], 3):
+                others += np.resize(read(folder / "slurp/slurp_real" / r[3]), len(sound))
+            loud = lambda s: float(np.sqrt(np.mean(s**2))) or 1.0
+            add(("slurp", person, "television", day, moment(row)), sound + others * loud(sound) / loud(others) * 10 ** (-10 / 20))
+    for part in sorted((folder / "mls").glob("*.parquet")):
+        table = pq.read_table(part)
+        people = table.column("speaker_id").to_pylist()
+        chapters = table.column("chapter_id").to_pylist()
+        for person in sorted(set(people)):
+            mine = [i for i, p in enumerate(people) if p == person]
+            for i in sorted(chance.sample(mine, min(60, len(mine)))):
+                audio = table.column("audio")[i].as_py()["bytes"]
+                add(("dutch", str(person), "reading", str(chapters[i]), str(i)), read(io.BytesIO(audio)))
+    for f in sorted((folder / "own").glob("*/*/*/*.wav")):
+        add(("own", *f.relative_to(folder / "own").parts[:3], f.stem), read(f))
+    for f in sorted((folder / "made").glob("*/*.wav")):
+        add(("made", f.parent.name, "made", "made", f.stem), read(f))
+    out.close()
+    (folder / "list.tsv").write_text("".join(lines))
+    print(f"{len(lines)} recordings, {at / RATE / 3600:.1f} hours")
+
+
+class Voices:
+    """The numbers of one model, by set, person, microphone, day and moment."""
+
+    def __init__(self, folder, model):
+        rows = [l.split("\t") for l in (folder / f"{model}.tsv").read_text().splitlines()]
+        numbers = np.fromfile(folder / f"{model}.f32", dtype="<f4").reshape(len(rows), -1)
+        self.at = {}
+        for i, (name, cut, ms) in enumerate(rows):
+            self.at.setdefault((*name.split("|"), int(cut)), i)
+        self.numbers, self.ms = numbers, [int(r[2]) for r in rows]
+
+    def of(self, kind, mic=None, cut=0):
+        """person -> [(moment, day, numbers, ms of speech)], in the order they were said"""
+        found = {}
+        for (k, person, m, day, moment, c), i in self.at.items():
+            if k == kind and c == cut and (mic is None or m == mic):
+                found.setdefault(person, []).append((moment, day, self.numbers[i], self.ms[i]))
+        return {p: sorted(v, key=lambda x: x[0]) for p, v in found.items()}
+
+
+def unit(v):
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+
+
+def learned(rows):
+    """One direction from several recordings."""
+    return unit(np.mean([r[2] for r in rows], axis=0))
+
+
+def bar(same, others, refused=REFUSED):
+    """Others taken for the person, with a line that leaves the person alone so often;
+    the person left alone, with one that takes others TAKEN of the time; and the
+    point where both go wrong equally often."""
+    same, others = np.sort(same), np.sort(others)
+    line = same[int(len(same) * refused)]
+    taken = float(np.mean(others >= line))
+    lines = np.quantile(np.concatenate([same, others]), np.linspace(0, 1, 2001))
+    miss = np.searchsorted(same, lines) / len(same)
+    false = 1 - np.searchsorted(others, lines) / len(others)
+    i = int(np.argmin(np.abs(miss - false)))
+    ignored = float(np.mean(same < np.quantile(others, 1 - TAKEN)))
+    return line, taken, ignored, (miss[i] + false[i]) / 2
+
+
+def scores(learn, test, skip=LEARN):
+    """Everyone's recordings against everyone: their own later ones, and all of others'."""
+    people = [p for p in learn if p in test]
+    known = np.stack([learn[p] for p in people])
+    same, others = [], []
+    for i, p in enumerate(people):
+        rows = [r for r in test[p] if r[0] not in skip[p]]
+        if not rows:
+            continue
+        s = np.stack([r[2] for r in rows]) @ known.T
+        same.append(s[:, i])
+        others.append(np.delete(s, i, axis=1).ravel())
+    return same, others
+
+
+def figures(folder, models):
+    for model in models:
+        v = Voices(folder, model)
+        print(f"\n== {model}, {v.numbers.shape[1]} numbers")
+        print(f"{'learned on':<18}{'heard on':<12}{'speech':>8}{'heard':>8}{'line':>7}{'others taken, 1 in 50 refused':>31}{'refused, 1 in 20 taken':>24}{'equal':>8}")
+        for kind, ways in {
+            "slurp": [(("headset",), "headset"), (("headset",), "far"), (("far",), "far"), (("headset", "far"), "far"), (("headset", "far"), "headset"), (("headset",), "television")],
+            "dutch": [(("reading",), "reading")],
+        }.items():
+            for on, heard in ways:
+                rows = [v.of(kind, m) for m in on]
+                people = [p for p in rows[0] if len(rows[0][p]) > 2 * LEARN]
+                if not people:
+                    continue
+                skip = {p: {r[0] for r in rows[0][p][:LEARN]} for p in people}
+                learn = {p: learned([x for r in rows for x in r.get(p, []) if x[0] in skip[p]]) for p in people}
+                for cut in CUTS:
+                    same, others = scores(learn, v.of(kind, heard, cut), skip)
+                    if not same:
+                        continue
+                    same, others = np.concatenate(same), np.concatenate(others)
+                    line, taken, ignored, equal = bar(same, others)
+                    print(f"{'+'.join(on):<18}{heard:<12}{f'{cut / 1000:g} s' if cut else 'all':>8}{len(same):>8}{line:>7.2f}{taken:>31.1%}{ignored:>24.1%}{equal:>8.1%}")
+
+
+    # One's own recordings, each against what the others of them teach.
+    for model in models:
+        v = Voices(folder, model)
+        strangers = {k: v.of(k, m, 0) for k, m in (("slurp", "headset"), ("slurp", "far"), ("dutch", None), ("made", None)) if v.of(k, m, 0)}
+        for person, whole in v.of("own").items():
+            print(f"\n== {model}, {person}, {len(whole)} recordings")
+            for cut in CUTS:
+                test = v.of("own", None, cut).get(person, [])
+                same = [float(r[2] @ learned([x for x in whole if x[0] != r[0]])) for r in test]
+                if same:
+                    print(f"{f'{cut / 1000:g} s' if cut else 'all':>8}: {len(same)} heard, likeness {min(same):.2f} to {max(same):.2f}, middle {np.median(same):.2f}")
+            me = learned(whole)
+            for kind, m in (("slurp", "headset"), ("slurp", "far"), ("dutch", None), ("made", None)):
+                for cut in CUTS:
+                    rows = [float(r[2] @ me) for rs in v.of(kind, m, cut).values() for r in rs]
+                    if rows:
+                        print(f"  others, {kind} {m or ''} {f'{cut / 1000:g} s' if cut else 'all'}: {len(rows)} heard, 1 in 20 above {np.quantile(rows, 0.95):.2f}, highest {max(rows):.2f}")
+
+
+def main():
+    match sys.argv[1:]:
+        case ["pack", folder]:
+            pack(Path(folder))
+        case ["figures", folder, *models] if models:
+            figures(Path(folder), models)
+        case _:
+            sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

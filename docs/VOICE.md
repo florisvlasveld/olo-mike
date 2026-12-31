@@ -1,6 +1,7 @@
 # Mike listens to you alone: a plan
 
-Written on 31 December 2026, before anything was built or measured. Floris asked
+Written on 31 December 2026, before anything was built or measured. The first figures
+are in since: see [How we know it is good](#how-we-know-it-is-good). Floris asked
 whether Mike could know a person by their voice, and whether it should know them
 on each microphone. It is stage 11 of [the plan for providers](PROVIDERS.md#stages).
 
@@ -106,8 +107,9 @@ and one without. So Mike keeps what it learned for each microphone, under one na
 - **The model.** WeSpeaker's `voxceleb_resnet34_LM`, 26.5 MB, under CC BY 4.0, which
   asks for a credit. Carbon has it on this laptop. Mike fetches its own copy into
   `~/.local/share/mike/models`, only when the person turns this on, and leaves
-  Carbon's alone. There are newer ones that say they do better on short sentences,
-  such as ERes2NetV2; the measurement compares two.
+  Carbon's alone. The measurement compared it with
+  four others: ERes2NetV2, made for short sentences, takes too long, and ERes2Net does
+  as well but worse beside a television.
 - **The runtime.** ONNX Runtime, which `mike-voice` has for speaking. Now it is
   loaded in the program that speaks; whether listening gets it too, or
   asks that program, depends on what it costs in memory and time.
@@ -141,6 +143,22 @@ The bar, set before measuring:
 If the first can't be met with the second, Mike doesn't get this. People forgive a
 Mike that hears the television once more easily than one that ignores them.
 
+**The first figures,** of 31 December 2026, from public recordings of 101 people giving
+commands ([MEASURED.md](MEASURED.md#knowing-a-voice)):
+
+| With another voice taken 1 time in 20 | The person left alone |
+| --- | --- |
+| A headset that Mike learned | 1.0%: meets the bar |
+| A microphone further off that Mike learned | 4.2%, and 0.9% with 2 seconds of speech or more |
+| A headset, with a television on | 5.2% |
+| Learned on the headset, heard further off | 9.4% |
+
+So it can be good enough near the mouth, and further off for longer commands only. A
+laptop's own microphones are in between, and those are what most people have. The 13
+sentences of Floris's on this laptop were told from all others, but they were read on one
+day. Whether to build this waits for their recordings on each microphone, on two
+days: `tools/read-aloud laptop` takes about two minutes.
+
 What is known from others, on other sentences than Mike's: a comparable model went from
 0.6% errors to 1.5% when it heard only two seconds, and models of this kind from
 about 1% to 7% on a set recorded with several devices. Many of Mike's commands are
@@ -148,7 +166,7 @@ shorter than two seconds.
 
 ## Stages
 
-1. **Measure.** A program under `examples/` that compares recordings, two models,
+1. **Measure.** *Begun: public recordings done, Floris's own to come.* A program under `examples/` that compares recordings, two models,
    the figures in [MEASURED.md](MEASURED.md). Floris said yes on 31 December 2026 to
    using recordings of their voice for it, on this computer only: the thirteen kept
    since the day before, and new ones they make themself on each microphone.
@@ -161,9 +179,11 @@ shorter than two seconds.
 
 ## Not known yet
 
-- How well it does on “Mike, …” and a command of a second. This decides everything.
-- Whether a second microphone's numbers help as much as expected, or whether one
-  good text does for all.
+- How well it does for Floris, on their microphones and on another day. This decides
+  everything.
+- What Mike should do with a short command it isn't sure of, on a microphone further off.
+  Leaving it alone is what people won't forgive. Taking it when the name was said is
+  what Mike does today.
 - How much a wireless headset changes a voice. Its microphone sends less of the
   sound than the laptop's.
 - Whether Olo's echo cancelling changes the voice enough to matter, as the person may

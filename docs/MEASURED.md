@@ -711,6 +711,13 @@ goes on in the language it was speaking. In
 the 13 commands Floris read that day, the same ones were heard right with
 both languages on and with only Dutch.
 
+**After a change of language.** On 31 December 2026 Haiku 5.5 was given three made-up
+requests that need a job, each after one made-up command in the other language, on a
+saved screen. Two were English after Dutch and one Dutch after English. As Mike asked
+until then, both English ones got a Dutch title (“Gratis musea in Lissabon”). With
+the line that says which language they speak now, all three titles were in the right one.
+Each was asked once in each way, for $0.0023 together.
+
 ## Mike's voice
 
 `crates/mike-voice` speaks with Piper's medium voices (63 MB each) on ONNX
@@ -995,6 +1002,71 @@ don't train on it and keep it at most to look for abuse. With that, Haiku was ri
 22 of the 23 commands in one more run, with a middle time of 0.9 s, for the same
 price. The one it missed was “Clear the screen.”, for which it typed `clear`. Terra and
 Gemini 3.8 Flash each did Try It right, in 1.6 s.
+
+## Knowing a voice
+
+Could Mike leave alone what other voices say? On 31 December 2026, for
+[VOICE.md](VOICE.md), with `tools/whose-voice` and `examples/whose.rs`. Nothing in Mike
+uses it yet.
+
+**The recordings.** Commands to an assistant in English, said by 101 people and recorded
+with a headset and with a microphone further off at the same time
+([SLURP](https://zenodo.org/records/4274930)). Half of them have less than 1.9 seconds of
+speech in them, and a quarter less than 1.4. Each person's voice was learned from ten,
+about half a minute, and compared with their other ones and with everybody else's: 2,000
+of their own, and each of those with 100 other people. Also 12 people reading Dutch aloud,
+and the 13 sentences Floris read the day before.
+
+**The bar** set before measuring: the person is left alone at most 1 time in 50, and
+another voice taken for theirs at most 1 in 20. Both ways to read it, for WeSpeaker's
+ResNet34 (26.5 MB):
+
+| Learned on | Heard on | Speech | Others taken, if the person is left alone 1 in 50 | The person left alone, if others are taken 1 in 20 |
+| --- | --- | --- | --- | --- |
+| headset | headset | all of it | 2.1% | 1.0% |
+| headset | headset | first second | 3.4% | 1.1% |
+| further off | further off | all of it | 9.6% | 4.2% |
+| further off | further off | first second | 16.1% | 7.5% |
+| further off | further off | 2 seconds | 3.6% | 0.9% |
+| headset | further off | all of it | 19.9% | 9.4% |
+| both | further off | all of it | 11.2% | 4.6% |
+| headset | headset, with a television | all of it | 15.8% | 5.2% |
+
+The television is three other people talking at once, 10 dB below the person. In the rows
+of 2 seconds only commands with that much speech count.
+
+- **Near the mouth it meets the bar,** also with one second of speech.
+- **Further off it doesn't,** but for commands of two seconds and more. One command in 24
+  would be left alone, and for about one person in five more than one in 20.
+- **Each microphone has to be learned.** Learned on a headset alone, twice as many
+  commands are left alone on the other. A headset beside it adds nothing to a microphone
+  that was learned itself.
+- **A yes can't be told.** Not even “Mike, yes” has a second of speech.
+
+Reading Dutch aloud on one microphone was easy: nothing went wrong with whole sentences,
+and 1 in 90 others were taken after 1.5 seconds. So were Floris's 13 sentences on the
+laptop's own microphone: likeness 0.43 to 0.80 with each other, where none of 3,030
+English commands and 720 Dutch sentences of others came above 0.37. But that was one
+microphone, one day and reading aloud.
+
+**Three models,** the time for 2 seconds of speech with 1, 2 and 4 threads, and others
+taken as in the first column, over all of a command:
+
+| Model | Time | headset | further off | television |
+| --- | --- | --- | --- | --- |
+| WeSpeaker ResNet34 LM | 116, 63, 34 ms | 2.1% | 9.6% | 15.8% |
+| WeSpeaker CAM++ LM | 35, 22, 16 ms | 3.9% | 13.9% | 16.9% |
+| 3D-Speaker ERes2Net, English | 90, 50, 31 ms | 1.8% | 9.3% | 23.9% |
+
+ERes2NetV2 took 221 ms with one thread and 118 with four, too long for the 50 ms there
+is, and so did ResNet293. Two seconds are enough to look at, so ResNet34 fits, beside
+the speech model that takes longer anyway.
+
+**What helped little.** Taking off what all voices have in common (the average of the
+Dutch readers) brought 9.6% to about 7 for the microphone further off, and 4.2% left
+alone to 3.3. Judging each voice against a crowd of others made it worse, and
+comparing with the nearest of two microphones rather than with both together changed
+nothing. A script did that which wasn't kept.
 
 ## A model on this computer
 

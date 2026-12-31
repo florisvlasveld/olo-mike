@@ -94,19 +94,10 @@ Posted on 30 December 2026: https://github.com/benmyles/olo/issues/335
 It asks for “Don't keep” in Preferences ▸ AI and `olo-screen start NAME
 --no-history`. Once Olo has the second, Mike Settings could offer it.
 
-## Not sent yet
+## Kept Core and local models
 
-**A running Agent Screen's size.** app_server can change it
-(`OLO_HEADLESS_RESIZE=1`, then `ConfigureOutput`), and that works well for
-showing an Agent Screen on the whole of a display, pixel for pixel. But
-`olo-screen start` has no option for it, and `Screen`'s `width`, `height`
-and `scale` stay what they were at the start. So `olo-screen` refuses clicks
-past the old size (`in_sight`) and `--crop` cuts at the wrong place. Mike
-sets the variable itself and writes the new size in the screen's file. A
-command of Olo's own would be better, such as `olo-screen size NAME WxH
-[--scale N]`.
-
-**Kept Core and llama.cpp.** Met on 31 December 2026 with Ollama 0.40.26. A draft:
+Posted on 31 December 2026: https://github.com/benmyles/olo/issues/351
+Met that day with Ollama 0.40.26.
 
 > With Kept Core on, a model on this computer can run more than twenty times slower
 > than it should, and nothing says why. On a MacBook Pro (M1 Pro, ten cores)
@@ -132,7 +123,7 @@ command of Olo's own would be better, such as `olo-screen size NAME WxH
 >
 > ```
 > [Manager]
-> CPUAffinity=0 1 2 3 4 5 6 7 8
+> CPUAffinity=0-8
 > DefaultEnvironment=LLAMA_ARG_THREADS=7
 > ```
 >
@@ -152,3 +143,15 @@ command of Olo's own would be better, such as `olo-screen size NAME WxH
 
 The figures are in [MEASURED.md](MEASURED.md), “A model on this computer”. The variable
 was given to Ollama's service alone, not through `DefaultEnvironment`.
+
+## Not sent yet
+
+**A running Agent Screen's size.** app_server can change it
+(`OLO_HEADLESS_RESIZE=1`, then `ConfigureOutput`), and that works well for
+showing an Agent Screen on the whole of a display, pixel for pixel. But
+`olo-screen start` has no option for it, and `Screen`'s `width`, `height`
+and `scale` stay what they were at the start. So `olo-screen` refuses clicks
+past the old size (`in_sight`) and `--crop` cuts at the wrong place. Mike
+sets the variable itself and writes the new size in the screen's file. A
+command of Olo's own would be better, such as `olo-screen size NAME WxH
+[--scale N]`.
