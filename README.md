@@ -5,8 +5,8 @@ computer use by voice for [Olo](https://olo-desktop.com): it writes down
 what you say on your own computer, matches it against what the screen
 shows, and acts through Olo's interface for agents. A model
 ([Claude, OpenAI's or another](#the-model-path)) is asked only when the words
-don't match anything on the screen. Longer work goes to Claude,
-which can use [your own services](#your-own-services-mcp) too: any MCP server,
+don't match anything on the screen. Longer work goes to Claude or OpenAI, and
+can use [your own services](#your-own-services-mcp) too: any MCP server,
 added in Mike's settings.
 
 ![Mike's window: what was said on the left, and the screen it acts on beside it](docs/pictures/window.png)
@@ -34,7 +34,8 @@ Mike among your applications. `install.sh PREFIX` puts it somewhere else, and
 `uninstall.sh` takes it away and leaves your settings, the speech model and
 the journal. Mike needs [the speech models](#the-speech-models) too, and for
 what it doesn't know by itself [a model it may ask](#the-model-path): Claude
-or another, with a key of yours that its maker charges you for.
+or another, with a key of yours that its maker charges you for, or one on this
+computer.
 
 **Updates.** A Mike from a release asks GitHub once a day whether there is a
 newer one for your Olo, and says so at the foot of its window, with Install.
@@ -269,8 +270,8 @@ keep it only to look for abuse, if at all. Claude, GPT and Gemini all run at suc
 companies. On 31 December 2026 half of OpenRouter's models that can work with Mike
 did, and few of the free ones. For another, Mike says that it has no such company.
 
-Longer jobs ([Working with Claude on a task](#working-with-claude-on-a-task)) go
-to the one you choose as well, if that is Claude or OpenAI. The others can't do
+[Longer jobs](#longer-jobs) go to the one you choose as well, if that is Claude
+or OpenAI. The others can't do
 them with Mike, and it says so when a job comes up. To have commands done by one
 and jobs by another, name the second in `models.worker_provider`:
 `mike settings set models.worker_provider claude`. In our test of six jobs
@@ -295,9 +296,10 @@ this computer.
 
 With Claude the model is Claude Haiku 5.5, without thinking: on one-step
 commands it chose as well as Sonnet 5.6 and Opus 5.6, as fast, for a 35th of
-Opus's price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
-(`MIKE_MODEL=claude-opus-5-6` for requests with several steps), `MIKE_EFFORT`
-its effort (`low`), and `MIKE_THINKING=on` lets Haiku think.
+Opus's price, and it did all of our tasks of several steps too
+([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
+(`MIKE_MODEL=claude-opus-5-6`), `MIKE_EFFORT` its effort (`low`), and
+`MIKE_THINKING=on` lets Haiku think.
 
 Each of the others has a usual model too, apart from Ollama and your own
 servers. OpenAI's is GPT-6.1 Terra, without thinking: it was as good and as
@@ -340,8 +342,10 @@ It needs:
   of earlier conversations. `LLAMA_ARG_CACHE_RAM=512` in the environment of
   `ollama serve` limits that to 512 MB; it then took 6 GB in all.
 - **Fewer threads than processors.** Olo keeps one processor for itself
-  (Preferences ▸ Performance ▸ Scheduler ▸ Kept Core). Ollama doesn't see that
-  and starts one thread too many, and was then more than twenty times slower.
+  (Preferences ▸ Performance ▸ Scheduler ▸ Kept Core). Ollama doesn't see that.
+  On a processor with one thread to a core, such as Apple's, it starts one too
+  many, all the others wait for that one, and it was more than twenty times
+  slower.
 
 The room and the threads go in a model of your own, made from one you download:
 
@@ -358,12 +362,13 @@ mike providers check ollama                  # the first answer takes longest: t
 have. Try It in Mike Settings says so when the model has too little room. Mike
 gives a model on this computer three minutes to answer and the others one.
 
-## Working with Claude on a task
+## Longer jobs
 
 Some requests are work rather than commands: “find a quote by Le Guin about
 patience for this mail”, “what do my notes say about the roadmap?”, “make
-a folder for each month of next year”. The model hands these to a worker,
-Claude Sonnet 5.6, which runs beside Mike while you go on. It can search
+a folder for each month of next year”. The model hands these to a worker, which
+runs beside Mike while you go on: Claude Sonnet 5.6, or GPT-6.1 Terra if you chose
+OpenAI. It can search
 the web, use [your own services](#your-own-services-mcp) and act on the
 screen. “Summarize the front page of Hacker News in a draft email” needs no
 open mail: the job opens your mail app, starts the message and offers you the
@@ -385,7 +390,7 @@ it runs, “give it another ten minutes” or “you can spend a dollar”.
 as heard, with jobs running beside it. `mike job WORDS…` gives the words
 to the worker directly, and asks on the terminal what the job asks
 (`--accept` puts its first suggestion in). Both cost money; a job like the
-ones above cost between $0.03 and $0.12 ([docs/MEASURED.md](docs/MEASURED.md)).
+ones above cost between $0.03 and $0.12 with Claude ([docs/MEASURED.md](docs/MEASURED.md)).
 
 `mike eval` compares models on the commands in `tests/eval/commands.json`.
 It calls each model about 50 times, which costs money: `--budget DOLLARS`
@@ -458,7 +463,7 @@ The overlay is `mike-overlay`, built with Olo's kit at a release tag, as
 Carbon is:
 
 ```sh
-tools/build          # checks Olo out in work/ (about 2.6 GB) and builds it
+tools/build          # checks Olo out in work/ (2.4 GB) and builds it
 ```
 
 Mike finds it beside its own program (`mike-core`), in `MIKE_OVERLAY`, or on
@@ -504,7 +509,7 @@ Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 `$MIKE_CONFIG_HOME/mike` or `$XDG_CONFIG_HOME/mike` when one of them is set.
 Every setting has a default, so the file holds only what you change. File ▸
 Mike Settings… has the ones you are most likely to change: how Mike listens
-and speaks, the names it should know, the apps it stays out of or only looks
+and speaks, whom it asks, the names it should know, the apps it stays out of or only looks
 in, what it should always keep to, what it asks before, [the MCP servers its
 jobs may use](#your-own-services-mcp) and what it may spend. That window and
 `mike settings set NAME VALUE` change one line of the file and leave the rest,
@@ -615,7 +620,8 @@ tools/open-mic           # an open microphone and the window's protocol, end to 
 tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
 tools/try-window         # whom Mike asks, in its window: choosing, a key, and what goes wrong
-tools/run-jobs           # six jobs done by several models and checked; this one asks real models and costs money
+tools/run-tasks          # twelve tasks of several steps, by several models; it asks real models and costs money
+tools/run-jobs           # six longer jobs, the same way
 tools/pictures           # the pictures on this page, again
 ```
 

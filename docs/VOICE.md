@@ -150,9 +150,9 @@ shorter than two seconds.
 ## Stages
 
 1. **Measure.** A program under `examples/` that compares recordings, two models,
-   the figures in [MEASURED.md](MEASURED.md). It needs Floris's yes to use recordings
-   of their voice, on this computer only, and some new ones on each microphone: the
-   thirteen kept since 30 December 2026 were made for comparing speech models.
+   the figures in [MEASURED.md](MEASURED.md). Floris said yes on 31 December 2026 to
+   using recordings of their voice for it, on this computer only: the thirteen kept
+   since the day before, and new ones they make themself on each microphone.
 2. **Decide,** with the figures: build it, build it for `anything` alone, or leave it.
 3. **The core.** Learning, comparing, the setting and `mike voice`, tried with
    recordings through a source of the test's own, as `tools/open-mic` does.

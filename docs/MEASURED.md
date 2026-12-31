@@ -889,7 +889,7 @@ so each paid for a new connection.
 | GPT-6.1 Terra | 24 of 24 | 5.6 s | 11.1 s | 1.4 s | $0.0027 |
 
 Three of Luna's eight failures were work it handed over as a job, which OpenAI
-can't do with Mike yet. In the others it lost a heading, put a line in the wrong
+couldn't do with Mike then. In the others it lost a heading, put a line in the wrong
 place, called a program that isn't there, and twice wrote the text and never
 saved it in the file it belonged in. Terra needed
 109 calls for its 24 runs and Haiku 141.
@@ -956,7 +956,7 @@ runs cost $2.35.
 
 ## Through OpenRouter
 
-On 31 December 2026, with a new account, for $0.25 in all. `mike eval --runs 1` on
+On 31 December 2026, with a new account, for $0.27 in all. `mike eval --runs 1` on
 the 23 commands of `tests/eval/commands.json`, the models by turns on each:
 
 | Model | Right | Middle time | Slowest 1 in 10 | A command |
@@ -990,6 +990,12 @@ Three things came out only by trying:
   seventh task. Mike said “OpenRouter asks me to wait a little”, and after half a
   minute it went on. The four runs that met the limit aren't counted above.
 
+All of this was before Mike told OpenRouter to pass the text only to companies that
+don't train on it and keep it at most to look for abuse. With that, Haiku was right on
+22 of the 23 commands in one more run, with a middle time of 0.9 s, for the same
+price. The one it missed was “Clear the screen.”, for which it typed `clear`. Terra and
+Gemini 3.8 Flash each did Try It right, in 1.6 s.
+
 ## A model on this computer
 
 On 31 December 2026, with Ollama 0.40.26 and `qwen3.5:4b` (Q4_K_M, 3.3 GB), on
@@ -998,9 +1004,9 @@ the processor alone: an Apple M1 Pro with eight fast cores and two slow ones,
 and its programs were running. Loaded with 16,384 tokens of context the model
 takes 4.2 GB.
 
-**Threads.** Olo keeps one processor for itself (Kept Core), for everything that
-systemd starts. Ollama counts all ten and starts ten threads on the nine it may
-use. It then wrote less than a token a second, and no command was done within a
+**Threads.** Olo keeps one processor for itself (Kept Core), so what runs here may
+use nine. llama.cpp, which Ollama runs, counts all ten cores and starts ten threads.
+It then wrote less than a token a second, and no command was done within a
 minute. `num_thread` in the model settles it:
 
 | Threads | Reads | Writes |
@@ -1009,6 +1015,25 @@ minute. `num_thread` in the model settles it:
 | 7 | 102 tokens/s | 25.9 tokens/s |
 | 5 | 83 tokens/s | 25.7 tokens/s |
 | 4 | 70 tokens/s | 23.9 tokens/s |
+
+Why one thread too many costs so much: llama.cpp's threads wait for each other many
+times for each token, and a waiting thread keeps its processor busy. The one without a
+processor gets no turn until the scheduler takes one from the others.
+`tools/waiting-threads.c` does only that, and shows it without a model (rounds a
+second, the middle of seven runs of a second, by turns, with the desktop running):
+
+| Threads | May use | A waiting thread | Rounds a second | Lowest and highest |
+| --- | --- | --- | --- | --- |
+| 10 | 9 processors | stays | 453 | 438 to 480 |
+| 9 | 9 | stays | 37,678 | 7,151 to 61,172 |
+| 8 | 9 | stays | 62,132 | 59,250 to 64,372 |
+| 7 | 9 | stays | 83,436 | 57,454 to 83,758 |
+| 10 | all 10 | stays | 52,524 | 3,547 to 59,238 |
+| 10 | 9 | steps aside after asking 4,096 times | 37,608 | 34,645 to 39,865 |
+
+The last is how the speech library of Mike waits, which is built on the same ggml:
+“Save” took it 60 ms with ten threads and 55 with its usual seven. As many threads as
+processors isn't safe either, as the desktop needs one now and then.
 
 **Thinking.** The same command (“Make this bold.”) with the instructions already
 read took 4.3 s and 17.2 s at low effort, where it thought for 87 to 506 tokens,

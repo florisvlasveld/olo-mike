@@ -22,7 +22,8 @@ and for many commands needs no model at all.
 ## The way from a voice to an action
 
 1. **Sound.** `mic.rs` records from the default PipeWire source while the
-   person holds the key (in the prototype, between two presses of Enter).
+   person holds the key, or from a tap until they have finished (in a terminal,
+   between two presses of Enter).
    When Olo's voice service runs, that source is already echo-cancelled,
    denoised and levelled. The stream is inactive between recordings, so
    a waiting Mike wakes for nothing. With `listen --auto`, `endpoint.rs`
@@ -104,10 +105,9 @@ misses show how much the fast path covers.
   The person can watch the screen live in Agent Screens and take control.
   Driving the person's own screen is the main open question below.
 - **A separate project that drives Olo through its documented interface.**
-  Mike doesn't link Olo's crates. Building against them means a shared
-  clone of Olo and several GB of build tree (as Carbon does), and the disk
-  here has 15 GB free. Going through `olo-screen` also proves that the
-  agent interface is enough.
+  `mike-core` doesn't link Olo's crates, so it builds without a copy of Olo.
+  Going through `olo-screen` also proves that the agent interface is enough. The window and the overlay are Olo windows and do need Olo's kit, so
+  they are built in a checkout of Olo ([How it is built](#how-it-is-built)).
 - **Speech to text on this computer.** No sound leaves the machine, it
   works offline, and Nano is faster than any round trip to a server.
   Carbon already keeps these models and measured them on this laptop.
@@ -119,7 +119,8 @@ misses show how much the fast path covers.
   sending its own features through them on 27 October 2026.
 - **A small model is enough for one command.** On one-step commands Haiku
   5.5, Sonnet 5.6 and Opus 5.6 chose about as well, each in about a second;
-  Haiku costs a 35th of Opus (docs/MEASURED.md).
+  Haiku costs a 35th of Opus. It did all 24 runs of our tasks of several steps
+  too (docs/MEASURED.md).
 - **Precision over recall in the fast path.** A wrong action costs more
   than the model path's time. So "make this bold" needs something selected
   and never takes bold away, "zet … aan" does nothing to what is on
@@ -161,15 +162,14 @@ misses show how much the fast path covers.
   is let go. Nano doesn't stream in transcribe.cpp today; at 50 to 90 ms
   it hardly needs to.
 
-## The next stage: working with Claude on a task
+## Longer jobs
 
-So far Mike operates the computer: one command, a small model, tools that
-only work the screen, nothing remembered from one command to the next. The
-next stage lets a person work with Claude by voice. Mike finds things out,
-writes, uses the person's own tools through MCP, and tells them what it
-found, while a plain command stays as quick as it is now.
+A command is one thing to do, for a small model with tools that only work the
+screen. A job lets a person work with a larger model by voice. Mike finds things
+out, writes, uses the person's own tools through MCP, and tells them what it
+found, while a plain command stays as quick as it was.
 
-The case it is built against: Floris writes a mail to a colleague in
+The case it was built against: Floris writes a mail to a colleague in
 Mailroom and says “find a quote by Ursula Le Guin about patience and put it
 in”. Mike looks it up on the web, shows the quote with its source, and puts
 it in the draft where the cursor was once Floris says so. The same way, “how
@@ -224,8 +224,8 @@ when Floris says so.
   asks. While the model thinks, the line has the short title Claude gives of
   that (“Comparing the two sources”: `thinking.display` is `titles`, in
   beta). Titles come only on a stream and not always, so after 2 s without
-  one the line falls back to the step of the plan. They are in English, as
-  Mike's own words are, also when the person speaks Dutch. The thinking
+  one the line falls back to the step of the plan. They are in English, also
+  when the person speaks another language. The thinking
   itself is never sent, and its summary only comes once it is over. For this
   the worker's replies are streamed, and one that breaks off halfway is asked
   for again once, which the SDK doesn't do by itself. The operator's replies
@@ -264,6 +264,8 @@ when Floris says so.
     journal.
   - **Fabric IQ** is a remote server behind a Microsoft sign-in. Mike signs
     in once in the person's browser (OAuth with PKCE) and keeps the token.
+- **With OpenAI** both are its own: its web search with its sources, and its
+  search among tools ([PROVIDERS.md](PROVIDERS.md#jobs-with-either)).
 - **Many tools stay cheap and quick.** Every MCP tool goes to the worker
   with `defer_loading`, and Anthropic's tool search tool (BM25) finds the
   few a task needs. Found tools are added to the prompt, not swapped in, so
@@ -283,8 +285,7 @@ and its sources, and the choices “Put it in”, “Another one” and “No”
 voice or by click. Mike remembers where the person was when they asked
 (the window, the field, the cursor) and puts the text there with
 `set_text` or `type_text`, which the app's Undo takes back. A fact or quote
-without a source says so on the card (“from Claude's memory, not
-checked”). When Mike can't tell where the text should go, it asks.
+without a source says so on the card (“from memory, not checked”). When Mike can't tell where the text should go, it asks.
 
 ### Remembering the conversation
 
@@ -329,7 +330,7 @@ written anywhere but the journal.
   was called Hark until 30 December 2026, and the first names were compared
   in [MEASURED.md](MEASURED.md#hearing-a-name).)
 - **`anything` is for someone alone in a room,** not for a call or with a
-  video on. What the fast path doesn't know goes to Claude with the text of
+  video on. What the fast path doesn't know goes to a model with the text of
   the screen, so whatever is said nearby can leave the computer and cost
   money. The budgets hold as always. The model is told that the words may
   have been meant for someone else. It then left 69 of 72 overheard
@@ -510,7 +511,7 @@ it never outlives the window's program.
   job by default. The overlay shows each, and the person can raise them
   for a job by saying so: in the request (“… and take up to twenty
   minutes”) or while it runs (“give it another ten minutes”, “you can spend
-  a dollar”), in English or Dutch. Mike says back what the job may now take.
+  a dollar”), in any language the person speaks. Mike says back what the job may now take.
   More time or money brings more calls with it. `limits.rs` reads this from
   the person's own words and no model does, so nothing a job reads can raise
   its limits. The day's and the month's budget stop a job all the same.
@@ -578,7 +579,7 @@ pointer movement of theirs pauses Mike.
 - **Budgets:** a day, a month and a job. At 80% the overlay says so;
   past it the model path refuses with a reason, no screen is sent ahead, and
   the fast path goes on working. A job stops at its cap and says what it did.
-- Anthropic's Console has the account's own figures. In an Olo version,
+- The provider's own pages have the account's figures. In an Olo version,
   Mike's calls would go through Token Manager, as Olo's own AI features do,
   so the person sees one total.
 
@@ -586,9 +587,9 @@ pointer movement of theirs pauses Mike.
 
 `~/.config/mike/settings.toml`; every setting has a default, and `mike
 settings` prints the ones in effect and where each came from. The window's
-Mike Settings has those a person is most likely to change, on five tabs
-(Listening, Speaking, Permissions, Services, Budget), and writes each to its
-own line of the file.
+Mike Settings has those a person is most likely to change, on six tabs
+(Listening, Speaking, Models, Permissions, Services, Budget), and writes each to
+its own line of the file.
 
 Services adds and removes MCP servers and signs in to them, through `mike mcp
 json`, `check`, `add`, `remove` and `sign-in`. `add` reads the server as JSON
@@ -682,9 +683,13 @@ keep it in Olo's secret store.
 - **An Agent Screen is no sandbox.** It runs as the person, with their files
   and network; Olo keeps a history of it with pictures, which Mike's own
   privacy settings don't change.
-- **What leaves the computer:** the screen text goes to Anthropic. Mike
-  never sends a password field's value, and never reads a window of an app
-  in `never_in`.
+- **What leaves the computer:** the screen text goes to whoever the person chose,
+  and nowhere before they have chosen or have a key or sign-in for Claude. A job
+  also sends what it finds in the person's services. OpenRouter passes the text
+  on, and Mike allows it only companies that don't train on it and keep it at
+  most to look for abuse. With a model on this computer nothing leaves. Mike
+  never sends a password field's value, and never reads a window of an app in
+  `never_in`.
 - **Undo:** “undo that” takes back all of the last command or job that
   did something, with the app's own Undo, and says what it can't undo (a
   sent mail). (“Undo” alone is the app's command, as before.) An app's Undo
@@ -706,8 +711,9 @@ keep it in Olo's secret store.
 - **For people who can't use a keyboard or pointer:** dictating into a
   field, correcting by voice (“change Tuesday to Wednesday”), and reading
   out what is on the screen on request.
-- **Offline:** speech to text and the fast path work offline; the model
-  path says it can't reach Claude, and why.
+- **Offline:** speech to text and the fast path work offline, and so do commands
+  that a model on this computer answers. With any other, Mike says that it can't
+  reach them.
 
 ### How it is built
 
@@ -716,8 +722,8 @@ keep it in Olo's secret store.
   client) beside it.
 - The overlay is `overlay/`, a program of its own built with Olo's kit. As
   Carbon does, `tools/build` checks Olo out at a release tag in
-  `work/`, copies the overlay in and builds it with Olo's toolchain (about
-  2.3 GB), patching nothing in Olo. Mike starts it on the screen it acts on
+  `work/`, copies the overlay in and builds it with Olo's toolchain (the checkout is
+  2.4 GB, and a build tree used for a while 7 GB more), patching nothing in Olo. Mike starts it on the screen it acts on
   (`olo-screen run`) and talks to it over a Unix socket, one JSON object a
   line ([Overlay protocol](#overlay-protocol)).
 - Jobs and MCP servers have a Tokio runtime of their own; the listening loop
@@ -820,6 +826,7 @@ so both read the same). The first line a window gets says Mike is ready.
 ```json
 {"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
 {"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
+{"did": {"said": "Make this friendlier.", "came": "…", "failed": true, "path": "model", "trouble": {"what": "busy", "who": "openai", "words": "Make this friendlier.", "instead": {"name": "claude", "title": "Claude"}}}}
 {"notice": "…"}
 ```
 
@@ -829,6 +836,7 @@ A window writes what the person wants:
 {"key": true}
 {"key": false}
 {"say": "open Tracker"}
+{"ask": {"words": "Make this friendlier.", "who": "claude"}}
 "cancel"
 {"listen_to": "name"}
 {"accept": 7}
@@ -855,9 +863,6 @@ one in use. Undo puts each back where it was.
 - Whether the bar of the overlay should also show on the person's own
   screen while Mike's window is closed: now only the sounds tell that it
   heard the shortcut.
-- Whether requests with several steps ("move the report to Invoices and
-  open it") need a bigger model than one-step commands, where Haiku 5.5
-  without thinking does as well as Opus.
 - Whether SAVA tells the end of a real person's command as well as it
   does flite's. Its threshold, and the silence that ends a command anyway
   (1.2 s), want tuning on recordings of a person.

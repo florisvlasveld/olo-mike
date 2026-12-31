@@ -95,8 +95,9 @@ models OpenRouter also has.
   one downloaded. Mike says so when it meets it, and Try It says it beforehand.
 - On this laptop's processor a small model takes four to ten seconds for a step,
   once it has read the instructions, and is wrong far more often than Haiku.
-- Olo keeps a processor for itself, and Ollama starts a thread for each one there
+- Olo keeps a processor for itself, and Ollama starts a thread for each core there
   is. With one too many it wrote less than a token a second, and 26 with seven.
+  [FOR-OLO.md](FOR-OLO.md) says what Olo could do about it.
 - The `llama-server` installed on this laptop seems to have no Responses API yet.
 
 ## Olo's part
@@ -524,7 +525,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
    they took effect, for services too; they now wait only for the last one to
    end.
 9. **OpenRouter and Ollama, tried for real.** *Done on 31 December 2026, for about
-   $0.25 of the $0.50 (docs/MEASURED.md).* Both stay on the built-in list. Through
+   $0.27 of the $0.50 (docs/MEASURED.md).* Both stay on the built-in list. Through
    OpenRouter Haiku is as good and as fast as asked directly, and Gemini 3.8 Flash
    did 11 of 12 tasks. A small model on this laptop chose right for 16 of 23 commands
    of one step and did 3 of 12 tasks, so it is for people who want nothing to
@@ -533,7 +534,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
    Claude's models at OpenRouter keep what they read, to let a wrong number go beside
    a name there is one of, to wait three minutes for a model on this computer, and to
    say it when an answer takes too long or a model has too little room.
-10. **Docs.** README (“The model path”, “Working with Claude on a task”),
+10. **Docs.** *Done on 31 December 2026.* README (“The model path”, “Longer jobs”),
     DESIGN.md (the model path, the worker, settings, “What leaves the
     computer”), NEWS.md. The stages before bring their own share; this is the
     read-through before a release.

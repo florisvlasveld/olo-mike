@@ -4,7 +4,7 @@
 //! tells the person what it does through [`Event`]s (a plan, progress,
 //! suggestions, answers, questions) and hears them through [`Input`]s: an
 //! answer, a yes, a correction, “stop”. See docs/DESIGN.md,
-//! “The next stage”.
+//! “Longer jobs”.
 
 use std::future::Future;
 use std::pin::Pin;

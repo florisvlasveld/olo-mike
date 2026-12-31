@@ -106,10 +106,48 @@ sets the variable itself and writes the new size in the screen's file. A
 command of Olo's own would be better, such as `olo-screen size NAME WxH
 [--scale N]`.
 
-**Kept Core and programs that start a thread for each processor.** Met on 31
-December 2026 with Ollama 0.40.26. Everything systemd starts may use nine of this
-laptop's ten processors (`CPUAffinity=0-8`). Ollama counts all ten and starts ten
-threads, which wait for each other: it wrote less than a token a second, and 26
-with `num_thread 7` ([MEASURED.md](MEASURED.md), “A model on this computer”).
-Whoever runs Ollama on Olo meets this, and nothing tells them why it is slow.
-A line about it beside Kept Core or in Olo Doctor would help.
+**Kept Core and llama.cpp.** Met on 31 December 2026 with Ollama 0.40.26. A draft:
+
+> With Kept Core on, a model on this computer can run more than twenty times slower
+> than it should, and nothing says why. On a MacBook Pro (M1 Pro, ten cores)
+> Ollama wrote less than a token a second as it comes, and 26 with seven threads.
+>
+> What happens: programs may use nine processors here (`CPUAffinity=0-8`).
+> llama.cpp, which Ollama runs, counts the computer's cores and not those it may use,
+> and starts ten threads. They wait for each other by spinning, so nine of them hold
+> their processors while the tenth waits for one.
+>
+> Olo does nothing wrong, and most computers don't meet it: llama.cpp starts a
+> thread for each core, so with two threads to a core it stays under what Kept Core
+> leaves. That is from reading its code. It takes a processor with one thread to a
+> core, such as Apple's.
+>
+> The cure belongs in llama.cpp: count the processors it may use
+> (https://github.com/ggml-org/llama.cpp/pull/31981 does, for x86 alone), and step
+> aside while waiting. Ollama has a change that counts right on any processor
+> (https://github.com/ollama/ollama/pull/17962). Neither is in yet.
+>
+> Until then Olo could tell them, in the file that keeps the system's services
+> off the core (`50-olo-kept-core.conf`):
+>
+> ```
+> [Manager]
+> CPUAffinity=0 1 2 3 4 5 6 7 8
+> DefaultEnvironment=LLAMA_ARG_THREADS=7
+> ```
+>
+> and the same variable for what app_server starts. llama.cpp's programs read
+> it, Ollama hands its environment on to them, and a number someone chose
+> themself still wins. Seven is the fast cores less the kept one. It comes and goes
+> with Kept Core, and nobody has to know of it.
+>
+> If that is too particular, a line in Olo Doctor would help: that a program has more
+> busy threads than processors it may use, and which number to give it.
+>
+> Letting such a program on the kept core as well isn't as good. In a small test ten
+> threads on all ten processors mostly did well, but fell to a fifteenth in one run of
+> seven, when something else needed a processor.
+
+The figures are in [MEASURED.md](MEASURED.md), “A model on this computer”. The variable
+hasn't been tried with Ollama yet, only read in the code of both. That comes
+before this is sent.
