@@ -17,7 +17,7 @@ like to use. Floris settled the open choices the same day
 - Mike never moves to another company by itself, and asks no one until
   somebody has been chosen.
 - The window comes when OpenAI can do jobs too, not before.
-- Costs come first: today the budgets don't count the OpenAI path at all.
+- Costs came first: the budgets didn't count the OpenAI path at all.
 
 ## How it is now
 
@@ -193,10 +193,10 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
 Which models shows what Mike's tests found, and nothing else:
 
 ```
- For commands:                 Tasks right   Time for a task     100 tasks cost
- (•) Claude Haiku 5.5            24 of 24    ██████▍  6.4 s      ███▋       $0.10
- ( ) GPT-6.1 Terra               24 of 24    █████▌   5.6 s      ██████████ $0.27
- ( ) GPT-6 Luna                  16 of 24    ██▋      2.7 s      █▌         $0.04
+ For commands:                 Tasks right   Time for a task   100 tasks cost
+ (•) Claude Haiku 5.5            24 of 24         6.4 s            $0.10
+ ( ) GPT-6.1 Terra  OpenAI       24 of 24         5.6 s            $0.27
+ ( ) GPT-6 Luna  OpenAI          16 of 24         2.7 s            $0.04
  ( ) Other…                      not measured
 
  From Mike's own tests, 31 December 2026.
@@ -216,7 +216,10 @@ Which models shows what Mike's tests found, and nothing else:
 - No larger charts: people choose once and rarely look again. The Budget tab may
   have one bar for today and one for this month.
 
-Floris sees it in pictures twice, with the bars and with the numbers alone.
+Floris saw it in pictures on 31 December 2026, with bars for time and cost, with
+the numbers alone, and with a bar for how often it is right, and chose the
+numbers alone for now. The rest of the Models tab and Add a Key are approved as
+they were drawn.
 
 ### Adding a key
 
@@ -387,7 +390,12 @@ makers:
 | What it thinks about, for the line | thinking titles | summaries (`reasoning.summary`), which may need a verified account; else the step of the plan, as now |
 | Cache | marked in the request | by itself, from 1,024 tokens |
 | Refused | another Claude model answers | none: the job ends and says so |
-| A search left open, a reply that pauses | rules of its own | not found in the docs |
+| A search left open, a reply that pauses | rules of its own | doesn't happen: a search is done within the reply |
+
+`max_tool_calls` counts all of OpenAI's own tools, so a page it opens or a look
+among the services takes a place too. A reply may get fewer searches than the job
+has left, never more. `open_page` isn't counted as a search in the costs, as the
+docs name a price for searches alone.
 
 The names of MCP tools need no change: OpenAI takes the same characters, and
 longer names.
@@ -448,8 +456,13 @@ servers. Only stages 4, 7 and 9 ask a real model.
    now be tested without a server, and `tools/try-jobs service` has a job use one
    of the person's own services. Meanwhile Floris gets pictures of the window, as
    looking at them needs no code.
-6. **Jobs on OpenAI.** The second maker. The stand-in of `tools/try-jobs`
-   learns the Responses API, and each scenario runs against both.
+6. **Jobs on OpenAI.** *Built on 31 December 2026, against a stand-in; OpenAI
+   itself hasn't been asked to do a job yet.* `src/talk/responses.rs` is the second
+   maker, and `src/responses.rs` has what commands and jobs share of the API. The
+   stand-in of `tools/try-jobs` speaks it too and turns away what OpenAI's docs
+   say it refuses, and each scenario runs with both. Jobs go to Terra until
+   stage 7 has compared it with Sol. How items go back is taken from Codex's
+   source, and the stream's events from OpenAI's Python library.
 7. **Measure jobs.** Six jobs on Sonnet 5.6, Terra 6.1 and Sol 6.1, one run
    each: two questions for the web, two texts to write, one with a made-up MCP
    service of many tools, one of many steps on the screen. About $1.50, stopped
@@ -502,6 +515,11 @@ By Floris on 31 December 2026:
 - Whether a ChatGPT account in Token Manager may ask Terra.
 - What a refused request looks like on each provider. Claude's fallback to
   another model has no counterpart on the Responses path.
+- What jobs on OpenAI do for real, until stage 7: whether its own rules take
+  every schema of a service's tools, whether this account gets summaries of the
+  thinking, and whether it opens the right service among many.
+- A conversation above 272,000 tokens costs twice as much at OpenAI, which Mike
+  doesn't count. A job's $0.50 is mostly spent before that.
 - Whether OpenAI's tool search and web search work beside Mike's own tools in
   one reply, as Claude's do. Its docs name no restriction where we read them.
 - Whether a ChatGPT account in Token Manager takes the web search and the tool

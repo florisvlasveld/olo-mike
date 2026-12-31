@@ -4,8 +4,9 @@
 //! until it says it is done.
 //!
 //! The model is asked through one of two APIs ([`Provider`]): OpenAI's
-//! Responses API, here, at one of the servers in [`crate::providers`]; or Anthropic's Messages
-//! API, in [`crate::claude`]. Both give the model the same instructions,
+//! Responses API, here and in [`crate::responses`], at one of the servers in
+//! [`crate::providers`]; or Anthropic's Messages API, in [`crate::claude`].
+//! Both give the model the same instructions,
 //! screen and tools, and both should act through `Acting`, so the guard and
 //! the person's yes work the same whichever model is asked.
 //!
@@ -19,9 +20,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
-use std::io::{BufRead, BufReader};
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -31,8 +30,9 @@ use crate::guard;
 use crate::journal::ModelCall;
 use crate::point::Mark;
 use crate::providers::Server;
+use crate::responses::{self, Count, Events, echo, tool_call, words_of};
 use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
-use crate::trouble::{Trouble, What};
+use crate::trouble::Trouble;
 
 /// The model's instructions, the same in every request. With the tools,
 /// they start each request the same way, so the server reads them from its
@@ -214,7 +214,7 @@ impl Brain {
             Provider::Claude => return crate::claude::warm(&self.model),
             Provider::Responses(server) => server,
         };
-        let mut request = agent(server).get(server.under(&format!("models/{}", self.model)));
+        let mut request = responses::agent(server).get(server.under(&format!("models/{}", self.model)));
         if let Some(key) = server.key()? {
             request = request.header("authorization", format!("Bearer {key}"));
         }
@@ -264,7 +264,7 @@ impl Brain {
                 Err(e) => break Some(e),
             }
         };
-        let made = self.made(server, asked, &reply, ended.as_ref());
+        let made = reply.count.made(server, &self.model, asked, ended.as_ref());
         // One that broke off is no answer, but it was paid for.
         let broke = ended.is_some();
         let call = ended.map(|t| Err(t.whole())).or(call);
@@ -327,7 +327,7 @@ impl Brain {
                     input.push(back);
                 }
             };
-            acting.out.count(self.made(server, asked, &reply, ended.as_ref().err()));
+            acting.out.count(reply.count.made(server, &self.model, asked, ended.as_ref().err()));
             // Once the model has said it is done, how its answer ends
             // changes nothing.
             if finished {
@@ -347,28 +347,11 @@ impl Brain {
         Ok(())
     }
 
-    /// The call `reply` answered, for the journal.
-    fn made(&self, server: &Server, asked: Instant, reply: &Reply, error: Option<&Trouble>) -> ModelCall {
-        let mut call = ModelCall::new(&self.model, ms(asked), reply.usage(), &crate::settings::get().prices);
-        if server.free {
-            (call.cost, call.free) = (0.0, true);
-        } else if let Some(cost) = reply.cost {
-            call.cost = cost;
-        }
-        ModelCall { request_id: reply.id.clone(), error: error.map(Trouble::whole), ..call }
-    }
-
     /// Sends one request to the Responses API and returns its answer, to
     /// read as it streams in. A server that is busy, or that had closed the
     /// connection, is asked once more.
     fn ask(&self, server: &Server, tools: &Value, input: &[Value]) -> Result<Reply, Trouble> {
-        // OpenAI's own server takes max for each of these. Elsewhere it isn't
-        // known, and Olo's AI features send xhigh through Token Manager.
-        let effort = match self.effort.as_str() {
-            _ if self.thinking_off => "none",
-            "max" if !(server.name == "openai" && self.model.starts_with("gpt-6")) && self.model != "gpt-6.3-astra" => "xhigh",
-            effort => effort,
-        };
+        let effort = if self.thinking_off { "none" } else { responses::effort(server, &self.model, &self.effort) };
         let body = json!({
             "model": self.model,
             "instructions": INSTRUCTIONS,
@@ -388,19 +371,12 @@ impl Brain {
         let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
         let mut again = true;
         loop {
-            let mut request = agent(server).post(server.url()).header("content-type", "application/json").header("accept", "text/event-stream");
-            if let Some(key) = &key {
-                request = request.header("authorization", format!("Bearer {key}"));
-            }
-            let (trouble, wait) = match request.send(body.as_slice()) {
-                Ok(reply) if reply.status().is_success() => return Ok(Reply::new(reply.into_body(), body.len(), server.clone(), self.model.clone())),
-                Ok(reply) => {
-                    let (status, wait) = (reply.status().as_u16(), wait(reply.headers()));
-                    let trouble = Trouble::refused(server, &self.model, status, &reply.into_body().read_to_string().unwrap_or_default());
-                    let passes = trouble.what == What::Busy || matches!(status, 500 | 502 | 504);
-                    (trouble, wait.filter(|_| passes))
+            let (trouble, wait) = match responses::send(server, &self.model, key.as_deref(), &body, &responses::COMMAND) {
+                Ok(events) => {
+                    let (server, model) = (server.clone(), self.model.clone());
+                    return Ok(Reply { events, count: Count::new(body.len()), left: VecDeque::new(), items: 0, completed: false, first_event: None, first_block: None, server, model });
                 }
-                Err(e) => (Trouble::unreached(server, &e), hung_up(&e).then_some(Duration::ZERO)),
+                Err(e) => e,
             };
             let Some(wait) = wait.filter(|_| std::mem::take(&mut again)) else { return Err(trouble) };
             std::thread::sleep(wait);
@@ -1123,57 +1099,10 @@ fn cut(s: &str) -> String {
     }
 }
 
-/// The HTTP agent for a server: one for those on this computer and one for
-/// the rest, as long as Mike runs, so a request can go over the connection the
-/// one before it opened. A refusal's status isn't an error here, because its
-/// body says why.
-fn agent(server: &Server) -> &'static ureq::Agent {
-    static HERE: OnceLock<ureq::Agent> = OnceLock::new();
-    static AWAY: OnceLock<ureq::Agent> = OnceLock::new();
-    let here = server.here();
-    if here { &HERE } else { &AWAY }.get_or_init(|| new_agent(here))
-}
-
-/// How long a connection nobody uses is kept.
-const IDLE: Duration = Duration::from_secs(300);
-
-/// How long to wait before a server that is busy is asked once more: what it
-/// says itself, if that is short. A person is waiting.
-fn wait(headers: &ureq::http::HeaderMap) -> Option<Duration> {
-    let asked = |name: &str, per_second: f64| headers.get(name)?.to_str().ok()?.trim().parse::<f64>().ok().map(|n| n / per_second);
-    let seconds = asked("retry-after-ms", 1000.0).or_else(|| asked("retry-after", 1.0)).unwrap_or(0.5);
-    (0.0..=3.0).contains(&seconds).then(|| Duration::from_secs_f64(seconds))
-}
-
-/// Whether the server let go of the connection before it answered, as one
-/// does that was idle for too long just as it is used again.
-fn hung_up(e: &ureq::Error) -> bool {
-    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
-    matches!(e, ureq::Error::Io(e) if matches!(e.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
-}
-
-fn new_agent(here: bool) -> ureq::Agent {
-    let mut config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(2)))
-        .max_idle_age(IDLE)
-        .timeout_global(Some(Duration::from_secs(60)))
-        .user_agent(concat!("mike/", env!("CARGO_PKG_VERSION")))
-        // Uncompressed: a compressed stream can hold an event back until
-        // more comes, and each tool call is acted on the moment it is in.
-        .accept_encoding("");
-    // A server on this computer is reached directly, never through a proxy
-    // the environment names (ureq takes HTTPS_PROXY for every request).
-    if here {
-        config = config.proxy(None);
-    }
-    config.build().into()
-}
-
-/// A Responses API answer as it streams in: server-sent events, each a
-/// `data:` line of JSON.
+/// An answer through the Responses API, item by item.
 struct Reply {
-    lines: BufReader<ureq::BodyReader<'static>>,
+    events: Events,
+    count: Count,
     /// Output items still to hand out that came whole in
     /// `response.completed`, from a server that sends no
     /// `response.output_item.done`.
@@ -1181,15 +1110,6 @@ struct Reply {
     /// Output items handed out so far.
     items: usize,
     completed: bool,
-    /// The API's id for the answer.
-    id: Option<String>,
-    /// What the server says it used, which comes at the end, and what it
-    /// says that cost (OpenRouter does).
-    used: Option<Usage>,
-    cost: Option<f64>,
-    /// The size of the request, and of the items that came, in bytes.
-    sent: usize,
-    came: usize,
     /// When the first event came, and the first block of the answer.
     first_event: Option<Instant>,
     first_block: Option<Instant>,
@@ -1199,51 +1119,27 @@ struct Reply {
 }
 
 impl Reply {
-    /// The answer of `server`'s `model` to a request of `sent` bytes.
-    fn new(body: ureq::Body, sent: usize, server: Server, model: String) -> Reply {
-        let lines = BufReader::new(body.into_reader());
-        Reply { lines, left: VecDeque::new(), items: 0, completed: false, id: None, used: None, cost: None, sent, came: 0, first_event: None, first_block: None, server, model }
-    }
-
-    /// What the answer used. Where the server didn't say (it broke off, or
-    /// never says), a guess of four bytes a token, so that it isn't counted
-    /// as nothing.
-    fn usage(&self) -> Usage {
-        self.used.unwrap_or_else(|| Usage { input: self.sent.div_ceil(4) as i64, output: self.came.div_ceil(4) as i64, ..Usage::default() })
-    }
-
     /// The next output item, once it is whole; None at the end.
     fn item(&mut self) -> Result<Option<Value>, Trouble> {
         if let Some(item) = self.left.pop_front() {
             return Ok(Some(item));
         }
-        let mut line = String::new();
         loop {
-            line.clear();
-            // Read to the end, so the connection can carry the next request
-            // and Token Manager sees `response.completed`, where it counts
-            // the tokens used.
-            if self.lines.read_line(&mut line).map_err(|e| format!("The model's answer broke off: {e}"))? == 0 {
+            let Some(event) = self.events.next()? else {
                 if !self.completed && self.items == 0 {
                     return Err("The model's server ended its answer before it began.".to_owned().into());
                 }
                 return Ok(None);
-            }
-            let Some(data) = line.strip_prefix("data:") else { continue };
-            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            };
             self.first_event.get_or_insert_with(Instant::now);
             if event["type"] == "response.output_item.added" {
                 self.first_block.get_or_insert_with(Instant::now);
             }
-            // An answer that was cut off or failed says it too.
+            self.count.take(&event);
             let response = &event["response"];
-            self.id = response["id"].as_str().map(str::to_owned).or(self.id.take());
-            self.used = used(&response["usage"]).or(self.used);
-            self.cost = cost(&response["usage"]).or(self.cost);
             match event["type"].as_str().unwrap_or("") {
                 "response.output_item.done" => {
                     self.items += 1;
-                    self.came += event["item"].to_string().len();
                     return Ok(Some(event["item"].clone()));
                 }
                 "response.completed" | "response.done" => {
@@ -1251,7 +1147,6 @@ impl Reply {
                     if self.items == 0 {
                         self.left.extend(response["output"].as_array().into_iter().flatten().cloned());
                         self.items = self.left.len();
-                        self.came = response["output"].to_string().len();
                         if let Some(item) = self.left.pop_front() {
                             return Ok(Some(item));
                         }
@@ -1261,65 +1156,14 @@ impl Reply {
                     let why = response["incomplete_details"]["reason"].as_str().unwrap_or("no reason given");
                     return Err(format!("The model's answer was cut off ({why}).").into());
                 }
-                "response.failed" => return Err(Trouble::failed(&self.server, &self.model, &response["error"])),
-                "error" => return Err(Trouble::failed(&self.server, &self.model, &event)),
-                _ => {}
+                _ => {
+                    if let Some(trouble) = responses::failed(&self.server, &self.model, &event) {
+                        return Err(trouble);
+                    }
+                }
             }
         }
     }
-}
-
-/// What an answer used, from its `usage`. The API's `input_tokens` has in it
-/// what was read from the cache and what was written to it, which cost
-/// otherwise and are counted apart.
-fn used(usage: &Value) -> Option<Usage> {
-    let count = |v: &Value| v.as_i64().unwrap_or(0).max(0);
-    let input = usage["input_tokens"].as_i64()?.max(0);
-    let details = &usage["input_tokens_details"];
-    let (cache_read, cache_write) = (count(&details["cached_tokens"]), count(&details["cache_write_tokens"]));
-    Some(Usage { input: (input - cache_read - cache_write).max(0), output: count(&usage["output_tokens"]), cache_read, cache_write, web_searches: 0 })
-}
-
-/// What OpenRouter says an answer cost, in dollars; with a key of the
-/// person's own there, what that key's maker asks comes on top.
-fn cost(usage: &Value) -> Option<f64> {
-    let own = usage["is_byok"].as_bool().unwrap_or(false).then(|| usage["cost_details"]["upstream_inference_cost"].as_f64()).flatten().unwrap_or(0.0);
-    Some(usage["cost"].as_f64()? + own).filter(|c| c.is_finite() && *c >= 0.0)
-}
-
-/// An output item as the next request carries it back. The server keeps
-/// nothing (`store: false`), so no item can be looked up by its id; they
-/// go back without ids, as Codex sends its own. Reasoning goes back sealed,
-/// as it came, or not at all.
-fn echo(item: Value) -> Option<Value> {
-    let kind = item["type"].as_str()?.to_owned();
-    Some(match kind.as_str() {
-        "reasoning" => {
-            let sealed = item.get("encrypted_content").filter(|c| c.is_string())?;
-            let summary = item.get("summary").cloned().unwrap_or_else(|| json!([]));
-            json!({"type": "reasoning", "summary": summary, "encrypted_content": sealed})
-        }
-        "function_call" => json!({"type": "function_call", "call_id": item["call_id"], "name": item["name"], "arguments": item["arguments"]}),
-        "message" => json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": words_of(&item)}]}),
-        _ => {
-            let mut item = item;
-            if let Some(o) = item.as_object_mut() {
-                o.remove("id");
-                o.remove("status");
-            }
-            item
-        }
-    })
-}
-
-/// The tool a function call names, and its arguments.
-fn tool_call(item: &Value) -> (&str, Value) {
-    (item["name"].as_str().unwrap_or(""), serde_json::from_str(item["arguments"].as_str().unwrap_or("")).unwrap_or_default())
-}
-
-/// The words of a message item.
-fn words_of(item: &Value) -> String {
-    item["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect()
 }
 
 fn ms(since: Instant) -> u64 {
@@ -1329,13 +1173,14 @@ fn ms(since: Instant) -> u64 {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::cell::RefCell;
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
 
     use super::*;
     use crate::screen::App;
+    use crate::trouble::What;
 
     /// A desk showing the fixtures' screen with `app` in front. It keeps
     /// what it is asked to do and answers each with a small `after`. A
@@ -1568,11 +1413,6 @@ pub(crate) mod tests {
             let out = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
             assert_eq!((out.error.as_ref().map(|t| t.what), requests.lock().unwrap().len()), (what, asked), "{:?}", out.error);
         }
-        let headers = |name: &'static str, value: &'static str| ureq::http::HeaderMap::from_iter([(ureq::http::HeaderName::from_static(name), ureq::http::HeaderValue::from_static(value))]);
-        assert_eq!(wait(&headers("retry-after", "2")), Some(Duration::from_secs(2)));
-        assert_eq!(wait(&headers("retry-after-ms", "250")), Some(Duration::from_millis(250)));
-        assert_eq!((wait(&headers("retry-after", "3600")), wait(&headers("retry-after", "-1"))), (None, None));
-        assert_eq!(wait(&ureq::http::HeaderMap::new()), Some(Duration::from_millis(500)));
         // Nobody there: not running on this computer.
         let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let out = brain(format!("http://{gone}")).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
@@ -1596,12 +1436,7 @@ pub(crate) mod tests {
     /// What a reply says it cost goes before any table; `max` goes only to
     /// a server that takes it.
     #[test]
-    fn a_reply_may_say_what_it_cost() {
-        assert_eq!(cost(&json!({"input_tokens": 9, "cost": 0.0012})), Some(0.0012));
-        assert_eq!(cost(&json!({"cost": 0.25, "is_byok": true, "cost_details": {"upstream_inference_cost": 1.0}})), Some(1.25));
-        assert_eq!(cost(&json!({"cost": 0.25, "is_byok": false, "cost_details": {"upstream_inference_cost": 0.25}})), Some(0.25));
-        assert_eq!((cost(&json!({"input_tokens": 9})), cost(&json!({"cost": -1.0}))), (None, None));
-
+    fn what_a_reply_says_it_cost_counts() {
         let done = streamed(&[call("1", "done", json!({"message": "Hm."}))]);
         let usage = json!({"type": "response.completed", "response": {"usage": {"input_tokens": 1_000_000, "output_tokens": 0, "cost": 0.03}}});
         let priced = done.clone() + &format!("data: {usage}\n\n");
@@ -1688,8 +1523,7 @@ pub(crate) mod tests {
         let [made] = &out.calls[..] else { panic!("{:?}", out.calls) };
         assert!(made.usage.input > 1000 && made.usage.output > 0 && made.cost > 0.0 && !made.free && made.error.is_some(), "{made:?}");
 
-        let reply = Reply::new(ureq::Body::builder().data(""), 4000, Server::at("http://127.0.0.1:9"), "gpt-6-luna".into());
-        let olos = asked.made(&Server::known("olo").unwrap(), Instant::now(), &reply, None);
+        let olos = Count::new(4000).made(&Server::known("olo").unwrap(), "gpt-6-luna", Instant::now(), None);
         assert!(olos.free && olos.cost == 0.0 && olos.usage.input == 1000, "{olos:?}");
         let entry = crate::journal::Entry { calls: vec![olos], ..Default::default() };
         assert_eq!(crate::cost::entry_cost(&entry, &Default::default()), 0.0);

@@ -5,9 +5,11 @@
 - Mike can ask OpenAI, OpenRouter, a ChatGPT account in Olo's Token Manager,
   Ollama on this computer, or a server of your own, as well as Claude. `mike
   providers` lists them and says which are ready, `mike providers add NAME`
-  takes a key, and `mike settings set models.provider NAME` chooses. Longer
-  jobs are still Claude's alone. At OpenAI Mike asks GPT-6.1 Terra, which did as
-  well as Claude Haiku in our tests.
+  takes a key, and `mike settings set models.provider NAME` chooses. At OpenAI
+  Mike asks GPT-6.1 Terra, which did as well as Claude Haiku in our tests.
+- Longer jobs go to the one you choose too, if that is Claude or OpenAI: with the
+  web, your own services and the screen, and within the same limits. Name another
+  for jobs alone in `models.worker_provider`.
 - **If you used Mike without a Claude key, through Token Manager, choose it
   once:** `mike settings set models.provider olo`. Mike used to go there by
   itself. Now it asks no one until you have chosen, and says so. With a key or
@@ -16,6 +18,7 @@
   language: the key is refused, the account has no credit left, the server is
   busy or can't be reached.
 - A server that is busy is asked once more before Mike gives up.
+- A job whose model stops before it has an answer says so. It used to say “Done.”
 
 ## Your budgets count everything
 

@@ -59,7 +59,7 @@ and for many commands needs no model at all.
    it goes back to the model until it calls `done`. The person chooses who is
    asked (`providers.rs`): Claude (`claude.rs`, Anthropic's SDK), or OpenAI,
    OpenRouter, Olo's Token Manager, Ollama or a server of their own through the
-   Responses API. Both APIs go through the same tools, guard and actions. With
+   Responses API (`responses.rs`). Both APIs go through the same tools, guard and actions. With
    nobody chosen and no way to reach Claude, no one is asked. What goes wrong
    has a kind (`trouble.rs`), a sentence for the person and the server's own
    words for the journal. With Sonnet or Opus, the screen is sent to Claude's
@@ -202,7 +202,9 @@ when Floris says so.
   of 12, at half Opus's cost; docs/MEASURED.md), with Opus 5.6 as a
   setting for hard work. It thinks (adaptive, effort medium) and has web
   search with citations, the MCP servers' tools, the screen tools, and
-  tools to talk with the person (below).
+  tools to talk with the person (below). Someone who chooses OpenAI gets GPT-6.1
+  Terra for it, with OpenAI's web search and its search among tools; it hasn't
+  been measured at jobs yet.
 - **Handing over is asynchronous.** The operator's `hand_off` tool starts
   a job and returns at once, so the person hears or sees “looking it up”
   within the operator's second and can go on giving commands. A job has an
@@ -226,7 +228,10 @@ when Floris says so.
   itself is never sent, and its summary only comes once it is over. For this
   the worker's replies are streamed, and one that breaks off halfway is asked
   for again once, which the SDK doesn't do by itself. The operator's replies
-  aren't streamed.
+  aren't streamed. OpenAI gives summaries of the thinking that begin with a title
+  in bold, which the line takes; an account OpenAI hasn't verified may get none.
+  It says what it searches for only when it has, so until then the line says
+  “Searching the web”.
 - **The worker's tools for the person:** `plan` (a short checklist the
   overlay shows and ticks), `progress` (one line of what it does now),
   `suggest` (text for the place the person meant, or a window the job names,
@@ -702,7 +707,11 @@ keep it in Olo's secret store.
   never waits for one.
 - A job (`worker.rs`) knows no provider. It hands its tools and its task to a
   `Talk` (`talk.rs`), which keeps the conversation in the shape its API wants
-  and gives back what the job acts on. `talk/claude.rs` is the first.
+  and gives back what the job acts on: `talk/claude.rs`, or `talk/responses.rs`
+  for OpenAI. The latter sends the whole conversation each time, as OpenAI is
+  asked to keep nothing (`store: false`), and reads the stream on a thread that
+  may wait. A service of the person's is a namespace there, of which the model
+  sees the names of its tools until it opens it.
 - The operator has three tools beside the screen's: `hand_off` (a task, a
   title for the person, find or do) starts a job and ends the command,
   `steer` passes words to a running job, and `point_at` marks something for

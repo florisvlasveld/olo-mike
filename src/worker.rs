@@ -1,8 +1,9 @@
 //! The worker: a model with thinking, web search, the person's MCP servers
 //! and the screen tools, doing a job the operator handed over, in the
-//! background. Which model, and in whose words, is in [`crate::talk`]. It tells the person what it does through [`Event`]s (a plan,
-//! progress, suggestions, answers, questions) and hears them through
-//! [`Input`]s: an answer, a yes, a correction, “stop”. See docs/DESIGN.md,
+//! background. Which model, and in whose words, is in [`crate::talk`]. It
+//! tells the person what it does through [`Event`]s (a plan, progress,
+//! suggestions, answers, questions) and hears them through [`Input`]s: an
+//! answer, a yes, a correction, “stop”. See docs/DESIGN.md,
 //! “The next stage”.
 
 use std::future::Future;
@@ -336,7 +337,13 @@ impl Job {
             Heard::Title(t) => self.show(&t),
             Heard::Search(what) => {
                 self.searching = true;
-                self.show(&format!("Searching for “{what}”"));
+                // The next search, not yet known: the last one says more than
+                // that there is one.
+                if !what.is_empty() {
+                    self.show(&format!("Searching for “{what}”"));
+                } else if !self.line.starts_with("Searching for") {
+                    self.show("Searching the web");
+                }
             }
             Heard::Found => {
                 self.searching = false;
@@ -403,6 +410,9 @@ impl Job {
                             talk.answer(Vec::new(), added);
                             continue;
                         }
+                    }
+                    if reply.ended == Ended::Cut && reply.text.is_empty() {
+                        return Err("The model stopped before it had an answer.".to_owned().into());
                     }
                     return Ok((How::Done, if reply.text.is_empty() { "Done.".into() } else { reply.text }));
                 }
@@ -1093,6 +1103,8 @@ mod tests {
         assert!(matches!(job(Limits::default(), vec![(go_on().0, vec![Input::Stop])]).0, Ok((How::Stopped, _))));
         let cut = Reply { text: "Halfway".into(), ended: Ended::Cut, ..Reply::default() };
         assert_eq!(job(Limits::default(), vec![(cut, words("Go on."))]).0, Ok((How::Done, "Halfway".into())));
+        let nothing = Reply { ended: Ended::Cut, ..Reply::default() };
+        assert!(job(Limits::default(), vec![(nothing, Vec::new())]).0.unwrap_err().to_string().contains("before it had an answer"));
         let (ended, _, spent) = job(Limits::default(), Vec::new());
         assert!(ended.unwrap_err().whole().contains("nothing more to say") && spent == 0.01);
     }

@@ -48,7 +48,7 @@ pub(crate) const KNOWN: [Known; 5] = [
         operator: Some("claude-haiku-5-5"),
         worker: Some("claude-sonnet-5-6"),
     },
-    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(TERRA), worker: None },
+    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(TERRA), worker: Some(TERRA) },
     Known {
         name: "openrouter",
         listed: "OpenRouter",
@@ -315,7 +315,8 @@ mod tests {
             // One choice for both, with its usual models; jobs never go to
             // somebody who wasn't chosen.
             ("[models]\nprovider = \"claude\"", &[], false, haiku, sonnet),
-            ("[models]\nprovider = \"openai\"", &[], true, "openai gpt-6.1-terra", "Jobs"),
+            ("[models]\nprovider = \"openai\"", &[], true, "openai gpt-6.1-terra", "openai gpt-6.1-terra"),
+            ("[models]\nprovider = \"claude\"\nworker_provider = \"openai\"\nworker = \"gpt-6.1-sol\"", &[], true, haiku, "openai gpt-6.1-sol"),
             ("[models]\nprovider = \"openai\"\nworker_provider = \"claude\"", &[], true, "openai gpt-6.1-terra", sonnet),
             ("[models]\nprovider = \"openrouter\"\noperator = \"claude-like\"", &[], true, "openrouter claude-like", "Jobs"),
             ("[models]\nprovider = \"ollama\"", &[], true, "Model", "Jobs"),

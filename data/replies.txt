@@ -922,6 +922,18 @@ zh-Hant: 請先停止一個。
 ja: 先にどれかを止めてください。
 ko: 먼저 하나를 멈추세요.
 
+> Searching the web
+nl: Zoekt op het web
+de: Sucht im Web
+fr: Recherche sur le Web
+es: Buscando en la web
+it: Cerca sul web
+pt-BR: Procurando na web
+zh-Hans: 正在搜索网页
+zh-Hant: 正在搜尋網頁
+ja: ウェブを検索しています
+ko: 웹 검색 중
+
 > Searching for “{}”
 nl: Zoekt naar “{}”
 de: Sucht nach „{}“
@@ -957,6 +969,18 @@ zh-Hans: {}？
 zh-Hant: {}？
 ja: {}？
 ko: {}?
+
+> The model stopped before it had an answer.
+nl: Het model stopte voordat het een antwoord had.
+de: Das Modell hörte auf, bevor es eine Antwort hatte.
+fr: Le modèle s’est arrêté avant d’avoir une réponse.
+es: El modelo se detuvo antes de tener una respuesta.
+it: Il modello si è fermato prima di avere una risposta.
+pt-BR: O modelo parou antes de ter uma resposta.
+zh-Hans: 模型还没有得出答案就停下了。
+zh-Hant: 模型還沒有得出答案就停下了。
+ja: モデルは答えを出す前に止まりました。
+ko: 모델이 답을 내기 전에 멈췄습니다.
 
 > The model's answer broke off: {}
 nl: Het antwoord van het model brak af: {}

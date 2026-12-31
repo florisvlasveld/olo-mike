@@ -1,12 +1,14 @@
 //! What a job says to whoever does it, and hears back, the same for each
 //! ([`crate::worker`] knows no provider's own words). [`open`] gives the one
-//! for a provider: Claude ([`claude`]), and others to come.
+//! for a provider: Claude ([`claude`]), or a server of OpenAI's Responses API
+//! ([`responses`]).
 //!
 //! The conversation is kept there, in the shape that provider's API has it:
 //! what a model thought and what its searches found go back as they came, and
 //! a job never needs to look in them.
 
 mod claude;
+mod responses;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -17,6 +19,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::brain::Provider;
 use crate::journal::ModelCall;
+use crate::providers::{self, Server};
 use crate::trouble::{Trouble, What};
 
 /// What a job starts with.
@@ -87,7 +90,7 @@ pub(crate) struct Outcome {
 pub(crate) enum Heard {
     /// What the model is thinking about, in a few words.
     Title(String),
-    /// It searches the web for this.
+    /// It searches the web for this; empty while that isn't known.
     Search(String),
     /// A search has its result.
     Found,
@@ -112,13 +115,22 @@ pub(crate) trait Talk: Send {
 pub fn ready(provider: &Provider) -> Result<(), Trouble> {
     match provider {
         Provider::Claude => crate::claude::worker_client().map(|_| ()),
-        Provider::Responses(server) => Err(Trouble::new(What::Jobs, &server.title, "")),
+        Provider::Responses(server) => does_jobs(server)?.key().map(|_| ()),
+    }
+}
+
+/// Not each server has what a job needs: a web search of its own, and one
+/// among many tools.
+fn does_jobs(server: &Server) -> Result<&Server, Trouble> {
+    match providers::known(&server.name).and_then(|k| k.worker) {
+        Some(_) => Ok(server),
+        None => Err(Trouble::new(What::Jobs, &server.title, "")),
     }
 }
 
 pub(crate) fn open(provider: &Provider, opening: Opening) -> Result<Box<dyn Talk>, Trouble> {
     match provider {
         Provider::Claude => Ok(Box::new(claude::Claude::new(crate::claude::worker_client()?, opening))),
-        Provider::Responses(server) => Err(Trouble::new(What::Jobs, &server.title, "")),
+        Provider::Responses(server) => Ok(Box::new(responses::Responses::new(does_jobs(server)?.clone(), opening))),
     }
 }

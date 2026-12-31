@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 """Tries jobs, their limits and “undo that” end to end, by typing to `mike chat`.
 
-    tools/try-jobs [SCENARIO ...] [--screen NAME] [--mike PROGRAM] [-v]
+    tools/try-jobs [SCENARIO ...] [--with claude|openai] [--screen NAME]
+                   [--mike PROGRAM] [-v]
 
-A stand-in on this computer answers for Claude (and in `costs` and `providers`
-for OpenAI's Responses API), so nothing is sent anywhere and nothing costs
-money; each Mike has settings and a journal of its own.
+A stand-in on this computer answers for Claude and for OpenAI, so nothing is
+sent anywhere and nothing costs money; each Mike has settings and a journal of
+its own. Each scenario runs twice, with either doing commands and jobs, unless
+--with names one; `providers` is about choosing and runs once.
 --screen is an Agent Screen with StyledEdit in front, on a saved file whose
 text has changed (`stopped` asks for Revert to Saved, which is never done).
 `undo` types in that document and takes it back again, and so do `line` and
@@ -62,6 +64,90 @@ def streamed(body, pause=0.0, titles=True):
     return [*out, (0, {"type": "message_stop"})]
 
 
+def items(blocks, body, n):
+    """The blocks of a reply as the items the Responses API has for them."""
+    space = {f["name"]: t for t in body["tools"] if t["type"] == "namespace" for f in t["tools"]}
+    out = []
+    for i, b in enumerate(blocks):
+        more = {"id": f"item_{n}_{i}", "status": "completed"}
+        if b["type"] == "thinking":
+            out.append({"type": "reasoning", "summary": [{"type": "summary_text", "text": f"**{t.rstrip('.')}**\n\nI look."} for t in b["titles"]], "encrypted_content": "sealed"} | more)
+        elif b["type"] == "server_tool_use":
+            out.append({"type": "web_search_call", "action": {"type": "search", "query": b["input"]["query"]}} | more)
+        elif b["type"] == "text":
+            out.append({"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": b["text"], "annotations": []}]} | more)
+        elif b["type"] == "tool_use":
+            call = {"type": "function_call", "call_id": f"call_{n}_{i}", "name": b["name"], "arguments": json.dumps(b["input"])} | more
+            if of := space.get(b["name"]):
+                found = {"execution": "server", "call_id": None, "status": "completed"}
+                out += [{"type": "tool_search_call", "id": f"tsc_{n}_{i}", "arguments": {"paths": [of["name"]]}} | found, {"type": "tool_search_output", "id": f"tso_{n}_{i}", "tools": [of]} | found]
+                call["namespace"] = of["name"]
+            out.append(call)
+    return out
+
+
+def streamed_items(output, used, pause=0.0, summaries=True):
+    """A reply as the Responses API streams it: a list of events, each with
+    what is waited before it. What was searched for comes when it was."""
+    out = [(0, {"type": f"response.{t}", "response": {"id": "resp_1", "status": "in_progress", "output": [], "usage": None}}) for t in ("created", "in_progress")]
+    for i, item in enumerate(output):
+        at = {"item_id": item["id"], "output_index": i}
+        begun = {k: v for k, v in item.items() if k != "action"} | {"status": "in_progress"}
+        if item["type"] == "reasoning":
+            out.append((0, {"type": "response.output_item.added", "output_index": i, "item": begun | {"summary": []}}))
+            item = item if summaries else item | {"summary": []}
+            for n, part in enumerate(item["summary"]):
+                out.append((0, {"type": "response.reasoning_summary_part.added", "summary_index": n, "part": {"type": "summary_text", "text": ""}} | at))
+                half = len(part["text"]) // 3
+                out += [(wait, {"type": "response.reasoning_summary_text.delta", "summary_index": n, "delta": d} | at) for wait, d in ((pause, part["text"][:half]), (0, part["text"][half:]))]
+                out.append((0, {"type": "response.reasoning_summary_text.done", "summary_index": n, "text": part["text"]} | at))
+        else:
+            out.append((0, {"type": "response.output_item.added", "output_index": i, "item": begun}))
+            if item["type"] == "web_search_call":
+                out += [(wait, {"type": f"response.web_search_call.{t}"} | at) for wait, t in ((0, "in_progress"), (0, "searching"), (pause, "completed"))]
+        out.append((pause if item["type"] == "reasoning" else 0, {"type": "response.output_item.done", "output_index": i, "item": item}))
+    usage = {"input_tokens": 1, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": used}
+    return [*out, (0, {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": output, "usage": usage}})]
+
+
+def loose(schema):
+    """Whether a strict schema leaves something open."""
+    if not isinstance(schema, dict):
+        return False
+    inside = [*schema.get("properties", {}).values(), schema.get("items")]
+    mine = schema.get("type") == "object" and (schema.get("additionalProperties") is not False or set(schema.get("required", [])) != set(schema.get("properties", {})))
+    return mine or any(loose(s) for s in inside)
+
+
+def refused(body):
+    """What OpenAI's API refuses, of what Mike could do wrong."""
+    of = {}
+    for t in body["tools"]:
+        for f in t["tools"] if t["type"] == "namespace" else [t] if t["type"] == "function" else []:
+            p = f["parameters"]
+            if p.get("type") != "object" or "properties" not in p or f.get("strict") and loose(p):
+                return f"Invalid schema for function '{f['name']}'"
+            if f.get("defer_loading"):
+                of[f["name"]] = t["name"]
+    if of and not any(t["type"] == "tool_search" for t in body["tools"]):
+        return "Deferred tools need tool_search."
+    called, answered = set(), set()
+    for item in body["input"]:
+        if "id" in item:
+            return f"Item with id '{item['id']}' not found. Items are not persisted when `store` is set to false."
+        if item["type"] == "reasoning" and not item.get("encrypted_content"):
+            return "A reasoning item needs its encrypted_content."
+        if item["type"] == "function_call":
+            called.add(item["call_id"])
+            if item.get("namespace") != of.get(item["name"]):
+                return f"Missing namespace for function_call '{item['name']}'"
+        if item["type"] == "function_call_output":
+            if item["call_id"] not in called:
+                return f"No tool call found for function call output with call_id {item['call_id']}."
+            answered.add(item["call_id"])
+    return next((f"No tool output found for function call {c}." for c in called - answered), None)
+
+
 def open_search(messages):
     """What Claude's API refuses: anything but tool results after a reply
     whose search has no result yet."""
@@ -77,8 +163,8 @@ def open_search(messages):
     return None
 
 
-class Claude(http.server.BaseHTTPRequestHandler):
-    """The operator hands over what has “quote” or “line” in it; the worker
+class Model(http.server.BaseHTTPRequestHandler):
+    """Claude or OpenAI. The operator hands over what has “quote” or “line” in it; the worker
     does what its scenario says, step by step."""
 
     protocol_version = "HTTP/1.1"
@@ -116,7 +202,7 @@ class Claude(http.server.BaseHTTPRequestHandler):
         self.reply({"type": "model", "id": "claude-haiku-5-5", "display_name": "Stand-in", "created_at": "2026-01-01T00:00:00Z"})
 
     def respond(self, body):
-        """The next of the scenario's `answers`, as the Responses API streams
+        """For a command: the next of the scenario's `answers`, as the Responses API streams
         it: an item, and what it used; or a status to turn it away with."""
         s = self.server
         s.asked.append(body | {"key": self.headers.get("authorization")})
@@ -135,23 +221,26 @@ class Claude(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         s = self.server
-        if self.path.endswith("/v1/responses"):
+        openai = self.path.endswith("/v1/responses")
+        if openai and s.whose != "openai":
             self.respond(body)
             return
-        if why := open_search(body["messages"]):
+        messages = body["input"] if openai else body.get("messages", [])
+        why = f"{s.whose} was chosen" if openai != (s.whose == "openai") else refused(body) if openai else open_search(messages)
+        if why:
             self.reply({"type": "error", "error": {"type": "invalid_request_error", "message": why}}, 400)
             return
         blocks, most, pause = None, None, 0.0
         if body.get("max_tokens") == 0:
             name, args, used = "done", {"message": ""}, 0
-        elif "sonnet" in body["model"]:
+        elif any(t.get("name") == "suggest" for t in body["tools"]):
             if s.breaks:
                 # It breaks off after a title: asked again, it goes well.
                 s.breaks -= 1
                 most = 4
             else:
-                s.worker.append(json.dumps(body["messages"], ensure_ascii=False))
-            s.asked.append({k: body.get(k) for k in ("thinking", "stream")} | {"betas": self.headers.get("anthropic-beta", "")})
+                s.worker.append(json.dumps(messages, ensure_ascii=False))
+            s.asked.append({k: body.get(k) for k in ("thinking", "reasoning", "stream")} | {"betas": self.headers.get("anthropic-beta", "")})
             time.sleep(s.slow)
             pause = s.pause
             step = len(s.worker) - (0 if most else 1)
@@ -162,13 +251,16 @@ class Claude(http.server.BaseHTTPRequestHandler):
                 name, args = step
             used = s.tokens
         else:
-            said = json.dumps(body["messages"], ensure_ascii=False).rsplit("The person said: “", 1)[-1].lower()
+            said = json.dumps(messages, ensure_ascii=False).rsplit("The person said: “", 1)[-1].lower()
             kind = "do" if "line" in said else "find"
             hand = s.hand or {"task": "Find a quote.", "title": "A quote", "kind": kind}
             name, args, used = ("hand_off", hand, 0) if s.hand or "quote" in said or "line" in said else ("done", {"message": "Hm."}, 0)
             if "summar" in said:
                 name, args = "steer", {"job": 1, "words": "And summarize."}
         blocks = blocks or [use(name, args)]
+        if openai:
+            self.stream(streamed_items(items(blocks, body, time.monotonic_ns()), used, pause, body["reasoning"].get("summary") == "auto"), most)
+            return
         said = {
             "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
             "content": blocks, "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": used},
@@ -188,7 +280,9 @@ class Chat:
     def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
-        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
+        self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        # (With `answers` it is about commands alone, and who does those.)
+        self.model.whose = args.whose if claude and answers is None else "claude"
         self.model.daemon_threads = True
         self.model.worker, self.model.steps, self.model.slow, self.model.tokens = [], steps, slow, tokens
         self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], pause, breaks, None
@@ -196,6 +290,8 @@ class Chat:
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         (self.dir / "config/mike").mkdir(parents=True)
         base = f"http://127.0.0.1:{self.model.server_port}"
+        if self.model.whose == "openai":
+            settings += '\n[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n'
         (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings.replace("STAND-IN", base))
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_"))}
         env |= {
@@ -204,7 +300,7 @@ class Chat:
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
         if claude:
-            env["ANTHROPIC_API_KEY"] = "stand-in"
+            env["OPENAI_API_KEY" if self.model.whose == "openai" else "ANTHROPIC_API_KEY"] = "stand-in"
         if answers and claude and "provider" not in settings:
             env |= {"MIKE_MODEL": "gpt-6-luna", "MIKE_MODEL_BASE": base}
         self.env, self.lines, self.came = env, [], threading.Condition()
@@ -285,8 +381,8 @@ def limits(args):
 
 def budget(args):
     """The day's budget stops a job that has some of its own left."""
-    # Sonnet's price is $10 a million output tokens: $0.01 a call.
-    s = Chat("budget", args, progress(8), "[budget]\nday = 0.03\n", tokens=1000)
+    # Sonnet's price is $10 a million output tokens and Terra's $5: $0.01 a call.
+    s = Chat("budget", args, progress(8), "[budget]\nday = 0.03\n", tokens=2000 if args.whose == "openai" else 1000)
     try:
         s.say("Find a quote about patience.")
         s.shows("it stops at the day's budget", r"I stopped\. Today's budget of \$0\.03 is spent")
@@ -399,7 +495,8 @@ def added(args):
             c.say("And summarize.")
         s.shows("said while a search is open: the job goes on to its end", "All steps done")
         told = ["And summarize." in w for w in s.model.worker]
-        s.check(f"and is told once the search has its result ({told})", told == [False, False, True])
+        # OpenAI's searches are done within the reply that asks for them.
+        s.check(f"and is told once the search has its result ({told})", told == ([False, True, True] if args.whose == "openai" else [False, False, True]))
         for c, what in ((ending, "as it calls done"), (text, "as it ends with text")):
             s.checks += [(f"said {what}: the job goes on with it", bool(c.wait(r"With it\.")))]
             s.checks += [("and ends once", not any("Without it." in line for line in c.lines) and len(c.model.worker) == 2 and "And summarize." in c.model.worker[-1])]
@@ -441,11 +538,13 @@ def line(args):
             c.wait("All steps done", 25)
         s, got = found, lines(found)
         s.check(f"titles, searches and steps, each in its turn ({got})", got == [
-            (0, "Planning the search"), (0, "Searching for “quotes about patience”"),
+            (0, "Planning the search"),
+            # OpenAI says what it searched for when it has, and then it is at the plan's first step.
+            *([(0, "Searching the web"), (0, "Searching for “quotes about patience”"), (0, "Search")] if args.whose == "openai" else [(0, "Searching for “quotes about patience”")]),
             (0, "Comparing the two sources"), (0, "Checking who said it"), (1, "Choosing one"),
         ])
         first = found.model.asked[0]
-        s.check(f"titles are asked for, streamed ({first})", first["stream"] and first["thinking"] == {"type": "adaptive", "display": "titles"} and "thinking-display-titles-2026-12-01" in first["betas"])
+        s.check(f"titles are asked for, streamed ({first})", first["stream"] and first["reasoning"]["summary"] == "auto" if args.whose == "openai" else first["stream"] and first["thinking"] == {"type": "adaptive", "display": "titles"} and "thinking-display-titles-2026-12-01" in first["betas"])
         got = lines(still)
         s.check(f"a step, then what it thinks about ({got})", got[:3] == [(0, "Read the letter"), (0, "Looking for the date"), (1, "Fixing it")])
         got = [now for _, now in lines(acts)]
@@ -628,23 +727,25 @@ def service(args):
 SCENARIOS = {"costs": costs, "service": service, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
-def tried(name, args):
+def tried(name, whose, args):
     with SCREEN if name in ("line", "place", "stopped", "undo") else contextlib.nullcontext():
-        return SCENARIOS[name](args)
+        return SCENARIOS[name](argparse.Namespace(**vars(args) | {"whose": whose}))
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scenarios", nargs="*", choices=[[], *SCENARIOS])
+    p.add_argument("--with", dest="whose", choices=["claude", "openai"])
     p.add_argument("--screen", default="mike-open")
     p.add_argument("--mike", default=ROOT / "target/release/mike-core")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
-        runs = {n: pool.submit(tried, n, args) for n in args.scenarios or SCENARIOS}
-    for name, run in runs.items():
-        print(f"\n{name}: {SCENARIOS[name].__doc__}")
+        both = [args.whose] if args.whose else ["claude", "openai"]
+        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n == "providers" else both)}
+    for (name, whose), run in runs.items():
+        print(f"\n{name}, with {'OpenAI' if whose == 'openai' else 'Claude'}: {SCENARIOS[name].__doc__}")
         if run.exception():
             failed += 1
             print(f"  BROKE  {run.exception()!r}")

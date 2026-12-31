@@ -243,11 +243,15 @@ choosing Claude. Mike takes the first it finds: `ANTHROPIC_API_KEY`, the file
 Only you may read these files, and Mike refuses one that others can read.
 
 Mike never goes to another provider by itself, also when yours is busy or
-refuses the key. When it is busy, Mike asks it once more. Jobs
-([Working with Claude on a task](#working-with-claude-on-a-task)) are Claude's
-alone for now: `mike settings set models.worker_provider claude` gives them to
-Claude while another does the commands. The screen's text goes to whoever you
-choose, so choose someone you trust with it.
+refuses the key. When it is busy, Mike asks it once more. The screen's text goes
+to whoever you choose, so choose someone you trust with it.
+
+Longer jobs ([Working with Claude on a task](#working-with-claude-on-a-task)) go
+to the one you choose as well, if that is Claude or OpenAI. The others can't do
+them with Mike, and it says so when a job comes up. To have commands done by one
+and jobs by another, name the second in `models.worker_provider`:
+`mike settings set models.worker_provider claude`. OpenAI's jobs haven't been
+compared with Claude's yet.
 
 A server of your own that speaks OpenAI's Responses API gets a name and an
 address in the settings file:
@@ -276,7 +280,8 @@ servers. OpenAI's is GPT-6.1 Terra, without thinking: it was as good and as
 fast as Haiku in our tests, and costs about three times as much, a quarter of
 a cent for a task of a few steps. GPT-6 Luna (`models.operator = "gpt-6-luna"`)
 is twice as fast and cheaper than both, and got a third of those tasks wrong
-([docs/MEASURED.md](docs/MEASURED.md)). If you named a model in `models.operator` for one provider, change or remove that
+([docs/MEASURED.md](docs/MEASURED.md)). If you named a model in
+`models.operator` or `models.worker` for one provider, change or remove that
 line when you choose another. `MIKE_PROVIDER` chooses for one run, and
 `MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point one run at an address of your own.
 
@@ -351,7 +356,7 @@ and never in `settings.toml`.
 
 A tool that its server marks as read-only runs without a question. Any other
 asks you first, unless you turn that off (Permissions ▸ Changes in connected
-services). What a tool finds goes to Claude with the rest of the job.
+services). What a tool finds goes to whoever does the job, with the rest of it.
 
 The same in a terminal:
 
@@ -545,5 +550,5 @@ tools/try-jobs           # jobs, their limits, what is spent and “undo that”
 tools/pictures           # the pictures on this page, again
 ```
 
-`open-mic`, `try-jobs` and `pictures` put a stand-in in Claude's place, so they cost
-nothing. Each says at its top which Agent Screens it needs.
+`open-mic`, `try-jobs` and `pictures` put a stand-in in the place of Claude, and
+`try-jobs` of OpenAI too, so they cost nothing. Each says at its top which Agent Screens it needs.
