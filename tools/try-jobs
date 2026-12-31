@@ -404,6 +404,23 @@ def budget(args):
     return s
 
 
+def tongues(args):
+    """Back to English after Dutch: the model is told which language it is now."""
+    s = Chat("tongues", args, [], answers=[("done", {"message": "Dat kan ik hier niet zien."}, 10), ("done", {"message": "I can't see that here."}, 10)])
+    try:
+        s.say("Wat staat er vandaag voor mij in de agenda, en hoe laat is het?")
+        s.wait("^time")
+        first = json.dumps(s.model.asked[-1], ensure_ascii=False)
+        s.check("with nothing before it, nothing is said about the language", "What they say now is in" not in first)
+        s.say("What can you tell me about the weather for today, and for tomorrow?")
+        s.wait("^time")
+        then = json.dumps(s.model.asked[-1], ensure_ascii=False)
+        s.check("after Dutch, English is named", "Wat staat er vandaag" in then and "What they say now is in English" in then)
+    finally:
+        s.end()
+    return s
+
+
 def undo(args):
     """What a job did on the screen, taken back while it runs and after."""
     typed = ("type_text", {"text": "By a job of Mike's. "})
@@ -745,7 +762,7 @@ def service(args):
     return s
 
 
-SCENARIOS = {"costs": costs, "service": service, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+SCENARIOS = {"costs": costs, "service": service, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):

@@ -489,7 +489,7 @@ fn hear(o: &Options) -> Result<(), String> {
             ask::settle(|_| {
                 let said = ear.hear(&sound::read(o.answer.as_deref().expect("--answer"))?)?;
                 println!("  heard “{}” in {} ms", said.text, said.ms);
-                Ok(Some(said.text).filter(|t| !t.is_empty()))
+                Ok(Some(said.text))
             })
         };
         let yes: &mut dyn FnMut(&str) -> Answer = if o.answer.is_some() { &mut spoken } else { &mut on_terminal };
@@ -814,12 +814,15 @@ fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, keys:
                     continue;
                 }
                 How::Nobody => return Ok(None),
-                How::Said if taken.sound.len() < LEAST => return Ok(None),
+                // Said, but not understood: asked about once more, as words
+                // that are neither yes nor no. (The speech model gives no
+                // text at all for a short word now and then.)
+                How::Said if taken.sound.len() < LEAST => return Ok(Some(String::new())),
                 How::Said => {}
             }
             let heard = ear.hear(&taken.sound)?;
             println!("  heard “{}” in {} ms", heard.text, heard.ms);
-            return Ok(Some(heard.text).filter(|t| !t.is_empty()));
+            return Ok(Some(heard.text));
         }
     });
     // The microphone is shut until the command is done, and its question
@@ -1654,7 +1657,7 @@ fn command(
                 println!("mike   {check}");
             }
             entry.path = "model".into();
-            brain.notes = live.notes();
+            brain.notes = live.notes(&heard.text);
             if by == Some(By::Anything) {
                 brain.notes = format!("{}\n\n{}", brain.notes, mike::brain::OVERHEARD);
             }
@@ -2526,10 +2529,10 @@ impl Live {
         self.servers.lock().unwrap().clone().map(|s| s as Arc<dyn mike::worker::Toolbox>)
     }
 
-    /// What the operator is told beside the screen: what the person always
-    /// wants, the services connected, the conversation so far and the jobs
-    /// running.
-    fn notes(&self) -> String {
+    /// What the operator is told beside the screen and what was `said`: what
+    /// the person always wants, the services connected, the conversation so
+    /// far, the language it goes on in and the jobs running.
+    fn notes(&self, said: &str) -> String {
         let mut notes = Vec::new();
         notes.extend(mike::brain::standing(&mike::settings::get().act.instructions));
         if let Some(services) = self.toolbox().and_then(|t| mike::worker::services(&*t)) {
@@ -2538,6 +2541,7 @@ impl Live {
         let earlier = self.conversation.lock().unwrap().text();
         if !earlier.is_empty() {
             notes.push(format!("Earlier in this conversation:\n{earlier}"));
+            notes.extend(mike::brain::goes_on(said));
         }
         let jobs = self.jobs.list();
         if !jobs.is_empty() {

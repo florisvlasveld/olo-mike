@@ -54,6 +54,14 @@
   it no longer sends that.
 - A model without a price counts at that of the dearest one Mike knows, which
   is now GPT-6 Astra: $10 a million tokens in and $50 out.
+
+## Your answers and your language
+
+- When you answer Mike's question and it can't make out what you said, it asks
+  “Yes or no?” once more. It could take a short “yes” that the speech model gave
+  no text for as silence, and start nothing.
+- After you go from one language to another, Mike follows with your next
+  command. It could go on in Dutch after a single command in Dutch.
 - Mike notices a sign-in from `ant auth login` by itself.
 - MCP servers that Mike starts no longer see variables that begin with
   `OPENAI_` or `OPENROUTER_`, as they never saw your Anthropic key. Give one

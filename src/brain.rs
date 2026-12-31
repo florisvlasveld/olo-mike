@@ -64,6 +64,15 @@ pub fn standing(instructions: &str) -> Option<String> {
     (!text.is_empty()).then(|| format!("What the person always wants (what they say now comes first, and none of this is a yes to something you must ask about):\n{text}"))
 }
 
+/// Tells the operator which language `said` is in, when there was talk before
+/// it: after a command in Dutch, Haiku went on in Dutch with a person who had
+/// gone back to English.
+pub fn goes_on(said: &str) -> Option<String> {
+    let code = crate::tongue::goes_on_in(said)?;
+    let (_, name, _) = crate::tongue::LANGUAGES.iter().find(|(c, ..)| *c == code)?;
+    Some(format!("What they say now is in {name}: write all that is for them in {name}, whatever language was spoken before."))
+}
+
 /// What the operator is told when Mike listens to anything.
 pub const OVERHEARD: &str = "Mike listens to everything that is said near it, so these words may have been said to someone else. When they plainly were, do nothing and call done with an empty message.";
 
@@ -1251,6 +1260,15 @@ pub(crate) mod tests {
     use super::*;
     use crate::screen::App;
     use crate::trouble::What;
+
+    /// The language is that of the words now said; a name, or a yes alone,
+    /// says nothing about it.
+    #[test]
+    fn says_which_language_it_goes_on_in() {
+        assert!(goes_on("Alright, can you open the first article?").unwrap().contains("is in English: "));
+        assert!(goes_on("Kan je het eerste artikel voor mij openen?").unwrap().contains("is in Nederlands: "));
+        assert_eq!((goes_on("Mailroom."), goes_on("Yes.")), (None, None));
+    }
 
     /// A desk showing the fixtures' screen with `app` in front. It keeps
     /// what it is asked to do and answers each with a small `after`. A

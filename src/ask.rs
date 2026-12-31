@@ -68,7 +68,7 @@ pub fn settle_by(answer: impl Fn(&str) -> Option<bool>, mut hear: impl FnMut(boo
             },
         }
     }
-    Answer::no(format!("neither yes nor no: “{}”", words.trim()))
+    Answer::no(if words.trim().is_empty() { "not understood".to_owned() } else { format!("neither yes nor no: “{}”", words.trim()) })
 }
 
 #[cfg(test)]
@@ -115,6 +115,8 @@ mod tests {
         assert_eq!(ask(&[Some("Yes.")]), (true, 1));
         assert_eq!(ask(&[Some("Scroll down."), Some("Ja.")]), (true, 2));
         assert_eq!(ask(&[Some("Scroll down."), Some("Scroll down.")]), (false, 2));
+        // (Somebody said something, and the speech model gave no words for it.)
+        assert_eq!(ask(&[Some(""), Some("Yes.")]), (true, 2));
         assert_eq!(ask(&[None]), (false, 1));
         assert!(!settle(|_| Err("no microphone".into())).yes);
     }

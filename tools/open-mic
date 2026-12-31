@@ -113,6 +113,8 @@ CLIPS = {
     # Long enough to tell its name from the end of the sentence.
     "mike-long": ("piper", "Mike, scroll down a little bit further on this page, so that I can read the rest of the letter."),
     "mike-twenty": ("piper", "Mike, take twenty minutes for this."),
+    # The speech model gives no text at all for this one.
+    "uh": ("kal16", "Uh."),
 }
 LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
 
@@ -634,6 +636,8 @@ def names(clips, args):
         time.sleep(3.5)
         s.takes("the same again asks again", "mike-tom", "Did you say “Tom V")
         time.sleep(3)
+        s.takes("an answer there are no words for is asked again", "uh", "Yes or no\\?")
+        time.sleep(1.5)
         s.takes("“Yes.” starts it", "yes", "^job ")
         s.wait("^time")
         s.takes("“Mike, take twenty minutes for this.”", "mike-twenty", "Job 1 may take 20 minutes")
