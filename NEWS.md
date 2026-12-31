@@ -19,6 +19,9 @@
   busy or can't be reached.
 - A server that is busy is asked once more before Mike gives up.
 - A job whose model stops before it has an answer says so. It used to say “Done.”
+- A job can read a long document, mail or page whole. It used to see the first 80
+  characters of a text, so “summarize this” took a minute of detours or failed.
+- When one of its steps on the screen fails, a job looks again before it goes on.
 
 ## Your budgets count everything
 

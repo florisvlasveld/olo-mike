@@ -73,6 +73,11 @@ const MOST_APPS: usize = 150;
 const MOST_COMMANDS: usize = 200;
 const MOST_WIDGETS: usize = 150;
 const MOST_AFTER: usize = 60;
+/// How many characters of a name or a value the model is shown, as
+/// `olo-screen` cuts a name, and how many it gets of long texts when it asks
+/// for them.
+const SHOWN: usize = 80;
+const MOST_TEXT: usize = 24_000;
 /// A scroll, in pixels: a few lines, or most of a window.
 const SCROLL: i32 = 400;
 const SCROLL_FAR: i32 = 1200;
@@ -845,6 +850,32 @@ pub fn screen_text(ctx: &Context) -> String {
     s
 }
 
+/// The texts of the focused window that [`screen_text`] shows only the
+/// beginning of, whole: a document, a mail, a paragraph of a page. For a job
+/// that has to read them.
+pub fn long_texts(ctx: &Context) -> String {
+    let Some(tree) = &ctx.focused else {
+        return ctx.kept_out().map_or_else(|| "No window has the focus.".into(), |app| format!("{} Its window is in front.", keeps_out(app)));
+    };
+    let mut texts: Vec<String> = Vec::new();
+    // (Chrome gives a paragraph's text again in the runs it is made of.)
+    for n in tree.nodes.iter().filter(|n| !matches!(n.role.as_str(), "PasswordInput" | "TextRun" | "Window")) {
+        for t in [&n.name, &n.value].into_iter().flatten().map(|t| clean(t)) {
+            if t.chars().count() > SHOWN && !texts.contains(&t) {
+                texts.push(t);
+            }
+        }
+    }
+    if texts.is_empty() {
+        return "The focused window has no text longer than the screen shows it.".into();
+    }
+    let all = texts.join("\n\n");
+    match all.char_indices().nth(MOST_TEXT) {
+        Some((i, _)) => format!("{}…\n({} more characters are left out.)", &all[..i], all[i..].chars().count()),
+        None => all,
+    }
+}
+
 /// The apps there are and the windows open, for a job that may need the
 /// screen later: what is in the windows will have changed by then.
 pub fn apps_and_windows(ctx: &Context) -> String {
@@ -1091,9 +1122,9 @@ fn place_len(s: &str) -> Option<usize> {
     (i == b.len() || b[i] == b' ').then_some(i)
 }
 
-/// At most 80 characters of `s`, as `olo-screen` cuts a name.
+/// At most [`SHOWN`] characters of `s`.
 fn cut(s: &str) -> String {
-    match s.char_indices().nth(80) {
+    match s.char_indices().nth(SHOWN) {
         Some((i, _)) => format!("{}…", &s[..i]),
         None => s.to_owned(),
     }
@@ -1298,6 +1329,23 @@ pub(crate) mod tests {
         assert_eq!((&input[2]["type"], &input[2]["call_id"], &input[2]["name"]), (&json!("function_call"), &json!("call_1"), &json!("invoke")));
         assert_eq!((&input[3]["type"], &input[3]["call_id"]), (&json!("function_call_output"), &json!("call_1")));
         assert!(input[3]["output"].as_str().is_some_and(|o| o.starts_with("Done.")), "{}", input[3]);
+    }
+
+    /// What the screen cuts short a job can read whole, but for passwords.
+    #[test]
+    fn long_texts_are_read_whole() {
+        let node = |role: &str, value: &str| -> Node { serde_json::from_value(json!({"id": 1, "role": role, "value": value})).unwrap() };
+        let long = "A line of the report. ".repeat(20);
+        let read = |nodes: Vec<Node>| {
+            let mut ctx = Fake::new("styled-edit").ctx.into_inner();
+            ctx.focused.as_mut().unwrap().nodes = nodes;
+            long_texts(&ctx)
+        };
+        assert_eq!(read(vec![node("TextInput", &long), node("TextRun", &format!("{long}!")), node("ComboBox", "System Font"), node("PasswordInput", &long.repeat(2))]), long);
+        assert!(read(vec![node("ComboBox", "System Font")]).contains("no text longer"));
+        let more = read(vec![node("TextInput", &"é".repeat(MOST_TEXT + 7))]);
+        assert!(more.ends_with("é…\n(7 more characters are left out.)"), "{}", &more[more.len() - 60..]);
+        assert!(long_texts(&Context::default()).contains("No window"));
     }
 
     /// StyledEdit's text field has no name, and models call it by its role:

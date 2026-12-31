@@ -235,7 +235,8 @@ when Floris says so.
 - **The worker's tools for the person:** `plan` (a short checklist the
   overlay shows and ticks), `progress` (one line of what it does now),
   `suggest` (text for the place the person meant, or a window the job names,
-  with its sources), `read_screen` (the screen as it is now),
+  with its sources), `read_screen` (the screen as it is now), `read_text`
+  (whole, the texts the screen shows the first 80 characters of),
   `ask_person` (a question, spoken and shown; the next words answer it),
   `answer` (a short spoken or shown reply) and `done`.
 
