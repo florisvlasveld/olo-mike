@@ -537,6 +537,10 @@ servers. Only stages 4, 7 and 9 ask a real model.
     DESIGN.md (the model path, the worker, settings, “What leaves the
     computer”), NEWS.md. The stages before bring their own share; this is the
     read-through before a release.
+11. **Mike listens to you alone.** Leaving alone what other voices say, for who
+    wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
+    It comes after the release and begins with measuring whether it can be good
+    enough. Added on 31 December 2026, when Floris asked for it.
 
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password
