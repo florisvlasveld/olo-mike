@@ -22,7 +22,8 @@ like to use. Floris settled the open choices the same day
 ## How it is now
 
 Read from the code on 31 December 2026, before stage 1; nothing here was run.
-Points 1, 6 and 8 are mended since, and half of 2 and 3 ([Stages](#stages)).
+Points 1, 3, 4, 6, 7 and 8 are mended since, and half of 2, 5 and 9
+([Stages](#stages)).
 
 | | Commands (the operator) | Jobs (the worker) |
 | --- | --- | --- |
@@ -380,12 +381,19 @@ servers. Only stages 4, 7 and 9 ask a real model.
    Four parts of stage 3 came with it, as a comparison needs them: the built-in
    providers with their addresses (`src/providers.rs`), the key files, keys that
    go only over https or to this computer and are hidden everywhere, and a
-   connection that stays open from one request to the next.
-3. **Providers in the settings.** `provider`, `worker_provider` and
-   `[providers.NAME]`, `mike providers json|add|remove|check`, the connection
-   opened before the first command, one more try when a server is busy, and
-   errors by kind rather than by text, for the window. Without a choice Mike
-   asks no one, and says so.
+   connection that stays open from one request to the next. (It stayed open for
+   15 seconds only, until stage 3.)
+3. **Providers in the settings.** *Built on 31 December 2026.* `provider`,
+   `worker_provider` and `[providers.NAME]`, `mike providers
+   json|add|remove|check`, the connection opened before the first command and
+   kept for five minutes, one more try when a server is busy, and errors by kind
+   rather than by text, for the window (`src/trouble.rs`), with a sentence for
+   each in the ten languages. Without a choice Mike asks no one, and says so.
+   Two rules came with it: a slip in the settings makes Mike ask no one, rather
+   than somebody else, and a job that the chosen provider can't do is turned
+   down before Mike takes it on. What a call cost comes from OpenRouter's reply.
+   `tools/try-jobs providers` goes through all of it with stand-ins; no real
+   server but Token Manager's, which has no account here, has been asked yet.
 4. **Measure Luna.** The commands and the routing cases, twice, for Haiku
    without thinking, Luna without and Luna at `low`: about 230 calls, some
    $0.05, stopped at $0.50. Then `tools/run-tasks` for commands of several

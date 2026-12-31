@@ -448,7 +448,7 @@ pub fn report(file: &Path, settings: &Settings, period: Period, by: By, now: u64
             By::Day => vec![date(e.at)],
         };
         // The screen sent ahead is no command, only what it cost.
-        let commands = u64::from(e.kind != Kind::Ahead);
+        let commands = u64::from(!matches!(e.kind, Kind::Ahead | Kind::Tried));
         for k in &keys {
             rows.entry(k.clone()).or_default().commands += commands;
         }

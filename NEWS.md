@@ -1,5 +1,21 @@
 # What changed
 
+## You choose who Mike asks
+
+- Mike can ask OpenAI, OpenRouter, a ChatGPT account in Olo's Token Manager,
+  Ollama on this computer, or a server of your own, as well as Claude. `mike
+  providers` lists them and says which are ready, `mike providers add NAME`
+  takes a key, and `mike settings set models.provider NAME` chooses. Longer
+  jobs are still Claude's alone.
+- **If you used Mike without a Claude key, through Token Manager, choose it
+  once:** `mike settings set models.provider olo`. Mike used to go there by
+  itself. Now it asks no one until you have chosen, and says so. With a key or
+  sign-in for Claude and nothing chosen, nothing changes.
+- When a model can't be asked, Mike says why in a sentence and in your
+  language: the key is refused, the account has no credit left, the server is
+  busy or can't be reached.
+- A server that is busy is asked once more before Mike gives up.
+
 ## Your budgets count everything
 
 - What a command spent and did is kept when it fails halfway, and Mike says

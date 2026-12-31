@@ -513,9 +513,14 @@ impl Context {
     /// `menus`. The tree's window is taken as the focused one.
     pub fn from_files(windows: &Path, tree: &Path, menus: &Path, apps: Vec<App>) -> Result<Context, String> {
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-        let mut windows: Vec<Window> = serde_json::from_str(&read(windows)?).map_err(|e| e.to_string())?;
-        let trees: Vec<WindowTree> = serde_json::from_str(&read(tree)?).map_err(|e| e.to_string())?;
-        let menus: Menus = serde_json::from_str(&read(menus)?).map_err(|e| e.to_string())?;
+        Context::from_texts(&read(windows)?, &read(tree)?, &read(menus)?, apps)
+    }
+
+    /// [`Context::from_files`], with what is in the files.
+    pub fn from_texts(windows: &str, tree: &str, menus: &str, apps: Vec<App>) -> Result<Context, String> {
+        let mut windows: Vec<Window> = serde_json::from_str(windows).map_err(|e| e.to_string())?;
+        let trees: Vec<WindowTree> = serde_json::from_str(tree).map_err(|e| e.to_string())?;
+        let menus: Menus = serde_json::from_str(menus).map_err(|e| e.to_string())?;
         let focused = trees.into_iter().next();
         if let Some(t) = &focused {
             for w in &mut windows {

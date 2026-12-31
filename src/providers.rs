@@ -1,79 +1,182 @@
-//! The servers Mike can ask through OpenAI's Responses API: where each is,
-//! where its key comes from and whether a call costs money. Claude has an API
-//! and keys of its own ([`crate::claude`]).
+//! Who Mike can ask, and who the settings say it does ([`operator`] for
+//! commands, [`worker`] for jobs). Claude has an API and keys of its own
+//! ([`crate::claude`]); the others speak OpenAI's Responses API, and a
+//! [`Server`] says where one is, where its key comes from and whether a call
+//! costs money.
 //!
 //! A key is read when it is needed and kept nowhere, so a [`Server`] can be
 //! printed. It goes only over https or to this computer.
 
 use std::path::PathBuf;
 
-use crate::settings;
+use crate::brain::Provider;
+use crate::settings::{self, Settings, Source};
+use crate::trouble::{Trouble, What};
 
 /// Olo's Token Manager: its gateway for the Responses API. The person's
 /// subscription answers there, so a call has no price.
 pub const TOKEN_MANAGER: &str = "http://127.0.0.1:17891/codex";
+
+/// A provider Mike knows without the settings saying anything of it.
+pub(crate) struct Known {
+    pub name: &'static str,
+    /// As a list has it, and as a sentence does.
+    pub listed: &'static str,
+    pub title: &'static str,
+    pub base: &'static str,
+    /// The variable with its key; none where there is no key.
+    var: Option<&'static str>,
+    free: bool,
+    /// The model it does commands with unless the settings name one.
+    pub operator: Option<&'static str>,
+    /// The same for jobs; none: it can't do those with Mike (yet).
+    pub worker: Option<&'static str>,
+}
+
+/// The model asked at an address without a name.
+const LUNA: &str = "gpt-6-luna";
+
+pub(crate) const KNOWN: [Known; 5] = [
+    Known {
+        name: "claude",
+        listed: "Claude",
+        title: "Claude",
+        base: "https://api.anthropic.com",
+        var: Some("ANTHROPIC_API_KEY"),
+        free: false,
+        operator: Some("claude-haiku-5-5"),
+        worker: Some("claude-sonnet-5-6"),
+    },
+    Known { name: "openai", listed: "OpenAI", title: "OpenAI", base: "https://api.openai.com", var: Some("OPENAI_API_KEY"), free: false, operator: Some(LUNA), worker: None },
+    Known {
+        name: "openrouter",
+        listed: "OpenRouter",
+        title: "OpenRouter",
+        base: "https://openrouter.ai/api",
+        var: Some("OPENROUTER_API_KEY"),
+        free: false,
+        operator: Some("anthropic/claude-haiku-5.5"),
+        worker: None,
+    },
+    Known { name: "olo", listed: "ChatGPT, in Token Manager", title: "ChatGPT", base: TOKEN_MANAGER, var: None, free: true, operator: Some(LUNA), worker: None },
+    Known { name: "ollama", listed: "Ollama, on this computer", title: "Ollama", base: "http://127.0.0.1:11434", var: None, free: true, operator: None, worker: None },
+];
+
+pub(crate) fn known(name: &str) -> Option<&'static Known> {
+    KNOWN.iter().find(|k| k.name == name)
+}
+
+/// What `[providers.NAME]` in the settings says: for one Mike knows only what
+/// differs, for one of the person's own at least the address.
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Given {
+    pub url: Option<String>,
+    pub key_file: Option<PathBuf>,
+    /// Nothing is paid for each call.
+    pub free: Option<bool>,
+}
 
 /// A server of the Responses API.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
     /// As the settings and `mike eval` name it.
     pub name: String,
+    /// As Mike calls it in a sentence.
+    pub title: String,
     /// Its address, up to `/v1/responses`.
     pub base: String,
     /// The variable with its key, and the file when that isn't set.
-    var: Option<&'static str>,
-    file: Option<PathBuf>,
+    pub(crate) var: Option<&'static str>,
+    pub(crate) file: Option<PathBuf>,
     /// It answers nobody without a key.
-    needs_key: bool,
+    pub(crate) needs_key: bool,
     /// Nothing is paid for each call.
     pub free: bool,
 }
 
-/// The servers Mike knows by name: the name, the address, the variable with
-/// the key (none where there is no key), and whether calls are free.
-const KNOWN: [(&str, &str, Option<&str>, bool); 4] = [
-    ("openai", "https://api.openai.com", Some("OPENAI_API_KEY"), false),
-    ("openrouter", "https://openrouter.ai/api", Some("OPENROUTER_API_KEY"), false),
-    ("olo", TOKEN_MANAGER, None, true),
-    ("ollama", "http://127.0.0.1:11434", None, true),
-];
-
 impl Server {
-    /// The server Mike knows as `name`.
+    /// The server Mike knows as `name`, whatever the settings say.
     pub fn known(name: &str) -> Option<Server> {
-        let (name, base, var, free) = *KNOWN.iter().find(|k| k.0 == name)?;
-        Some(Server { name: name.into(), base: base.into(), var, file: var.map(|_| key_file(name)), needs_key: var.is_some(), free })
+        let k = known(name).filter(|k| k.name != "claude")?;
+        Some(Server { name: name.into(), title: k.title.into(), base: k.base.into(), var: k.var, file: k.var.map(|_| key_file(name)), needs_key: k.var.is_some(), free: k.free })
     }
 
     /// The server at `base`, with the key in `MIKE_MODEL_KEY` if there is one.
     pub fn at(base: &str) -> Server {
-        let free = base.trim_end_matches('/') == TOKEN_MANAGER;
-        Server { name: base.into(), base: base.into(), var: Some("MIKE_MODEL_KEY"), file: None, needs_key: false, free }
+        let olo = (base.trim_end_matches('/') == TOKEN_MANAGER).then(|| Server::known("olo")).flatten();
+        let title = base.parse::<ureq::http::Uri>().ok().and_then(|u| Some(format!("{}{}", u.host()?, u.port().map(|p| format!(":{p}")).unwrap_or_default())));
+        let server = olo.unwrap_or_else(|| Server { name: base.into(), title: title.unwrap_or_else(|| base.into()), base: base.into(), var: None, file: None, needs_key: false, free: false });
+        Server { var: Some("MIKE_MODEL_KEY"), ..server }
+    }
+
+    /// The server `s` calls `name`.
+    pub fn named(s: &Settings, name: &str) -> Result<Server, Trouble> {
+        let given = match s.providers.get(name) {
+            Some(Err(why)) => return Err(Trouble::new(What::Nobody, name, why)),
+            Some(Ok(given)) => Some(given),
+            None => None,
+        };
+        let mut server = match (Server::known(name), given.and_then(|g| g.url.as_ref())) {
+            (Some(known), _) => known,
+            (None, Some(url)) => Server { name: name.into(), title: name.into(), base: url.clone(), var: None, file: Some(key_file(name)), needs_key: false, free: false },
+            (None, None) => {
+                let names = KNOWN.iter().map(|k| k.name.to_owned()).chain(s.providers.keys().cloned());
+                return Err(Trouble::new(What::Nobody, name, format!("there is no provider called {name}{}", settings::suggest(name, names))));
+            }
+        };
+        if let Some(given) = given {
+            server.base = given.url.clone().unwrap_or(server.base);
+            server.free = given.free.unwrap_or(server.free);
+            if let Some(file) = &given.key_file {
+                (server.file, server.needs_key) = (settings::path(&file.to_string_lossy()), true);
+            }
+        }
+        Ok(server)
     }
 
     /// Where a request goes. People paste an address with `/v1` and without.
     pub fn url(&self) -> String {
+        self.under("responses")
+    }
+
+    /// `what` in its API.
+    pub(crate) fn under(&self, what: &str) -> String {
         let base = self.base.trim_end_matches('/');
-        format!("{}/v1/responses", base.strip_suffix("/v1").unwrap_or(base))
+        format!("{}/v1/{what}", base.strip_suffix("/v1").unwrap_or(base))
+    }
+
+    /// Whether it is on this computer.
+    pub fn here(&self) -> bool {
+        here(&self.base)
+    }
+
+    /// The key in its variable, if that is set.
+    pub(crate) fn key_in_variable(&self) -> Option<String> {
+        self.var.and_then(|v| std::env::var(v).ok()).map(|k| k.trim().to_owned()).filter(|k| !k.is_empty())
     }
 
     /// Its key; none when it asks for none.
-    pub fn key(&self) -> Result<Option<String>, String> {
-        let from_var = self.var.and_then(|v| std::env::var(v).ok()).map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());
-        let key = match (from_var, &self.file) {
+    pub fn key(&self) -> Result<Option<String>, Trouble> {
+        let key = match (self.key_in_variable(), &self.file) {
             (Some(key), _) => Some(key),
-            (None, Some(file)) if file.is_file() => Some(settings::secret(file)?),
+            (None, Some(file)) if file.is_file() => Some(settings::secret(file).map_err(|e| Trouble::new(What::NoKey, &self.title, e))?),
             _ => None,
         };
         match key {
             None if self.needs_key => {
-                let file = self.file.as_ref().map(|f| format!(" or in {}", f.display())).unwrap_or_default();
-                Err(format!("{} needs a key, in {}{file}", self.name, self.var.unwrap_or("its variable")))
+                let places: Vec<String> = self.var.map(str::to_owned).into_iter().chain(self.file.as_ref().map(|f| f.display().to_string())).collect();
+                Err(Trouble::new(What::NoKey, &self.title, format!("{} needs a key, in {}", self.name, places.join(" or in "))))
             }
-            Some(_) if !self.base.starts_with("https://") && !here(&self.base) => Err(format!("{} isn't an https address, so Mike sends it no key", self.base)),
+            Some(_) if !may_have_a_key(&self.base) => Err(Trouble::new(What::NoKey, &self.title, format!("{} isn't an https address, so Mike sends it no key", self.base))),
             key => Ok(key),
         }
     }
+}
+
+/// Whether a key may go to `base`: over https, or to this computer.
+pub(crate) fn may_have_a_key(base: &str) -> bool {
+    base.starts_with("https://") || here(base)
 }
 
 /// The file with the key of the server `name`.
@@ -81,10 +184,11 @@ pub fn key_file(name: &str) -> PathBuf {
     settings::dir().join("keys").join(name)
 }
 
-/// The variables and files that may hold a key.
-pub(crate) fn may_hold_keys() -> (Vec<&'static str>, Vec<PathBuf>) {
-    let vars: Vec<_> = KNOWN.iter().filter_map(|k| k.2).chain(["MIKE_MODEL_KEY"]).collect();
-    let files = std::fs::read_dir(settings::dir().join("keys")).into_iter().flatten().flatten().map(|f| f.path()).collect();
+/// The variables and files that may hold a key, as `s` has them.
+pub(crate) fn may_hold_keys(s: &Settings) -> (Vec<&'static str>, Vec<PathBuf>) {
+    let vars: Vec<_> = KNOWN.iter().filter_map(|k| k.var).chain(["MIKE_MODEL_KEY"]).collect();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(settings::dir().join("keys")).into_iter().flatten().flatten().map(|f| f.path()).collect();
+    files.extend(s.providers.values().flatten().filter_map(|g| settings::path(&g.key_file.as_ref()?.to_string_lossy())));
     (vars, files)
 }
 
@@ -94,36 +198,186 @@ pub(crate) fn here(base: &str) -> bool {
     matches!(host.as_deref(), Some("127.0.0.1" | "localhost" | "::1" | "[::1]"))
 }
 
-/// Splits `openai:gpt-6-luna` in the server and the model. A colon after
-/// anything else belongs to the model's name (`qwen3:8b`).
-pub fn split(name: &str) -> (Option<&str>, &str) {
+/// Splits `openai:gpt-6-luna` in the provider and the model, where `s` has
+/// one of that name. A colon after anything else belongs to the model's name
+/// (`qwen3:8b`).
+pub fn split<'a>(s: &Settings, name: &'a str) -> (Option<&'a str>, &'a str) {
     match name.split_once(':') {
-        Some((server, model)) if server == "claude" || KNOWN.iter().any(|k| k.0 == server) => (Some(server), model),
+        Some((whose, model)) if known(whose).is_some() || s.providers.contains_key(whose) => (Some(whose), model),
         _ => (None, name),
     }
+}
+
+/// The provider `s` calls `name`.
+pub fn named(s: &Settings, name: &str) -> Result<Provider, Trouble> {
+    if name == "claude" { Ok(Provider::Claude) } else { Server::named(s, name).map(Provider::Responses) }
+}
+
+/// The provider that setting `name` chooses; none when it is empty. One that
+/// can't be read isn't taken for none, as another would be asked then.
+fn chosen<'a>(s: &Settings, name: &str, value: &'a str) -> Result<Option<&'a str>, Trouble> {
+    match s.problems.iter().find(|p| p.setting == name) {
+        Some(p) => Err(Trouble::new(What::Nobody, "", p.to_string())),
+        None => Ok(Some(value).filter(|v| !v.is_empty())),
+    }
+}
+
+/// Who does commands, and with which model. `claude` says there is a way to
+/// reach Claude, which counts as choosing it when nothing else is chosen.
+/// Without either Mike asks no one.
+pub fn operator(s: &Settings, claude: bool) -> Result<(Provider, String), Trouble> {
+    let m = &s.models;
+    let given = |setting: &str| s.source(setting) != Source::Default;
+    let from_env = |setting: &str| matches!(s.source(setting), Source::Env(_));
+    // (An empty name is none.)
+    let model = Some(m.operator.clone()).filter(|m| given("models.operator") && !m.is_empty());
+    let elsewhere = || Provider::Responses(Server::at(&m.responses_url));
+    if let Some(name) = chosen(s, "models.provider", &m.provider)? {
+        // An address for this once goes before the file's provider.
+        if from_env("models.responses_url") && !from_env("models.provider") {
+            return Ok((elsewhere(), model.unwrap_or(LUNA.into())));
+        }
+        let provider = named(s, name)?;
+        let usual = known(name).and_then(|k| k.operator).map(str::to_owned);
+        let title = known(name).map_or(name, |k| k.title);
+        return Ok((provider, model.or(usual).ok_or_else(|| Trouble::new(What::Model, title, format!("{name} has no usual model: name one in models.operator")))?));
+    }
+    match model {
+        Some(model) if model.starts_with("claude-") => Ok((Provider::Claude, model)),
+        Some(model) => Ok((elsewhere(), model)),
+        None if claude => Ok((Provider::Claude, KNOWN[0].operator.unwrap_or_default().into())),
+        None if given("models.responses_url") => Ok((elsewhere(), LUNA.into())),
+        None => Err(Trouble::new(What::Nobody, "", "no provider is chosen; `mike providers` shows which there are")),
+    }
+}
+
+/// Who does jobs, and with which model: `worker_provider`, else whoever does
+/// commands, if they can. Another is never asked instead.
+pub fn worker(s: &Settings, claude: bool) -> Result<(Provider, String), Trouble> {
+    let m = &s.models;
+    let name = if let Some(name) = chosen(s, "models.worker_provider", &m.worker_provider)? {
+        name
+    } else if let Some(name) = chosen(s, "models.provider", &m.provider)? {
+        name
+    } else if claude {
+        "claude"
+    } else {
+        return Err(match operator(s, claude)?.0 {
+            Provider::Claude => Trouble::new(What::NoKey, "Claude", ""),
+            Provider::Responses(server) => Trouble::new(What::Jobs, &server.title, ""),
+        });
+    };
+    let provider = named(s, name)?;
+    let k = known(name);
+    let Some(usual) = k.and_then(|k| k.worker) else {
+        return Err(Trouble::new(What::Jobs, k.map_or(name, |k| k.title), format!("{name} does no jobs with Mike yet: models.worker_provider can name another")));
+    };
+    let model = if s.source("models.worker") == Source::Default || m.worker.is_empty() { usual.into() } else { m.worker.clone() };
+    Ok((provider, model))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn read(text: &str, env: &'static [(&'static str, &'static str)]) -> Settings {
+        Settings::read(Some(text), std::path::Path::new("settings.toml"), &move |k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| (*v).to_owned()))
+    }
+
+    /// Who does commands and jobs, in a few words.
+    fn who(text: &str, env: &'static [(&'static str, &'static str)], claude: bool) -> (String, String) {
+        let s = read(text, env);
+        let told = |r: Result<(Provider, String), Trouble>| match r {
+            Ok((Provider::Claude, model)) => format!("claude {model}"),
+            Ok((Provider::Responses(server), model)) => format!("{} {model}", server.name),
+            Err(t) => format!("{:?}", t.what),
+        };
+        (told(operator(&s, claude)), told(worker(&s, claude)))
+    }
+
+    #[test]
+    fn the_settings_say_who_is_asked() {
+        let (haiku, sonnet) = ("claude claude-haiku-5-5", "claude claude-sonnet-5-6");
+        let empty = "[models]\noperator = \"\"\nworker = \"\"\n";
+        assert_eq!(who(empty, &[], true), (haiku.into(), sonnet.into()));
+        assert_eq!(who(empty, &[], false).0, "Nobody");
+        for (text, env, claude, commands, jobs) in [
+            // As it always was: a Claude key is a choice.
+            ("", &[][..], true, haiku, sonnet),
+            ("[models]\noperator = \"claude-opus-5-6\"", &[], true, "claude claude-opus-5-6", sonnet),
+            ("[models]\noperator = \"gpt-6-luna\"", &[], true, "olo gpt-6-luna", sonnet),
+            ("[models]\nresponses_url = \"http://10.0.0.2:8080\"", &[], true, haiku, sonnet),
+            // Without one and without a choice, nobody.
+            ("", &[], false, "Nobody", "Nobody"),
+            ("[models]\noperator = \"gpt-6-luna\"", &[], false, "olo gpt-6-luna", "Jobs"),
+            ("[models]\nresponses_url = \"http://10.0.0.2:8080\"", &[], false, "http://10.0.0.2:8080 gpt-6-luna", "Jobs"),
+            // One choice for both, with its usual models; jobs never go to
+            // somebody who wasn't chosen.
+            ("[models]\nprovider = \"claude\"", &[], false, haiku, sonnet),
+            ("[models]\nprovider = \"openai\"", &[], true, "openai gpt-6-luna", "Jobs"),
+            ("[models]\nprovider = \"openai\"\nworker_provider = \"claude\"", &[], true, "openai gpt-6-luna", sonnet),
+            ("[models]\nprovider = \"openrouter\"\noperator = \"claude-like\"", &[], true, "openrouter claude-like", "Jobs"),
+            ("[models]\nprovider = \"ollama\"", &[], true, "Model", "Jobs"),
+            ("[models]\nprovider = \"ollama\"\noperator = \"qwen3:8b\"", &[], true, "ollama qwen3:8b", "Jobs"),
+            ("[models]\nprovider = \"desk\"\noperator = \"mine\"\n[providers.desk]\nurl = \"http://10.0.0.2:8080\"", &[], true, "desk mine", "Jobs"),
+            // A slip never becomes a choice for another.
+            ("[models]\nprovider = \"opnai\"", &[], true, "Nobody", "Nobody"),
+            ("[models]\nprovider = 5", &[], true, "Nobody", "Nobody"),
+            ("[models]\nprovider = \"desk\"\noperator = \"mine\"\n[providers.desk]\nurl = \"desk\"", &[], true, "Nobody", "Nobody"),
+            ("[models]\nprovider = \"openai\"\n[providers.openai]\nurll = \"https://eu.example\"", &[], true, "Nobody", "Nobody"),
+            // The environment goes before the file.
+            ("[models]\nprovider = \"openai\"", &[("MIKE_PROVIDER", "claude")], true, haiku, sonnet),
+            ("[models]\nprovider = \"claude\"", &[("MIKE_MODEL_BASE", "http://127.0.0.1:9"), ("MIKE_MODEL", "mine")], true, "http://127.0.0.1:9 mine", sonnet),
+        ] {
+            assert_eq!(who(text, env, claude), (commands.to_owned(), jobs.to_owned()), "{text} {env:?} {claude}");
+        }
+        let s = read("[models]\nprovider = \"opnai\"", &[]);
+        assert!(operator(&s, true).unwrap_err().whole().contains("did you mean openai?"));
+    }
+
+    #[test]
+    fn a_provider_in_the_settings_changes_what_it_names() {
+        let s = read("[providers.openai]\nurl = \"https://eu.api.openai.com/v1\"\nkey_file = \"/k/openai\"\n[providers.desk]\nurl = \"http://10.0.0.2:8080\"\nfree = true\n", &[]);
+        assert!(s.problems.is_empty(), "{:?}", s.problems);
+        let openai = Server::named(&s, "openai").unwrap();
+        assert_eq!((openai.url().as_str(), openai.free, openai.file), ("https://eu.api.openai.com/v1/responses", false, Some("/k/openai".into())));
+        let desk = Server::named(&s, "desk").unwrap();
+        assert_eq!((desk.url().as_str(), desk.free, desk.needs_key), ("http://10.0.0.2:8080/v1/responses", true, false));
+        // One that Mike can't use isn't used the way it knows either.
+        for (table, says) in [
+            ("[providers.claude]\nurl = \"https://x.example\"", "anthropic-key"),
+            ("[providers.desk]\nfree = true", "url"),
+            ("[providers.desk]\nurl = \"desk:8080\"", "http"),
+            ("[providers.\"my desk\"]\nurl = \"http://10.0.0.2\"", "letters"),
+            ("[providers.openai]\nkeyfile = \"/k\"", "key_file"),
+            ("[providers]\nopenai = 1", "table"),
+        ] {
+            let s = read(table, &[]);
+            assert!(s.problems.len() == 1 && s.problems[0].to_string().contains(says), "{table}: {:?}", s.problems);
+        }
+    }
+
     #[test]
     fn a_model_may_name_its_server() {
-        assert_eq!(split("openai:gpt-6-luna"), (Some("openai"), "gpt-6-luna"));
-        assert_eq!(split("ollama:qwen3:8b"), (Some("ollama"), "qwen3:8b"));
-        assert_eq!(split("qwen3:8b"), (None, "qwen3:8b"));
-        assert_eq!(split("openai/gpt-oss:20b"), (None, "openai/gpt-oss:20b"));
-        assert_eq!(split("claude:claude-haiku-5-5"), (Some("claude"), "claude-haiku-5-5"));
+        let s = read("[providers.desk]\nurl = \"http://10.0.0.2:8080\"", &[]);
+        assert_eq!(split(&s, "openai:gpt-6-luna"), (Some("openai"), "gpt-6-luna"));
+        assert_eq!(split(&s, "ollama:qwen3:8b"), (Some("ollama"), "qwen3:8b"));
+        assert_eq!(split(&s, "desk:qwen3:8b"), (Some("desk"), "qwen3:8b"));
+        assert_eq!(split(&s, "qwen3:8b"), (None, "qwen3:8b"));
+        assert_eq!(split(&s, "openai/gpt-oss:20b"), (None, "openai/gpt-oss:20b"));
+        assert_eq!(split(&s, "claude:claude-haiku-5-5"), (Some("claude"), "claude-haiku-5-5"));
     }
 
     #[test]
     fn an_address_is_taken_as_people_paste_it() {
         for base in ["http://10.0.0.2:8080", "http://10.0.0.2:8080/", "http://10.0.0.2:8080/v1", "http://10.0.0.2:8080/v1/"] {
-            assert_eq!(Server::at(base).url(), "http://10.0.0.2:8080/v1/responses");
+            let s = Server::at(base);
+            assert_eq!((s.url().as_str(), s.title.as_str()), ("http://10.0.0.2:8080/v1/responses", "10.0.0.2:8080"));
         }
         assert_eq!(Server::known("openai").unwrap().url(), "https://api.openai.com/v1/responses");
         assert_eq!(Server::at(TOKEN_MANAGER).url(), "http://127.0.0.1:17891/codex/v1/responses");
         assert!(Server::at(&format!("{TOKEN_MANAGER}/")).free && !Server::at("http://127.0.0.1:8080").free);
+        assert!(Server::known("claude").is_none());
     }
 
     /// A key is taken from a file only the person can read, never travels
@@ -133,17 +387,17 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let scratch = crate::journal::tests::Scratch::new("keys");
         let file = scratch.0.join("desk");
-        let desk = |base: &str| Server { name: "desk".into(), base: base.into(), var: None, file: Some(file.clone()), needs_key: true, free: false };
-        assert!(desk("https://desk.example").key().unwrap_err().contains(&file.display().to_string()));
+        let desk = |base: &str| Server { name: "desk".into(), title: "desk".into(), base: base.into(), var: None, file: Some(file.clone()), needs_key: true, free: false };
+        assert!(desk("https://desk.example").key().unwrap_err().whole().contains(&file.display().to_string()));
         std::fs::write(&file, "sk-0123456789\n").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(desk("https://desk.example").key().unwrap_err().contains("chmod 600"));
+        assert!(desk("https://desk.example").key().unwrap_err().whole().contains("chmod 600"));
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
         for good in ["https://desk.example", "http://127.0.0.1:9", "http://localhost:9/v1"] {
             assert_eq!(desk(good).key().unwrap().as_deref(), Some("sk-0123456789"));
         }
         for bad in ["http://desk.example", "http://127.0.0.1.example", "http://192.168.1.20:8080"] {
-            let why = desk(bad).key().unwrap_err();
+            let why = desk(bad).key().unwrap_err().whole();
             assert!(why.contains("https") && !why.contains("sk-"), "{why}");
         }
     }

@@ -18,7 +18,7 @@ minute of the service falls on all of them alike), the runner:
    settings, state, a cache and a Trash of the run's own, so they neither
    touch the person's nor see an earlier run's (an app Mike starts itself,
    and the screen's own desktop Tracker, still use the person's);
-2. runs `mike say SAID --screen NAME --model-only` with MIKE_MODEL set,
+2. runs `mike say SAID --screen NAME --model-only` with MIKE_MODEL (and MIKE_PROVIDER) set,
    XDG_STATE_HOME a new folder of the run's own (the journal entry Mike
    writes there is this run's alone), stdin from /dev/null (Mike then holds
    back anything risky, as with no one at a terminal) and a deadline;
@@ -654,7 +654,13 @@ def run_mike(mike, said, screen, model, run_dir, demo, timeout, extra=("--model-
     env["XDG_CACHE_HOME"] = str(run_dir / "cache")
     env["HISTFILE"] = str(run_dir / "shell_history")
     if model:
-        env["MIKE_MODEL"] = model
+        # (With its provider, or the person's settings would choose one.)
+        provider, colon, name = model.partition(":")
+        if not colon or provider not in ("claude", "openai", "openrouter", "olo", "ollama"):
+            provider, name = "claude" if model.startswith("claude-") else "", model
+        env["MIKE_MODEL"] = name
+        if provider:
+            env["MIKE_PROVIDER"] = provider
     argv = [*mike, "say", said, "--screen", screen, *extra]
     began = time.monotonic()
     try:
@@ -999,7 +1005,7 @@ def setup_only(args, task):
     said = shlex.quote(task["said"])
     print(f"Screen {args.screen} is at the start of {task['id']} (watch it: olo-screen watch {args.screen}).")
     print(f"Said: {task['said']}")
-    print(f"To have Mike do it (a model costs money):\n  cd {args.demo} && XDG_STATE_HOME={run_dir}/state MIKE_MODEL=claude-haiku-5-5 {MIKE} say {said} --screen {args.screen} --model-only < /dev/null")
+    print(f"To have Mike do it (a model costs money):\n  cd {args.demo} && XDG_STATE_HOME={run_dir}/state MIKE_PROVIDER=claude MIKE_MODEL=claude-haiku-5-5 {MIKE} say {said} --screen {args.screen} --model-only < /dev/null")
     print(f"Then: tools/run-tasks --check {task['id']}{'' if args.screen == 'mike-tasks' else ' --screen ' + args.screen}")
 
 

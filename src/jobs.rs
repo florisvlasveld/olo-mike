@@ -124,6 +124,8 @@ pub struct End {
     pub tool_calls: Vec<ToolUse>,
     /// Each model call, with what it cost.
     pub model_calls: Vec<crate::journal::ModelCall>,
+    /// Why it failed, when it did.
+    pub trouble: Option<crate::trouble::Trouble>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]

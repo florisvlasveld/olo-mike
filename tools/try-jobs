@@ -3,9 +3,9 @@
 
     tools/try-jobs [SCENARIO ...] [--screen NAME] [--mike PROGRAM] [-v]
 
-A stand-in on this computer answers for Claude (and in `costs` for OpenAI's
-Responses API), so nothing is sent anywhere and nothing costs money; each Mike
-has settings and a journal of its own.
+A stand-in on this computer answers for Claude (and in `costs` and `providers`
+for OpenAI's Responses API), so nothing is sent anywhere and nothing costs
+money; each Mike has settings and a journal of its own.
 --screen is an Agent Screen with StyledEdit in front, on a saved file whose
 text has changed (`stopped` asks for Revert to Saved, which is never done).
 `undo` types in that document and takes it back again, and so do `line` and
@@ -119,10 +119,10 @@ class Claude(http.server.BaseHTTPRequestHandler):
         """The next of the scenario's `answers`, as the Responses API streams
         it: an item, and what it used; or a status to turn it away with."""
         s = self.server
-        s.asked.append(body)
+        s.asked.append(body | {"key": self.headers.get("authorization")})
         answer = s.answers.pop(0) if s.answers else 500
         if isinstance(answer, int):
-            self.reply({"error": {"message": "the stand-in is out of answers"}}, answer)
+            self.reply({"error": {"message": f"the stand-in says {answer}"}}, answer)
             return
         name, args, used = answer
         item = {"type": "function_call", "id": "fc_1", "call_id": f"call_{len(s.asked)}", "name": name, "arguments": json.dumps(args), "status": "completed"}
@@ -185,7 +185,7 @@ def progress(n):
 
 
 class Chat:
-    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None):
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
@@ -195,17 +195,26 @@ class Chat:
         self.model.answers = answers or []
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         (self.dir / "config/mike").mkdir(parents=True)
-        (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
+        base = f"http://127.0.0.1:{self.model.server_port}"
+        (self.dir / "config/mike/settings.toml").write_text('[feedback]\noverlay = "off"\nspeech = "off"\n' + settings.replace("STAND-IN", base))
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_"))}
         env |= {
-            "MIKE_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_API_KEY": "stand-in",
+            # (No sign-in of the person's is found either.)
+            "MIKE_CONFIG_HOME": f"{self.dir}/config", "XDG_STATE_HOME": f"{self.dir}/state", "ANTHROPIC_CONFIG_DIR": f"{self.dir}/nobody",
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
-        if answers:
-            env |= {"MIKE_MODEL": "gpt-6-luna", "MIKE_MODEL_BASE": f"http://127.0.0.1:{self.model.server_port}"}
-        self.lines, self.came = [], threading.Condition()
+        if claude:
+            env["ANTHROPIC_API_KEY"] = "stand-in"
+        if answers and claude and "provider" not in settings:
+            env |= {"MIKE_MODEL": "gpt-6-luna", "MIKE_MODEL_BASE": base}
+        self.env, self.lines, self.came = env, [], threading.Condition()
         self.mike = subprocess.Popen([str(args.mike), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
+
+    def providers(self, *words, given=""):
+        """`mike providers WORDS`: how it ended, and what it said."""
+        r = subprocess.run([str(self.args.mike), "providers", *words], env=self.env, input=given, capture_output=True, text=True, timeout=20)
+        return r.returncode == 0, r.stdout + r.stderr
 
     def read(self):
         for line in self.mike.stdout:
@@ -471,7 +480,7 @@ def costs(args):
     command that fails halfway, and those of a reply nobody waits for."""
     # Luna's price is $0.10 a million tokens in: $0.02 an answer.
     s = Chat("costs", args, [], "[budget]\nday = 0.05\n", answers=[
-        ("click", {"name": "No Such Button", "role": None, "index": None, "double": False}, 200_000), 503, ("done", {"message": "Hm."}, 200_000), ("done", {"message": "Hm."}, 200_000),
+        ("click", {"name": "No Such Button", "role": None, "index": None, "double": False}, 200_000), 503, 503, ("done", {"message": "Hm."}, 200_000), ("done", {"message": "Hm."}, 200_000),
     ])
     # Sonnet's is $2 in: $0.000002 for the token each reply says it read.
     jobs = Chat("replies", args, progress(8), slow=0.0, pause=3.0, breaks=1)
@@ -491,7 +500,7 @@ def costs(args):
         asked = len(s.model.asked)
         s.say("Make this more cheerful.")
         s.shows("at $0.06 of $0.05 the Responses API is asked no more", r"Today's budget of \$0\.05 is spent")
-        s.check(f"(asked {asked} times before, {len(s.model.asked)} after)", asked == len(s.model.asked) == 4)
+        s.check(f"(asked {asked} times before, {len(s.model.asked)} after)", asked == len(s.model.asked) == 5)
 
         jobs.say("Find a quote about patience.")
         jobs.wait("step 1")
@@ -508,7 +517,75 @@ def costs(args):
     return s
 
 
-SCENARIOS = {"costs": costs, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
+def providers(args):
+    """Mike asks whom the person chose, and no one before that. A key given to
+    `mike providers` is kept and used, and shown nowhere."""
+    key = "sk-stand-in-0123456789abcdef"
+    done, hand = ("done", {"message": "Hm."}, 1000), ("hand_off", {"task": "Find a quote.", "title": "A quote", "kind": "find"}, 1000)
+    s = Chat("nobody", args, [], claude=False, answers=[done])
+    # One of the person's own that costs nothing; busy at first, and then its key is refused.
+    chosen = Chat("chosen", args, [], '[models]\nprovider = "desk"\noperator = "mine"\n[providers.desk]\nurl = "STAND-IN/v1"\nfree = true\n', claude=True, answers=[503, done, hand, 401])
+    try:
+        s.say("Make this more cheerful.")
+        s.shows("without a key or a choice it asks no one, and says so", "Choose who I may ask")
+        s.wait("^time")
+        time.sleep(0.3)
+        e = (s.journal() or [{}])[-1]
+        s.check(f"nothing was sent, and the journal has the kind ({e.get('trouble')})", not s.model.asked and e.get("trouble") == "nobody")
+
+        ok, said = s.providers("add", "openai", given=json.dumps({"key": key}))
+        file = s.dir / "config/mike/keys/openai"
+        s.check("a key is kept in a file only the person can read", ok and file.read_text().strip() == key and file.stat().st_mode & 0o777 == 0o600 and file.parent.stat().st_mode & 0o777 == 0o700)
+        ok, said = s.providers("add", "openai", given="sk-ant-0123456789")
+        s.check("another maker's key isn't taken for it", not ok and "Claude" in said and "0123456789" not in said and file.read_text().strip() == key)
+        base = f"http://127.0.0.1:{s.model.server_port}"
+        ok, said = s.providers("add", "desk", given=json.dumps({"url": base, "key": key}))
+        s.check("an address of one's own is added, with its key", ok and "[providers.desk]" in (s.dir / "config/mike/settings.toml").read_text())
+        ok, listed = s.providers("json")
+        all_ = {p["name"]: p for p in json.loads(listed)}
+        s.check("both are ready, and nobody is chosen yet", [(all_[n]["key"], all_[n]["trouble"]) for n in ("openai", "desk")] == [("file", None)] * 2 and not any(p["commands"] for p in all_.values()))
+        shown = listed + s.providers()[1] + subprocess.run([str(args.mike), "settings"], env=s.env, capture_output=True, text=True).stdout
+        s.check("the key is shown nowhere", key not in shown)
+
+        for name, value in (("models.provider", "desk"), ("models.operator", "mine")):
+            subprocess.run([str(args.mike), "settings", "set", name, value], env=s.env, check=True)
+        wrong = subprocess.run([str(args.mike), "settings", "set", "models.provider", "desc"], env=s.env, capture_output=True, text=True)
+        s.check("a provider that isn't there can't be chosen", wrong.returncode and "did you mean desk?" in wrong.stderr)
+        s.model.answers[:] = [("invoke", {"command": "bold"}, 1000), 401]
+        ok, said = s.providers("check", "desk")
+        tried = json.loads(said) if ok else {}
+        asked = s.model.asked[-1] if s.model.asked else {}
+        s.check(f"trying it asks it, with its key, to use a tool ({tried.get('did')}, {tried.get('ms')} ms)", tried.get("right") and asked.get("key") == f"Bearer {key}" and asked["model"] == "mine" and "Make this bold." in json.dumps(asked["input"]))
+        s.check("what that cost is counted, and it is no command", [(e["kind"], e["calls"][0]["cost"] > 0) for e in s.journal()[-1:]] == [("tried", True)])
+        s.check("a refused key is told by its kind", json.loads(s.providers("check", "desk")[1])["trouble"] == "key")
+        ok, said = s.providers("remove", "desk")
+        s.check("taken away, its key goes along", ok and not (s.dir / "config/mike/keys/desk").exists() and "[providers.desk]" not in (s.dir / "config/mike/settings.toml").read_text())
+        ok, said = s.providers()
+        s.check("and nobody is asked in its place", "Mike asks no one: " in said and "no provider called desk" in said)
+
+        chosen.say("Make this more cheerful.")
+        chosen.shows("the chosen one is asked, once more when it is busy", "said +Hm")
+        s.check(f"(asked {len(chosen.model.asked)} times, for {[a['model'] for a in chosen.model.asked]})", len(chosen.model.asked) == 2 and chosen.model.asked[0]["model"] == "mine")
+        chosen.wait("^time")
+        chosen.say("Find a quote about patience.")
+        chosen.shows("a job it can't do goes to no one else, though there is a key for Claude", "longer job, and desk can't do those with me")
+        s.check("(the worker was asked nothing)", not chosen.model.worker)
+        chosen.wait("^time")
+        chosen.say("Make this more cheerful.")
+        chosen.shows("a key that is refused has a sentence, and its status goes in the journal", "desk doesn't take this key any more. .*401")
+        chosen.wait("^time")
+        time.sleep(0.3)
+        journal = chosen.journal()
+        s.check(f"the journal has the kinds ({[e.get('trouble') for e in journal]})", [e.get("trouble") for e in journal] == [None, "jobs", "key"])
+        s.check("its calls are free, as the settings say", all(c.get("free") and c["cost"] == 0 for e in journal for c in e.get("calls", [])))
+        s.checks += chosen.checks
+    finally:
+        s.end()
+        chosen.end()
+    return s
+
+
+SCENARIOS = {"costs": costs, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "undo": undo}
 
 
 def tried(name, args):

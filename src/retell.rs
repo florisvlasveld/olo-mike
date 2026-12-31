@@ -156,6 +156,10 @@ fn fill(pattern: &str, parts: &[String]) -> String {
 /// be a phrase and isn't stays as it is.
 fn as_entry(entry: &Entry, text: &str, to: usize, loose: bool) -> Option<String> {
     fits(&entry.english, text, &mut Vec::new(), &mut |parts| {
+        // A name that begins a sentence doesn't take in the one before it.
+        if entry.english.first() == Some(&Piece::Part(Part::Kept)) && parts.first().is_some_and(|(_, first)| first.contains(". ")) {
+            return None;
+        }
         let told: Option<Vec<String>> = parts
             .iter()
             .map(|(part, text)| match part {
@@ -277,6 +281,8 @@ mod tests {
         assert_eq!(nl("Did: click “Save”, press Enter. This is a letter."), "Gedaan: klik “Save”, druk op Enter. This is a letter.");
         assert_eq!(nl("Did: something new. Het staat er."), "Gedaan: something new. Het staat er.");
         assert_eq!(nl("Did: click “Save”. Failed: The model's server answered 503."), "Gedaan: klik “Save”. Mislukt: The model's server answered 503.");
+        assert_eq!(nl("Did: click “Save”. OpenAI asks me to wait a little."), "Gedaan: klik “Save”. OpenAI vraagt me even te wachten.");
+        assert_eq!(nl("I can't work this one out by myself. Choose who I may ask, and I'll do it."), "Dit krijg ik niet zelf voor elkaar. Kies aan wie ik het mag vragen, dan doe ik het.");
         assert_eq!(nl("Ada Lovelace was born in 1815. Shall I say more?"), "Ada Lovelace was born in 1815. Shall I say more?");
         assert_eq!(into("Save is in the File menu. It is off now.", "ja"), "Save は「File」メニューにあります。今は使えません。");
         assert_eq!(into("Go ahead?", "en"), "Go ahead?");

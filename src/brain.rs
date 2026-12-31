@@ -30,8 +30,9 @@ use crate::cost::Usage;
 use crate::guard;
 use crate::journal::ModelCall;
 use crate::point::Mark;
-use crate::providers::{self, Server};
+use crate::providers::Server;
 use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
+use crate::trouble::{Trouble, What};
 
 /// The model's instructions, the same in every request. With the tools,
 /// they start each request the same way, so the server reads them from its
@@ -127,7 +128,7 @@ pub struct Outcome {
     pub calls: Vec<ModelCall>,
     /// Why the run failed, when it did. What it did and spent until then is
     /// in the rest.
-    pub error: Option<String>,
+    pub error: Option<Trouble>,
 }
 
 impl Outcome {
@@ -182,30 +183,47 @@ impl Tokens {
 }
 
 impl Brain {
-    /// Reads the model from `MIKE_MODEL`. A name starting with `claude-`
-    /// goes to Claude. With no model named, Mike uses Claude Haiku 5.5 when
-    /// it has a way to reach Claude ([`crate::claude::has_credential`]): on
-    /// one-step commands it chose as well as Sonnet and Opus, as fast, for a
-    /// 35th of Opus's price (docs/MEASURED.md). Otherwise it uses OpenAI's
-    /// `gpt-6-luna` through Token Manager.
     /// The operator as the settings have it (their variables win over the
-    /// file). With no operator chosen and no way to reach Claude, the
-    /// Responses API's model through Token Manager.
-    pub fn from_env() -> Brain {
-        use crate::settings::{Named, Source};
+    /// file), or why there is none ([`crate::providers::operator`]). Unless
+    /// they say otherwise it is Claude Haiku 5.5: on one-step commands it
+    /// chose as well as Sonnet and Opus, as fast, for a 35th of Opus's price
+    /// (docs/MEASURED.md).
+    pub fn from_env() -> Result<Brain, Trouble> {
         let s = crate::settings::get();
-        let chosen = s.source("models.operator") != Source::Default;
-        let claude = if chosen { s.models.operator.starts_with("claude-") } else { crate::claude::has_credential() };
-        let model = if claude || chosen { s.models.operator.clone() } else { "gpt-6-luna".to_owned() };
-        Brain {
-            provider: if claude { Provider::Claude } else { Provider::Responses(Server::at(&s.models.responses_url)) },
-            // (Whether OpenAI's do as well without isn't measured yet.)
-            thinking_off: claude && crate::claude::thinking_off(&model),
-            model,
-            effort: s.models.operator_effort.name().to_owned(),
-            max_steps: s.limits.command_steps as usize,
-            notes: String::new(),
+        let (provider, model) = crate::providers::operator(s, crate::claude::has_credential())?;
+        Ok(Brain::new(s, provider, model))
+    }
+
+    /// `model` of `provider`, asked as `s` says.
+    pub fn new(s: &crate::settings::Settings, provider: Provider, model: String) -> Brain {
+        use crate::settings::{Named, Source};
+        let thinking_off = match provider {
+            Provider::Claude => crate::claude::thinking_off(&model),
+            // Only when the person says so: whether OpenAI's do as well
+            // without isn't measured yet.
+            Provider::Responses(_) => s.source("models.operator_thinking") != Source::Default && !s.models.operator_thinking,
+        };
+        Brain { provider, model, thinking_off, effort: s.models.operator_effort.name().to_owned(), max_steps: s.limits.command_steps as usize, notes: String::new() }
+    }
+
+    /// Opens the connection before the person first speaks, by asking about
+    /// the model (which costs nothing), so the first command doesn't wait
+    /// for it.
+    pub fn connect(&self) -> Result<(), Trouble> {
+        let server = match &self.provider {
+            Provider::Claude => return crate::claude::warm(&self.model),
+            Provider::Responses(server) => server,
+        };
+        let mut request = agent(server).get(server.under(&format!("models/{}", self.model)));
+        if let Some(key) = server.key()? {
+            request = request.header("authorization", format!("Bearer {key}"));
         }
+        let reply = request.call().map_err(|e| Trouble::unreached(server, &e))?;
+        let status = reply.status().as_u16();
+        // (Read to its end, so the connection is there for the next. Not
+        // every server knows this question.)
+        let body = reply.into_body().read_to_string().unwrap_or_default();
+        if status == 401 { Err(Trouble::refused(server, &self.model, status, &body)) } else { Ok(()) }
     }
 
     /// Does what `said` asks on `desk`. `confirm` is asked before an
@@ -215,7 +233,7 @@ impl Brain {
         let began = Instant::now();
         let mut acting = match Acting::new(desk) {
             Ok(acting) => acting,
-            Err(e) => return Outcome { error: Some(e), ..Outcome::default() },
+            Err(e) => return Outcome { error: Some(e.into()), ..Outcome::default() },
         };
         let ended = match &self.provider {
             Provider::Claude => crate::claude::run(self, said, &mut acting, confirm, events),
@@ -226,7 +244,7 @@ impl Brain {
 
     /// What the model makes of `said` on the screen `ctx`: its first answer,
     /// with nothing done. `warmed` says the screen was sent ahead.
-    pub fn first_call(&self, said: &str, ctx: &Context, warmed: bool) -> Result<FirstCall, String> {
+    pub fn first_call(&self, said: &str, ctx: &Context, warmed: bool) -> Result<FirstCall, Trouble> {
         let server = match &self.provider {
             Provider::Claude => return crate::claude::session()?.first_call(self, said, ctx, warmed),
             Provider::Responses(server) => server,
@@ -249,7 +267,7 @@ impl Brain {
         let made = self.made(server, asked, &reply, ended.as_ref());
         // One that broke off is no answer, but it was paid for.
         let broke = ended.is_some();
-        let call = ended.map(Err).or(call);
+        let call = ended.map(|t| Err(t.whole())).or(call);
         let at = |t: Option<Instant>| t.map_or(made.ms, |t| (t - asked).as_millis() as u64);
         Ok(FirstCall { call, broke, text: text.trim().to_owned(), ms: made.ms, usage: made.usage, cost: made.cost, first_event: at(reply.first_event), first_block: at(reply.first_block) })
     }
@@ -260,7 +278,7 @@ impl Brain {
     }
 
     /// [`Brain::run`] through the Responses API.
-    fn respond(&self, server: &Server, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
+    fn respond(&self, server: &Server, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
         let mut input = vec![self.first_message(&acting.ctx, said)];
         let tools = function_tools();
         let first = Instant::now();
@@ -330,22 +348,25 @@ impl Brain {
     }
 
     /// The call `reply` answered, for the journal.
-    fn made(&self, server: &Server, asked: Instant, reply: &Reply, error: Option<&String>) -> ModelCall {
+    fn made(&self, server: &Server, asked: Instant, reply: &Reply, error: Option<&Trouble>) -> ModelCall {
         let mut call = ModelCall::new(&self.model, ms(asked), reply.usage(), &crate::settings::get().prices);
         if server.free {
             (call.cost, call.free) = (0.0, true);
+        } else if let Some(cost) = reply.cost {
+            call.cost = cost;
         }
-        ModelCall { request_id: reply.id.clone(), error: error.cloned(), ..call }
+        ModelCall { request_id: reply.id.clone(), error: error.map(Trouble::whole), ..call }
     }
 
     /// Sends one request to the Responses API and returns its answer, to
-    /// read as it streams in.
-    fn ask(&self, server: &Server, tools: &Value, input: &[Value]) -> Result<Reply, String> {
-        // Only gpt-6.3-astra takes max. Olo's own AI features send xhigh to
-        // the others.
+    /// read as it streams in. A server that is busy, or that had closed the
+    /// connection, is asked once more.
+    fn ask(&self, server: &Server, tools: &Value, input: &[Value]) -> Result<Reply, Trouble> {
+        // OpenAI's own server takes max for each of these. Elsewhere it isn't
+        // known, and Olo's AI features send xhigh through Token Manager.
         let effort = match self.effort.as_str() {
             _ if self.thinking_off => "none",
-            "max" if self.model != "gpt-6.3-astra" => "xhigh",
+            "max" if !(server.name == "openai" && self.model.starts_with("gpt-6")) && self.model != "gpt-6.3-astra" => "xhigh",
             effort => effort,
         };
         let body = json!({
@@ -363,19 +384,27 @@ impl Brain {
             // cached.
             "prompt_cache_key": "mike",
         });
-        let mut request = agent(&server.base).post(server.url()).header("content-type", "application/json").header("accept", "text/event-stream");
-        if let Some(key) = server.key()? {
-            request = request.header("authorization", format!("Bearer {key}"));
-        }
+        let key = server.key()?;
         let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
-        let sent = body.len();
-        let reply = request.send(body).map_err(|e| format!("The model at {} couldn't be reached: {e}", server.base))?;
-        let status = reply.status();
-        if !status.is_success() {
-            let text = reply.into_body().read_to_string().unwrap_or_default();
-            return Err(refused(status.as_u16(), &text));
+        let mut again = true;
+        loop {
+            let mut request = agent(server).post(server.url()).header("content-type", "application/json").header("accept", "text/event-stream");
+            if let Some(key) = &key {
+                request = request.header("authorization", format!("Bearer {key}"));
+            }
+            let (trouble, wait) = match request.send(body.as_slice()) {
+                Ok(reply) if reply.status().is_success() => return Ok(Reply::new(reply.into_body(), body.len(), server.clone(), self.model.clone())),
+                Ok(reply) => {
+                    let (status, wait) = (reply.status().as_u16(), wait(reply.headers()));
+                    let trouble = Trouble::refused(server, &self.model, status, &reply.into_body().read_to_string().unwrap_or_default());
+                    let passes = trouble.what == What::Busy || matches!(status, 500 | 502 | 504);
+                    (trouble, wait.filter(|_| passes))
+                }
+                Err(e) => (Trouble::unreached(server, &e), hung_up(&e).then_some(Duration::ZERO)),
+            };
+            let Some(wait) = wait.filter(|_| std::mem::take(&mut again)) else { return Err(trouble) };
+            std::thread::sleep(wait);
         }
-        Ok(Reply::new(reply.into_body(), sent))
     }
 }
 
@@ -1098,17 +1127,36 @@ fn cut(s: &str) -> String {
 /// the rest, as long as Mike runs, so a request can go over the connection the
 /// one before it opened. A refusal's status isn't an error here, because its
 /// body says why.
-fn agent(base: &str) -> &'static ureq::Agent {
+fn agent(server: &Server) -> &'static ureq::Agent {
     static HERE: OnceLock<ureq::Agent> = OnceLock::new();
     static AWAY: OnceLock<ureq::Agent> = OnceLock::new();
-    let here = providers::here(base);
+    let here = server.here();
     if here { &HERE } else { &AWAY }.get_or_init(|| new_agent(here))
+}
+
+/// How long a connection nobody uses is kept.
+const IDLE: Duration = Duration::from_secs(300);
+
+/// How long to wait before a server that is busy is asked once more: what it
+/// says itself, if that is short. A person is waiting.
+fn wait(headers: &ureq::http::HeaderMap) -> Option<Duration> {
+    let asked = |name: &str, per_second: f64| headers.get(name)?.to_str().ok()?.trim().parse::<f64>().ok().map(|n| n / per_second);
+    let seconds = asked("retry-after-ms", 1000.0).or_else(|| asked("retry-after", 1.0)).unwrap_or(0.5);
+    (0.0..=3.0).contains(&seconds).then(|| Duration::from_secs_f64(seconds))
+}
+
+/// Whether the server let go of the connection before it answered, as one
+/// does that was idle for too long just as it is used again.
+fn hung_up(e: &ureq::Error) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+    matches!(e, ureq::Error::Io(e) if matches!(e.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
 }
 
 fn new_agent(here: bool) -> ureq::Agent {
     let mut config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(2)))
+        .max_idle_age(IDLE)
         .timeout_global(Some(Duration::from_secs(60)))
         .user_agent(concat!("mike/", env!("CARGO_PKG_VERSION")))
         // Uncompressed: a compressed stream can hold an event back until
@@ -1135,21 +1183,26 @@ struct Reply {
     completed: bool,
     /// The API's id for the answer.
     id: Option<String>,
-    /// What the server says it used, which comes at the end.
+    /// What the server says it used, which comes at the end, and what it
+    /// says that cost (OpenRouter does).
     used: Option<Usage>,
+    cost: Option<f64>,
     /// The size of the request, and of the items that came, in bytes.
     sent: usize,
     came: usize,
     /// When the first event came, and the first block of the answer.
     first_event: Option<Instant>,
     first_block: Option<Instant>,
+    /// Who answers, for what may go wrong.
+    server: Server,
+    model: String,
 }
 
 impl Reply {
-    /// The answer to a request of `sent` bytes.
-    fn new(body: ureq::Body, sent: usize) -> Reply {
+    /// The answer of `server`'s `model` to a request of `sent` bytes.
+    fn new(body: ureq::Body, sent: usize, server: Server, model: String) -> Reply {
         let lines = BufReader::new(body.into_reader());
-        Reply { lines, left: VecDeque::new(), items: 0, completed: false, id: None, used: None, sent, came: 0, first_event: None, first_block: None }
+        Reply { lines, left: VecDeque::new(), items: 0, completed: false, id: None, used: None, cost: None, sent, came: 0, first_event: None, first_block: None, server, model }
     }
 
     /// What the answer used. Where the server didn't say (it broke off, or
@@ -1160,7 +1213,7 @@ impl Reply {
     }
 
     /// The next output item, once it is whole; None at the end.
-    fn item(&mut self) -> Result<Option<Value>, String> {
+    fn item(&mut self) -> Result<Option<Value>, Trouble> {
         if let Some(item) = self.left.pop_front() {
             return Ok(Some(item));
         }
@@ -1172,7 +1225,7 @@ impl Reply {
             // the tokens used.
             if self.lines.read_line(&mut line).map_err(|e| format!("The model's answer broke off: {e}"))? == 0 {
                 if !self.completed && self.items == 0 {
-                    return Err("The model's server ended its answer before it began.".into());
+                    return Err("The model's server ended its answer before it began.".to_owned().into());
                 }
                 return Ok(None);
             }
@@ -1186,6 +1239,7 @@ impl Reply {
             let response = &event["response"];
             self.id = response["id"].as_str().map(str::to_owned).or(self.id.take());
             self.used = used(&response["usage"]).or(self.used);
+            self.cost = cost(&response["usage"]).or(self.cost);
             match event["type"].as_str().unwrap_or("") {
                 "response.output_item.done" => {
                     self.items += 1;
@@ -1205,10 +1259,10 @@ impl Reply {
                 }
                 "response.incomplete" => {
                     let why = response["incomplete_details"]["reason"].as_str().unwrap_or("no reason given");
-                    return Err(format!("The model's answer was cut off ({why})."));
+                    return Err(format!("The model's answer was cut off ({why}).").into());
                 }
-                "response.failed" => return Err(format!("The model failed: {}", says(&response["error"]))),
-                "error" => return Err(format!("The model's server said: {}", says(&event))),
+                "response.failed" => return Err(Trouble::failed(&self.server, &self.model, &response["error"])),
+                "error" => return Err(Trouble::failed(&self.server, &self.model, &event)),
                 _ => {}
             }
         }
@@ -1224,6 +1278,13 @@ fn used(usage: &Value) -> Option<Usage> {
     let details = &usage["input_tokens_details"];
     let (cache_read, cache_write) = (count(&details["cached_tokens"]), count(&details["cache_write_tokens"]));
     Some(Usage { input: (input - cache_read - cache_write).max(0), output: count(&usage["output_tokens"]), cache_read, cache_write, web_searches: 0 })
+}
+
+/// What OpenRouter says an answer cost, in dollars; with a key of the
+/// person's own there, what that key's maker asks comes on top.
+fn cost(usage: &Value) -> Option<f64> {
+    let own = usage["is_byok"].as_bool().unwrap_or(false).then(|| usage["cost_details"]["upstream_inference_cost"].as_f64()).flatten().unwrap_or(0.0);
+    Some(usage["cost"].as_f64()? + own).filter(|c| c.is_finite() && *c >= 0.0)
 }
 
 /// An output item as the next request carries it back. The server keeps
@@ -1259,20 +1320,6 @@ fn tool_call(item: &Value) -> (&str, Value) {
 /// The words of a message item.
 fn words_of(item: &Value) -> String {
     item["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect()
-}
-
-/// Why the server turned a request away: its status, and its own words
-/// where it gave them (`{"error": {"message": …}}`, `{"detail": …}`), else
-/// the start of what it said.
-fn refused(status: u16, body: &str) -> String {
-    let json: Value = serde_json::from_str(body).unwrap_or_default();
-    let why = [&json["error"]["message"], &json["detail"], &json["message"], &json["error"]].iter().find_map(|m| m.as_str()).map(str::to_owned).unwrap_or_else(|| cut(body.trim()));
-    if why.is_empty() { format!("The model's server answered {status}.") } else { format!("The model's server answered {status}: {why}") }
-}
-
-/// What an error says: its message, else its code.
-fn says(error: &Value) -> String {
-    [&error["message"], &error["error"]["message"], &error["code"], &error["error"]].iter().find_map(|m| m.as_str()).unwrap_or("no reason given").to_owned()
 }
 
 fn ms(since: Instant) -> u64 {
@@ -1496,9 +1543,63 @@ pub(crate) mod tests {
     #[test]
     fn says_why_the_server_turned_the_request_away() {
         let why = "There are no Codex accounts in the pool to use (open Token Pool to add one).";
-        let (base, _) = server(vec![(503, json!({"error": {"type": "server_error", "message": why}}).to_string())]);
-        let err = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).error.unwrap();
-        assert!(err.contains("503") && err.contains(why), "{err}");
+        let (base, requests) = server(vec![(503, json!({"error": {"type": "server_error", "message": why}}).to_string())]);
+        let olo = Provider::Responses(Server { name: "olo".into(), title: "ChatGPT".into(), ..Server::at(&base) });
+        let err = Brain { provider: olo, ..brain(base) }.run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {}).error.unwrap();
+        assert!(err.whole().contains("503") && err.whole().contains(why), "{err:?}");
+        assert_eq!((err.what, err.to_string().as_str()), (What::NoAccount, "Token Manager has no ChatGPT account that I can ask."));
+        assert_eq!(requests.lock().unwrap().len(), 1);
+    }
+
+    /// A server that is busy is asked once more, and no more than that; one
+    /// that says no for good isn't.
+    #[test]
+    fn a_busy_server_is_asked_once_more() {
+        let done = || streamed(&[call("1", "done", json!({"message": "Hm."}))]);
+        let error = |code: &str| json!({"error": {"message": "not now", "code": code}}).to_string();
+        for (replies, what, asked) in [
+            (vec![(503, error("")), (200, done())], None, 2),
+            (vec![(500, error("")), (200, done())], None, 2),
+            (vec![(429, error("rate_limit_exceeded")), (429, error("rate_limit_exceeded")), (200, done())], Some(What::Busy), 2),
+            (vec![(429, error("insufficient_quota")), (200, done())], Some(What::Credit), 1),
+            (vec![(401, error("invalid_api_key")), (200, done())], Some(What::Key), 1),
+        ] {
+            let (base, requests) = server(replies);
+            let out = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+            assert_eq!((out.error.as_ref().map(|t| t.what), requests.lock().unwrap().len()), (what, asked), "{:?}", out.error);
+        }
+        let headers = |name: &'static str, value: &'static str| ureq::http::HeaderMap::from_iter([(ureq::http::HeaderName::from_static(name), ureq::http::HeaderValue::from_static(value))]);
+        assert_eq!(wait(&headers("retry-after", "2")), Some(Duration::from_secs(2)));
+        assert_eq!(wait(&headers("retry-after-ms", "250")), Some(Duration::from_millis(250)));
+        assert_eq!((wait(&headers("retry-after", "3600")), wait(&headers("retry-after", "-1"))), (None, None));
+        assert_eq!(wait(&ureq::http::HeaderMap::new()), Some(Duration::from_millis(500)));
+        // Nobody there: not running on this computer.
+        let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let out = brain(format!("http://{gone}")).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+        assert_eq!(out.error.map(|t| t.what), Some(What::Off));
+    }
+
+    /// What a reply says it cost goes before any table; `max` goes only to
+    /// a server that takes it.
+    #[test]
+    fn a_reply_may_say_what_it_cost() {
+        assert_eq!(cost(&json!({"input_tokens": 9, "cost": 0.0012})), Some(0.0012));
+        assert_eq!(cost(&json!({"cost": 0.25, "is_byok": true, "cost_details": {"upstream_inference_cost": 1.0}})), Some(1.25));
+        assert_eq!(cost(&json!({"cost": 0.25, "is_byok": false, "cost_details": {"upstream_inference_cost": 0.25}})), Some(0.25));
+        assert_eq!((cost(&json!({"input_tokens": 9})), cost(&json!({"cost": -1.0}))), (None, None));
+
+        let done = streamed(&[call("1", "done", json!({"message": "Hm."}))]);
+        let usage = json!({"type": "response.completed", "response": {"usage": {"input_tokens": 1_000_000, "output_tokens": 0, "cost": 0.03}}});
+        let priced = done.clone() + &format!("data: {usage}\n\n");
+        let (base, requests) = server(vec![(200, priced.clone()), (200, priced), (200, done)]);
+        let (desk, scr) = (Fake::new("styled-edit"), "Save this.");
+        let max = |server: Server| Brain { provider: Provider::Responses(server), effort: "max".into(), ..brain(base.clone()) }.run(scr, &desk, &mut |_, _| true, &mut |_| {});
+        assert_eq!(max(Server::at(&base)).calls[0].cost, 0.03);
+        assert_eq!(max(Server { name: "openai".into(), ..Server::at(&base) }).calls.len(), 1);
+        // Free stays free, whatever the reply says.
+        assert_eq!(max(Server { free: true, ..Server::at(&base) }).calls[0].cost, 0.0);
+        let efforts: Vec<_> = requests.lock().unwrap().iter().map(|r| r["reasoning"]["effort"].clone()).collect();
+        assert_eq!(efforts, ["xhigh", "max", "xhigh"]);
     }
 
     /// The end of an answer that used this much, `cached` of the input read
@@ -1525,7 +1626,7 @@ pub(crate) mod tests {
             (200, calls_then(call("2", "done", json!({"message": "Saved."})), &ends("response.completed", 1_000_000, 0, 0, 0))),
         ]);
         let out = brain(base).run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
-        assert_eq!((out.error.as_deref(), out.calls.len()), (None, 2));
+        assert_eq!((&out.error, out.calls.len()), (&None, 2));
         assert_eq!(out.calls[0].usage, Usage { input: 100_000, output: 10_000, cache_read: 600_000, cache_write: 300_000, web_searches: 0 });
         assert_eq!(out.calls[0].request_id.as_deref(), Some("resp_1"));
         // 0.1 million at $0.10, 0.6 at $0.01, 0.3 at $0.125, 0.01 at $0.50.
@@ -1552,12 +1653,12 @@ pub(crate) mod tests {
         let (base, _) = server(vec![(200, saves), (200, ends("response.failed", 2000, 0, 0, 0))]);
         let desk = Fake::new("styled-edit");
         let out = brain(base).run("Save this, then close it.", &desk, &mut |_, _| true, &mut |_| {});
-        assert!(out.error.as_deref().is_some_and(|e| e.contains("the server fell over")), "{:?}", out.error);
+        assert!(out.error.as_ref().is_some_and(|e| e.whole().contains("the server fell over")), "{:?}", out.error);
         assert!(matches!(&out.steps[..], [(Action::Invoke { .. }, Ok(_))]) && desk.done.borrow().len() == 1, "{:?}", out.steps);
         assert_eq!(out.calls.iter().map(|c| (c.usage.input, c.error.is_some())).collect::<Vec<_>>(), [(1000, false), (2000, true)]);
         let mut entry = crate::journal::Entry::default();
         entry.ran("gpt-6-luna", &out);
-        assert_eq!((entry.actions.len(), entry.calls.len(), entry.error), (1, 2, out.error));
+        assert_eq!((entry.actions.len(), entry.calls.len(), entry.error), (1, 2, out.error.map(|t| t.whole())));
     }
 
     /// A model that has said it is done is done, whatever becomes of the
@@ -1569,11 +1670,11 @@ pub(crate) mod tests {
         let (base, _) = server(vec![broken()]);
         let asked = brain(base);
         let out = asked.run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
-        assert_eq!((out.error.as_deref(), out.said.as_deref()), (None, Some("Nothing to do.")));
+        assert_eq!((&out.error, out.said.as_deref()), (&None, Some("Nothing to do.")));
         let [made] = &out.calls[..] else { panic!("{:?}", out.calls) };
         assert!(made.usage.input > 1000 && made.usage.output > 0 && made.cost > 0.0 && !made.free && made.error.is_some(), "{made:?}");
 
-        let reply = Reply::new(ureq::Body::builder().data(""), 4000);
+        let reply = Reply::new(ureq::Body::builder().data(""), 4000, Server::at("http://127.0.0.1:9"), "gpt-6-luna".into());
         let olos = asked.made(&Server::known("olo").unwrap(), Instant::now(), &reply, None);
         assert!(olos.free && olos.cost == 0.0 && olos.usage.input == 1000, "{olos:?}");
         let entry = crate::journal::Entry { calls: vec![olos], ..Default::default() };

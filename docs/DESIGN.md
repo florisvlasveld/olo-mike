@@ -52,16 +52,18 @@ and for many commands needs no model at all.
    Japanese and Korean are read a character at a time. `tongue.rs` also looks
    labels up in Olo's own catalogs, so "save the file" works with Olo in
    German, and "Speichere das" in English.
-4. **The model path.** `brain.rs` gives a model the words and the screen
-   as text (the windows, the focused window's widgets without coordinates,
-   the enabled menu commands, the app names) and a tool for each kind of
-   action. Each tool call is done as soon as it has streamed in, and the
-   screen after it goes back to the model until it calls `done`. With an
-   Anthropic key it asks Claude (`claude.rs`, Anthropic's SDK); without
-   one, it speaks the Responses API through Olo's Token Manager gateway, as
-   Olo's own AI features do. Both go through the same tools, guard and
-   actions. With Sonnet or Opus, the screen is sent to Claude's prompt
-   cache while the person speaks, which saves those models about 220 ms;
+4. **The model path.** `brain.rs` gives a model the words and the screen as
+   text (the windows, the focused window's widgets without coordinates, the
+   enabled menu commands, the app names) and a tool for each kind of action.
+   Each tool call is done as soon as it has streamed in, and the screen after
+   it goes back to the model until it calls `done`. The person chooses who is
+   asked (`providers.rs`): Claude (`claude.rs`, Anthropic's SDK), or OpenAI,
+   OpenRouter, Olo's Token Manager, Ollama or a server of their own through the
+   Responses API. Both APIs go through the same tools, guard and actions. With
+   nobody chosen and no way to reach Claude, no one is asked. What goes wrong
+   has a kind (`trouble.rs`), a sentence for the person and the server's own
+   words for the journal. With Sonnet or Opus, the screen is sent to Claude's
+   prompt cache while the person speaks, which saves those models about 220 ms;
    Haiku gains nothing from it.
 5. **Holding back what can't be undone.** `guard.rs` names actions that
    send, delete, pay or sign out (by the menu label, the button's name, or
@@ -594,7 +596,8 @@ tools are only in the file.
 | Group | Settings |
 | --- | --- |
 | `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
-| `models` | `operator`, `operator_effort`, `operator_thinking`, `worker`, `worker_effort`, `responses_url` |
+| `models` | `provider` (claude, openai, openrouter, olo, ollama or one under `providers`; empty: Claude where there is a key or sign-in for it, else no one), `worker_provider` (who does jobs, when that is another), `operator` and `worker` (the models; empty: the provider's usual ones), `operator_effort`, `operator_thinking`, `worker_effort`, `responses_url` (the address asked when a model is named and no provider) |
+| `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `speech_rate`, `speaker` |
@@ -604,15 +607,23 @@ tools are only in the file.
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |
 
-The variables `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`,
+The variables `MIKE_PROVIDER`, `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`,
 `MIKE_MAX_STEPS`, `MIKE_WORKER`, `MIKE_WORKER_EFFORT`, `MIKE_LANGUAGE`,
 `MIKE_STT_MODEL`, `MIKE_THREADS`, `MIKE_SCREEN` and `MIKE_MODEL_BASE` win
 over the file. A wrong line is named with its setting, which keeps its
 default; an MCP server with a wrong line is left out, so a misspelled
-`refuse` can't let a tool through.
+`refuse` can't let a tool through, and a wrong line about who is asked means no
+one is.
 
-The Anthropic key stays in `~/.config/mike/anthropic-key` (mode 600) for
-the prototype; an Olo version would keep it in Olo's secret store.
+`mike providers json`, `add`, `remove` and `check` do for providers what `mike
+mcp` does for services: a key comes on the input, and only that provider's part
+of the file changes (`keys.rs`, `tables.rs`). `check` asks the provider to make
+a word bold on a made-up screen, does nothing with the answer, and counts what
+it cost.
+
+The Anthropic key stays in `~/.config/mike/anthropic-key` and the others in
+`~/.config/mike/keys/NAME` (mode 600) for the prototype; an Olo version would
+keep it in Olo's secret store.
 
 ### Safety
 

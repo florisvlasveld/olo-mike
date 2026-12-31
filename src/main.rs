@@ -7,7 +7,7 @@
 //!                                            conversation, with jobs running beside it
 //!   mike bench FILE.wav…                     speech to text alone, timed
 //!   mike screen [--screen NAME]              the screen as the model reads it, and its size
-//!   mike ping                                the round trip to Anthropic, on an open connection
+//!   mike ping                                the round trip to whoever Mike asks, on an open connection
 //!   mike endpoint [DIR] [--ways silence:300,smart:160:1500,sava:0.9:1500,…]
 //!                                            ways of telling a command has ended, judged
 //!   mike job WORDS… [--do] [--accept] [--screen NAME]
@@ -19,6 +19,9 @@
 //!                                            changing one in the settings file; all as JSON
 //!   mike mcp [list | sign-in NAME]           the MCP servers' tools and what each may do; a sign-in
 //!   mike mcp json|check NAME|add NAME|remove NAME   what Mike Settings asks (`services.rs`); `add` reads JSON
+//!   mike providers [json | check NAME | add NAME | remove NAME]
+//!                                            who Mike can ask, and a key for one (`keys.rs`); `add`
+//!                                            reads the key, or JSON, on its input
 //!   mike voices [fetch [NAME…]|try NAME]      the voices Mike can speak with; fetching or hearing them
 //!   mike cost [today|week|month|all] [--by model|path|day]
 //!                                            what the model calls cost, and the budgets
@@ -40,7 +43,8 @@
 //! `--screen`, `MIKE_SCREEN` or `act.screen` in the settings says. Mike never drives the person's own
 //! screen. The speech model is `MIKE_STT_MODEL`, else the first found of
 //! the ones `ear.rs` lists (Carbon's folder included). The model path uses
-//! `MIKE_MODEL_BASE`, `MIKE_MODEL`, `MIKE_EFFORT` (see `brain.rs`).
+//! `MIKE_PROVIDER`, `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_MODEL_BASE` (see
+//! `providers.rs`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -64,6 +68,7 @@ use mike::overlay::{Microphone, Overlay as Bar, Update};
 use mike::point::Mark;
 use mike::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out, refuses};
 use mike::settings::{ListenMode, ListenTo, Named, Speech};
+use mike::trouble::Trouble;
 use mike::undo::Watched;
 use mike::window::{Did, Ready, Spent, Told, Windows, Wish};
 use mike::{fast, guard, mic, names, sound};
@@ -139,9 +144,9 @@ fn main() -> ExitCode {
             _ => o.words.push(a),
         }
     }
-    // `mike settings` and `mike mcp` read them for themselves, to show what is
-    // wrong in them.
-    if o.screen.is_empty() && !matches!(verb.as_str(), "settings" | "mcp") {
+    // `mike settings`, `mike mcp` and `mike providers` read them for
+    // themselves, to show what is wrong in them.
+    if o.screen.is_empty() && !matches!(verb.as_str(), "settings" | "mcp" | "providers") {
         o.screen.clone_from(&mike::settings::get().act.screen);
     }
     let result = match verb.as_str() {
@@ -156,6 +161,7 @@ fn main() -> ExitCode {
         "eval" => eval(&o),
         "job" => job(&o),
         "mcp" => mcp(&o),
+        "providers" => providers(&o),
         "voices" => voices(&o),
         "settings" => show_settings(&o),
         "press" => mike::window::wish(&o.screen, &[Wish::Key(true), Wish::Key(false)]),
@@ -256,25 +262,60 @@ fn show_settings(o: &Options) -> Result<(), String> {
     Ok(())
 }
 
+/// Who Mike can ask (`keys.rs`): `mike providers` lists them, and `add NAME`
+/// takes a key on stdin, so that it is in no command line or history.
+fn providers(o: &Options) -> Result<(), String> {
+    use mike::keys;
+    let words: Vec<&str> = o.words.iter().map(String::as_str).collect();
+    match words[..] {
+        [] | ["list"] => print!("{}", keys::told()),
+        ["json"] => println!("{}", keys::json()),
+        ["check", name] => println!("{}", keys::check(name)?),
+        ["add", name] if std::io::stdin().is_terminal() => {
+            // The terminal shows nothing of it.
+            let echo = |on: &str| std::process::Command::new("stty").arg(on).status().is_ok_and(|s| s.success());
+            if !echo("-echo") {
+                return Err("this terminal can't hide what you type: give the key on stdin".into());
+            }
+            eprint!("Paste the key (it doesn't show) and press Enter: ");
+            let mut key = String::new();
+            let read = std::io::stdin().read_line(&mut key);
+            echo("echo");
+            eprintln!();
+            read.map_err(|e| e.to_string())?;
+            keys::add(name, &key)?;
+            println!("Kept. To have Mike ask it: mike settings set models.provider {name}");
+        }
+        ["add", name] => return keys::add(name, &std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?),
+        ["remove", name] => return keys::remove(name),
+        _ => return Err("mike providers takes nothing, json, or add, remove or check with a NAME".into()),
+    }
+    Ok(())
+}
+
 /// What the model calls cost, and the budgets (`cost.rs`).
 fn show_cost(o: &Options) -> Result<(), String> {
     print!("{}", mike::cost::command(&o.words, mike::settings::get())?);
     Ok(())
 }
 
-/// The round trip to Anthropic on an open connection: a model lookup,
+/// The round trip to who does commands on an open connection: a model lookup,
 /// which costs nothing, ten times.
 fn ping() -> Result<(), String> {
-    let model = Brain::from_env().model;
-    mike::claude::warm(&model)?;
+    let ask = || Brain::from_env().and_then(|b| b.connect().map(|()| b)).map_err(|t| t.whole());
+    let brain = ask()?;
+    let who = match &brain.provider {
+        mike::brain::Provider::Claude => "Claude",
+        mike::brain::Provider::Responses(server) => &server.title,
+    };
     let mut ms: Vec<u128> = (0..10)
         .map(|_| {
             let t = Instant::now();
-            mike::claude::warm(&model).map(|_| t.elapsed().as_millis())
+            brain.connect().map(|()| t.elapsed().as_millis()).map_err(|t| t.whole())
         })
         .collect::<Result<_, _>>()?;
     ms.sort();
-    println!("round trip to Anthropic: {} ms middle, {}..{} ms", ms[5], ms[0], ms[9]);
+    println!("round trip to {who}: {} ms middle, {}..{} ms", ms[5], ms[0], ms[9]);
     Ok(())
 }
 
@@ -786,15 +827,14 @@ fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, keys:
 fn listen(o: &Options) -> Result<(), String> {
     let screen = Screen::new(&o.screen);
     // The model loads while the person gets ready, and the connection to
-    // Claude opens.
+    // who does the commands opens (one to this computer takes no time). That
+    // nobody is chosen is said once somebody is needed.
     let ear = std::thread::spawn(load_ear);
-    let brain = mike::brain::Brain::from_env();
-    let model_path = brain.provider == mike::brain::Provider::Claude && !o.fast_only;
-    if model_path {
-        let model = brain.model.clone();
+    let brain = if o.fast_only { None } else { Brain::from_env().ok() };
+    if let Some(brain) = brain.clone().filter(|b| !matches!(&b.provider, mike::brain::Provider::Responses(s) if s.here())) {
         std::thread::spawn(move || {
-            if let Err(e) = mike::claude::warm(&model) {
-                eprintln!("Claude can't be reached yet: {e}");
+            if let Err(t) = brain.connect() {
+                eprintln!("mike: {}", t.whole());
             }
         });
     }
@@ -839,7 +879,7 @@ fn listen(o: &Options) -> Result<(), String> {
     }
     *live.out.to.lock().unwrap() = Some(to);
     Keys::read_terminal(typing, o.window);
-    let mut l = Listener { o, screen, brain, model_path, live, mic, ear, keys, keep, way, by_itself, models: None, n: 0 };
+    let mut l = Listener { o, screen, brain, live, mic, ear, keys, keep, way, by_itself, models: None, n: 0 };
     let mut was = None;
     while let Some(to) = l.live.out.to() {
         // Telling by itself when a command ends takes models of its own.
@@ -898,7 +938,7 @@ impl Ahead {
                     // model, or never come.
                     Ok(Some(call)) => journal::add(Entry { kind: journal::Kind::Ahead, path: "model".into(), model: Some(brain.model.clone()), calls: vec![call], ..Entry::default() }),
                     Ok(None) => {}
-                    Err(e) => eprintln!("sending the screen ahead failed: {e}"),
+                    Err(t) => eprintln!("sending the screen ahead failed: {}", t.whole()),
                 }));
             }
             read
@@ -918,8 +958,8 @@ impl Ahead {
 struct Listener<'o> {
     o: &'o Options,
     screen: Screen,
-    brain: Brain,
-    model_path: bool,
+    /// Who does the commands; none when no model is asked.
+    brain: Option<Brain>,
     live: Live,
     mic: mic::Mic,
     ear: Ear,
@@ -962,7 +1002,7 @@ fn name_alone(ear: &mut Ear, open: &mut open::Open, sound: &[f32], text: &str, n
 impl Listener<'_> {
     /// The model to send the screen ahead to; none once a budget is spent.
     fn warm(&self) -> Option<&Brain> {
-        (self.model_path && !matches!(self.live.budget(), mike::cost::Check::Refuse(_))).then_some(&self.brain)
+        self.brain.as_ref().filter(|_| !matches!(self.live.budget(), mike::cost::Check::Refuse(_)))
     }
 
     fn models(&mut self) -> Result<std::rc::Rc<mike::endpoint::Models>, String> {
@@ -981,7 +1021,7 @@ impl Listener<'_> {
             ListenTo::Name => format!("The microphone is open, and Mike listens for screen “{screen}” to what starts with “{name}”. Enter takes your next words without it. q and Enter quits."),
             ListenTo::Anything => format!(
                 "The microphone is open, and Mike takes everything it hears as said to it, for screen “{screen}”.{} q and Enter quits.",
-                if self.o.fast_only { "" } else { " What it isn't sure of goes to the model, with the text of the screen." }
+                if self.brain.is_none() { "" } else { " What it isn't sure of goes to the model, with the text of the screen." }
             ),
         }
     }
@@ -1084,7 +1124,7 @@ impl Listener<'_> {
         let came = "The screen can't be read.".to_owned();
         self.live.out.tone(Tone::Failed);
         self.live.out.show(Update::Failed { said: came.clone() });
-        self.live.out.tell(Told { did: Some(Did { said: said.to_owned(), came, failed: true, path: String::new(), ms: None, cost: None }), ..Told::default() });
+        self.live.out.tell(Told { did: Some(Did { said: said.to_owned(), came, failed: true, path: String::new(), ms: None, cost: None, trouble: None }), ..Told::default() });
     }
 
     /// Does what was typed, as if heard. What Mike was saying ends, as it
@@ -1450,7 +1490,7 @@ fn command(
     live.out.heard(&heard.text);
     live.out.show(Update::Deciding { words: heard.text.clone() });
     let decide = Instant::now();
-    let came: String;
+    let mut came = String::new();
     // A mark stands at the end of this command.
     let mut points = false;
     // The guard's question: shown, asked the way `yes` does, and kept with
@@ -1592,12 +1632,11 @@ fn command(
             println!("mike   {came} The fast path still works.");
             live.out.tone(Tone::Failed);
             live.out.say(&came, true);
-        } else {
+        } else if let Some(mut brain) = live.somebody(&mut entry, &mut came) {
             if let check @ mike::cost::Check::Warn(_) = live.budget() {
                 println!("mike   {check}");
             }
             entry.path = "model".into();
-            let mut brain = Brain::from_env();
             brain.notes = live.notes();
             if by == Some(By::Anything) {
                 brain.notes = format!("{}\n\n{}", brain.notes, mike::brain::OVERHEARD);
@@ -1629,13 +1668,20 @@ fn command(
                     if let Some(h) = &out.hand_off {
                         // A job about the wrong person costs money and may
                         // look right: a name that is new is said back first.
-                        let right = unsure.is_empty() || {
+                        let nobody = mike::providers::worker(mike::settings::get(), mike::claude::has_credential()).err();
+                        let right = nobody.is_some() || unsure.is_empty() || {
                             let as_heard = names::listed(&unsure.iter().map(|u| u.heard.clone()).collect::<Vec<_>>());
                             let meant = names::listed(&unsure.iter().map(|u| u.meant.clone().unwrap_or(u.heard.clone())).collect::<Vec<_>>());
                             let question = if meant == as_heard { format!("Did you say {as_heard}?") } else { format!("Did you mean {meant}?") };
                             ask(&question, &format!("I heard “{}”. {question}", heard.text.trim()), format!("the name {as_heard}{}", if meant == as_heard { String::new() } else { format!(", or {meant}") }))
                         };
-                        if !right {
+                        if let Some(t) = nobody {
+                            println!("failed {}", t.whole());
+                            live.out.tone(Tone::Failed);
+                            said = t.to_string();
+                            live.out.say(&said, true);
+                            entry.failed(&t);
+                        } else if !right {
                             entry.path = "refused".into();
                             said = "Then I start nothing. Say it again, please.".into();
                             println!("mike   {said}");
@@ -1653,11 +1699,12 @@ fn command(
                                     entry.job = Some(id);
                                     said = format!("Handed to job {id}: {}.{limits}", h.title);
                                 }
-                                Err(e) => {
-                                    println!("failed {e}");
+                                Err(t) => {
+                                    println!("failed {}", t.whole());
                                     live.out.tone(Tone::Failed);
-                                    live.out.say(&e, true);
-                                    entry.error = Some(e);
+                                    said = t.to_string();
+                                    live.out.say(&said, true);
+                                    entry.failed(&t);
                                 }
                             }
                         }
@@ -1673,10 +1720,14 @@ fn command(
                     }
                     came = did + &said;
                 }
-                Some(e) => {
-                    println!("failed {e}");
+                Some(t) => {
+                    println!("failed {}", t.whole());
                     live.out.tone(Tone::Failed);
-                    came = format!("{did}Failed: {e}");
+                    // A kind Mike knows has a sentence of its own.
+                    came = if t.what == mike::trouble::What::Other { format!("{did}Failed: {t}") } else { format!("{did}{t}") };
+                    if t.what != mike::trouble::What::Other {
+                        live.out.say(&t.to_string(), true);
+                    }
                 }
             }
         }
@@ -1703,7 +1754,7 @@ fn command(
         let cost = Some(mike::cost::entry_cost(&entry, &mike::settings::get().prices)).filter(|c| *c > 0.0);
         // (Not when it asked first: that time is the person's.)
         let first = Some(ms.to_first_action).filter(|ms| *ms > 0 && asked.is_empty());
-        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, cost }), ..Told::default() });
+        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, cost, trouble: told_kind(entry.trouble) }), ..Told::default() });
     }
     entry.asked = asked;
     entry.ms = ms;
@@ -1721,7 +1772,7 @@ fn job(o: &Options) -> Result<(), String> {
     let (live, rx) = Live::new(true);
     let kind = if o.do_job { mike::jobs::Kind::Do } else { mike::jobs::Kind::Find };
     let h = HandOff { task: said.clone(), title: said.chars().take(40).collect(), kind };
-    let (_, limits) = live.start_job(o, &said, &h, &ctx)?;
+    let (_, limits) = live.start_job(o, &said, &h, &ctx).map_err(|t| t.whole())?;
     if let Some(l) = limits {
         println!("It may take {}.", mike::limits::told(&l));
     }
@@ -2274,6 +2325,8 @@ struct Live {
     names: Mutex<Vec<String>>,
     /// How many commands there have been.
     commands: std::sync::atomic::AtomicU64,
+    /// Mike has said aloud that it needs somebody to ask.
+    asked_to_choose: std::sync::atomic::AtomicBool,
     out: Out,
 }
 
@@ -2291,6 +2344,7 @@ impl Live {
             did: Default::default(),
             names: Default::default(),
             commands: Default::default(),
+            asked_to_choose: Default::default(),
             spend: Default::default(),
             out: Out::default(),
         };
@@ -2301,7 +2355,7 @@ impl Live {
         let session = match mike::claude::session() {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("mike: the MCP servers wait for Claude: {e}");
+                eprintln!("mike: the MCP servers wait for Claude: {}", e.whole());
                 return (live, rx);
             }
         };
@@ -2320,6 +2374,24 @@ impl Live {
             session.runtime().spawn(connect);
         }
         (live, rx)
+    }
+
+    /// Who does a command that needs a model. When nobody is chosen the
+    /// person is told, aloud once: after that it only shows.
+    fn somebody(&self, entry: &mut Entry, came: &mut String) -> Option<Brain> {
+        let t = match Brain::from_env() {
+            Ok(brain) => return Some(brain),
+            Err(t) => t,
+        };
+        println!("mike   {}", t.whole());
+        entry.path = "none".into();
+        entry.failed(&t);
+        *came = t.to_string();
+        self.out.tone(Tone::Failed);
+        if !self.asked_to_choose.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            self.out.say(came, true);
+        }
+        None
     }
 
     /// What the budgets say about asking a model now, counting what the
@@ -2431,8 +2503,9 @@ impl Live {
 
     /// Starts the worker on what the operator handed over: the job, and its
     /// limits when the person set them (“take up to twenty minutes”).
-    fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<(u64, Option<mike::worker::Limits>), String> {
+    fn start_job(&self, o: &Options, said: &str, h: &HandOff, ctx: &Context) -> Result<(u64, Option<mike::worker::Limits>), Trouble> {
         let s = mike::settings::get();
+        let (_, model) = mike::providers::worker(s, mike::claude::has_credential())?;
         let place = ctx.focused_window().and_then(|w| Place::of(ctx, w.id));
         let limits = mike::worker::Limits {
             calls: s.limits.job_calls,
@@ -2449,8 +2522,8 @@ impl Live {
             screen: o.screen.clone(),
             place,
             conversation: self.conversation.lock().unwrap().text(),
-            model: std::env::var("MIKE_WORKER").unwrap_or_else(|_| s.models.worker.clone()),
-            effort: std::env::var("MIKE_WORKER_EFFORT").unwrap_or_else(|_| s.models.worker_effort.name().to_owned()),
+            model,
+            effort: s.models.worker_effort.name().to_owned(),
             limits: set.unwrap_or(limits),
         };
         let (ledger, spend) = (self.ledger.clone(), self.spend.clone());
@@ -2631,6 +2704,11 @@ fn show_event(e: &Event, t: Instant, listening: bool) {
     }
 }
 
+/// A kind of trouble, as the window is told it: it has a button for each.
+fn told_kind(what: Option<mike::trouble::What>) -> Option<String> {
+    what.filter(|w| *w != mike::trouble::What::Other).and_then(|w| serde_json::to_value(w).ok()?.as_str().map(str::to_owned))
+}
+
 /// Keeps what a job tells: in the conversation, and in the journal when it
 /// ends.
 fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collections::HashMap<u64, f64>>, titles: &mut std::collections::HashMap<u64, String>, e: &Event) {
@@ -2656,6 +2734,8 @@ fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collectio
                 tokens: Some(end.tokens),
                 ms_total: end.ms,
                 calls: end.model_calls.clone(),
+                error: end.trouble.as_ref().map(Trouble::whole),
+                trouble: end.trouble.as_ref().map(|t| t.what).filter(|w| *w != mike::trouble::What::Other),
                 tools: end
                     .tool_calls
                     .iter()
@@ -2687,7 +2767,7 @@ fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Convers
         if let Event::Ended { job, end } = &e {
             let cost = spend.lock().unwrap().get(job).copied().filter(|c| *c > 0.0);
             let failed = matches!(end.how, mike::jobs::How::Failed | mike::jobs::How::Limit);
-            let did = Did { said: titles.get(job).cloned().unwrap_or_default(), came: end.said.clone(), failed, path: "job".into(), ms: None, cost };
+            let did = Did { said: titles.get(job).cloned().unwrap_or_default(), came: end.said.clone(), failed, path: "job".into(), ms: None, cost, trouble: told_kind(end.trouble.as_ref().map(|t| t.what)) };
             out.tell(Told { did: Some(did), ..Told::default() });
         }
         record_event(&conversation, &spend, &mut titles, &e);

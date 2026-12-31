@@ -958,18 +958,6 @@ zh-Hant: {}？
 ja: {}？
 ko: {}?
 
-> The model at {} couldn't be reached: {}
-nl: Het model op {} is niet bereikbaar: {}
-de: Das Modell unter {} war nicht erreichbar: {}
-fr: Le modèle à l’adresse {} est injoignable : {}
-es: No se pudo contactar con el modelo en {}: {}
-it: Impossibile raggiungere il modello su {}: {}
-pt-BR: Não foi possível acessar o modelo em {}: {}
-zh-Hans: 无法连接 {} 上的模型：{}
-zh-Hant: 無法連接 {} 上的模型：{}
-ja: {} のモデルに接続できませんでした: {}
-ko: {}의 모델에 연결할 수 없습니다: {}
-
 > The model's answer broke off: {}
 nl: Het antwoord van het model brak af: {}
 de: Die Antwort des Modells brach ab: {}
@@ -2037,3 +2025,137 @@ zh-Hans: 一个窗口
 zh-Hant: 一個視窗
 ja: ウインドウ
 ko: 윈도우
+
+# When a model can't be asked. {} is who it is: OpenAI, Claude, Ollama.
+
+> I can't work this one out by myself. Choose who I may ask, and I'll do it.
+nl: Dit krijg ik niet zelf voor elkaar. Kies aan wie ik het mag vragen, dan doe ik het.
+de: Das bekomme ich nicht allein heraus. Wähle, wen ich fragen darf, dann mache ich es.
+fr: Je n’y arrive pas seul. Choisissez qui je peux interroger, et je le ferai.
+es: Esto no puedo resolverlo por mi cuenta. Elige a quién puedo preguntar y lo haré.
+it: Da solo non ci riesco. Scegli a chi posso chiedere e lo farò.
+pt-BR: Não consigo resolver isto sozinho. Escolha a quem posso perguntar, e eu faço.
+zh-Hans: 这件事我自己做不了。请选择我可以问谁，然后我就去做。
+zh-Hant: 這件事我自己做不了。請選擇我可以問誰，然後我就去做。
+ja: これは自分だけではできません。誰に聞いてよいかを選んでいただければ、実行します。
+ko: 이건 저 혼자서는 할 수 없습니다. 누구에게 물어봐도 되는지 선택해 주시면 하겠습니다.
+
+> I have no key for {}.
+nl: Ik heb geen sleutel voor {}.
+de: Ich habe keinen Schlüssel für {}.
+fr: Je n’ai pas de clé pour {}.
+es: No tengo una clave para {}.
+it: Non ho una chiave per {}.
+pt-BR: Não tenho uma chave para {}.
+zh-Hans: 我没有{}的密钥。
+zh-Hant: 我沒有{}的金鑰。
+ja: {}のキーがありません。
+ko: {}의 키가 없습니다.
+
+> {} doesn't take this key any more.
+nl: {} accepteert deze sleutel niet meer.
+de: {} nimmt diesen Schlüssel nicht mehr an.
+fr: {} n’accepte plus cette clé.
+es: {} ya no acepta esta clave.
+it: {} non accetta più questa chiave.
+pt-BR: {} não aceita mais esta chave.
+zh-Hans: {}不再接受这个密钥。
+zh-Hant: {}不再接受這個金鑰。
+ja: {}はこのキーを受け付けなくなりました。
+ko: {}에서 이 키를 더 이상 받지 않습니다.
+
+> Your {} account has no credit left.
+nl: Er staat geen tegoed meer op je account bij {}.
+de: Dein Konto bei {} hat kein Guthaben mehr.
+fr: Votre compte {} n’a plus de crédit.
+es: Tu cuenta de {} se ha quedado sin saldo.
+it: Il tuo account {} non ha più credito.
+pt-BR: Sua conta da {} está sem créditos.
+zh-Hans: 你的{}账户已经没有余额了。
+zh-Hant: 你的{}帳號已經沒有餘額了。
+ja: {}のアカウントの残高がなくなりました。
+ko: {} 계정에 남은 크레딧이 없습니다.
+
+> {} asks me to wait a little.
+nl: {} vraagt me even te wachten.
+de: {} bittet mich, kurz zu warten.
+fr: {} me demande d’attendre un peu.
+es: {} me pide que espere un poco.
+it: {} mi chiede di aspettare un po’.
+pt-BR: {} pede que eu espere um pouco.
+zh-Hans: {}让我稍等一会儿。
+zh-Hant: {}要我稍等一下。
+ja: {}から、少し待つように言われました。
+ko: {}에서 잠시 기다려 달라고 합니다.
+
+> I can't reach {}. What I can do by myself still works.
+nl: Ik kan {} niet bereiken. Wat ik zelf kan, werkt nog wel.
+de: Ich kann {} nicht erreichen. Was ich allein kann, geht weiterhin.
+fr: Je n’arrive pas à joindre {}. Ce que je peux faire seul marche toujours.
+es: No puedo conectar con {}. Lo que hago por mi cuenta sigue funcionando.
+it: Non riesco a raggiungere {}. Quello che so fare da solo funziona ancora.
+pt-BR: Não consigo me conectar com {}. O que faço sozinho continua funcionando.
+zh-Hans: 我连接不上{}。我自己能做的事仍然可以做。
+zh-Hant: 我連接不上{}。我自己能做的事仍然可以做。
+ja: {}に接続できません。自分だけでできることは、これまでどおり使えます。
+ko: {}에 연결할 수 없습니다. 제가 혼자 할 수 있는 일은 계속 됩니다.
+
+> {} isn't running on this computer.
+nl: {} draait niet op deze computer.
+de: {} läuft nicht auf diesem Computer.
+fr: {} n’est pas lancé sur cet ordinateur.
+es: {} no se está ejecutando en este ordenador.
+it: {} non è in esecuzione su questo computer.
+pt-BR: {} não está em execução neste computador.
+zh-Hans: {}没有在这台电脑上运行。
+zh-Hant: {}沒有在這部電腦上執行。
+ja: {}はこのコンピュータで動いていません。
+ko: {}이(가) 이 컴퓨터에서 실행되고 있지 않습니다.
+
+> Token Manager has no {} account that I can ask.
+nl: Token Manager heeft geen account bij {} waar ik iets aan kan vragen.
+de: Token Manager hat kein {}-Konto, das ich fragen kann.
+fr: Token Manager n’a pas de compte {} que je puisse interroger.
+es: Token Manager no tiene ninguna cuenta de {} a la que pueda preguntar.
+it: Token Manager non ha un account {} a cui io possa chiedere.
+pt-BR: O Token Manager não tem uma conta {} a que eu possa perguntar.
+zh-Hans: Token Manager 里没有我可以使用的{}账户。
+zh-Hant: Token Manager 裡沒有我可以使用的{}帳號。
+ja: Token Managerに、使える{}のアカウントがありません。
+ko: Token Manager에 제가 쓸 수 있는 {} 계정이 없습니다.
+
+> No model is chosen at {}.
+nl: Er is geen model gekozen bij {}.
+de: Bei {} ist kein Modell ausgewählt.
+fr: Aucun modèle n’est choisi chez {}.
+es: No se ha elegido ningún modelo en {}.
+it: Non è stato scelto nessun modello per {}.
+pt-BR: Nenhum modelo foi escolhido em {}.
+zh-Hans: 还没有选择{}的模型。
+zh-Hant: 還沒有選擇{}的模型。
+ja: {}のモデルが選ばれていません。
+ko: {}에서 선택한 모델이 없습니다.
+
+> {} has no model called “{}”.
+nl: {} heeft geen model met de naam “{}”.
+de: {} hat kein Modell namens „{}“.
+fr: {} n’a pas de modèle appelé « {} ».
+es: {} no tiene ningún modelo llamado “{}”.
+it: {} non ha un modello chiamato “{}”.
+pt-BR: {} não tem um modelo chamado “{}”.
+zh-Hans: {}没有名为“{}”的模型。
+zh-Hant: {}沒有名為「{}」的模型。
+ja: {}には「{}」というモデルがありません。
+ko: {}에는 “{}”라는 모델이 없습니다.
+
+> This is a longer job, and {} can't do those with me.
+nl: Dit is een langere taak, en die kan {} niet met mij doen.
+de: Das ist eine längere Aufgabe, und die kann {} nicht mit mir erledigen.
+fr: C’est une tâche plus longue, et {} ne peut pas les faire avec moi.
+es: Esta es una tarea más larga, y {} no puede hacerlas conmigo.
+it: Questa è un’attività più lunga, e {} non può farle con me.
+pt-BR: Esta é uma tarefa mais longa, e {} não consegue fazer essas comigo.
+zh-Hans: 这是一项较长的任务，{}没法和我一起做。
+zh-Hant: 這是一項較長的任務，{}沒辦法和我一起做。
+ja: これは長めの仕事で、{}は私と一緒にはできません。
+ko: 이건 더 긴 작업인데, {}은(는) 저와 함께 그런 작업을 할 수 없습니다.

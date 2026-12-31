@@ -23,6 +23,7 @@ use crate::brain::{self, Acting, Tokens};
 use crate::claude::{self, Heard};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::screen::{Action, Desk, Screen, Wait};
+use crate::trouble::Trouble;
 use crate::undo::{self, Watched};
 
 /// What the operator hands over.
@@ -203,11 +204,11 @@ pub const MAX_JOBS: usize = 3;
 const LINGER: Duration = Duration::from_secs(2);
 
 /// Starts a job in the background; its id.
-pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> Result<u64, String> {
+pub fn start(spec: Spec, jobs: &Jobs, events: Sender<Event>, around: Around) -> Result<u64, Trouble> {
     let running = jobs.list();
     if running.len() >= MAX_JOBS {
         let titles: Vec<String> = running.iter().map(|(id, title, ..)| format!("{id} ({title})")).collect();
-        return Err(format!("{MAX_JOBS} jobs are running already: {}. Stop one first.", titles.join(", ")));
+        return Err(format!("{MAX_JOBS} jobs are running already: {}. Stop one first.", titles.join(", ")).into());
     }
     let session = claude::session()?;
     let client = claude::worker_client()?;
@@ -339,9 +340,9 @@ impl Job {
     }
 
     async fn run(mut self, client: &'static anthropic::Client) -> End {
-        let (how, said) = match self.go(client).await {
-            Ok((how, said)) => (how, said),
-            Err(e) => (How::Failed, e),
+        let (how, said, trouble) = match self.go(client).await {
+            Ok((how, said)) => (how, said, None),
+            Err(t) => (How::Failed, t.to_string(), Some(t)),
         };
         self.jobs.wait_for(self.id, Waiting::Nothing);
         End {
@@ -356,10 +357,11 @@ impl Job {
             actions: self.actions,
             tool_calls: self.tool_calls,
             model_calls: self.model_calls,
+            trouble,
         }
     }
 
-    async fn go(&mut self, client: &'static anthropic::Client) -> Result<(How, String), String> {
+    async fn go(&mut self, client: &'static anthropic::Client) -> Result<(How, String), Trouble> {
         let ext = self.toolbox.as_ref().map(|t| t.tools()).unwrap_or_default();
         let mut params = self.request(&ext)?;
         loop {
@@ -569,7 +571,7 @@ impl Job {
     }
 
     /// One model call, which the person can stop. None: stopped.
-    async fn ask(&mut self, client: &'static anthropic::Client, params: &MessageCreateParams) -> Result<Option<BetaMessage>, String> {
+    async fn ask(&mut self, client: &'static anthropic::Client, params: &MessageCreateParams) -> Result<Option<BetaMessage>, Trouble> {
         let t = Instant::now();
         let (tx, mut heard) = unbounded_channel();
         let (model, spent) = (self.spec.model.clone(), std::sync::Mutex::default());

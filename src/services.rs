@@ -3,9 +3,7 @@
 //! window asks for these through `mike mcp json|add|remove|check`.
 //!
 //! They stay in the settings file (`[mcp.servers.NAME]`), and what the person
-//! wrote there is left as it is: a table is added at its end or taken out
-//! whole, and the file is read again before it is kept, to see that nothing
-//! else in it moved. A token given in the window goes in a file of its own
+//! wrote there is left as it is ([`crate::tables`]). A token given in the window goes in a file of its own
 //! that only the person can read, never in the settings.
 
 use std::io;
@@ -14,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use mike_mcp::{FailureKind, Mcp, ServerConfig};
 use serde::{Deserialize, Serialize};
-use toml::de::{DeTable, DeValue};
 
 use crate::settings::{self, Settings};
+use crate::tables::{self, headers, read, text, write};
 
 /// The longest name a service may have: it begins the name of each of its
 /// tools, which are 64 characters at most.
@@ -67,7 +65,7 @@ pub fn json() -> String {
 fn listed(text: &str) -> Vec<Listed> {
     let s = read(text);
     let mut all: Vec<Listed> = s.mcp.iter().map(|(name, c)| Listed { name: name.clone(), place: c.place(), oauth: c.oauth, problem: None }).collect();
-    for (_, name) in tables(text) {
+    for (_, name) in servers(text) {
         if all.iter().any(|l| l.name == name) {
             continue;
         }
@@ -148,21 +146,6 @@ pub fn remove(name: &str) -> Result<(), String> {
     mike_mcp::forget(name, &mike_mcp::Options::default()).map_err(|(file, e)| told(&file, e))
 }
 
-/// The settings file as it is; empty when there is none.
-fn text() -> Result<String, String> {
-    match std::fs::read_to_string(settings::file()) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        text => text.map_err(|e| format!("{}: {e}", settings::file().display())),
-    }
-}
-
-fn write(text: &str) -> Result<(), String> {
-    let file = settings::file();
-    // (A link to the file stays one.)
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
-    settings::put(&file, text).map_err(|e| format!("{}: {e}", file.display()))
-}
-
 /// Where the token of service `name` is kept when it was given in the window.
 fn token_file(name: &str) -> PathBuf {
     settings::dir().join("tokens").join(name)
@@ -210,14 +193,10 @@ fn split(command: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-fn read(text: &str) -> Settings {
-    Settings::read(Some(text), Path::new(""), &|_| None)
-}
-
 /// The tables of servers in `text`: the line each header is on, from 0, and
 /// the server's name. A server with a table of its own under it
 /// (`[mcp.servers.notes.env]`) is there for each.
-fn tables(text: &str) -> Vec<(usize, String)> {
+fn servers(text: &str) -> Vec<(usize, String)> {
     headers(text)
         .into_iter()
         .filter_map(|(line, path)| match path.as_slice() {
@@ -227,36 +206,10 @@ fn tables(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// The table headers in `text`, each with its line, from 0. (Each line read as
-/// TOML by itself, so a name may have quotes or spaces round it.)
-fn headers(text: &str) -> Vec<(usize, Vec<String>)> {
-    text.lines()
-        .enumerate()
-        .filter(|(_, l)| l.trim_start().starts_with('['))
-        .filter_map(|(i, l)| {
-            let doc = DeTable::parse(l).ok()?;
-            let (mut path, mut at) = (Vec::new(), doc.get_ref());
-            while let Some((key, value)) = at.iter().next() {
-                path.push(key.get_ref().to_string());
-                match value.get_ref() {
-                    DeValue::Table(t) => at = t,
-                    _ => break,
-                }
-            }
-            Some((i, path))
-        })
-        .collect()
-}
-
-/// Everything the settings say but the servers, to see that it stayed.
-fn others(s: &Settings) -> String {
-    format!("{}{:?}", s.clone().json(), s.prices)
-}
-
 /// `text` with server `name` at its end.
 fn with(text: &str, name: &str, config: &ServerConfig) -> Result<String, String> {
     let was = read(text);
-    if was.mcp.contains_key(name) || tables(text).iter().any(|(_, n)| n == name) {
+    if was.mcp.contains_key(name) || servers(text).iter().any(|(_, n)| n == name) {
         return Err(format!("there is a service called {name} already"));
     }
     let q = settings::quote;
@@ -277,10 +230,9 @@ fn with(text: &str, name: &str, config: &ServerConfig) -> Result<String, String>
     if config.oauth {
         line("oauth", "true".into());
     }
-    let before = text.trim_end();
-    let new = if before.is_empty() { table } else { format!("{before}\n\n{table}") };
+    let new = tables::added(text, &table);
     let mut is = read(&new);
-    let stayed = is.mcp.remove(name).as_ref() == Some(config) && is.mcp == was.mcp && others(&is) == others(&was) && is.problems.len() <= was.problems.len();
+    let stayed = is.mcp.remove(name).as_ref() == Some(config) && tables::same(&is, &was);
     if stayed { Ok(new) } else { Err(format!("{name} can't be added to this settings file for you; add it by hand")) }
 }
 
@@ -288,30 +240,15 @@ fn with(text: &str, name: &str, config: &ServerConfig) -> Result<String, String>
 /// the next one, stays.
 fn without(text: &str, name: &str) -> Result<String, String> {
     let was = read(text);
-    let theirs: Vec<usize> = tables(text).into_iter().filter(|(_, n)| n == name).map(|(line, _)| line).collect();
+    let theirs: Vec<usize> = servers(text).into_iter().filter(|(_, n)| n == name).map(|(line, _)| line).collect();
     if theirs.is_empty() && !was.mcp.contains_key(name) {
         return Err(format!("the settings have no service called {name}"));
     }
-    let starts: Vec<usize> = headers(text).into_iter().map(|(line, _)| line).collect();
-    let mut lines: Vec<&str> = text.lines().collect();
-    // (From the last, so that the lines before stay where they were.)
-    for &start in theirs.iter().rev() {
-        let mut end = starts.iter().copied().find(|&s| s > start).unwrap_or(lines.len()).min(lines.len());
-        while end > start + 1 && matches!(lines[end - 1].trim_start().chars().next(), None | Some('#')) {
-            end -= 1;
-        }
-        lines.drain(start..end);
-        let blank = |at: Option<usize>| at.and_then(|i| lines.get(i)).is_none_or(|l| l.trim().is_empty());
-        if start < lines.len() && blank(Some(start)) && blank(start.checked_sub(1)) {
-            lines.remove(start);
-        }
-    }
-    let kept = lines.join("\n");
-    let new = if kept.trim().is_empty() { String::new() } else { format!("{}\n", kept.trim_end()) };
-    let (is, mut left) = (read(&new), was.mcp.clone());
-    left.remove(name);
-    let gone = tables(&new).iter().all(|(_, n)| n != name);
-    if gone && is.mcp == left && others(&is) == others(&was) && is.problems.len() <= was.problems.len() {
+    let new = tables::without(text, &theirs);
+    let (is, mut left) = (read(&new), was);
+    left.mcp.remove(name);
+    let gone = servers(&new).iter().all(|(_, n)| n != name);
+    if gone && tables::same(&is, &left) {
         Ok(new)
     } else {
         Err(format!("{name} can't be taken out of this settings file for you; do it by hand"))

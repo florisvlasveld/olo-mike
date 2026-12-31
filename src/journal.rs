@@ -24,6 +24,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::cost::{Prices, Usage};
+use crate::trouble::{Trouble, What};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +49,9 @@ pub struct Entry {
     pub actions: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What kind of trouble there was with a model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<What>,
     /// Sound in, speech to text, reading the screen, deciding, acting.
     pub ms: Timings,
     /// The model path's model, each of its calls' time to an answer, what
@@ -95,6 +99,8 @@ pub enum Kind {
     /// The screen sent to a model while the person spoke. Not a command: it
     /// has only what it cost.
     Ahead,
+    /// A provider tried from the settings. No command either.
+    Tried,
     /// A kind a later Mike wrote.
     #[serde(other)]
     Other,
@@ -236,7 +242,15 @@ impl Entry {
         self.tokens = out.tokens;
         self.calls = out.calls.clone();
         self.actions = out.steps.iter().map(|(a, r)| format!("{}{}", a.describe(), r.as_ref().err().map(|e| format!(" ({e})")).unwrap_or_default())).collect();
-        self.error = out.error.clone();
+        if let Some(t) = &out.error {
+            self.failed(t);
+        }
+    }
+
+    /// Puts in what went wrong with a model.
+    pub fn failed(&mut self, t: &Trouble) {
+        self.error = Some(t.whole());
+        self.trouble = Some(t.what).filter(|w| *w != What::Other);
     }
 
     /// The entry with only what the budgets and `mike cost` count: no

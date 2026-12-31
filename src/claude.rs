@@ -27,6 +27,7 @@ use crate::brain::{self, Acting, Brain, FirstCall, Outcome, Provider};
 use crate::cost::Usage;
 use crate::journal::ModelCall;
 use crate::screen::{Action, Context};
+use crate::trouble::{Trouble, What};
 
 /// The file a person saves a Platform API key in.
 /// `MIKE_CONFIG_HOME` says where Mike's own settings are when
@@ -94,11 +95,40 @@ fn effort(level: &str) -> BetaEffortLevel {
     }
 }
 
+/// What an error of the SDK's is, when `model` was asked.
+fn trouble(model: &str, e: impl Into<anthropic::Error>) -> Trouble {
+    use anthropic::{ApiErrorKind as Kind, Error};
+    let e = e.into();
+    let why = e.to_string();
+    let what = match &e {
+        // (Said with a 400, and in words alone.)
+        Error::Api(_) if why.contains("credit balance") => What::Credit,
+        Error::Api(api) => match api.kind() {
+            Kind::Authentication => What::Key,
+            Kind::PaymentRequired => What::Credit,
+            Kind::NotFound => return Trouble::no_model("Claude", model, why),
+            Kind::RateLimit | Kind::ServiceUnavailable | Kind::Overloaded => What::Busy,
+            _ => What::Other,
+        },
+        Error::Event(event) if matches!(event.kind(), Kind::RateLimit | Kind::Overloaded) => What::Busy,
+        Error::Timeout(t) if !t.is_connect() => What::Busy,
+        Error::Timeout(_) => What::Network,
+        Error::Connection(c) if c.is_connect() => What::Network,
+        _ => What::Other,
+    };
+    Trouble::new(what, "Claude", why)
+}
+
 /// [`Brain::run`] with Claude: what it does and spends is in `acting`, also
 /// when it fails.
-pub(crate) fn run(brain: &Brain, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub(crate) fn run(brain: &Brain, said: &str, acting: &mut Acting, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
     let session = session()?;
     session.rt.block_on(run_async(brain, &session.client, &session.source, said, acting, confirm, events))
+}
+
+/// Why there is no client: without a way in, that is what is missing.
+fn no_key(e: String) -> Trouble {
+    if has_credential() && !key_file().is_file() { e.into() } else { Trouble::new(What::NoKey, "Claude", e) }
 }
 
 static SESSION: OnceLock<Session> = OnceLock::new();
@@ -106,30 +136,28 @@ static WORKER: OnceLock<Client> = OnceLock::new();
 
 /// The worker's client: its calls think and search the web, so they may
 /// take minutes where the operator's take a second.
-pub(crate) fn worker_client() -> Result<&'static Client, String> {
+pub(crate) fn worker_client() -> Result<&'static Client, Trouble> {
     if let Some(c) = WORKER.get() {
         return Ok(c);
     }
-    let (c, _) = client_with(Duration::from_secs(300))?;
+    let (c, _) = client_with(Duration::from_secs(300)).map_err(no_key)?;
     Ok(WORKER.get_or_init(|| c))
 }
 
 /// The client for every command while Mike runs, so its connection to
 /// Anthropic stays open between them.
-pub fn session() -> Result<&'static Session, String> {
+pub fn session() -> Result<&'static Session, Trouble> {
     if let Some(s) = SESSION.get() {
         return Ok(s);
     }
-    let s = Session::open()?;
+    let s = Session::open().map_err(no_key)?;
     Ok(SESSION.get_or_init(|| s))
 }
 
-/// Opens the connection before the person first speaks, by asking about
-/// the model (which costs nothing), so the first command doesn't wait for
-/// it.
-pub fn warm(model: &str) -> Result<(), String> {
+/// [`Brain::connect`] with Claude.
+pub(crate) fn warm(model: &str) -> Result<(), Trouble> {
     let s = session()?;
-    s.rt.block_on(async { s.client.models().retrieve(ModelRetrieveParams::new(model)).await.map(|_| ()).map_err(|e| e.to_string()) })
+    s.rt.block_on(async { s.client.models().retrieve(ModelRetrieveParams::new(model)).await.map(|_| ()).map_err(|e| trouble(model, e)) })
 }
 
 async fn run_async(
@@ -140,7 +168,7 @@ async fn run_async(
     acting: &mut Acting<'_>,
     confirm: &mut dyn FnMut(&Action, &str) -> bool,
     events: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> Result<(), Trouble> {
     events(&format!("Claude {} at {} effort{}, key from {source}", brain.model, brain.effort, if brain.thinking_off { ", no thinking" } else { "" }));
     // Every tool call goes through `Acting`, as the Responses path's do: the
     // same guard, the same yes from the person, the same events.
@@ -197,7 +225,7 @@ async fn run_async(
 /// and Sonnet answered about 220 ms sooner with the screen cached, Haiku
 /// no sooner (docs/MEASURED.md). Returns the call, for the journal, if it
 /// sent it.
-pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<Option<ModelCall>, String> {
+pub fn prewarm_if_it_helps(brain: &Brain, ctx: &Context) -> Result<Option<ModelCall>, Trouble> {
     if brain.provider != Provider::Claude || brain.model.starts_with("claude-haiku") {
         return Ok(None);
     }
@@ -289,7 +317,7 @@ impl Session {
     /// Sends the screen ahead of the person's words (`max_tokens: 0`: read
     /// and cached, not answered), so the call that follows reads it from
     /// the cache. Its time, and the tokens it used.
-    pub fn prewarm(&self, brain: &Brain, ctx: &Context) -> Result<(u64, Usage), String> {
+    pub fn prewarm(&self, brain: &Brain, ctx: &Context) -> Result<(u64, Usage), Trouble> {
         let full = request(brain, "", ctx, false, true);
         // The same request, but for the screen alone and with nothing to
         // write: the tools, instructions and settings must match the real
@@ -298,13 +326,13 @@ impl Session {
         let params = full.messages([screen]).max_tokens(0);
         self.rt.block_on(async {
             let t = Instant::now();
-            let reply = self.client.beta().messages().create(&params).await.map_err(|e| e.to_string())?;
+            let reply = self.client.beta().messages().create(&params).await.map_err(|e| trouble(&brain.model, e))?;
             Ok((t.elapsed().as_millis() as u64, (&reply.usage).into()))
         })
     }
 
     /// [`Brain::first_call`] with Claude.
-    pub(crate) fn first_call(&self, brain: &Brain, said: &str, ctx: &Context, screen_cache: bool) -> Result<FirstCall, String> {
+    pub(crate) fn first_call(&self, brain: &Brain, said: &str, ctx: &Context, screen_cache: bool) -> Result<FirstCall, Trouble> {
         // One call only: nothing follows to read the run's cache, and a later
         // run of the same command would read all of this one's.
         let params = request(brain, said, ctx, false, screen_cache);
@@ -312,15 +340,15 @@ impl Session {
             // Streamed, to see when Claude began to answer (the first event,
             // once the prompt is read) and when its first block began.
             let t = Instant::now();
-            let mut stream = self.client.beta().messages().create_stream(&params).accumulate().await.map_err(|e| e.to_string())?;
+            let mut stream = self.client.beta().messages().create_stream(&params).accumulate().await.map_err(|e| trouble(&brain.model, e))?;
             let (mut first_event, mut first_block) = (None, None);
-            while let Some(event) = stream.try_next().await.map_err(|e| e.to_string())? {
+            while let Some(event) = stream.try_next().await.map_err(|e| trouble(&brain.model, e))? {
                 first_event.get_or_insert(t.elapsed().as_millis() as u64);
                 if matches!(event, BetaMessageStreamEvent::ContentBlockStart(_)) {
                     first_block.get_or_insert(t.elapsed().as_millis() as u64);
                 }
             }
-            let reply = stream.final_message().await.map_err(|e| e.to_string())?;
+            let reply = stream.final_message().await.map_err(|e| trouble(&brain.model, e))?;
             let ms = t.elapsed().as_millis() as u64;
             let made = made(&brain.model, t, &reply);
             let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
@@ -333,11 +361,11 @@ impl Session {
 /// One call. A strict tool call that didn't match its schema is thrown away
 /// and asked again once, as the API advises; none of its calls are run. Each
 /// reply is counted in `out`.
-async fn ask(client: &Client, params: &MessageCreateParams, model: &str, out: &mut Outcome) -> Result<BetaMessage, String> {
+async fn ask(client: &Client, params: &MessageCreateParams, model: &str, out: &mut Outcome) -> Result<BetaMessage, Trouble> {
     let mut tries = 0;
     loop {
         let t = Instant::now();
-        let reply = client.beta().messages().create(params).await.map_err(|e| e.to_string())?;
+        let reply = client.beta().messages().create(params).await.map_err(|e| trouble(model, e))?;
         out.count(made(model, t, &reply));
         if !unmatched(&reply) || tries == 1 {
             return Ok(reply);
@@ -366,7 +394,7 @@ pub(crate) enum Heard {
 /// reply that breaks off halfway is asked for again once too: the SDK only
 /// does that for one that never began. `spent` has each reply's call as far
 /// as it has come, for when nobody waits for its end.
-pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, model: &str, spent: &Mutex<Vec<ModelCall>>, hear: impl Fn(Heard)) -> Result<BetaMessage, String> {
+pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, model: &str, spent: &Mutex<Vec<ModelCall>>, hear: impl Fn(Heard)) -> Result<BetaMessage, Trouble> {
     let mut tries = 0;
     loop {
         let (t, mut counted) = (Instant::now(), None);
@@ -377,7 +405,7 @@ pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, model:
             spent.truncate(at);
             spent.push(made(model, t, so_far));
         };
-        let mut stream = client.beta().messages().create_stream(params).accumulate().await.map_err(|e| e.to_string())?;
+        let mut stream = client.beta().messages().create_stream(params).accumulate().await.map_err(|e| trouble(model, e))?;
         let ended = loop {
             match stream.try_next().await {
                 Ok(Some(event)) => {
@@ -400,7 +428,7 @@ pub(crate) async fn follow(client: &Client, params: &MessageCreateParams, model:
             Err(e) => matches!(e, StreamError::Event(_) | StreamError::Timeout(_) | StreamError::Connection(_)),
         };
         if !again || tries == 1 {
-            return ended.map_err(|e| e.to_string());
+            return ended.map_err(|e| trouble(model, e));
         }
         tries += 1;
     }

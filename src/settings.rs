@@ -26,6 +26,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, ValueDeserializer};
 
 use crate::cost::Prices;
+use crate::providers::{self, Given};
 
 /// Mike's config folder: `MIKE_CONFIG_HOME` (so `tools/run-tasks` can send
 /// the apps it starts elsewhere), else `XDG_CONFIG_HOME`, else `~/.config`,
@@ -72,6 +73,9 @@ pub struct Settings {
     pub feedback: Feedback,
     /// The person's MCP servers, by the name in `[mcp.servers.NAME]`.
     pub mcp: BTreeMap<String, mike_mcp::ServerConfig>,
+    /// What `[providers.NAME]` says, or why Mike can't use it. Who is asked
+    /// is for [`providers::operator`] and [`providers::worker`] to say.
+    pub providers: BTreeMap<String, Result<Given, String>>,
     pub web: Web,
     pub privacy: Privacy,
     pub budget: Budget,
@@ -117,15 +121,23 @@ pub struct Listen {
 
 #[derive(Debug, Clone)]
 pub struct Models {
-    /// The operator: each command, quickly.
+    /// Who does commands and jobs, by a name of [`crate::providers`]; empty
+    /// when none is chosen.
+    pub provider: String,
+    /// Who does the jobs, when that is another.
+    pub worker_provider: String,
+    /// The operator: each command, quickly. (Not named: the provider's usual
+    /// one, as is the worker.)
     pub operator: String,
     pub operator_effort: Effort,
-    /// Whether the operator thinks. Only Haiku can be asked not to.
+    /// Whether the operator thinks. Haiku doesn't unless this says so;
+    /// OpenAI's do unless this says no, which Sol doesn't take.
     pub operator_thinking: bool,
     /// The worker: jobs of several steps.
     pub worker: String,
     pub worker_effort: Effort,
-    /// The Responses API asked when Mike has no way to reach Claude.
+    /// The Responses API for a model that isn't Claude's when no provider is
+    /// chosen.
     pub responses_url: String,
 }
 
@@ -294,6 +306,8 @@ impl Default for Settings {
                 threads: 0,
             },
             models: Models {
+                provider: String::new(),
+                worker_provider: String::new(),
                 operator: "claude-haiku-5-5".into(),
                 operator_effort: Effort::Low,
                 operator_thinking: false,
@@ -305,6 +319,7 @@ impl Default for Settings {
             act: Act { on: ActOn::AgentScreen, screen: "mike".into(), never_in: vec!["Passwords".into()], look_only: Vec::new(), instructions: String::new(), ask_before: Guarded::ALL.iter().map(|(_, g)| *g).collect() },
             feedback: Feedback { overlay: Overlay::Full, sounds: true, speech: Speech::Answers, voice_en: "default".into(), voice_nl: "default".into(), voice_de: "default".into(), voice_fr: "default".into(), voice_es: "default".into(), voice_it: "default".into(), voice_pt: "default".into(), speech_rate: 1.0, speaker: "default".into() },
             mcp: BTreeMap::new(),
+            providers: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
             privacy: Privacy { keep_days: 30, log_contents: false, keep_audio: false },
             budget: Budget { day: 2.0, month: 20.0, job: 0.5 },
@@ -511,7 +526,7 @@ fn words(v: &DeValue) -> Result<Vec<String>, String> {
 }
 
 /// A path as written, with `~/` for the home folder; empty is none.
-fn path(s: &str) -> Option<PathBuf> {
+pub(crate) fn path(s: &str) -> Option<PathBuf> {
     let s = s.trim();
     match s.strip_prefix("~/") {
         _ if s.is_empty() => None,
@@ -560,7 +575,7 @@ fn number_text(x: f64) -> String {
 }
 
 /// A key as TOML writes it: bare when it can be.
-fn key_text(k: &str) -> String {
+pub(crate) fn key_text(k: &str) -> String {
     if !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') { k.to_owned() } else { quote(k) }
 }
 
@@ -602,7 +617,19 @@ fn model(s: &str) -> Result<(), String> {
     if s.is_empty() || s.contains(char::is_whitespace) { Err(format!("“{s}” isn't a model's name, such as claude-haiku-5-5")) } else { Ok(()) }
 }
 
-fn url(s: &str) -> Result<(), String> {
+/// A provider's name, or none. (Whether there is one of that name shows once
+/// the whole file is read.)
+fn provider(s: &str) -> Result<(), String> {
+    if s.is_empty() { Ok(()) } else { provider_name(s) }
+}
+
+/// A provider's name goes before a colon and is the name of its key's file.
+pub(crate) fn provider_name(s: &str) -> Result<(), String> {
+    let fits = s.len() <= 32 && s.starts_with(|c: char| c.is_ascii_alphanumeric()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if fits { Ok(()) } else { Err(format!("“{s}” isn't a provider's name: letters, digits, - and _, 32 at most, such as openai")) }
+}
+
+pub(crate) fn url(s: &str) -> Result<(), String> {
     if s.starts_with("http://") || s.starts_with("https://") { Ok(()) } else { Err(format!("“{s}” isn't an http:// or https:// address")) }
 }
 
@@ -668,11 +695,11 @@ fn unknown_field(message: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// The closest of `known` to `name`, as “ (did you mean …?)”.
-fn suggest(name: &str, known: impl Iterator<Item = String>) -> String {
+pub(crate) fn suggest(name: &str, known: impl Iterator<Item = String>) -> String {
     known.map(|k| (strsim::jaro_winkler(name, &k), k)).filter(|(score, _)| *score > 0.85).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(String::new(), |(_, k)| format!(" (did you mean {k}?)"))
 }
 
-const GROUPS: [&str; 10] = ["listen", "models", "limits", "act", "feedback", "mcp", "web", "privacy", "budget", "prices"];
+const GROUPS: [&str; 11] = ["listen", "models", "providers", "limits", "act", "feedback", "mcp", "web", "privacy", "budget", "prices"];
 
 impl Settings {
     /// The settings from the file and the environment. It never fails:
@@ -700,6 +727,7 @@ impl Settings {
             s.problems.sort_by_key(|p| p.line);
         }
         s.read_env(env);
+        s.check_providers();
         if s.act.on == ActOn::TakeAndGive {
             let line = match s.source("act.on") {
                 Source::File(line) => Some(line),
@@ -726,6 +754,12 @@ impl Settings {
             slot.text()
         };
         let read = |text: &str| Settings::read(Some(text), Path::new(""), &|_| None);
+        if matches!(name, "models.provider" | "models.worker_provider") {
+            let chosen: String = serde_json::from_str(&value).unwrap_or_default();
+            if !chosen.is_empty() {
+                providers::named(&read(text), &chosen).map_err(|t| t.why().to_owned())?;
+            }
+        }
         let (group, key) = name.rsplit_once('.').ok_or("a setting is GROUP.NAME")?;
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
         let line = format!("{key} = {value}");
@@ -793,6 +827,8 @@ impl Settings {
             ("listen.vocabulary", None, Slot::Words(&mut l.vocabulary, any)),
             ("listen.speech_model", Some("MIKE_STT_MODEL"), Slot::Path(&mut l.speech_model)),
             ("listen.threads", Some("MIKE_THREADS"), Slot::Count(&mut l.threads, 0, 64)),
+            ("models.provider", Some("MIKE_PROVIDER"), Slot::Text(&mut m.provider, provider)),
+            ("models.worker_provider", None, Slot::Text(&mut m.worker_provider, provider)),
             ("models.operator", Some("MIKE_MODEL"), Slot::Text(&mut m.operator, model)),
             ("models.operator_effort", Some("MIKE_EFFORT"), Slot::One(&mut m.operator_effort)),
             ("models.operator_thinking", Some("MIKE_THINKING"), Slot::Flag(&mut m.operator_thinking)),
@@ -865,6 +901,7 @@ impl Settings {
             match group {
                 "mcp" => self.read_mcp(value, &lines, &whole),
                 "prices" => self.read_prices(value, &lines, &whole),
+                "providers" => self.read_providers(value, &lines, &whole),
                 g if GROUPS.contains(&g) => {
                     let Some(table) = value.get_ref().as_table() else {
                         self.problem(line, g, format!("{} isn't a group of settings, which [{g}] starts", found(value.get_ref())));
@@ -987,6 +1024,69 @@ impl Settings {
         }
     }
 
+    /// `[providers.NAME]`. One with a mistake in its table stays known as
+    /// that, so Mike doesn't ask it at another address or with another key
+    /// than the person meant.
+    fn read_providers(&mut self, v: &Spanned<DeValue>, lines: &Lines, whole: &dyn Fn(std::ops::Range<usize>) -> bool) {
+        let Some(providers) = v.get_ref().as_table() else {
+            return self.problem(lines.of(v.span().start), "providers", "each provider is a table of its own, [providers.NAME]");
+        };
+        for (name, v) in providers {
+            let name: &str = name.get_ref();
+            let (setting, line) = (format!("providers.{name}"), lines.of(v.span().start));
+            let known = providers::known(name).is_some();
+            let read = match v.get_ref().as_table() {
+                _ if !whole(v.span()) => Err((line, setting.clone(), "it has a line that can't be read".to_owned())),
+                None => Err((line, setting.clone(), "a provider is a table: [providers.NAME], then url".into())),
+                Some(_) if name == "claude" => Err((line, setting.clone(), "Claude has no settings here: its key goes in the file anthropic-key beside this one".into())),
+                Some(_) => Given::deserialize(ValueDeserializer::from(v.clone()))
+                    .map_err(|e| {
+                        let at = e.span().map_or(line, |s| lines.of(s.start));
+                        match unknown_field(e.message()) {
+                            Some((field, expected)) => (at, format!("{setting}.{field}"), format!("no such setting{}", suggest(&field, expected.into_iter()))),
+                            None => (at, if at == line { setting.clone() } else { lines.setting(at) }, e.message().replace('\n', "; ")),
+                        }
+                    })
+                    .and_then(|given| {
+                        let fits = provider_name(name).and_then(|()| match &given.url {
+                            Some(address) => url(address),
+                            None if known => Ok(()),
+                            None => Err("a provider of your own needs a url".into()),
+                        });
+                        fits.map(|()| given).map_err(|e| (line, setting.clone(), e))
+                    }),
+            };
+            let read = read.map_err(|(at, key, message)| {
+                self.problem(at, key, format!("{message}, so Mike doesn't ask it"));
+                message
+            });
+            if read.is_ok() {
+                for (k, v) in v.get_ref().as_table().into_iter().flatten() {
+                    self.from.insert(format!("{setting}.{}", k.get_ref()), Source::File(lines.of(v.span().start)));
+                }
+            }
+            self.providers.insert(name.to_owned(), read);
+        }
+    }
+
+    /// Names a chosen provider that isn't there.
+    fn check_providers(&mut self) {
+        for (setting, name) in [("models.provider", self.models.provider.clone()), ("models.worker_provider", self.models.worker_provider.clone())] {
+            // (One with a mistake in its table is named by that already.)
+            if name.is_empty() || matches!(self.providers.get(&name), Some(Err(_))) {
+                continue;
+            }
+            if let Err(t) = providers::named(self, &name) {
+                let (line, var) = match self.source(setting) {
+                    Source::File(line) => (Some(line), None),
+                    Source::Env(var) => (None, Some(var)),
+                    Source::Default => (None, None),
+                };
+                self.problems.push(Problem { line, var, setting: setting.into(), message: format!("{}, so Mike asks no one", t.why()) });
+            }
+        }
+    }
+
     /// `[prices]`: `web_search`, and a table for each model. A model Mike
     /// knows can change any of its prices; a new one needs all four.
     fn read_prices(&mut self, v: &Spanned<DeValue>, lines: &Lines, whole: &dyn Fn(std::ops::Range<usize>) -> bool) {
@@ -1078,6 +1178,15 @@ impl Settings {
             Source::Env(var) => var.to_owned(),
         };
         let mut copy = self.clone();
+        // A model that isn't named is the usual one of who does the work.
+        let m = &self.models;
+        let jobs = if m.worker_provider.is_empty() { &m.provider } else { &m.worker_provider };
+        for (setting, who, model) in [("models.operator", &m.provider, &mut copy.models.operator), ("models.worker", jobs, &mut copy.models.worker)] {
+            if self.source(setting) == Source::Default && !who.is_empty() {
+                let usual = providers::known(who).and_then(|k| if setting == "models.worker" { k.worker } else { k.operator });
+                *model = usual.unwrap_or_default().to_owned();
+            }
+        }
         let mut group = "";
         for (name, _, slot) in copy.slots() {
             let (g, key) = name.split_once('.').unwrap_or(("", name));
@@ -1089,6 +1198,10 @@ impl Settings {
             let note = match (name, text.as_str()) {
                 ("listen.speech_model", "\"\"") => ": the first speech model found",
                 ("listen.threads", "0") => ": the fast cores",
+                ("models.provider", "\"\"") => ": none chosen, so Claude where there is a key for it",
+                ("models.worker_provider", "\"\"") => ": the same",
+                ("models.operator", "\"\"") => ": this provider has no usual one, so name one",
+                ("models.worker", "\"\"") => ": this provider does no jobs with Mike",
                 _ => "",
             };
             entry(&mut out, format!("{key} = {text}"), format!("{}{note}", describe(self.source(name))));
@@ -1109,6 +1222,20 @@ impl Settings {
                 entry(&mut out, format!("{} = {}", key_text(k), shown(k, v)), format!("{}{note}", describe(self.source(&format!("mcp.servers.{name}.{k}")))));
             }
         }
+        for (name, given) in &self.providers {
+            let Ok(given) = given else { continue };
+            let _ = writeln!(out, "\n[providers.{}]", key_text(name));
+            let mut line = |k: &str, v: String| entry(&mut out, format!("{k} = {v}"), describe(self.source(&format!("providers.{name}.{k}"))));
+            if let Some(url) = &given.url {
+                line("url", shown("url", &toml::Value::String(url.clone())));
+            }
+            if let Some(file) = &given.key_file {
+                line("key_file", quote(&file.to_string_lossy()));
+            }
+            if let Some(free) = given.free {
+                line("free", free.to_string());
+            }
+        }
         let _ = writeln!(out, "\n[prices]");
         entry(&mut out, format!("web_search = {}", number_text(self.prices.web_search)), describe(self.source("prices.web_search")));
         for (model, p) in &self.prices.models {
@@ -1119,7 +1246,7 @@ impl Settings {
         }
         let _ = writeln!(
             out,
-            "\n# Credentials, never shown:\n#   Claude: {}\n#   Responses API: {}",
+            "\n# Credentials, never shown (`mike providers` has them all):\n#   Claude: {}\n#   models.responses_url: {}",
             self.claude_credential(env),
             match env("MIKE_MODEL_KEY") {
                 Some(k) if !k.trim().is_empty() => "MIKE_MODEL_KEY in the environment",
@@ -1131,7 +1258,7 @@ impl Settings {
 
     /// Where Mike's way to reach Claude comes from, as `claude.rs` looks for
     /// it: never the credential itself.
-    fn claude_credential(&self, env: &dyn Fn(&str) -> Option<String>) -> String {
+    pub(crate) fn claude_credential(&self, env: &dyn Fn(&str) -> Option<String>) -> String {
         if let Some(k) = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"].into_iter().find(|k| env(k).is_some_and(|v| !v.is_empty())) {
             return format!("{k} in the environment");
         }
@@ -1260,12 +1387,12 @@ pub(crate) fn secret(file: &Path) -> Result<String, String> {
 }
 
 /// The secrets Mike holds, read once: its keys in the environment, the files
-/// with the Anthropic key and the other servers', the MCP servers' token files and the variables the
-/// settings give their programs.
+/// with the Anthropic key and the other providers', the MCP servers' token
+/// files and the variables the settings give their programs.
 pub fn held_secrets() -> &'static [String] {
     static HELD: OnceLock<Vec<String>> = OnceLock::new();
     HELD.get_or_init(|| {
-        let (vars, mut files) = crate::providers::may_hold_keys();
+        let (vars, mut files) = providers::may_hold_keys(get());
         let mut held: Vec<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].into_iter().chain(vars).filter_map(|k| std::env::var(k).ok()).map(|v| v.trim().to_owned()).collect();
         files.push(dir().join("anthropic-key"));
         let servers = &get().mcp;

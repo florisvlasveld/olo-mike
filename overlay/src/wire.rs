@@ -88,6 +88,10 @@ pub struct Did {
     /// What its model calls cost, in dollars.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
+    /// What kind of trouble there was with a model (`no_key`, `credit`,
+    /// `busy`, … as `src/trouble.rs` has them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
 }
 
 /// Today's spending against the day's budget, in dollars.

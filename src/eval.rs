@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::brain::{Brain, Provider, ToolCall};
-use crate::providers::{self, Server};
+use crate::providers;
 use crate::screen::{App, Context};
 use crate::settings::{Effort, Named};
 
@@ -59,7 +59,8 @@ impl Contender {
     /// and any other is asked at the settings' `responses_url`.
     pub fn parse(s: &str) -> Result<Contender, String> {
         let name = s.trim();
-        let (whose, mut model) = providers::split(name);
+        let settings = crate::settings::get();
+        let (whose, mut model) = providers::split(settings, name);
         let (mut effort, mut thinking_off, mut warm) = ("low", false, false);
         // From the end: a model's own name may have a slash in it.
         while let Some((before, last)) = model.rsplit_once('/') {
@@ -75,10 +76,9 @@ impl Contender {
             return Err(format!("“{name}” names no model"));
         }
         let provider = match whose {
-            Some("claude") => Provider::Claude,
+            Some(whose) => providers::named(settings, whose).map_err(|t| t.whole())?,
             None if model.starts_with("claude-") => Provider::Claude,
-            Some(server) => Provider::Responses(Server::known(server).expect("split knows it")),
-            None => Provider::Responses(Server::at(&crate::settings::get().models.responses_url)),
+            None => Provider::Responses(providers::Server::at(&settings.models.responses_url)),
         };
         if warm && provider != Provider::Claude {
             return Err(format!("{name}: only Claude is sent the screen ahead"));
@@ -151,8 +151,8 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
     // A key that is missing is said before anything is spent.
     for c in contenders {
         match &c.provider {
-            Provider::Claude => eprintln!("{}: at Claude, key from {}", c.name, crate::claude::session()?.source),
-            Provider::Responses(server) => eprintln!("{}: at {}, {}", c.name, server.base, if server.key()?.is_some() { "with its key" } else { "without a key" }),
+            Provider::Claude => eprintln!("{}: at Claude, key from {}", c.name, crate::claude::session().map_err(|t| t.whole())?.source),
+            Provider::Responses(server) => eprintln!("{}: at {}, {}", c.name, server.base, if server.key().map_err(|t| t.whole())?.is_some() { "with its key" } else { "without a key" }),
         }
     }
     let notes = if cases.overheard { crate::brain::OVERHEARD } else { "" };
@@ -170,9 +170,9 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                 let mut r = Result1 { contender: c.name.clone(), said: case.said.clone(), run, ..Result1::default() };
                 // Sent ahead and finished, as while the person still speaks.
                 if c.warm {
-                    match crate::claude::session()?.prewarm(&brain, &ctx) {
+                    match crate::claude::session().and_then(|s| s.prewarm(&brain, &ctx)) {
                         Ok((ms, usage)) => (r.warm_ms, r.cost) = (ms, prices.cost(&c.model, &usage)),
-                        Err(e) => eprintln!("sending the screen ahead failed: {e}"),
+                        Err(e) => eprintln!("sending the screen ahead failed: {}", e.whole()),
                     }
                 }
                 match brain.first_call(&case.said, &ctx, c.warm) {
@@ -185,7 +185,7 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                         r.failed = first.broke;
                         r.text = first.text;
                     }
-                    Err(e) => (r.failed, r.got) = (true, format!("error: {e}")),
+                    Err(t) => (r.failed, r.got) = (true, format!("error: {}", t.whole())),
                 }
                 spent += r.cost;
                 report(&r);
@@ -239,6 +239,7 @@ pub fn summary(results: &[Result1], contenders: &[Contender]) -> String {
 mod tests {
     use super::*;
     use crate::brain::tests::{call, server, streamed};
+    use crate::providers::Server;
 
     #[test]
     fn a_contender_says_whose_it_is_and_how_it_is_asked() {
@@ -267,7 +268,7 @@ mod tests {
         let usage = json!({"type": "response.completed", "response": {"usage": {"input_tokens": 1_000_000, "output_tokens": 0}}});
         let saves = streamed(&[call("1", "invoke", json!({"command": "save"}))]).replace("event: response.completed", &format!("data: {usage}\n\nevent: response.completed"));
         let closes = streamed(&[call("1", "close_window", json!({"window": null}))]);
-        let (base, requests) = server(vec![(200, saves.clone()), (200, closes), (200, saves), (429, json!({"error": {"message": "slow down"}}).to_string())]);
+        let (base, requests) = server(vec![(200, saves.clone()), (200, closes), (200, saves), (429, json!({"error": {"message": "slow down", "code": "insufficient_quota"}}).to_string())]);
         let scratch = crate::journal::tests::Scratch::new("eval");
         std::fs::create_dir(scratch.0.join("eval")).unwrap();
         std::os::unix::fs::symlink(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"), scratch.0.join("fixtures")).unwrap();
@@ -281,7 +282,7 @@ mod tests {
         assert_eq!(heard, 4);
         // A million tokens of Luna's cost $0.10.
         assert!((results[0].cost - 0.1).abs() < 1e-9, "{}", results[0].cost);
-        assert_eq!(results[3].got, "error: The model's server answered 429: slow down");
+        assert!(results[3].got.starts_with("error: ") && results[3].got.contains("The model's server answered 429: slow down"), "{}", results[3].got);
         let asked: Vec<_> = requests.lock().unwrap().iter().map(|r| (r["model"].clone(), r["reasoning"]["effort"].clone())).collect();
         assert_eq!(asked[..2], [(json!("gpt-6-luna"), json!("none")), (json!("gpt-6.1-terra"), json!("medium"))]);
         let table = summary(&results, &both);

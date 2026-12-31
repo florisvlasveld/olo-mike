@@ -3,8 +3,9 @@
 Say what to do, and an Olo screen does it. Mike is a prototype of fast
 computer use by voice for [Olo](https://olo-desktop.com): it writes down
 what you say on your own computer, matches it against what the screen
-shows, and acts through Olo's interface for agents. A model is asked only
-when the words don't match anything on the screen. Longer work goes to Claude,
+shows, and acts through Olo's interface for agents. A model
+([Claude, OpenAI's or another](#the-model-path)) is asked only when the words
+don't match anything on the screen. Longer work goes to Claude,
 which can use [your own services](#your-own-services-mcp) too: any MCP server,
 added in Mike's settings.
 
@@ -32,8 +33,8 @@ That puts `mike` in `~/.local/bin`, what it starts in `~/.local/lib/mike`, and
 Mike among your applications. `install.sh PREFIX` puts it somewhere else, and
 `uninstall.sh` takes it away and leaves your settings, the speech model and
 the journal. Mike needs [the speech models](#the-speech-models) too, and for
-what it doesn't know by itself [a key for Claude](#the-model-path), which
-Anthropic charges you for.
+what it doesn't know by itself [a model it may ask](#the-model-path): Claude
+or another, with a key of yours that its maker charges you for.
 
 **Updates.** A Mike from a release asks GitHub once a day whether there is a
 newer one for your Olo, and says so at the foot of its window, with Install.
@@ -217,29 +218,70 @@ curl -L -o ~/.local/share/mike/models/sava-Q8_0.gguf \
 Commands the fast path isn't sure of go to a model, with the screen as
 text and a tool for each kind of action.
 
-With an Anthropic credential, that model is Claude. Mike takes the first
-it finds: `ANTHROPIC_API_KEY`, the file `~/.config/mike/anthropic-key`
-(which only you may read: `chmod 600`), or a sign-in from `ant auth login`.
-To save a key without it reaching your shell's history:
+You choose who that is, and until you do Mike asks no one and says so. What the
+fast path matches still works. `mike providers` lists who there is and whether
+each is ready:
+
+| Name | Who answers | What it needs |
+| --- | --- | --- |
+| `claude` | Claude | a key, or a sign-in from `ant auth login` |
+| `openai` | OpenAI | a key |
+| `openrouter` | the models OpenRouter has | a key |
+| `olo` | ChatGPT, through Olo's Token Manager | a Codex account there |
+| `ollama` | a model on this computer | Ollama running, and `models.operator` with the model's name |
 
 ```sh
-mkdir -p ~/.config/mike && (umask 077; read -rsp 'Key: ' k && printf '%s\n' "$k" > ~/.config/mike/anthropic-key); echo
+mike providers add openai                    # asks for the key and doesn't show it
+mike settings set models.provider openai
+mike providers check openai                  # one small question, which costs a little
 ```
 
-The model is Claude Haiku 5.5, without thinking: on one-step commands it
-chose as well as Sonnet 5.6 and Opus 5.6, as fast, for a 35th of Opus's
-price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
-(`MIKE_MODEL=claude-opus-5-6` for requests with several steps),
-`MIKE_EFFORT` its effort (`low`), and `MIKE_THINKING=on` lets Haiku think.
+If you have a key or a sign-in for Claude and choose nothing, that counts as
+choosing Claude. Mike takes the first it finds: `ANTHROPIC_API_KEY`, the file
+`~/.config/mike/anthropic-key`, or the sign-in. The other keys come from
+`OPENAI_API_KEY` or `OPENROUTER_API_KEY`, else from `~/.config/mike/keys/NAME`.
+Only you may read these files, and Mike refuses one that others can read.
 
-Without one, Mike uses OpenAI's Responses API through Olo's Token Manager
-(`http://127.0.0.1:17891/codex`, a Codex account), as Olo's AI features do;
-`MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point it elsewhere. Elsewhere, its
-calls count for your budgets as Claude's do; Token Manager's have no price, as
-your subscription answers them. Mike knows the prices of Anthropic's and
-OpenAI's models. One it doesn't know counts at the dearest one's price, unless
-`[prices.MODEL]` in the settings gives its own. Without either, Mike still does
-what the fast path matches.
+Mike never goes to another provider by itself, also when yours is busy or
+refuses the key. When it is busy, Mike asks it once more. Jobs
+([Working with Claude on a task](#working-with-claude-on-a-task)) are Claude's
+alone for now: `mike settings set models.worker_provider claude` gives them to
+Claude while another does the commands. The screen's text goes to whoever you
+choose, so choose someone you trust with it.
+
+A server of your own that speaks OpenAI's Responses API gets a name and an
+address in the settings file:
+
+```toml
+[models]
+provider = "desk"
+operator = "qwen3:8b"            # the model to ask for
+
+[providers.desk]
+url = "http://192.168.1.20:8080"
+free = true                      # nothing to pay for a call; without it, calls count for your budgets
+```
+
+A key for it (`mike providers add desk`) goes only to an https address or to
+this computer.
+
+With Claude the model is Claude Haiku 5.5, without thinking: on one-step
+commands it chose as well as Sonnet 5.6 and Opus 5.6, as fast, for a 35th of
+Opus's price ([docs/MEASURED.md](docs/MEASURED.md)). `MIKE_MODEL` picks another
+(`MIKE_MODEL=claude-opus-5-6` for requests with several steps), `MIKE_EFFORT`
+its effort (`low`), and `MIKE_THINKING=on` lets Haiku think.
+
+Each of the others has a usual model too, apart from Ollama and your own
+servers. OpenAI's is GPT-6 Luna, which Mike hasn't been measured with yet. If
+you named a model in `models.operator` for one provider, change or remove that
+line when you choose another. `MIKE_PROVIDER` chooses for one run, and
+`MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point one run at an address of your own.
+
+Every provider's calls count for your budgets, except those of Token Manager
+(your subscription answers them), of Ollama and of a server you call free.
+OpenRouter says what each call cost. For the others Mike knows the prices of
+Anthropic's and OpenAI's models. One it doesn't know counts at the dearest
+one's price, unless `[prices.MODEL]` in the settings gives its own.
 
 ## Working with Claude on a task
 
@@ -397,6 +439,7 @@ wrote over several lines is left for you to change:
 
 ```toml
 [models]
+provider = "claude"
 operator = "claude-haiku-5-5"
 worker = "claude-sonnet-5-6"
 worker_effort = "medium"
@@ -436,13 +479,14 @@ input = 4.0      # dollars per million tokens
 ```
 
 The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`,
-`privacy`, `budget`, `prices` and `mcp.servers.NAME` (see
+`privacy`, `budget`, `prices`, `providers.NAME` and `mcp.servers.NAME` (see
 [docs/DESIGN.md](docs/DESIGN.md), “Settings”). The environment variables
-`MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`, `MIKE_MAX_STEPS`,
-`MIKE_WORKER`, `MIKE_WORKER_EFFORT`, `MIKE_LANGUAGE`, `MIKE_STT_MODEL`,
-`MIKE_THREADS`, `MIKE_SCREEN` and `MIKE_MODEL_BASE` win over the file. When a line of the file is wrong, Mike
-names the line and the setting, keeps that setting's default and reads the
-rest. Keep tokens out of the file: put each in a file only you can read and
+`MIKE_PROVIDER`, `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`,
+`MIKE_MAX_STEPS`, `MIKE_WORKER`, `MIKE_WORKER_EFFORT`, `MIKE_LANGUAGE`,
+`MIKE_STT_MODEL`, `MIKE_THREADS`, `MIKE_SCREEN` and `MIKE_MODEL_BASE` win over
+the file. When a line of the file is wrong, Mike names the line and the
+setting, keeps that setting's default and reads the rest. A wrong line about
+who Mike asks makes it ask no one. Keep tokens out of the file: put each in a file only you can read and
 name that file with `token_file`.
 
 `never_in` names an app by part of its app id or its window's title. Mike
@@ -481,7 +525,7 @@ work.
 
 ```sh
 mike screen               # the screen as the model reads it, and its size
-mike ping                 # the round trip to Anthropic
+mike ping                 # the round trip to whoever Mike asks
 mike endpoint             # ways of telling a command has ended, judged
 ```
 

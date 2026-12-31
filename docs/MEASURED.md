@@ -834,3 +834,18 @@ The slowest plan took 15.1 ms in the eight languages and 6.0 ms in English and
 Dutch; with only English and Dutch on, 1.5 ms. Reading all of Olo's catalogs
 took 167 ms, once, and one or two 17 ms. That is done when Mike starts to
 listen.
+
+## Keeping a connection to OpenAI open
+
+`GET https://api.openai.com/v1/models/gpt-6-luna` without a key, so that each
+answer is a refusal (401) and nothing is billed, from this laptop on 31
+December 2026. A request on a new connection took 223 ms and one on an open
+connection 189 ms; opening it took about 33 ms. That is one pair, so take it as
+the size of the thing and no more.
+
+Five connections then sat idle for 20, 60, 120, 240 and 330 seconds. All five
+were still open, and the request after the wait was answered in 143 to 313 ms.
+Mike keeps an idle connection for 300 seconds. It was 15, the default of the
+library Mike uses, so a command that came later than that opened a new one.
+
+How long a model takes there isn't measured yet.
