@@ -13,6 +13,7 @@ use rmcp::transport::{IntoTransport, StreamableHttpClientTransport, TokioChildPr
 use rmcp::{ClientLifecycleMode, ClientServiceExt};
 use tokio::io::AsyncReadExt;
 
+use crate::FailureKind;
 use crate::config::{HttpAuth, Reach, ServerConfig, expand_home, read_token, shown_url};
 use crate::oauth::{self, NotSignedIn};
 use crate::secrets::Redactor;
@@ -28,10 +29,15 @@ pub(crate) struct Connected {
 }
 
 /// Why a server couldn't be connected to, in words without secrets.
-pub(crate) enum Refusal {
-    Failed(String),
-    /// The person has to sign in first.
-    NeedsSignIn(String),
+pub(crate) struct Refusal {
+    pub kind: FailureKind,
+    pub reason: String,
+}
+
+impl Refusal {
+    pub(crate) fn new(kind: FailureKind, reason: impl Into<String>) -> Refusal {
+        Refusal { kind, reason: reason.into() }
+    }
 }
 
 /// Mike's environment variables that hold its keys: a server Mike starts
@@ -39,7 +45,8 @@ pub(crate) enum Refusal {
 const KEPT_FROM_SERVERS: [&str; 2] = ["ANTHROPIC_", "MIKE_"];
 
 pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path, redactor: &Redactor) -> Result<Connected, Refusal> {
-    let failed = |why: String| Refusal::Failed(redactor.clean(&why));
+    let refusal = |kind, why: String| Refusal::new(kind, redactor.clean(&why));
+    let failed = |why: String| refusal(FailureKind::Other, why);
     let reach = config.reach().map_err(|e| failed(format!("its settings: {e}")))?;
     let (service, stderr) = match reach {
         Reach::Stdio { command, args, env } => {
@@ -52,7 +59,7 @@ pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path,
                 }
             }
             cmd.envs(env);
-            let (transport, stderr) = TokioChildProcess::builder(cmd).stderr(Stdio::piped()).spawn().map_err(|e| failed(format!("can't start {command}: {e}")))?;
+            let (transport, stderr) = TokioChildProcess::builder(cmd).stderr(Stdio::piped()).spawn().map_err(|e| refusal(FailureKind::CantStart, format!("can't start {command}: {e}")))?;
             let tail = stderr.map(|s| Tail::follow(s, redactor.clone()));
             match start(transport).await {
                 Ok(service) => (service, tail),
@@ -80,7 +87,7 @@ pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path,
                 HttpAuth::OAuth => {
                     let client = match oauth::authorized_client(name, url, config, state_dir, redactor).await {
                         Ok(c) => c,
-                        Err(NotSignedIn::NeedsSignIn) => return Err(Refusal::NeedsSignIn("the person hasn't signed in to it yet".into())),
+                        Err(NotSignedIn::NeedsSignIn) => return Err(refusal(FailureKind::NeedsSignIn, "the person hasn't signed in to it yet".into())),
                         Err(NotSignedIn::Failed(why)) => return Err(failed(why)),
                     };
                     start(StreamableHttpClientTransport::with_client(client, transport_config)).await
@@ -90,12 +97,21 @@ pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path,
                 Ok(service) => (service, None),
                 Err(e) if refused_credentials(&e) => {
                     return Err(match auth {
-                        HttpAuth::None => failed(format!("{} asks for a token (HTTP 401): set `token_file`, or `oauth = true` if it has a sign-in", shown_url(url))),
-                        HttpAuth::TokenFile(file) => failed(format!("{} refused the token in {}", shown_url(url), file.display())),
-                        HttpAuth::OAuth => Refusal::NeedsSignIn("its sign-in has run out; the person has to sign in again".into()),
+                        HttpAuth::None => refusal(FailureKind::WantsToken, format!("{} asks for a token (HTTP 401): set `token_file`, or `oauth = true` if it has a sign-in", shown_url(url))),
+                        HttpAuth::TokenFile(file) => refusal(FailureKind::TokenRefused, format!("{} refused the token in {}", shown_url(url), file.display())),
+                        HttpAuth::OAuth => refusal(FailureKind::NeedsSignIn, "its sign-in has run out; the person has to sign in again".into()),
                     });
                 }
-                Err(e) => return Err(failed(format!("{}: {}", shown_url(url), describe(&*e)))),
+                Err(e) => {
+                    let why = describe(&*e);
+                    // (What reqwest says when it got no connection, whatever
+                    // kept it: the name, the port or the certificate. The
+                    // rest is rmcp's own types.)
+                    if why.contains("error sending request") {
+                        return Err(refusal(FailureKind::NoAnswer, format!("can't reach {}", config.place())));
+                    }
+                    return Err(failed(format!("{}: {why}", shown_url(url))));
+                }
             }
         }
     };

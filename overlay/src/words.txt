@@ -1866,3 +1866,411 @@ zh-Hans: 默认
 zh-Hant: 預設
 ja: 標準
 ko: 기본값
+
+MCP servers that Mike’s jobs can look things up in and change things in. Adding and removing takes effect at once.
+nl: MCP-servers waarin Mikes taken dingen kunnen opzoeken en wijzigen. Toevoegen en verwijderen geldt meteen.
+de: MCP-Server, in denen Mikes Aufgaben nachschlagen und etwas ändern können. Hinzufügen und Entfernen gilt sofort.
+fr: Serveurs MCP où les tâches de Mike peuvent chercher et modifier des choses. Les ajouts et retraits prennent effet aussitôt.
+es: Servidores MCP en los que las tareas de Mike pueden buscar y cambiar cosas. Añadir y quitar tiene efecto al momento.
+it: Server MCP in cui le attività di Mike possono cercare e modificare cose. Aggiunte e rimozioni valgono subito.
+pt-BR: Servidores MCP em que as tarefas do Mike podem procurar e alterar coisas. Adicionar e remover vale na hora.
+zh-Hans: Mike 的任务可以在这些 MCP 服务器中查找和更改内容。添加和移除立即生效。
+zh-Hant: Mike 的工作可以在這些 MCP 伺服器中查詢和更改內容。加入和移除會立即生效。
+ja: Mike の作業が調べものや変更に使える MCP サーバーです。追加と削除はすぐに反映されます。
+ko: Mike의 작업이 찾아보고 변경할 수 있는 MCP 서버입니다. 추가와 제거는 바로 적용됩니다.
+
+Which of its tools ask you first, a service’s variables and more are in the settings file.
+nl: Welke hulpmiddelen het je eerst vragen, de variabelen van een dienst en meer staan in het instellingenbestand.
+de: Welche Werkzeuge Sie zuerst fragen, die Variablen eines Dienstes und mehr stehen in der Einstellungsdatei.
+fr: Les outils qui vous demandent d’abord, les variables d’un service et le reste sont dans le fichier de réglages.
+es: Qué herramientas le preguntan antes, las variables de un servicio y más están en el archivo de ajustes.
+it: Quali strumenti ti chiedono prima, le variabili di un servizio e altro sono nel file delle impostazioni.
+pt-BR: Quais ferramentas perguntam antes, as variáveis de um serviço e mais estão no arquivo de ajustes.
+zh-Hans: 哪些工具要先问你、服务的变量等，都在设置文件里。
+zh-Hant: 哪些工具要先問你、服務的變數等，都在設定檔案裡。
+ja: どのツールが先に確認するか、サービスの変数などは設定ファイルにあります。
+ko: 어떤 도구가 먼저 물어볼지, 서비스의 변수 등은 설정 파일에 있습니다.
+
+No services yet.
+nl: Nog geen diensten.
+de: Noch keine Dienste.
+fr: Aucun service pour l’instant.
+es: Aún no hay servicios.
+it: Ancora nessun servizio.
+pt-BR: Nenhum serviço ainda.
+zh-Hans: 还没有服务。
+zh-Hant: 還沒有服務。
+ja: サービスはまだありません。
+ko: 아직 서비스가 없습니다.
+
+{n} tools
+nl: {n} hulpmiddel ¦ {n} hulpmiddelen
+de: {n} Werkzeug ¦ {n} Werkzeuge
+fr: {n} outil ¦ {n} outils
+es: {n} herramienta ¦ {n} herramientas
+it: {n} strumento ¦ {n} strumenti
+pt-BR: {n} ferramenta ¦ {n} ferramentas
+zh-Hans: {n} 个工具 ¦ {n} 个工具
+zh-Hant: {n} 個工具 ¦ {n} 個工具
+ja: ツール {n} 個 ¦ ツール {n} 個
+ko: 도구 {n}개 ¦ 도구 {n}개
+
+Signing in…
+nl: Aanmelden…
+de: Anmeldung läuft …
+fr: Connexion…
+es: Iniciando sesión…
+it: Accesso in corso…
+pt-BR: Entrando…
+zh-Hans: 正在登录…
+zh-Hant: 正在登入…
+ja: サインイン中…
+ko: 로그인 중…
+
+Left out
+nl: Overgeslagen
+de: Ausgelassen
+fr: Ignoré
+es: Omitido
+it: Escluso
+pt-BR: Ignorado
+zh-Hans: 已忽略
+zh-Hant: 已略過
+ja: 除外
+ko: 제외됨
+
+Asks for a token
+nl: Vraagt een token
+de: Verlangt ein Token
+fr: Demande un jeton
+es: Pide un token
+it: Chiede un token
+pt-BR: Pede um token
+zh-Hans: 需要令牌
+zh-Hant: 需要權杖
+ja: トークンが必要
+ko: 토큰 필요
+
+Refuses the token
+nl: Weigert het token
+de: Lehnt das Token ab
+fr: Refuse le jeton
+es: Rechaza el token
+it: Rifiuta il token
+pt-BR: Recusa o token
+zh-Hans: 拒绝了令牌
+zh-Hant: 拒絕了權杖
+ja: トークンを拒否
+ko: 토큰 거부됨
+
+Doesn’t answer
+nl: Antwoordt niet
+de: Antwortet nicht
+fr: Ne répond pas
+es: No responde
+it: Non risponde
+pt-BR: Não responde
+zh-Hans: 没有响应
+zh-Hant: 沒有回應
+ja: 応答なし
+ko: 응답 없음
+
+Can’t be started
+nl: Start niet
+de: Startet nicht
+fr: Ne démarre pas
+es: No se inicia
+it: Non si avvia
+pt-BR: Não inicia
+zh-Hans: 无法启动
+zh-Hant: 無法啟動
+ja: 起動できません
+ko: 시작할 수 없음
+
+Doesn’t work
+nl: Werkt niet
+de: Geht nicht
+fr: Ne marche pas
+es: No funciona
+it: Non funziona
+pt-BR: Não funciona
+zh-Hans: 无法使用
+zh-Hant: 無法使用
+ja: 使えません
+ko: 작동 안 함
+
+{} asks for a token or a sign-in. Remove it, and add it again with one.
+nl: {} vraagt een token of een aanmelding. Verwijder de dienst en voeg hem daarmee opnieuw toe.
+de: {} verlangt ein Token oder eine Anmeldung. Entfernen Sie den Dienst und fügen Sie ihn damit neu hinzu.
+fr: {} demande un jeton ou une connexion. Retirez-le, puis ajoutez-le de nouveau avec.
+es: {} pide un token o iniciar sesión. Quítelo y añádalo de nuevo con uno de los dos.
+it: {} chiede un token o un accesso. Rimuovilo e aggiungilo di nuovo con uno dei due.
+pt-BR: {} pede um token ou login. Remova e adicione de novo com um deles.
+zh-Hans: {} 需要令牌或登录。请移除它，再带上其中一种重新添加。
+zh-Hant: {} 需要權杖或登入。請移除它，再帶上其中一種重新加入。
+ja: {} にはトークンかサインインが必要です。削除して、どちらかを付けて追加し直してください。
+ko: {}에는 토큰이나 로그인이 필요합니다. 제거한 뒤 둘 중 하나를 넣어 다시 추가하세요.
+
+The browser can’t be opened: {}
+nl: De browser kan niet worden geopend: {}
+de: Der Browser kann nicht geöffnet werden: {}
+fr: Impossible d’ouvrir le navigateur : {}
+es: No se puede abrir el navegador: {}
+it: Impossibile aprire il browser: {}
+pt-BR: Não foi possível abrir o navegador: {}
+zh-Hans: 无法打开浏览器：{}
+zh-Hant: 無法打開瀏覽器：{}
+ja: ブラウザを開けません: {}
+ko: 브라우저를 열 수 없습니다: {}
+
+Go on in your browser. Mike waits five minutes for you.
+nl: Ga verder in je browser. Mike wacht vijf minuten op je.
+de: Machen Sie im Browser weiter. Mike wartet fünf Minuten auf Sie.
+fr: Continuez dans votre navigateur. Mike vous attend cinq minutes.
+es: Siga en su navegador. Mike le espera cinco minutos.
+it: Continua nel browser. Mike ti aspetta cinque minuti.
+pt-BR: Continue no navegador. O Mike espera cinco minutos por você.
+zh-Hans: 请在浏览器中继续。Mike 会等你五分钟。
+zh-Hant: 請在瀏覽器中繼續。Mike 會等你五分鐘。
+ja: ブラウザで続けてください。Mike は 5 分間待ちます。
+ko: 브라우저에서 계속하세요. Mike가 5분 동안 기다립니다.
+
+Remove Service
+nl: Dienst verwijderen
+de: Dienst entfernen
+fr: Retirer le service
+es: Quitar servicio
+it: Rimuovi servizio
+pt-BR: Remover serviço
+zh-Hans: 移除服务
+zh-Hant: 移除服務
+ja: サービスを削除
+ko: 서비스 제거
+
+Mike no longer uses it, and forgets its sign-in or token.
+nl: Mike gebruikt de dienst niet meer en vergeet de aanmelding of het token.
+de: Mike benutzt ihn nicht mehr und vergisst die Anmeldung oder das Token.
+fr: Mike ne l’utilise plus et oublie sa connexion ou son jeton.
+es: Mike deja de usarlo y olvida su inicio de sesión o su token.
+it: Mike non lo usa più e dimentica l’accesso o il token.
+pt-BR: O Mike deixa de usá-lo e esquece o login ou o token.
+zh-Hans: Mike 不再使用它，并忘记它的登录或令牌。
+zh-Hant: Mike 不再使用它，並忘記它的登入或權杖。
+ja: Mike はこれを使わなくなり、サインインやトークンも忘れます。
+ko: Mike가 더는 사용하지 않으며 로그인이나 토큰도 잊습니다.
+
+Add Service
+nl: Dienst toevoegen
+de: Dienst hinzufügen
+fr: Ajouter un service
+es: Añadir servicio
+it: Aggiungi servizio
+pt-BR: Adicionar serviço
+zh-Hans: 添加服务
+zh-Hant: 加入服務
+ja: サービスを追加
+ko: 서비스 추가
+
+Letters, digits, - and _. You can say it to Mike: “look it up in notes”.
+nl: Letters, cijfers, - en _. Je kunt hem tegen Mike zeggen: “zoek het op in notes”.
+de: Buchstaben, Ziffern, - und _. Sie können ihn Mike sagen: „such das in notes“.
+fr: Lettres, chiffres, - et _. Vous pouvez le dire à Mike : « cherche ça dans notes ».
+es: Letras, cifras, - y _. Puede decírselo a Mike: “búscalo en notes”.
+it: Lettere, cifre, - e _. Puoi dirlo a Mike: “cercalo in notes”.
+pt-BR: Letras, números, - e _. Você pode dizer ao Mike: “procure isso em notes”.
+zh-Hans: 字母、数字、- 和 _。你可以对 Mike 说：“在 notes 里查一下”。
+zh-Hant: 字母、數字、- 和 _。你可以對 Mike 說：「在 notes 裡查一下」。
+ja: 英字、数字、- と _。Mike に「notes で調べて」と言えます。
+ko: 영문자, 숫자, -, _. Mike에게 “notes에서 찾아봐”라고 말할 수 있습니다.
+
+It is:
+nl: Het is:
+de: Art:
+fr: C’est :
+es: Es:
+it: È:
+pt-BR: É:
+zh-Hans: 类型：
+zh-Hant: 類型：
+ja: 種類:
+ko: 종류:
+
+A server with an address
+nl: Een server met een adres
+de: Ein Server mit Adresse
+fr: Un serveur avec une adresse
+es: Un servidor con dirección
+it: Un server con un indirizzo
+pt-BR: Um servidor com endereço
+zh-Hans: 有地址的服务器
+zh-Hant: 有位址的伺服器
+ja: アドレスのあるサーバー
+ko: 주소가 있는 서버
+
+A program Mike starts
+nl: Een programma dat Mike start
+de: Ein Programm, das Mike startet
+fr: Un programme que Mike lance
+es: Un programa que inicia Mike
+it: Un programma avviato da Mike
+pt-BR: Um programa que o Mike inicia
+zh-Hans: 由 Mike 启动的程序
+zh-Hant: 由 Mike 啟動的程式
+ja: Mike が起動するプログラム
+ko: Mike가 시작하는 프로그램
+
+Gets in:
+nl: Toegang:
+de: Zugang:
+fr: Accès :
+es: Acceso:
+it: Accesso:
+pt-BR: Acesso:
+zh-Hans: 访问方式：
+zh-Hant: 存取方式：
+ja: アクセス:
+ko: 접근:
+
+Without signing in
+nl: Zonder aanmelden
+de: Ohne Anmeldung
+fr: Sans connexion
+es: Sin iniciar sesión
+it: Senza accesso
+pt-BR: Sem login
+zh-Hans: 无需登录
+zh-Hant: 無需登入
+ja: サインインなし
+ko: 로그인 없이
+
+I sign in, in my browser
+nl: Ik meld me aan in mijn browser
+de: Ich melde mich im Browser an
+fr: Je me connecte dans mon navigateur
+es: Inicio sesión en mi navegador
+it: Accedo nel mio browser
+pt-BR: Eu entro pelo navegador
+zh-Hans: 我在浏览器中登录
+zh-Hant: 我在瀏覽器中登入
+ja: 自分がブラウザでサインイン
+ko: 내가 브라우저에서 로그인
+
+With a token
+nl: Met een token
+de: Mit einem Token
+fr: Avec un jeton
+es: Con un token
+it: Con un token
+pt-BR: Com um token
+zh-Hans: 使用令牌
+zh-Hant: 使用權杖
+ja: トークンを使う
+ko: 토큰 사용
+
+With a token in a file
+nl: Met een token in een bestand
+de: Mit einem Token in einer Datei
+fr: Avec un jeton dans un fichier
+es: Con un token en un archivo
+it: Con un token in un file
+pt-BR: Com um token em um arquivo
+zh-Hans: 使用文件中的令牌
+zh-Hant: 使用檔案中的權杖
+ja: ファイルのトークンを使う
+ko: 파일에 든 토큰 사용
+
+Command:
+nl: Opdracht:
+de: Befehl:
+fr: Commande :
+es: Comando:
+it: Comando:
+pt-BR: Comando:
+zh-Hans: 命令：
+zh-Hant: 命令：
+ja: コマンド:
+ko: 명령:
+
+Token
+nl: Token
+de: Token
+fr: Jeton
+es: Token
+it: Token
+pt-BR: Token
+zh-Hans: 令牌
+zh-Hant: 權杖
+ja: トークン
+ko: 토큰
+
+Token file
+nl: Tokenbestand
+de: Token-Datei
+fr: Fichier du jeton
+es: Archivo del token
+it: File del token
+pt-BR: Arquivo do token
+zh-Hans: 令牌文件
+zh-Hant: 權杖檔案
+ja: トークンのファイル
+ko: 토큰 파일
+
+Token file:
+nl: Tokenbestand:
+de: Token-Datei:
+fr: Fichier :
+es: Archivo:
+it: File:
+pt-BR: Arquivo:
+zh-Hans: 令牌文件：
+zh-Hant: 權杖檔案：
+ja: ファイル:
+ko: 토큰 파일:
+
+As you would type it in a terminal. It runs as you, so add only what you trust.
+nl: Zoals je hem in een terminal zou typen. Het programma draait als jij, dus voeg alleen toe wat je vertrouwt.
+de: Wie Sie ihn in ein Terminal tippen würden. Das Programm läuft unter Ihrem Namen, also nur hinzufügen, was Sie für vertrauenswürdig halten.
+fr: Comme vous la taperiez dans un terminal. Elle s’exécute en votre nom : n’ajoutez que ce qui a votre confiance.
+es: Como lo escribiría en un terminal. Se ejecuta como usted, así que añada solo aquello en lo que confía.
+it: Come lo scriveresti in un terminale. Viene eseguito a tuo nome: aggiungi solo ciò di cui ti fidi.
+pt-BR: Como você digitaria em um terminal. Ele roda como você, então adicione só o que for de confiança.
+zh-Hans: 与在终端里输入的一样。它以你的身份运行，所以只添加你信任的。
+zh-Hant: 與在終端機裡輸入的一樣。它以你的身分執行，所以只加入你信任的。
+ja: ターミナルに入力するとおりに書きます。あなたの権限で動くので、信頼できるものだけを追加してください。
+ko: 터미널에 입력하는 그대로 적으세요. 사용자 권한으로 실행되니 믿을 수 있는 것만 추가하세요.
+
+Add it, and then choose Sign In….
+nl: Voeg hem toe en kies dan Aanmelden….
+de: Fügen Sie ihn hinzu und wählen Sie dann „Anmelden …“.
+fr: Ajoutez-le, puis choisissez Se connecter….
+es: Añádalo y elija después Iniciar sesión….
+it: Aggiungilo e poi scegli Accedi….
+pt-BR: Adicione e depois escolha Entrar….
+zh-Hans: 添加后，再选择“登录…”。
+zh-Hant: 加入後，再選擇「登入…」。
+ja: 追加してから「サインイン…」を選びます。
+ko: 추가한 다음 로그인…을 선택하세요.
+
+Mike keeps it in a file that only you can read.
+nl: Mike bewaart het in een bestand dat alleen jij kunt lezen.
+de: Mike bewahrt es in einer Datei auf, die nur Sie lesen können.
+fr: Mike le garde dans un fichier que vous seul pouvez lire.
+es: Mike lo guarda en un archivo que solo usted puede leer.
+it: Mike lo conserva in un file che solo tu puoi leggere.
+pt-BR: O Mike o guarda em um arquivo que só você pode ler.
+zh-Hans: Mike 把它存在只有你能读取的文件里。
+zh-Hant: Mike 把它存在只有你能讀取的檔案裡。
+ja: 自分だけが読めるファイルに Mike が保管します。
+ko: Mike가 본인만 읽을 수 있는 파일에 보관합니다.
+
+Nobody but you may be able to read it (chmod 600).
+nl: Alleen jij mag het kunnen lezen (chmod 600).
+de: Nur Sie dürfen sie lesen können (chmod 600).
+fr: Vous seul devez pouvoir le lire (chmod 600).
+es: Solo usted debe poder leerlo (chmod 600).
+it: Solo tu devi poterlo leggere (chmod 600).
+pt-BR: Só você pode ter permissão para ler (chmod 600).
+zh-Hans: 必须只有你能读取它（chmod 600）。
+zh-Hant: 必須只有你能讀取它（chmod 600）。
+ja: 自分だけが読める必要があります（chmod 600）。
+ko: 본인만 읽을 수 있어야 합니다(chmod 600).

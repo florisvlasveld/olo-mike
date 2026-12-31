@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use mike_mcp::{CallErrorKind, CancellationToken, Consent, MAX_NAME, Mcp, Options, Policy, Sensitivity, ServerConfig};
+use mike_mcp::{CallErrorKind, CancellationToken, Consent, FailureKind, MAX_NAME, Mcp, Options, Policy, Sensitivity, ServerConfig};
 use mock::{Guard, HttpMock};
 use serde_json::json;
 
@@ -121,11 +121,14 @@ async fn a_server_that_hangs_or_fails_does_not_hold_up_the_others() {
             }
         });
     }
+    // Nothing listens there any more.
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let servers = [
         ("hung".to_owned(), ServerConfig { timeout_s: Some(1.0), ..http(hung[0].clone()) }),
         ("stuck".to_owned(), ServerConfig { timeout_s: Some(1.0), ..http(hung[1].clone()) }),
         ("good".to_owned(), http(good.mcp_url())),
         ("missing".to_owned(), ServerConfig { command: Some("/nonexistent/mike-test-server".into()), ..Default::default() }),
+        ("gone".to_owned(), http(format!("http://{gone}/mcp"))),
     ];
     let started = Instant::now();
     let mcp = Mcp::connect_with(&servers, options(&Scratch::new("hang"))).await;
@@ -137,6 +140,9 @@ async fn a_server_that_hangs_or_fails_does_not_hold_up_the_others() {
     assert!(reason("hung").contains("no answer within 1 s"), "{}", reason("hung"));
     assert!(reason("stuck").contains("no answer within 1 s"), "{}", reason("stuck"));
     assert!(reason("missing").contains("can't start /nonexistent/mike-test-server"), "{}", reason("missing"));
+    assert_eq!(reason("gone"), format!("can't reach {gone}"));
+    let kinds: Vec<_> = mcp.failures().iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [FailureKind::NoAnswer, FailureKind::NoAnswer, FailureKind::CantStart, FailureKind::NoAnswer]);
     assert_eq!(mcp.instructions(), [("good", mock::INSTRUCTIONS)]);
     let found = mcp.call("good__lookup", json!({"query": "release"}), Consent::NotAsked, None).await.unwrap();
     assert_eq!(found.text, "Found: the release is on Friday.");
@@ -281,7 +287,7 @@ async fn oauth_sign_in_registers_uses_pkce_and_renews_tokens() {
     let servers = [("remote".to_owned(), config.clone())];
 
     let mcp = Mcp::connect_with(&servers, options(&dir)).await;
-    assert!(mcp.failures().first().is_some_and(|f| f.needs_sign_in), "{:?}", mcp.failures());
+    assert!(mcp.failures().first().is_some_and(|f| f.needs_sign_in()), "{:?}", mcp.failures());
 
     // The person opens the address; here a client that follows the redirects.
     let (page_tx, page_rx) = tokio::sync::oneshot::channel();
@@ -314,4 +320,11 @@ async fn oauth_sign_in_registers_uses_pkce_and_renews_tokens() {
     assert_eq!(server.sign_ins.refused.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
     mcp.close().await;
+
+    // Forgotten, it has to sign in again; twice is no mistake.
+    mike_mcp::forget("remote", &options(&dir)).unwrap();
+    mike_mcp::forget("remote", &options(&dir)).unwrap();
+    assert!(!kept.exists());
+    let mcp = Mcp::connect_with(&servers, options(&dir)).await;
+    assert!(mcp.failures().first().is_some_and(|f| f.needs_sign_in()), "{:?}", mcp.failures());
 }

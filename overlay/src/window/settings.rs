@@ -1,6 +1,6 @@
 //! Mike's settings, for the person who doesn't want to write a file: how it
-//! listens and speaks, what it may do and what it may spend, a tab each. They
-//! stay in Mike's settings file, which `mike settings` reads and changes
+//! listens and speaks, what it may do, the services it can use and what it may
+//! spend, a tab each. They stay in Mike's settings file, which `mike settings` reads and changes
 //! (the rest of it, the person's own words too, is left as it was).
 
 use olo_kit::tr;
@@ -18,7 +18,7 @@ use olo_system::audio;
 use crate::{
     core,
     hub::hub,
-    keys,
+    keys, services,
     voices::{self, SPEEDS, Trial, Voice},
 };
 
@@ -111,9 +111,10 @@ const BUDGETS: [(&str, &str, &str, &str); 3] = [
     ("budget.job", "Budget for a job, in dollars", "A job: $", "Work of several steps stops here. While it runs you can say “you can spend a dollar”."),
 ];
 
-const TABS: [&str; 4] = ["Listening", "Speaking", "Permissions", "Budget"];
+const TABS: [&str; 5] = ["Listening", "Speaking", "Permissions", "Services", "Budget"];
 const LISTENING: usize = 0;
-const BUDGET: usize = 3;
+const SERVICES: usize = 3;
+const BUDGET: usize = 4;
 
 /// The names in a field, with commas between them, each once.
 fn names(text: &str) -> Vec<String> {
@@ -190,6 +191,8 @@ pub struct Dialog {
     instructions: Child<TextField>,
     /// Which of [`ASKS`] it asks about.
     asks: [bool; ASKS.len()],
+    /// The MCP servers, changed at once and not with Save.
+    services: Child<services::Services>,
     /// The amounts of [`BUDGETS`].
     budgets: [Child<TextField>; BUDGETS.len()],
     ends: bool,
@@ -264,6 +267,7 @@ impl Dialog {
             never_in,
             look_only,
             instructions,
+            services: cx.new_view(|_| services::Services::new()),
             asks: ASKS.map(|(what, _)| ask_before.iter().any(|a| a == what)),
             budgets,
             ends,
@@ -441,7 +445,12 @@ impl View for Dialog {
             }
             Msg::Default => self.key = DEFAULT_KEY.into(),
             // (The shortcut being recorded is on the tab it began on.)
-            Msg::Tab(i) if !self.recording => self.tab = i,
+            Msg::Tab(i) if !self.recording => {
+                self.tab = i;
+                if i == SERVICES {
+                    self.services.send(cx, services::Msg::Shown);
+                }
+            }
             Msg::Save if !self.saving && !self.recording => match self.changes(cx) {
                 Ok(changes) if changes.is_empty() => cx.close_window(),
                 Ok(changes) => {
@@ -467,7 +476,7 @@ impl View for Dialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let pages = [self.listening(cx), self.speaking(cx), self.permissions(cx), self.budget(cx)];
+        let pages = [self.listening(cx), self.speaking(cx), self.permissions(cx), self.services.element(), self.budget(cx)];
         let tabs = TabView::new("settings-tabs", TABS.map(SharedString::from).to_vec(), self.tab).grows().on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).pages(pages);
         let mut col = div()
             .p(px(m::WINDOW_INSET))

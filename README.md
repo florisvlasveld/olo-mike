@@ -336,7 +336,8 @@ Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 Every setting has a default, so the file holds only what you change. File ▸
 Mike Settings… has the ones you are most likely to change: how Mike listens
 and speaks, the names it should know, the apps it stays out of or only looks
-in, what it should always keep to, what it asks before and what it may spend. That window and `mike settings set NAME VALUE`
+in, what it should always keep to, what it asks before, the MCP servers its
+jobs may use and what it may spend. That window and `mike settings set NAME VALUE`
 change one line of the file and leave the rest, your comments too. A list
 with spaces in its names goes in brackets (`mike settings set
 listen.vocabulary '["Ursula Le Guin", "Olo"]'`), and a list you wrote over
@@ -412,6 +413,33 @@ takes another instead.
 Names in `vocabulary` need no question, and are offered when Mike heard
 something near them. A speech model that takes words to listen for (Parakeet
 Ultra, not Cohere Transcribe) gets them too.
+
+### MCP servers
+
+Mike Settings ▸ Services lists the MCP servers Mike's jobs can look things up
+in and change things in, and says of each whether it answers and how many tools
+it has. Add… takes a server with an address or a program that Mike starts, and
+how it gets in: without signing in, with a token, or by a sign-in in your
+browser. Remove… takes one out again, with its sign-in or the token Mike kept
+for it. Both take effect at once, without Save.
+
+A token you type there goes in a file of its own in `~/.config/mike/tokens`
+that only you can read, and never in `settings.toml`. The same can be done in a
+terminal:
+
+```sh
+mike mcp json                # the servers in your settings
+mike mcp check notes         # does it answer, and with how many tools?
+echo '{"url": "https://example.com/mcp", "oauth": true}' | mike mcp add notes
+mike mcp sign-in notes       # prints the address to open in your browser
+mike mcp remove notes
+```
+
+`add` reads `url` or `command`, and one of `token`, `token_file` and `oauth`.
+What a server needs beyond that goes in the file: `env` for a program,
+`client_id`, `scopes` and `redirect_uri` for a sign-in, `timeout_s`, and
+`allow`, `ask` and `refuse` with the names of its tools. A tool the server
+doesn't mark as read-only asks you first.
 
 `mike settings` prints every setting in effect and where it came from, and
 never a key or a token. `mike cost [today|week|month|all] [--by

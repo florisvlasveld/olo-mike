@@ -174,6 +174,25 @@ impl ServerConfig {
         }
     }
 
+    /// Whether these settings can be used; else what is wrong with them.
+    /// It connects to nothing.
+    pub fn check(&self) -> Result<(), String> {
+        self.reach().map(drop)
+    }
+
+    /// Where the server is, in a word or two: its address's host, or its
+    /// program. The rest of either may hold a key.
+    pub fn place(&self) -> String {
+        match (self.url.as_deref().map(Url::parse), &self.command) {
+            (Some(Ok(url)), _) => {
+                let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+                format!("{}{port}", url.host_str().unwrap_or_default())
+            }
+            (_, Some(command)) => command.clone(),
+            _ => String::new(),
+        }
+    }
+
     /// How long connecting and each call may take.
     pub fn timeout(&self) -> Duration {
         self.timeout_s.filter(|t| t.is_finite() && *t > 0.0).map_or(DEFAULT_TIMEOUT, |t| Duration::from_secs_f64(t.min(3600.0)))

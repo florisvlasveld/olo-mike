@@ -78,7 +78,7 @@ async fn main() {
     let mcp = Mcp::connect_with(&[(name.clone(), config)], options).await;
     let took = started.elapsed();
     for failure in mcp.failures() {
-        eprintln!("Couldn't connect: {failure}{}", if failure.needs_sign_in { " (sign in with --sign-in)" } else { "" });
+        eprintln!("Couldn't connect: {failure}{}", if failure.needs_sign_in() { " (sign in with --sign-in)" } else { "" });
     }
     for warning in mcp.warnings() {
         eprintln!("{warning}");

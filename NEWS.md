@@ -1,5 +1,15 @@
 # What changed
 
+## Add your own services
+
+- Mike Settings has a new tab, Services, with the MCP servers Mike's jobs can
+  look things up in and change things in. Add one with its address or as a
+  program Mike starts, sign in to it in your browser or give it a token, and
+  remove it again. The list says whether each one answers.
+- A token you type there is kept in a file only you can read.
+- `mike mcp add`, `remove` and `check` do the same in a terminal.
+- A job no longer hears of services you don't have.
+
 ## Where a menu inside a menu is
 
 - “Where is Export?” now finds a menu inside another menu too, such as

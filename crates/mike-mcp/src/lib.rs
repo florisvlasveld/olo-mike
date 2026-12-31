@@ -128,10 +128,34 @@ pub struct Tool {
 #[derive(Clone, Debug, Serialize)]
 pub struct Failure {
     pub server: String,
+    pub kind: FailureKind,
     /// Why, in plain words. It never holds a token.
     pub reason: String,
+}
+
+impl Failure {
     /// The person has to sign in ([`sign_in`]) before Mike can use it.
-    pub needs_sign_in: bool,
+    pub fn needs_sign_in(&self) -> bool {
+        self.kind == FailureKind::NeedsSignIn
+    }
+}
+
+/// What kind of trouble a server gave, for a program that tells the person in
+/// its own words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureKind {
+    /// The person has to sign in, for the first time or again.
+    NeedsSignIn,
+    /// It wants a token, and the settings give none.
+    WantsToken,
+    /// It doesn't take the token the settings give.
+    TokenRefused,
+    /// Nothing is there, or it gave no answer in time.
+    NoAnswer,
+    /// Its program can't be started.
+    CantStart,
+    Other,
 }
 
 impl std::fmt::Display for Failure {
@@ -253,11 +277,11 @@ impl Mcp {
                 config.add_secrets(&redactor);
                 let timeout = config.timeout();
                 let result = if name.trim().is_empty() {
-                    Err(Refusal::Failed("a server needs a name".into()))
+                    Err(Refusal::new(FailureKind::Other, "a server needs a name"))
                 } else {
                     match tokio::time::timeout(timeout, connect::connect(name, config, &options.state_dir, &redactor)).await {
                         Ok(r) => r,
-                        Err(_) => Err(Refusal::Failed(format!("gave no answer within {}", seconds(timeout)))),
+                        Err(_) => Err(Refusal::new(FailureKind::NoAnswer, format!("gave no answer within {}", seconds(timeout)))),
                     }
                 };
                 (name, config, redactor, timeout, result)
@@ -270,7 +294,7 @@ impl Mcp {
         let mut found: Vec<(usize, rmcp::model::Tool, &ServerConfig)> = Vec::new();
         for (name, config, redactor, timeout, result) in results {
             if !seen.insert(name.clone()) {
-                mcp.failures.push(Failure { server: name.clone(), reason: "another server has the same name".into(), needs_sign_in: false });
+                mcp.failures.push(Failure { server: name.clone(), kind: FailureKind::Other, reason: "another server has the same name".into() });
                 continue;
             }
             match result {
@@ -285,8 +309,7 @@ impl Mcp {
                     }
                     found.extend(tools.into_iter().map(|t| (index, t, config)));
                 }
-                Err(Refusal::Failed(reason)) => mcp.failures.push(Failure { server: name.clone(), reason, needs_sign_in: false }),
-                Err(Refusal::NeedsSignIn(reason)) => mcp.failures.push(Failure { server: name.clone(), reason, needs_sign_in: true }),
+                Err(Refusal { kind, reason }) => mcp.failures.push(Failure { server: name.clone(), kind, reason }),
             }
         }
 
@@ -438,6 +461,16 @@ impl Mcp {
 /// out.
 pub async fn sign_in(name: &str, config: &ServerConfig, options: &Options, show: impl FnOnce(&str)) -> Result<(), String> {
     oauth::sign_in(name, config, &options.state_dir, SIGN_IN_WAIT, show).await
+}
+
+/// Forgets the sign-in to server `name`: removes the file that keeps its
+/// tokens, if there is one. The error names the file.
+pub fn forget(name: &str, options: &Options) -> Result<(), (PathBuf, std::io::Error)> {
+    let file = oauth::token_path(&options.state_dir, name);
+    match std::fs::remove_file(&file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err((file, e)),
+        _ => Ok(()),
+    }
 }
 
 /// The policy for `tool` of a server with `config`: the settings' lists

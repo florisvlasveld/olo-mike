@@ -207,14 +207,19 @@ impl Hub {
         }
         // (Mike takes these as they are, told over its socket.)
         if changes.iter().any(|(name, _)| !matches!(*name, "listen.key" | "listen.to")) {
-            *self.restart.lock().unwrap() = true;
-            // (Tells it now when nothing goes on.)
-            let idle = self.feed().idle();
-            if idle && std::mem::take(&mut *self.restart.lock().unwrap()) {
-                self.core.start();
-            }
+            self.again();
         }
         self.changed();
         Ok(())
+    }
+
+    /// Mike starts again, to read its settings: now, or once it has nothing
+    /// to do. Off the UI thread.
+    pub fn again(&self) {
+        *self.restart.lock().unwrap() = true;
+        let idle = self.feed().idle();
+        if idle && std::mem::take(&mut *self.restart.lock().unwrap()) {
+            self.core.start();
+        }
     }
 }

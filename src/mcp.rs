@@ -21,7 +21,7 @@ impl Servers {
     pub async fn connect(servers: &[(String, ServerConfig)]) -> (Arc<Servers>, Vec<String>) {
         let mcp = Mcp::connect(servers).await;
         let mut problems: Vec<String> =
-            mcp.failures().iter().map(|f| if f.needs_sign_in { format!("{}: needs a sign-in (mike mcp sign-in {})", f.server, f.server) } else { format!("{}: {}", f.server, f.reason) }).collect();
+            mcp.failures().iter().map(|f| if f.needs_sign_in() { format!("{}: needs a sign-in (mike mcp sign-in {})", f.server, f.server) } else { format!("{}: {}", f.server, f.reason) }).collect();
         problems.extend(mcp.warnings().iter().cloned());
         // Without `mcp-write` in `act.ask_before`, only the tools a server's
         // own `ask` list names wait for a yes.

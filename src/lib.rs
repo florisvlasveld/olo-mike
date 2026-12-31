@@ -38,6 +38,7 @@ pub mod point;
 pub mod sayings;
 pub mod retell;
 pub mod screen;
+pub mod services;
 pub mod settings;
 pub mod sound;
 pub mod tongue;

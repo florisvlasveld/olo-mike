@@ -18,6 +18,7 @@
 //!   mike settings [set NAME VALUE | json]    the settings in effect, and where each came from;
 //!                                            changing one in the settings file; all as JSON
 //!   mike mcp [list | sign-in NAME]           the MCP servers' tools and what each may do; a sign-in
+//!   mike mcp json|check NAME|add NAME|remove NAME   what Mike Settings asks (`services.rs`); `add` reads JSON
 //!   mike voices [fetch [NAME…]|try NAME]      the voices Mike can speak with; fetching or hearing them
 //!   mike cost [today|week|month|all] [--by model|path|day]
 //!                                            what the model calls cost, and the budgets
@@ -138,8 +139,9 @@ fn main() -> ExitCode {
             _ => o.words.push(a),
         }
     }
-    // `mike settings` reads them for itself, to show what is wrong in them.
-    if o.screen.is_empty() && verb != "settings" {
+    // `mike settings` and `mike mcp` read them for themselves, to show what is
+    // wrong in them.
+    if o.screen.is_empty() && !matches!(verb.as_str(), "settings" | "mcp") {
         o.screen.clone_from(&mike::settings::get().act.screen);
     }
     let result = match verb.as_str() {
@@ -184,13 +186,30 @@ impl Desk for Dry<'_> {
 /// The settings in effect and where each came from (`settings.rs`).
 /// `mike mcp`: connects to the servers in the settings and lists their
 /// tools, marked with what each may do; `mike mcp sign-in NAME` signs in to
-/// a server that uses OAuth, in the browser.
+/// a server that uses OAuth, in the browser. The rest is Mike Settings ▸
+/// Services' (`services.rs`).
 fn mcp(o: &Options) -> Result<(), String> {
+    use mike::services;
+    let runtime = || tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string());
+    let words: Vec<&str> = o.words.iter().map(String::as_str).collect();
+    match words[..] {
+        ["json"] => {
+            println!("{}", services::json());
+            return Ok(());
+        }
+        ["check", name] => {
+            println!("{}", runtime()?.block_on(services::check(name))?);
+            return Ok(());
+        }
+        ["add", name] => return services::add(name, &std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?),
+        ["remove", name] => return services::remove(name),
+        _ => {}
+    }
     let servers = mike::settings::get().mcp_servers();
     if servers.is_empty() {
         return Err(format!("the settings name no MCP servers ([mcp.servers.NAME] in {})", mike::settings::file().display()));
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let runtime = runtime()?;
     match o.words.first().map(String::as_str).unwrap_or("list") {
         "list" => runtime.block_on(async {
             let mcp = mike_mcp::Mcp::connect(&servers).await;
@@ -207,7 +226,7 @@ fn mcp(o: &Options) -> Result<(), String> {
                 }
             }
             for f in mcp.failures() {
-                println!("{}: {}{}", f.server, f.reason, if f.needs_sign_in { format!(" (mike mcp sign-in {})", f.server) } else { String::new() });
+                println!("{}: {}{}", f.server, f.reason, if f.needs_sign_in() { format!(" (mike mcp sign-in {})", f.server) } else { String::new() });
             }
             for w in mcp.warnings() {
                 println!("{w}");
@@ -222,7 +241,7 @@ fn mcp(o: &Options) -> Result<(), String> {
             println!("Signed in to {name}.");
             Ok(())
         }
-        other => Err(format!("mike mcp {other}? It takes list or sign-in NAME")),
+        other => Err(format!("mike mcp {other}? It takes list, sign-in NAME, check NAME, add NAME, remove NAME or json")),
     }
 }
 

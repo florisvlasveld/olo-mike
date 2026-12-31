@@ -16,7 +16,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -519,7 +520,7 @@ fn path(s: &str) -> Option<PathBuf> {
     }
 }
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     // A JSON string is a TOML basic string.
     serde_json::to_string(s).unwrap_or_default()
 }
@@ -769,16 +770,7 @@ impl Settings {
             text => text.map_err(told)?,
         };
         let new = Settings::changed(&text, name, value)?;
-        if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(told)?;
-        }
-        // Whole or not at all: written beside it, then put in its place.
-        let beside = file.with_extension(format!("toml.{}", std::process::id()));
-        std::fs::write(&beside, new).map_err(told)?;
-        if let Ok(m) = std::fs::metadata(&file) {
-            let _ = std::fs::set_permissions(&beside, m.permissions());
-        }
-        std::fs::rename(&beside, &file).map_err(told)
+        put(&file, &new).map_err(told)
     }
 
     /// Where `name`'s value came from.
@@ -1150,6 +1142,22 @@ impl Settings {
             Err(_) => "an `ant auth login` sign-in, if there is one".into(),
         }
     }
+}
+
+/// Writes `text` to `file` whole or not at all: beside it, then put in its
+/// place, with the permissions it had. A new one only the person can read.
+pub(crate) fn put(file: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut beside = file.as_os_str().to_owned();
+    beside.push(format!(".{}", std::process::id()));
+    let mut new = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&beside)?;
+    new.write_all(text.as_bytes())?;
+    if let Ok(m) = std::fs::metadata(file) {
+        new.set_permissions(m.permissions())?;
+    }
+    std::fs::rename(&beside, file)
 }
 
 /// A value of an MCP server's table as `mike settings` shows it: secrets,

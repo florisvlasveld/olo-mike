@@ -198,7 +198,7 @@ impl Core {
 }
 
 /// `why` as a sentence of its own.
-fn sentence(why: &str) -> String {
+pub fn sentence(why: &str) -> String {
     let why = why.trim().trim_end_matches('.');
     let mut c = why.chars();
     c.next().map(|f| f.to_uppercase().chain(c).chain(['.']).collect()).unwrap_or_default()
