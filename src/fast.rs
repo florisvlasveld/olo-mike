@@ -714,8 +714,9 @@ const WHERE: &[(&str, &str, bool)] = &[
 
 /// Where the thing is that `said` asks to be shown (“Where is Save?”, “wijs
 /// de prullenbak aan”), when one thing here is called that: a widget that
-/// shows, else a menu command. How to do something (“Where do I turn on
-/// dark mode?”) names nothing here, and is the model's to answer.
+/// shows, else a menu command or a menu inside a menu. How to do something
+/// (“Where do I turn on dark mode?”) names nothing here, and is the model's
+/// to answer.
 pub fn pointed(said: &str, ctx: &Context) -> Option<Pointed> {
     let mut all = words(said);
     while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
@@ -746,8 +747,11 @@ fn point_out(name: &[String], sure: bool, ctx: &Context) -> Option<Pointed> {
     };
     let mut cands = Vec::new();
     find(&read, &widget_things(ctx, Pick::Click, Double::No, &[]).into_iter().filter(|t| sure || !content(t)).collect::<Vec<_>>(), &mut cands);
+    let menus = submenus(ctx);
     if cands.is_empty() {
-        find(&read, &commands(ctx), &mut cands);
+        let mut things = commands(ctx);
+        things.extend(menus.iter().filter_map(command).map(|t| Thing { kinds: &["menu"], ..t }));
+        find(&read, &things, &mut cands);
     }
     // What is off can be pointed at as well.
     cands.iter_mut().for_each(|c| c.enabled = true);
@@ -757,7 +761,7 @@ fn point_out(name: &[String], sure: bool, ctx: &Context) -> Option<Pointed> {
             Some(Pointed { words: format!("Here is {}.", crate::screen::clean(&target.name)), mark: Some(mark) })
         }
         Action::Invoke { command, .. } => {
-            let e = ctx.menus.entries.iter().find(|e| e.command == command)?;
+            let e = ctx.menus.entries.iter().chain(&menus).find(|e| e.command == command)?;
             Some(Pointed { words: crate::point::way(e), mark: Mark::command(e, ctx) })
         }
         _ => None,
@@ -1293,35 +1297,7 @@ fn close_focused(ctx: &Context, cands: &mut Vec<Cand>) {
 /// The focused app's menu commands, then Chrome's keys where it is in
 /// front (it has no menus to read).
 fn commands(ctx: &Context) -> Vec<Thing> {
-    let mut things = Vec::new();
-    for e in &ctx.menus.entries {
-        let label = key(&e.label);
-        if label.is_empty() {
-            continue;
-        }
-        // A place in the Go menu is gone to, never done to something:
-        // "trash it" with a file selected isn't Go ▸ Trash.
-        let goes = e.path.first().is_some_and(|m| crate::guard::GO.contains(&m.as_str())) || e.command.starts_with("go-");
-        // In English too, which the sayings go by, where Olo is in another
-        // language.
-        let english = tongue::in_english(&label);
-        let kinds = if goes { &[] } else { english.iter().map(|l| kinds_for(l)).find(|k| *k != IT).unwrap_or(IT) };
-        // Also with the menus it is under, nearest first: "export PDF"
-        // for File ▸ Export ▸ PDF….
-        let mut names: Vec<(String, f32)> = (0..e.path.len()).rev().map(|i| (format!("{} {label}", key(&e.path[i..].join(" "))), 1.0)).collect();
-        if english.len() > 1 {
-            for i in 0..e.path.len() {
-                let under = e.path[i..].iter().map(|m| tongue::in_english(&key(m)).pop().unwrap_or_default()).collect::<Vec<_>>().join(" ");
-                names.extend(english[1..].iter().map(|l| (format!("{under} {l}"), ELSEWHERE)));
-            }
-            // (“Exportieren ▸ PDF …”: only the menu's name is another.)
-        } else if let Some(m) = e.path.last() {
-            names.extend(tongue::in_english(&key(m)).into_iter().skip(1).map(|m| (format!("{m} {label}"), ELSEWHERE)));
-        }
-        names.extend(elsewhere(&label));
-        names.push((label, 1.0));
-        things.push(Thing { names, kinds, action: Action::Invoke { command: e.command.clone(), window: None }, why: format!("menu {}", place(e)), enabled: e.enabled, behind: false });
-    }
+    let mut things: Vec<Thing> = ctx.menus.entries.iter().filter_map(command).collect();
     for k in ctx.key_commands() {
         let label = key(k.label);
         let kinds = kinds_for(&label);
@@ -1330,6 +1306,52 @@ fn commands(ctx: &Context) -> Vec<Thing> {
         things.push(Thing { names, kinds, action: Action::Key { chords: vec![k.keys.to_owned()] }, why: format!("keys {} ({})", k.keys, k.label), enabled: true, behind: false });
     }
     things
+}
+
+/// The menu command `e`, by its names.
+fn command(e: &MenuEntry) -> Option<Thing> {
+    let label = key(&e.label);
+    if label.is_empty() {
+        return None;
+    }
+    // A place in the Go menu is gone to, never done to something:
+    // "trash it" with a file selected isn't Go ▸ Trash.
+    let goes = e.path.first().is_some_and(|m| crate::guard::GO.contains(&m.as_str())) || e.command.starts_with("go-");
+    // In English too, which the sayings go by, where Olo is in another
+    // language.
+    let english = tongue::in_english(&label);
+    let kinds = if goes { &[] } else { english.iter().map(|l| kinds_for(l)).find(|k| *k != IT).unwrap_or(IT) };
+    // Also with the menus it is under, nearest first: "export PDF"
+    // for File ▸ Export ▸ PDF….
+    let mut names: Vec<(String, f32)> = (0..e.path.len()).rev().map(|i| (format!("{} {label}", key(&e.path[i..].join(" "))), 1.0)).collect();
+    if english.len() > 1 {
+        for i in 0..e.path.len() {
+            let under = e.path[i..].iter().map(|m| tongue::in_english(&key(m)).pop().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+            names.extend(english[1..].iter().map(|l| (format!("{under} {l}"), ELSEWHERE)));
+        }
+        // (“Exportieren ▸ PDF …”: only the menu's name is another.)
+    } else if let Some(m) = e.path.last() {
+        names.extend(tongue::in_english(&key(m)).into_iter().skip(1).map(|m| (format!("{m} {label}"), ELSEWHERE)));
+    }
+    names.extend(elsewhere(&label));
+    names.push((label, 1.0));
+    Some(Thing { names, kinds, action: Action::Invoke { command: e.command.clone(), window: None }, why: format!("menu {}", place(e)), enabled: e.enabled, behind: false })
+}
+
+/// The menus inside the focused app's menus (File ▸ Export), as entries of
+/// their own: they are only in their commands' paths. Nothing chooses one, so
+/// `command` is only what it is found by; it can be opened, so it is on.
+fn submenus(ctx: &Context) -> Vec<MenuEntry> {
+    let mut found: Vec<MenuEntry> = Vec::new();
+    for e in &ctx.menus.entries {
+        for n in 2..=e.path.len() {
+            let command = e.path[..n].join(" ▸ ");
+            if found.iter().all(|f| f.command != command) {
+                found.push(MenuEntry { path: e.path[..n - 1].to_vec(), label: e.path[n - 1].clone(), command, keys: None, enabled: true, checked: false });
+            }
+        }
+    }
+    found
 }
 
 /// How sure a match is of a label's name in another language than the
@@ -1966,6 +1988,12 @@ pub(crate) mod tests {
             assert_eq!(words(said, &edit), Some(("Save is in the File menu.".to_owned(), true)), "{said}");
         }
         assert_eq!(words("Where is the 7?", &screen("deskcalc")), Some(("Here is 7.".to_owned(), true)));
+        // A menu inside a menu, which is no command itself.
+        for said in ["Where is Export?", "Where is the Export menu?", "Waar zit Export?", "Waar zit Exporteren?", "Show me where Export is."] {
+            assert_eq!(words(said, &edit), Some(("Export is in the File menu.".to_owned(), true)), "{said}");
+        }
+        assert_eq!(words("Where is Export to PDF?", &edit), Some(("PDF is in the File menu, under Export.".to_owned(), true)));
+        assert_eq!(words("Where is Add Tab to Group?", &screen("terminal")).map(|w| w.0), Some("Add Tab to Group is in the Tabs menu, under Group.".to_owned()));
         // Not a thing here, or how to do something: the model's to answer.
         for said in ["Where is Amsterdam?", "Where do I turn on dark mode?", "Save.", "Where is it?"] {
             assert_eq!(words(said, &edit), None, "{said}");

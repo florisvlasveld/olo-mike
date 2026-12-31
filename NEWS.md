@@ -1,5 +1,13 @@
 # What changed
 
+## Where a menu inside a menu is
+
+- “Where is Export?” now finds a menu inside another menu too, such as
+  File ▸ Export in StyledEdit, without asking a model. Mike says where it is
+  and puts a mark round it, as it did for commands.
+- “Here is Save.” is now said in the language you asked in. It was always in
+  English.
+
 ## Ten languages, a voice you choose, and a yes before Return sends
 
 ### Choose Mike's voice

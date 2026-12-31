@@ -670,6 +670,18 @@ zh-Hant: Mike 不讀取 {}，也不在其中操作（設定：act.never_in）。
 ja: Mike は {} を読んだり操作したりしません（設定: act.never_in）。
 ko: Mike는 {}을(를) 읽거나 조작하지 않습니다(설정: act.never_in).
 
+> Here is {}.
+nl: Hier is {}.
+de: Hier ist {}.
+fr: Voici {}.
+es: Aquí está {}.
+it: Ecco {}.
+pt-BR: Aqui está {}.
+zh-Hans: {} 在这里。
+zh-Hant: {} 在這裡。
+ja: {} はここです。
+ko: {}은(는) 여기 있습니다.
+
 > {} is in the menus.
 nl: {} staat in de menu’s.
 de: {} ist in den Menüs.

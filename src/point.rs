@@ -105,9 +105,11 @@ fn furthest(tree: &WindowTree, path: &[String]) -> Option<(usize, Rect)> {
     // Qt gives a menu bar's titles as MenuItems in a MenuBar.
     let bars: Vec<u64> = tree.nodes.iter().filter(|n| n.role == "MenuBar").map(|n| n.id).collect();
     let title = |n: &Node| n.role == "MenuBarItem" || n.parent.is_some_and(|p| bars.contains(&p));
-    let item = |n: &Node| !title(n) && matches!(n.role.as_str(), "MenuItem" | "MenuItemCheckBox" | "MenuItemRadio" | "Menu");
+    // An open menu has its item's name as well: the item, before the whole menu.
+    let item = |n: &Node| !title(n) && matches!(n.role.as_str(), "MenuItem" | "MenuItemCheckBox" | "MenuItemRadio");
+    let menu = |n: &Node| !title(n) && n.role == "Menu";
     let shown = |name: &str, kind: &dyn Fn(&Node) -> bool| tree.nodes.iter().filter(|n| kind(n) && same(n, name) && tree.shows(n)).find_map(place);
-    let open = (1..path.len()).rev().find_map(|i| Some((i, shown(&path[i], &item)?)));
+    let open = (1..path.len()).rev().find_map(|i| Some((i, shown(&path[i], &item).or_else(|| shown(&path[i], &menu))?)));
     open.or_else(|| Some((0, shown(path.first()?, &title)?)))
 }
 
@@ -152,6 +154,27 @@ mod tests {
         assert_eq!(at_command.look(&open, &before), Now::Gone);
         // Only its menu's title, closed again, before it got there.
         assert_eq!(mark.look(&open, &before), Now::There(mark.clone()));
+    }
+
+    /// A menu inside a menu is marked at the menu it is in, then itself,
+    /// until something in it is chosen.
+    #[test]
+    fn a_mark_leads_to_a_submenu() {
+        let before = screen("styled-edit");
+        let export = MenuEntry { path: vec!["File".into()], label: "Export".into(), command: "File ▸ Export".into(), keys: None, enabled: true, checked: false };
+        let mark = Mark::command(&export, &before).unwrap();
+        assert_eq!(mark.at.x, 219.0, "the File menu's title");
+        let mut open = before.clone();
+        open.focused.as_mut().unwrap().nodes.push(menu_item("Export", 320.0));
+        let Now::There(at_menu) = mark.look(&before, &open) else { panic!("it went when the menu opened") };
+        assert_eq!(at_menu.at.y, 320.0);
+        // Open itself, the mark stays round its item.
+        let mut further = open.clone();
+        let nodes = &mut further.focused.as_mut().unwrap().nodes;
+        nodes.insert(0, Node { role: "Menu".into(), ..menu_item("Export", 330.0) });
+        nodes.push(menu_item("PDF…", 340.0));
+        assert_eq!(at_menu.look(&open, &further), Now::There(at_menu.clone()));
+        assert_eq!(at_menu.look(&further, &before), Now::Gone);
     }
 
     /// Round a widget, it goes along when the widget moves, and goes when

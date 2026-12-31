@@ -266,6 +266,7 @@ mod tests {
     fn retells_what_mike_says() {
         let nl = |t: &str| into(t, "nl");
         assert_eq!(nl("I heard nobody speak."), "Ik hoorde niemand spreken.");
+        assert_eq!(nl("Here is Save."), "Hier is Save.");
         assert_eq!(nl("This chooses File ▸ Move to Trash. Go ahead?"), "Dit kiest File ▸ Move to Trash. Doorgaan?");
         assert_eq!(nl("This presses Return, which may send what is in “Message”. Say yes or no."), "Dit drukt op Return en verstuurt misschien wat er in “Message” staat. Zeg ja of nee.");
         assert_eq!(nl("Done: click “Save”, then type “a, then b”, then start olo-tracker."), "Klaar: klik “Save”, daarna typ “a, then b”, daarna start olo-tracker.");
