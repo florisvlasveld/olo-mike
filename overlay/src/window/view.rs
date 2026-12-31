@@ -688,6 +688,7 @@ fn helps(e: &Entry, ready: bool, cx: &Cx<Mike>) -> Option<Element> {
             Help::AddKey(_) => (tr!("Add a Key…").to_owned(), "key"),
             Help::NewKey(_) => (tr!("New Key…").to_owned(), "key"),
             Help::Billing(_) => (tr!("Open Billing…").to_owned(), "billing"),
+            Help::Room(_) => (tr!("Show How…").to_owned(), "room"),
             Help::Again => (tr!("Try Again").to_owned(), "again"),
             Help::Now => (tr!("Do It Now").to_owned(), "now"),
             Help::Instead(_, title) => (tr!("Ask {} Instead", title), "instead"),
@@ -868,9 +869,9 @@ impl View for Mike {
                 match help {
                     Help::Choose => self.models(None, cx),
                     Help::AddKey(who) | Help::NewKey(who) => self.models(Some(Some(who).filter(|w| !w.is_empty())), cx),
-                    Help::Billing(page) => {
+                    Help::Billing(page) | Help::Room(page) => {
                         if page.starts_with("https://") && olo_xdg::open::open(&olo_xdg::open::Target::Url(page)).is_ok() {
-                            hub().feed().entries.iter_mut().filter(|e| e.id == id).for_each(|e| e.billed = true);
+                            hub().feed().entries.iter_mut().filter(|e| e.id == id).for_each(|e| e.opened = true);
                         }
                     }
                     Help::Again | Help::Now => core.wish(Wish::Say(words.unwrap_or_default())),

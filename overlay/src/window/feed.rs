@@ -82,9 +82,9 @@ pub struct Entry {
     /// Mike started again since, with somebody to ask.
     #[serde(default)]
     pub now: bool,
-    /// The page for the bill was opened.
+    /// The page that helps was opened.
     #[serde(default)]
-    pub billed: bool,
+    pub opened: bool,
 }
 
 /// What helps when something was wrong: a button for each.
@@ -94,6 +94,8 @@ pub enum Help {
     AddKey(String),
     NewKey(String),
     Billing(String),
+    /// How to give a model more room.
+    Room(String),
     Again,
     Now,
     /// Somebody else for this once: their name, and what they are called.
@@ -109,20 +111,22 @@ impl Help {
 
 impl Entry {
     fn new(kind: Kind, came: String, at: i64) -> Entry {
-        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, billed: false }
+        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false }
     }
 
     /// The buttons for what was wrong, the one that helps most first.
     pub fn helps(&self) -> Vec<Help> {
         let Some(t) = &self.trouble else { return Vec::new() };
         let first = match t.what.as_str() {
-            "busy" | "network" | "off" => Help::Again,
+            "busy" | "slow" | "network" | "off" => Help::Again,
             _ if self.now => Help::Now,
             "nobody" | "no_account" | "model" | "jobs" => Help::Choose,
             "no_key" => Help::AddKey(t.who.clone()),
             "key" => Help::NewKey(t.who.clone()),
-            "credit" => match &t.billing {
-                Some(page) if !self.billed => Help::Billing(page.clone()),
+            "credit" | "room" => match &t.page {
+                Some(page) if !self.opened && t.what == "room" => Help::Room(page.clone()),
+                Some(page) if !self.opened => Help::Billing(page.clone()),
+                None if t.what == "room" => Help::Choose,
                 _ => Help::Again,
             },
             _ => return Vec::new(),
@@ -336,9 +340,9 @@ mod tests {
         heard(&mut f, &ready(openai));
         assert_eq!(f.entries[0].helps(), [Help::Now]);
         // Each kind has its own, and somebody else who can is offered too.
-        let instead = r#","instead":{"name":"claude","title":"Claude"},"billing":"https://example.com/billing""#;
+        let instead = r#","instead":{"name":"claude","title":"Claude"},"page":"https://example.com/page""#;
         let claude = Help::Instead("claude".into(), "Claude".into());
-        for (what, help) in [("no_key", Help::AddKey("openai".into())), ("key", Help::NewKey("openai".into())), ("credit", Help::Billing("https://example.com/billing".into())), ("busy", Help::Again), ("network", Help::Again), ("off", Help::Again), ("model", Help::Choose), ("jobs", Help::Choose)] {
+        for (what, help) in [("no_key", Help::AddKey("openai".into())), ("key", Help::NewKey("openai".into())), ("credit", Help::Billing("https://example.com/page".into())), ("room", Help::Room("https://example.com/page".into())), ("busy", Help::Again), ("slow", Help::Again), ("network", Help::Again), ("off", Help::Again), ("model", Help::Choose), ("jobs", Help::Choose)] {
             heard(&mut f, &did(what, instead));
             assert_eq!(f.entries.last().unwrap().helps(), [help, claude.clone()], "{what}");
         }
@@ -347,7 +351,7 @@ mod tests {
         assert_eq!(f.entries.last().unwrap().helps()[0], Help::Choose);
         // The bill's page once opened, it can be tried again.
         let credit = f.entries.iter_mut().find(|e| e.trouble.as_ref().is_some_and(|t| t.what == "credit")).unwrap();
-        (credit.now, credit.billed) = (false, true);
+        (credit.now, credit.opened) = (false, true);
         assert_eq!(credit.helps()[0], Help::Again);
         // Taken along to another version of the window, and one from before
         // there were buttons is read too.

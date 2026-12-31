@@ -125,9 +125,9 @@ pub struct Trouble {
     pub who: String,
     /// The words that do it when they are said again.
     pub words: String,
-    /// The page to add credit on.
+    /// The page that helps: to add credit, or on giving a model more room.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub billing: Option<String>,
+    pub page: Option<String>,
     /// Somebody else who is set up and could do this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instead: Option<Somebody>,

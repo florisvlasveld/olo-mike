@@ -26,6 +26,17 @@ pub(crate) struct Patience {
 /// A person waits for a command.
 pub(crate) const COMMAND: Patience = Patience { answer: Duration::from_secs(60), busy: Duration::from_secs(3) };
 
+/// A model on this computer reads slower: a small one on a laptop's processor
+/// took 37 seconds for the first command and 10 for the next
+/// (docs/MEASURED.md).
+const COMMAND_HERE: Patience = Patience { answer: Duration::from_secs(180), ..COMMAND };
+
+/// What a command waits for `server`. (Token Manager is here, and the model
+/// it asks isn't.)
+pub(crate) fn patience(server: &Server) -> &'static Patience {
+    if server.here() && server.name != "olo" { &COMMAND_HERE } else { &COMMAND }
+}
+
 /// A job has minutes. It ends an answer itself when nothing comes any more.
 pub(crate) const JOB: Patience = Patience { answer: Duration::from_secs(1800), busy: Duration::from_secs(30) };
 
@@ -39,7 +50,7 @@ pub(crate) fn send(server: &Server, model: &str, key: Option<&str>, body: &[u8],
         request = request.header("authorization", format!("Bearer {key}"));
     }
     match request.send(body) {
-        Ok(reply) if reply.status().is_success() => Ok(Events::new(reply.into_body())),
+        Ok(reply) if reply.status().is_success() => Ok(Events { lines: BufReader::new(reply.into_body().into_reader()), server: server.clone() }),
         Ok(reply) => {
             let (status, wait) = (reply.status().as_u16(), wait(reply.headers(), patience.busy));
             let trouble = Trouble::refused(server, model, status, &reply.into_body().read_to_string().unwrap_or_default());
@@ -114,13 +125,10 @@ fn new_agent(here: bool) -> ureq::Agent {
 /// JSON.
 pub(crate) struct Events {
     lines: BufReader<ureq::BodyReader<'static>>,
+    server: Server,
 }
 
 impl Events {
-    fn new(body: ureq::Body) -> Events {
-        Events { lines: BufReader::new(body.into_reader()) }
-    }
-
     /// The next event; None at the end. Read to there, the connection can
     /// carry the next request, and Token Manager sees `response.completed`,
     /// where it counts the tokens used.
@@ -128,7 +136,7 @@ impl Events {
         let mut line = String::new();
         loop {
             line.clear();
-            if self.lines.read_line(&mut line).map_err(|e| format!("The model's answer broke off: {e}"))? == 0 {
+            if self.lines.read_line(&mut line).map_err(|e| Trouble::broke(&self.server, &e))? == 0 {
                 return Ok(None);
             }
             if let Some(event) = line.strip_prefix("data:").and_then(|data| serde_json::from_str(data.trim()).ok()) {
@@ -306,6 +314,13 @@ pub(crate) mod tests {
         assert_eq!(told_to_wait("Rate limit reached. Please try again in 11.054s. Visit", job), Some(Duration::from_secs_f64(11.054)));
         assert_eq!((told_to_wait("Please try again in 120ms.", job), told_to_wait("Please try again in 90s.", job)), (Some(Duration::from_millis(120)), None));
         assert_eq!(told_to_wait("Slow down.", job), Some(Duration::from_secs(2)));
+    }
+
+    /// A model on this computer gets longer. Token Manager's is elsewhere.
+    #[test]
+    fn a_model_here_gets_longer() {
+        let answer = |name: &str| patience(&Server::known(name).unwrap()).answer.as_secs();
+        assert_eq!((answer("ollama"), answer("olo"), answer("openai")), (180, 60, 60));
     }
 
     #[test]

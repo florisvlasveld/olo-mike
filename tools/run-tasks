@@ -69,7 +69,8 @@ UNLISTED_PRICES = (5.0, 25.0, 0.50, 6.25)
 # What one run of a task is expected to cost at most, before a run of that
 # model has been seen: up to nine calls, each reading the run so far, most of
 # it from the prompt cache.
-FIRST_GUESS = {"claude-opus-5-6": 0.25, "claude-sonnet-5-6": 0.12, "claude-haiku-5-5": 0.01, "openai:gpt-6-luna": 0.01, "openai:gpt-6.1-terra": 0.04}
+FIRST_GUESS = {"claude-opus-5-6": 0.25, "claude-sonnet-5-6": 0.12, "claude-haiku-5-5": 0.01, "openai:gpt-6-luna": 0.01, "openai:gpt-6.1-terra": 0.04,
+               "openrouter:anthropic/claude-haiku-5.5": 0.01, "openrouter:google/gemini-3.8-flash": 0.06, "ollama:mike-qwen": 0.0}
 UNLISTED_GUESS = 0.30
 # How many runs in a row may end in an error with no tokens counted before
 # the runner stops: a key that is missing, a service that is down.
@@ -877,7 +878,7 @@ def run_all(args, tasks):
 
 def one_run(args, mike, task, model, run):
     r = {"run": run, "task": task["id"], "model": model, "at": int(time.time()), "passed": False, "setup_error": None}
-    run_dir = new_run_dir(args.screen, f"{task['id']}-{model}")
+    run_dir = new_run_dir(args.screen, f"{task['id']}-{model.replace('/', '-')}")
     r["run_dir"] = str(run_dir)
     try:
         start = set_up(task, args.screen, args.demo, run_dir, keep=args.keep)

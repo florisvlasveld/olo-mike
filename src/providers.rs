@@ -312,6 +312,15 @@ pub fn billing(name: &str) -> Option<&'static str> {
     known(name)?.account.as_ref().map(|a| a.billing)
 }
 
+/// The most room a command is sure to need, in tokens: those of
+/// `tools/run-tasks` grew to 10,000.
+pub(crate) const ROOM: u64 = 16_000;
+
+/// The page that says how to give a model more room.
+pub fn more_room(name: &str) -> Option<&'static str> {
+    (name == "ollama").then_some("https://docs.ollama.com/context-length")
+}
+
 /// Who does commands, and with which model. `claude` says there is a way to
 /// reach Claude, which counts as choosing it when nothing else is chosen.
 /// Without either Mike asks no one.

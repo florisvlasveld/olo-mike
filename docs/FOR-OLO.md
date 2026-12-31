@@ -105,3 +105,11 @@ past the old size (`in_sight`) and `--crop` cuts at the wrong place. Mike
 sets the variable itself and writes the new size in the screen's file. A
 command of Olo's own would be better, such as `olo-screen size NAME WxH
 [--scale N]`.
+
+**Kept Core and programs that start a thread for each processor.** Met on 31
+December 2026 with Ollama 0.40.26. Everything systemd starts may use nine of this
+laptop's ten processors (`CPUAffinity=0-8`). Ollama counts all ten and starts ten
+threads, which wait for each other: it wrote less than a token a second, and 26
+with `num_thread 7` ([MEASURED.md](MEASURED.md), “A model on this computer”).
+Whoever runs Ollama on Olo meets this, and nothing tells them why it is slow.
+A line about it beside Kept Core or in Olo Doctor would help.

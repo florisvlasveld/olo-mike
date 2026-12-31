@@ -23,6 +23,15 @@
   language: the key is refused, the account has no credit left, the server is
   busy or can't be reached. The window has a button for what helps, and one to
   ask somebody else that once, if you have a second provider.
+- Through OpenRouter Claude Haiku is as good and as fast as asked directly, and
+  Gemini works as well. OpenRouter passes the screen's text on to the company
+  that runs the model; Mike allows only those that don't train on it, and that
+  keep it only to look for abuse, if at all. Mike Settings says so too.
+- A model on this computer works too, with Ollama 0.13.3 or later. It is slower
+  and wrong more often than the others; the README says how to set one up so that
+  it has the room and the speed it can have.
+- When an answer takes too long, or a model has too little room for what Mike
+  sends, Mike says that, with a button for what helps.
 - The conversation says which model answered. The foot of the window counts
   commands when there is nothing to pay for them.
 - New settings take effect once the last command is over. They could wait until

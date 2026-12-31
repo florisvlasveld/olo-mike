@@ -2124,6 +2124,30 @@ zh-Hant: {}要我稍等一下。
 ja: {}から、少し待つように言われました。
 ko: {}에서 잠시 기다려 달라고 합니다.
 
+> {} gives this model too little room for all I send.
+nl: {} geeft dit model te weinig ruimte voor alles wat ik stuur.
+de: {} gibt diesem Modell zu wenig Platz für alles, was ich sende.
+fr: {} donne à ce modèle trop peu de place pour tout ce que j’envoie.
+es: {} da a este modelo muy poco espacio para todo lo que envío.
+it: {} dà a questo modello troppo poco spazio per tutto ciò che invio.
+pt-BR: {} dá a este modelo pouco espaço para tudo o que eu envio.
+zh-Hans: {}给这个模型的空间太小，装不下我发送的内容。
+zh-Hant: {}給這個模型的空間太小，裝不下我傳送的內容。
+ja: {}がこのモデルに割り当てた容量では、送る内容が収まりません。
+ko: {}이(가) 이 모델에 준 공간이 제가 보내는 내용에 비해 너무 작습니다.
+
+> {} took too long to answer.
+nl: {} deed te lang over een antwoord.
+de: {} hat zu lange für eine Antwort gebraucht.
+fr: {} a mis trop de temps à répondre.
+es: {} tardó demasiado en responder.
+it: {} ha impiegato troppo tempo per rispondere.
+pt-BR: {} demorou demais para responder.
+zh-Hans: {}回答用时太长。
+zh-Hant: {}回答用時太長。
+ja: {}の返答に時間がかかりすぎました。
+ko: {}의 답변이 너무 오래 걸렸습니다.
+
 > I can't reach {}. What I can do by myself still works.
 nl: Ik kan {} niet bereiken. Wat ik zelf kan, werkt nog wel.
 de: Ich kann {} nicht erreichen. Was ich allein kann, geht weiterhin.
@@ -2171,6 +2195,18 @@ zh-Hans: 还没有选择{}的模型。
 zh-Hant: 還沒有選擇{}的模型。
 ja: {}のモデルが選ばれていません。
 ko: {}에서 선택한 모델이 없습니다.
+
+> {} has no company for “{}” that promises not to keep what I send.
+nl: {} heeft geen bedrijf voor “{}” dat belooft niet te bewaren wat ik stuur.
+de: {} hat kein Unternehmen für „{}“, das verspricht, nicht aufzubewahren, was ich sende.
+fr: {} n’a pas d’entreprise pour « {} » qui promette de ne pas garder ce que j’envoie.
+es: {} no tiene ninguna empresa para “{}” que prometa no guardar lo que envío.
+it: {} non ha un’azienda per “{}” che prometta di non conservare ciò che invio.
+pt-BR: {} não tem uma empresa para “{}” que prometa não guardar o que eu envio.
+zh-Hans: {}没有哪家运行“{}”的公司承诺不保留我发送的内容。
+zh-Hant: {}沒有哪家執行「{}」的公司承諾不保留我傳送的內容。
+ja: {}には、送った内容を保存しないと約束する「{}」の提供会社がありません。
+ko: {}에는 제가 보내는 내용을 보관하지 않겠다고 약속하는 “{}” 제공 회사가 없습니다.
 
 > {} has no model called “{}”.
 nl: {} heeft geen model met de naam “{}”.

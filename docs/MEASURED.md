@@ -953,3 +953,104 @@ the screen gives a model no more of a text. With `read_text` it can:
 
 So Terra does OpenAI's jobs: as good as Sol here, for half of the money. All 64
 runs cost $2.35.
+
+## Through OpenRouter
+
+On 31 December 2026, with a new account, for $0.25 in all. `mike eval --runs 1` on
+the 23 commands of `tests/eval/commands.json`, the models by turns on each:
+
+| Model | Right | Middle time | Slowest 1 in 10 | A command |
+| --- | --- | --- | --- | --- |
+| Haiku 5.5, no thinking | 23 of 23 | 0.8 s | 1.0 s | $0.0006 |
+| Gemini 3.8 Flash, low | 23 of 23 | 1.8 s | 4.0 s | $0.0022 |
+
+Then the 12 tasks of `tools/run-tasks` on live screens, Haiku's first six twice:
+
+| Model | Passed | Middle time, whole task | Slowest | Middle time to the first action | Cost of a task |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | 17 of 18 | 6.1 s | 16.5 s | 1.2 s | $0.0013 |
+| Gemini 3.8 Flash | 11 of 12 | 8.5 s | 20.3 s | 2.1 s | $0.0103 |
+
+Haiku is as good and as fast this way as when Anthropic is asked directly (0.8 s
+and 6.4 s above). Its one miss was the question whether to replace a file, which
+it left open. Gemini lost a list it was adding to.
+
+Three things came out only by trying:
+
+- **Haiku with a little thinking got “Make this bold.” wrong three times out of
+  four:** the made-up document is empty, and it reasoned that there was nothing
+  to make bold. Without thinking it chose Bold all four times, in one second where
+  it had taken two to three. Mike now asks without thinking there too. A model
+  that can't do without says so (“Reasoning is mandatory for this endpoint”).
+  Mike then asks it again with thinking, and remembers that until it stops.
+- **Claude's models keep nothing of what they read unless asked.** With
+  `cache_control` in the request a step costs $0.0001 where it was $0.0005. OpenAI's
+  do it by themselves. Gemini 3.8 Flash kept nothing in these calls.
+- **A new account may ask a model 20 times a minute.** Gemini met that in its
+  seventh task. Mike said “OpenRouter asks me to wait a little”, and after half a
+  minute it went on. The four runs that met the limit aren't counted above.
+
+## A model on this computer
+
+On 31 December 2026, with Ollama 0.40.26 and `qwen3.5:4b` (Q4_K_M, 3.3 GB), on
+the processor alone: an Apple M1 Pro with eight fast cores and two slow ones,
+31 GB, and about 10 GB of that free. Nothing else was built or tried meanwhile, but the desktop
+and its programs were running. Loaded with 16,384 tokens of context the model
+takes 4.2 GB.
+
+**Threads.** Olo keeps one processor for itself (Kept Core), for everything that
+systemd starts. Ollama counts all ten and starts ten threads on the nine it may
+use. It then wrote less than a token a second, and no command was done within a
+minute. `num_thread` in the model settles it:
+
+| Threads | Reads | Writes |
+| --- | --- | --- |
+| 10, as it comes | not measured, no answer within 60 s | under 1 token/s |
+| 7 | 102 tokens/s | 25.9 tokens/s |
+| 5 | 83 tokens/s | 25.7 tokens/s |
+| 4 | 70 tokens/s | 23.9 tokens/s |
+
+**Thinking.** The same command (“Make this bold.”) with the instructions already
+read took 4.3 s and 17.2 s at low effort, where it thought for 87 to 506 tokens,
+and 1.4 s without thinking. Mike asks without, unless the person says otherwise.
+
+**Room.** Ollama gives 4,096 tokens unless told otherwise. Mike's first request on
+a small screen is 3,600: 2,500 of instructions and tools, and the screen. The
+commands of `tools/run-tasks` grew to between 5,000 and 10,000. A request that
+doesn't fit is turned away (“request (4461 tokens) exceeds the available context
+size (4096 tokens)”).
+
+**Commands of one step**, `mike eval --runs 1` on the 23 of
+`tests/eval/commands.json`, 7 threads, without thinking:
+
+| Model | Right | Middle time | Slowest 1 in 10 |
+| --- | --- | --- | --- |
+| qwen3.5:4b | 16 of 23 | 10.1 s | 13.2 s |
+
+The first took 31.5 s, with the model still to read the instructions, and one with
+a new and longer screen 27.4 s. The others took 7 to 13. Most of that is reading: the
+model can only take up again at certain places in what it read, so it reads about
+1,000 tokens anew even when only the words differ. Sending the words as a message
+of their own didn't help: 9.8 and 9.9 s, with as much read anew.
+
+**Tasks of several steps**, the 12 of `tools/run-tasks`, one run each, twice:
+
+| Round | Passed | Middle time, whole task | Slowest | Clicks refused for a wrong number |
+| --- | --- | --- | --- | --- |
+| First, 8 tasks, the last cut short | 0 of 8 | 92.3 s | 124.6 s | 48 of 113 steps |
+| After the change below, all 12 | 3 of 12 | 45.5 s | 157.1 s | 1 of 100 steps |
+
+In the first round the model named the right button and gave a wrong number with
+it, again and again, and `olo-screen` turned that away (“only 1 match”). Mike now
+lets the number go when one widget alone has the name. Larger models hardly ever do
+this: Haiku, Sonnet, Opus and Terra never in the runs kept, Luna twice.
+
+It did both sums on the calculator that needed no switch, and sorted files by size.
+In the others it chose wrong or stopped halfway, once saying it had sorted files by how
+often they were opened, which can't be done. A step took 5 to 10 seconds, 6 in the middle.
+
+**Memory.** The first round ended early: after a quarter of an hour the model's server
+had grown from 4.2 GB to more than the 8 GB it was allowed here. It keeps what it read
+for earlier conversations, up to 8 GB beside the model. With
+`LLAMA_ARG_CACHE_RAM=512` the whole of Ollama stayed at 6.2 GB for the 12 tasks.
+

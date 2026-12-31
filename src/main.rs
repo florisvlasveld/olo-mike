@@ -2774,8 +2774,13 @@ fn told_trouble(what: mike::trouble::What, who: String, jobs: bool, words: &str)
         What::Nobody => None,
         _ => providers::instead(mike::settings::get(), &who, jobs, mike::claude::has_credential()),
     };
-    let billing = providers::billing(&who).filter(|_| what == What::Credit).map(str::to_owned);
-    Some(mike::window::Trouble { what: kind, who, words: words.to_owned(), billing, instead: instead.map(|(name, title)| Somebody { name: name.into(), title: title.into() }) })
+    let page = match what {
+        What::Credit => providers::billing(&who),
+        What::Room => providers::more_room(&who),
+        _ => None,
+    }
+    .map(str::to_owned);
+    Some(mike::window::Trouble { what: kind, who, words: words.to_owned(), page, instead: instead.map(|(name, title)| Somebody { name: name.into(), title: title.into() }) })
 }
 
 /// What a job began with, for when it is over.

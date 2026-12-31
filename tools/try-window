@@ -35,6 +35,7 @@ loader.exec_module(pictures)
 BOLD, DONE = ("invoke", {"command": "bold"}, 1000), ("done", {"message": "Hm."}, 1000)
 KEY, REFUSED = "sk-proj-0123456789-good", "sk-proj-0123456789-refused"
 CREDIT = (429, {"error": {"code": "insufficient_quota", "type": "insufficient_quota", "message": "You exceeded your current quota."}})
+FULL = (400, {"error": {"message": "request (4461 tokens) exceeds the available context size (4096 tokens), try increasing it", "type": "invalid_request_error"}})
 
 
 class Seen(pictures.Stage):
@@ -169,6 +170,9 @@ def choose(s):
     s.tab()
     s.shows("Claude is asked without a choice, as there is a key", 'ComboBox "Mike asks" value="Claude"')
     s.shot()
+    s.choose("Mike asks", "OpenRouter")
+    s.shows("who passes it on says to whom", "OpenRouter passes it on to the company that runs the model")
+    s.shot()
     s.choose("Mike asks", "OpenAI")
     s.shows("another is chosen for both", "goes to OpenAI with each command that needs a model. A job also")
     s.press("Another for jobs", "CheckBox")
@@ -189,6 +193,12 @@ def choose(s):
     s.press("Save")
     s.shows("a model without a name isn't saved", "Name the model that Mike should ask")
     s.press("gemma4", "RadioButton")
+    s.press("Ollama, on this computer  Ready", "Row")
+    for room, says in ((4096, "Ollama gives this model too little room. Mike needs 16,000 tokens"), (16384, "Ollama chose Font ▸ Bold in")):
+        s.model.answers[:], s.model.loaded = [BOLD], [{"name": "gemma4:latest", "model": "gemma4:latest", "context_length": room}]
+        s.press("Try It")
+        s.shows(f"with {room} tokens of room trying it says so", says)
+        s.shot()
     s.press("See What Is Sent…", "Link")
     s.shows("what is sent can be read", "This is Mike’s screen now, as Ollama reads it")
     s.shows("(the screen as a model reads it)", "Three Days in Lisbon")
@@ -200,6 +210,10 @@ def choose(s):
     s.model.answers[:] = [DONE]
     s.say("Make this sound friendlier.")
     s.shows("nothing is paid for it, so the foot counts", "Today: 1 command asked Ollama")
+    s.model.answers[:] = [FULL]
+    s.say("Make this sound sadder.")
+    s.shows("a conversation that doesn't fit has a page that helps", 'Button "Show How…"')
+    s.shows("and a sentence", "Ollama gives this model too little room for all I send")
     s.shot("Mike")
 
 
@@ -238,7 +252,7 @@ def words(code):
 SCENES = {
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
-    "choose": (choose, {"settings": '[providers.openai]\nurl = "STAND-IN"\n[providers.ollama]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}}),
+    "choose": (choose, {"settings": '[providers.openai]\nurl = "STAND-IN"\n[providers.ollama]\nurl = "STAND-IN"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}}),
 }
 
 

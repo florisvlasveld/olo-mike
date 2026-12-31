@@ -20,6 +20,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -149,8 +150,8 @@ impl Outcome {
 /// and what it used.
 pub struct FirstCall {
     pub call: Option<Result<ToolCall, String>>,
-    /// The answer broke off: `call` has why.
-    pub broke: bool,
+    /// Why the answer broke off, when it did. `call` has it in words.
+    pub broke: Option<Trouble>,
     pub text: String,
     /// From the request to the whole answer.
     pub ms: u64,
@@ -204,9 +205,11 @@ impl Brain {
         use crate::settings::{Named, Source};
         let thinking_off = match provider {
             Provider::Claude => crate::claude::thinking_off(&model),
-            // OpenAI's do as well without (docs/MEASURED.md). Elsewhere only
-            // when the person says so: a server may not know “none”.
-            Provider::Responses(ref server) => !s.models.operator_thinking && (server.name == "openai" || s.source("models.operator_thinking") != Source::Default),
+            // OpenAI's do as well without, Haiku does better so through
+            // OpenRouter too, and one on this computer takes seconds more for
+            // each command (docs/MEASURED.md). Elsewhere only when the person
+            // says so: a server may not know “none”.
+            Provider::Responses(ref server) => !s.models.operator_thinking && (matches!(&*server.name, "openai" | "openrouter" | "ollama") || s.source("models.operator_thinking") != Source::Default),
         };
         Brain { provider, model, thinking_off, effort: s.models.operator_effort.name().to_owned(), max_steps: s.limits.command_steps as usize, notes: String::new() }
     }
@@ -271,10 +274,9 @@ impl Brain {
         };
         let made = reply.count.made(server, &self.model, asked, ended.as_ref());
         // One that broke off is no answer, but it was paid for.
-        let broke = ended.is_some();
-        let call = ended.map(|t| Err(t.whole())).or(call);
+        let call = ended.as_ref().map(|t| Err(t.whole())).or(call);
         let at = |t: Option<Instant>| t.map_or(made.ms, |t| (t - asked).as_millis() as u64);
-        Ok(FirstCall { call, broke, text: text.trim().to_owned(), ms: made.ms, usage: made.usage, cost: made.cost, first_event: at(reply.first_event), first_block: at(reply.first_block) })
+        Ok(FirstCall { call, broke: ended, text: text.trim().to_owned(), ms: made.ms, usage: made.usage, cost: made.cost, first_event: at(reply.first_event), first_block: at(reply.first_block) })
     }
 
     /// The screen and the person's words, which start a run.
@@ -354,16 +356,19 @@ impl Brain {
 
     /// Sends one request to the Responses API and returns its answer, to
     /// read as it streams in. A server that is busy, or that had closed the
-    /// connection, is asked once more.
+    /// connection, is asked once more. So is a model that can't do without
+    /// thinking, as Gemini's at OpenRouter, and Mike remembers that.
     fn ask(&self, server: &Server, tools: &Value, input: &[Value]) -> Result<Reply, Trouble> {
-        let effort = if self.thinking_off { "none" } else { responses::effort(server, &self.model, &self.effort) };
-        let body = json!({
+        let asked = format!("{} {}", server.name, self.model);
+        let mut without = self.thinking_off && !MUST_THINK.lock().unwrap().contains(&asked);
+        let effort = |without: bool| if without { "none" } else { responses::effort(server, &self.model, &self.effort) };
+        let mut request = json!({
             "model": self.model,
             "instructions": INSTRUCTIONS,
             "tools": tools,
             "tool_choice": "auto",
             "parallel_tool_calls": false,
-            "reasoning": {"effort": effort},
+            "reasoning": {"effort": effort(without)},
             "input": input,
             "include": ["reasoning.encrypted_content"],
             "store": false,
@@ -372,22 +377,43 @@ impl Brain {
             // cached.
             "prompt_cache_key": "mike",
         });
+        // OpenRouter passes the screen on to whoever runs the model: never to
+        // one that trains on it, or that keeps it for more than finding abuse.
+        if server.name == "openrouter" {
+            request["provider"] = json!({"data_collection": "deny", "zdr": true});
+        }
+        // Claude keeps what it read only when asked to: up to here, for the
+        // next step.
+        if server.name == "openrouter" && self.model.starts_with("anthropic/") {
+            request["cache_control"] = json!({"type": "ephemeral"});
+        }
         let key = server.key()?;
-        let body = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
+        let mut body = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
         let mut again = true;
         loop {
-            let (trouble, wait) = match responses::send(server, &self.model, key.as_deref(), &body, &responses::COMMAND) {
+            let (trouble, wait) = match responses::send(server, &self.model, key.as_deref(), &body, responses::patience(server)) {
                 Ok(events) => {
                     let (server, model) = (server.clone(), self.model.clone());
                     return Ok(Reply { events, count: Count::new(body.len()), left: VecDeque::new(), items: 0, completed: false, first_event: None, first_block: None, server, model });
                 }
                 Err(e) => e,
             };
+            if without && trouble.why().contains("easoning is mandatory") {
+                MUST_THINK.lock().unwrap().push(asked.clone());
+                without = false;
+                request["reasoning"]["effort"] = effort(without).into();
+                body = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
+                continue;
+            }
             let Some(wait) = wait.filter(|_| std::mem::take(&mut again)) else { return Err(trouble) };
             std::thread::sleep(wait);
         }
     }
 }
+
+/// The models that refused to be asked without thinking, each after its
+/// server's name, for as long as Mike runs.
+static MUST_THINK: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// What a run knows and has done, whichever API it asks: the screen as last
 /// read (the guard and `start_app` go by it) and the outcome so far. Every
@@ -682,8 +708,11 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
 /// The widget of the focused window that a model's call names, as the
 /// screen listed it: by its role (if given), its name as listed (its
 /// direction marks dropped, cut at 80 characters) or with other capitals,
-/// and its index. Found, it is clicked as `olo-screen` finds it: by its
-/// name as the program gives it, its index in its window, and its window.
+/// and its index. An index that fits none is let go when only one shows with
+/// that name: small models name the right button with a wrong number, again
+/// and again (docs/MEASURED.md). Found, it is clicked as `olo-screen` finds
+/// it: by its name as the program gives it, its index in its window, and its
+/// window.
 fn listed_target(ctx: &Context, role: Option<&str>, called: &str, index: Option<usize>) -> Option<Target> {
     let tree = ctx.focused.as_ref()?;
     let all = tree.widgets();
@@ -702,6 +731,16 @@ fn listed_target(ctx: &Context, role: Option<&str>, called: &str, index: Option<
             _ => found.first(),
         };
         if let Some(w) = one {
+            return Some(w.target(tree.window));
+        }
+    }
+    if index.is_some() && !called.is_empty() {
+        let named = |w: &&Widget| {
+            let shown = w.node.named().map(|n| cut(&n)).unwrap_or_default();
+            role.is_none_or(|r| r.eq_ignore_ascii_case(&w.node.role)) && shown.to_lowercase() == called.to_lowercase()
+        };
+        let mut only = all.iter().filter(named);
+        if let (Some(w), None) = (only.next(), only.next()) {
             return Some(w.target(tree.window));
         }
     }
@@ -1372,6 +1411,26 @@ pub(crate) mod tests {
         assert_eq!((target.role.as_deref(), target.name.as_str()), (Some("TextInput"), ""));
     }
 
+    /// The only button called Save is meant whatever number stands beside it.
+    /// With two of them, or without a name, the number counts.
+    #[test]
+    fn a_wrong_number_is_let_go_beside_a_name_there_is_one_of() {
+        let node = |id: u64, name: &str| -> Node { serde_json::from_value(json!({"id": id, "role": "Button", "name": name, "x": 10.0 * id as f64, "y": 10.0, "width": 8.0, "height": 8.0})).unwrap() };
+        let index = |nodes: Vec<Node>, name: &str, index: u64| {
+            let mut ctx = Fake::new("styled-edit").ctx.into_inner();
+            let window = ctx.focused.as_mut().unwrap();
+            (window.nodes, window.content) = (nodes, None);
+            match action_for("click", &json!({"name": name, "role": "Button", "index": index, "double": false}), &ctx) {
+                Ok(ToolCall::Act(Action::Click { target, .. })) => (target.name, target.index),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(index(vec![node(1, "Cancel"), node(2, "Save")], "save", 3), ("Save".into(), None));
+        assert_eq!(index(vec![node(1, "Save"), node(2, "Save")], "Save", 1), ("Save".into(), Some(1)));
+        assert_eq!(index(vec![node(1, "Save"), node(2, "Save")], "Save", 3), ("Save".into(), Some(3)));
+        assert_eq!(index(vec![node(1, "Cancel")], "", 3), ("".into(), Some(3)));
+    }
+
     /// Tracker's Move to Trash, with a file selected, waits for the person's
     /// yes. Refused, it isn't done, and the model hears that the person said
     /// no.
@@ -1467,10 +1526,31 @@ pub(crate) mod tests {
         assert_eq!(out.error.map(|t| t.what), Some(What::Off));
     }
 
-    /// OpenAI is asked without thinking unless the person turns it on, and
-    /// another server only when they turn it off.
+    /// A model that can't do without thinking says so once. Claude's models
+    /// at OpenRouter are asked to keep what they read, and no others. Whoever
+    /// runs a model there may not train on the screen, nor keep it.
     #[test]
-    fn openai_is_asked_without_thinking() {
+    fn a_model_that_must_think_is_asked_again() {
+        let must = json!({"error": {"message": "Reasoning is mandatory for this endpoint and cannot be disabled.", "code": 400}}).to_string();
+        let done = || (200, streamed(&[call("1", "done", json!({"message": "Hm."}))]));
+        let (base, requests) = server(vec![(400, must), done(), done(), done()]);
+        let run = |model: &str| {
+            let openrouter = Provider::Responses(Server { name: "openrouter".into(), ..Server::at(&base) });
+            let out = Brain { provider: openrouter, model: model.into(), thinking_off: true, effort: "low".into(), ..brain(base.clone()) }.run("Save this.", &Fake::new("styled-edit"), &mut |_, _| true, &mut |_| {});
+            assert!(out.error.is_none(), "{:?}", out.error);
+        };
+        for model in ["google/gemini-test", "google/gemini-test", "anthropic/claude-test"] {
+            run(model);
+        }
+        let asked: Vec<_> = requests.lock().unwrap().iter().map(|r| (r["reasoning"]["effort"].as_str().unwrap().to_owned(), !r["cache_control"].is_null())).collect();
+        assert!(requests.lock().unwrap().iter().all(|r| r["provider"] == json!({"data_collection": "deny", "zdr": true})));
+        assert_eq!(asked, [("none", false), ("low", false), ("low", false), ("none", true)].map(|(e, c)| (e.to_owned(), c)));
+    }
+
+    /// OpenAI, OpenRouter and a model on this computer are asked without
+    /// thinking unless the person turns it on, and another server only when they turn it off.
+    #[test]
+    fn who_is_asked_without_thinking() {
         use crate::settings::Settings;
         let off = |name: &str, text: &str| {
             let s = Settings::read(Some(text), std::path::Path::new("settings.toml"), &|_| None);
@@ -1478,6 +1558,7 @@ pub(crate) mod tests {
         };
         let given = |on: bool| format!("[models]\noperator_thinking = {on}\n");
         assert_eq!((off("openai", ""), off("openai", &given(true)), off("openai", &given(false))), (true, false, true));
+        assert_eq!((off("ollama", ""), off("ollama", &given(true)), off("openrouter", "")), (true, false, true));
         assert_eq!((off("desk", ""), off("desk", &given(true)), off("desk", &given(false))), (false, false, true));
     }
 

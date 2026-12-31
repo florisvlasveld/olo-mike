@@ -74,7 +74,7 @@ and `act.never_in` are in Mike's own code, not in the model.
 | Any other address | Responses API | yes | no | for people who know what they want |
 
 Jobs need a web search with its sources and a search among many tools.
-Ollama doesn't fully support either, and for OpenRouter it is unconfirmed.
+Ollama doesn't fully support either, and for OpenRouter it wasn't tried.
 
 Price is no reason to change: GPT-6 Luna costs what Haiku 5.5 does ($0.10 a
 million tokens in, $0.50 out), and Terra, which Mike asks since stage 4, ten
@@ -85,14 +85,19 @@ and models on their own computer.
 OpenAI-compatible address. That would be a third API for Mike to speak, for
 models OpenRouter also has.
 
-**A model on this computer: allowed, not promised.** Two things to know:
+**A model on this computer: allowed, not promised.** Tried in stage 9
+(docs/MEASURED.md). To know:
 
-- Ollama gives a model 4,000 tokens of context when the graphics memory is
-  under 24 GiB, and its OpenAI-compatible API can't ask for more. A Mike call
-  read about 2,900 tokens in the tests and grows with every step, so it
-  must be raised in Ollama itself.
-- Nobody has measured how fast one answers here. The `llama-server` installed
-  on this laptop seems to have no Responses API yet.
+- Ollama gives a model 4,096 tokens of context when the graphics memory is
+  under 24 GiB, and its OpenAI-compatible API can't ask for more. A command of
+  several steps grows to between 5,000 and 10,000, and Ollama turns away what
+  doesn't fit. So it must be raised in Ollama itself, or in a model made from the
+  one downloaded. Mike says so when it meets it, and Try It says it beforehand.
+- On this laptop's processor a small model takes four to ten seconds for a step,
+  once it has read the instructions, and is wrong far more often than Haiku.
+- Olo keeps a processor for itself, and Ollama starts a thread for each one there
+  is. With one too many it wrote less than a token a second, and 26 with seven.
+- The `llama-server` installed on this laptop seems to have no Responses API yet.
 
 ## Olo's part
 
@@ -278,7 +283,10 @@ Each has one sentence without a status code, and one button:
 | Too busy, after one more try | OpenAI asks me to wait a little. | Try Again |
 | No network | I can't reach OpenAI. What I can do by myself still works. | Try Again |
 | Ollama is off | Ollama isn't running on this computer. | Try Again |
+| No whole answer in time | Ollama took too long to answer. | Try Again |
+| The conversation doesn't fit | Ollama gives this model too little room for all I send. | Show How… |
 | Unknown model | OpenAI has no model called “…”. | Choose… |
+| Only companies that keep it | OpenRouter has no company for “…” that promises not to keep what I send. | Choose… |
 | Nobody for jobs | This is a longer job, and Ollama can't do those with me. | Choose… |
 
 With a second provider set up there is one more button, “Ask Claude Instead”,
@@ -377,9 +385,24 @@ free = true                       # nothing to pay for each call
 - Mike sends `xhigh` where `max` is asked, except to one model. OpenAI's pages
   now say Luna, Terra and Sol take `max` (stage 3).
 - `strict` tools, `include` and `prompt_cache_key` aren't on Ollama's list of
-  what it takes, and OpenRouter's pages don't confirm `strict`. Try It shows
-  what a server does with them. Fields that only OpenAI knows are sent only
-  where they work.
+  what it takes. It takes them without a word, and its calls came whole and
+  right (stage 9). It can be told not to think, which Mike does unless the
+  person says otherwise: thinking cost 87 to 506 tokens a command, at 26 a
+  second.
+- OpenRouter takes all the fields Mike sends, also `strict` and `include`, with
+  models of Anthropic, OpenAI and Google, and calls came whole and right (stage
+  9). Haiku and Terra can be asked not to think. Gemini 3.5 to 3.8 Flash refuse a
+  request that says so, and Mike then asks again with thinking. Gemini's sealed
+  thoughts go back with each step, as OpenAI's do.
+- Claude's models at OpenRouter get `cache_control`, as they keep nothing
+  otherwise.
+- OpenRouter passes what it gets on to a company that runs the model, and unless
+  told otherwise also to one that keeps it or trains on it. Mike sends
+  `data_collection: "deny"` and `zdr: true`, as Floris decided on 31 December 2026.
+  Under the second a company may still keep things to look for abuse, and OpenAI
+  and Google may. Claude's models are run by Google and Amazon then. The price and
+  the time stay the same. 224 of the 434 models with tools have such a company.
+  The Models tab says where the text goes.
 
 ### Jobs with either
 
@@ -500,10 +523,16 @@ servers. Only stages 4, 7 and 9 ask a real model.
    way it turned out that new settings could wait for the next command before
    they took effect, for services too; they now wait only for the last one to
    end.
-9. **OpenRouter and Ollama, tried for real.** What each does with the fields
-   above, and how long a model on this laptop takes. This needs a yes of its
-   own: an OpenRouter key with some credit, and a few GB for a model. One that
-   hasn't been tried isn't on the built-in list when Mike is released.
+9. **OpenRouter and Ollama, tried for real.** *Done on 31 December 2026, for about
+   $0.25 of the $0.50 (docs/MEASURED.md).* Both stay on the built-in list. Through
+   OpenRouter Haiku is as good and as fast as asked directly, and Gemini 3.8 Flash
+   did 11 of 12 tasks. A small model on this laptop chose right for 16 of 23 commands
+   of one step and did 3 of 12 tasks, so it is for people who want nothing to
+   leave the computer, and the README says what to expect. What Mike learned from it: to
+   ask without thinking at both, to ask again where a model must think, to have
+   Claude's models at OpenRouter keep what they read, to let a wrong number go beside
+   a name there is one of, to wait three minutes for a model on this computer, and to
+   say it when an answer takes too long or a model has too little room.
 10. **Docs.** README (“The model path”, “Working with Claude on a task”),
     DESIGN.md (the model path, the worker, settings, “What leaves the
     computer”), NEWS.md. The stages before bring their own share; this is the
@@ -540,9 +569,9 @@ By Floris on 31 December 2026:
   connected” and “Do not provide general-purpose API access for other tools or
   unrelated requests.” They don't mention a token manager on the person's own
   computer, but read plainly they are against it: the person connected Olo, not
-  Mike. A sign-in of Mike's own is what they provide for. The window lists
-  ChatGPT until Floris has decided, and it can only be chosen where Token Manager
-  has an account.
+  Mike. A sign-in of Mike's own is what they provide for. Floris decided on 31
+  December 2026 that ChatGPT stays in the list; it can only be chosen where Token
+  Manager has an account.
 - Whether Haiku's instructions can be made to suit Luna. They were tuned on
   Claude. Terra does as well with them as Haiku, and Luna doesn't: it makes up
   menu commands and hands over work it could do itself.

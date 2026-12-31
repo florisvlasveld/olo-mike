@@ -67,9 +67,11 @@ enum Trouble {
     Key,
     Credit,
     Busy,
+    Slow,
     Network,
     Off,
     NoAccount,
+    Room,
     #[serde(other)]
     Other,
 }
@@ -105,9 +107,11 @@ fn wrong(trouble: Trouble, called: &str, problem: Option<&str>) -> String {
         Trouble::Key => tr!("{} doesn’t take this key.", called),
         Trouble::Credit => tr!("Your {} account has no credit left.", called),
         Trouble::Busy => tr!("{} is too busy now. Try again in a moment.", called),
+        Trouble::Slow => tr!("{} took too long to answer.", called),
         Trouble::Network => tr!("{} can’t be reached.", called),
         Trouble::Off => tr!("{} isn’t running on this computer.", called),
         Trouble::NoAccount => tr!("Token Manager has no ChatGPT account.").to_owned(),
+        Trouble::Room => tr!("{} gives this model too little room. Mike needs {} tokens of context.", called, olo_kit_base::numbers::integer(16_000u32)),
         Trouble::Other => core::sentence(problem.unwrap_or(tr!("Doesn’t work"))),
     }
 }
@@ -306,11 +310,17 @@ fn rows<'a>(all: &'a [Provider], table: &'static Table, chosen: Option<&'a Provi
 /// Where what is on Mike's screen goes, said before it goes there.
 fn goes(commands: Option<&Provider>, jobs: Option<&Provider>) -> String {
     let finds = tr!("A job also sends what it finds in your services.");
+    // (`src/brain.rs` asks for it with each request.)
+    let passed_on = tr!("OpenRouter passes it on to the company that runs the model. Mike allows only those that don’t train on it, and that keep it only to look for abuse, if at all.");
     match (commands, jobs) {
         (None, _) => tr!("Nothing on Mike’s screen goes anywhere until you choose.").to_owned(),
+        (Some(c), None) if c.name == "openrouter" => format!("{} {passed_on}", tr!("What is on Mike’s screen goes to {} with each command that needs a model.", c.called)),
         (Some(c), None) => tr!("What is on Mike’s screen goes to {} with each command that needs a model.", c.called),
         (Some(c), Some(j)) if c.name == j.name => format!("{} {finds}", tr!("What is on Mike’s screen goes to {} with each command that needs a model.", c.called)),
-        (Some(c), Some(j)) => format!("{} {finds}", tr!("What is on Mike’s screen goes to {} with each command that needs a model, and to {} with a job.", c.called, j.called)),
+        (Some(c), Some(j)) => {
+            let both = tr!("What is on Mike’s screen goes to {} with each command that needs a model, and to {} with a job.", c.called, j.called);
+            if c.name == "openrouter" { format!("{both} {finds} {passed_on}") } else { format!("{both} {finds}") }
+        }
     }
 }
 
@@ -1269,6 +1279,8 @@ mod tests {
         assert_eq!(said(&ask("", "")), "What is on Mike’s screen goes to Claude with each command that needs a model. A job also sends what it finds in your services.");
         assert!(said(&ask("openai", "claude")).contains("goes to OpenAI with each command that needs a model, and to Claude with a job."));
         assert_eq!(said(&ask("ollama", "")), "What is on Mike’s screen goes to Ollama with each command that needs a model.");
+        assert_eq!(said(&ask("openrouter", "")), "What is on Mike’s screen goes to OpenRouter with each command that needs a model. OpenRouter passes it on to the company that runs the model. Mike allows only those that don’t train on it, and that keep it only to look for abuse, if at all.");
+        assert!(said(&ask("openrouter", "claude")).contains("and to Claude with a job. A job also sends what it finds in your services. OpenRouter passes it on"));
         assert_eq!(goes(None, None), "Nothing on Mike’s screen goes anywhere until you choose.");
         assert_eq!(this_week(&all[0]).unwrap(), "This week: 41 commands, $0.040, usually 0.9 s");
         assert_eq!(this_week(&all[1]), None);

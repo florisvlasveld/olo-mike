@@ -182,7 +182,7 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                         (r.input_tokens, r.output_tokens) = (first.usage.input, first.usage.output);
                         (r.cache_read, r.cache_write) = (first.usage.cache_read, first.usage.cache_write);
                         (r.right, r.got) = judged(first.call, &first.text, &case.expect);
-                        r.failed = first.broke;
+                        r.failed = first.broke.is_some();
                         r.text = first.text;
                     }
                     Err(t) => (r.failed, r.got) = (true, format!("error: {}", t.whole())),

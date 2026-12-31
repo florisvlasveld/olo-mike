@@ -3222,3 +3222,51 @@ zh-Hans: 改问 {}
 zh-Hant: 改問 {}
 ja: 代わりに {} に尋ねる
 ko: 대신 {}에 묻기
+
+{} took too long to answer.
+nl: {} deed te lang over een antwoord.
+de: {} hat zu lange für eine Antwort gebraucht.
+fr: {} a mis trop de temps à répondre.
+es: {} tardó demasiado en responder.
+it: {} ha impiegato troppo tempo per rispondere.
+pt-BR: {} demorou demais para responder.
+zh-Hans: {}回答用时太长。
+zh-Hant: {}回答用時太長。
+ja: {}の返答に時間がかかりすぎました。
+ko: {}의 답변이 너무 오래 걸렸습니다.
+
+{} gives this model too little room. Mike needs {} tokens of context.
+nl: {} geeft dit model te weinig ruimte. Mike heeft {} tokens context nodig.
+de: {} gibt diesem Modell zu wenig Platz. Mike braucht {} Tokens Kontext.
+fr: {} donne trop peu de place à ce modèle. Mike a besoin de {} jetons de contexte.
+es: {} da muy poco espacio a este modelo. Mike necesita {} tokens de contexto.
+it: {} dà troppo poco spazio a questo modello. A Mike servono {} token di contesto.
+pt-BR: {} dá pouco espaço a este modelo. O Mike precisa de {} tokens de contexto.
+zh-Hans: {} 给这个模型的空间太小。Mike 需要 {} 个词元的上下文。
+zh-Hant: {} 給這個模型的空間太小。Mike 需要 {} 個詞元的上下文。
+ja: {} がこのモデルに割り当てた容量が足りません。Mike には {} トークンのコンテキストが必要です。
+ko: {}에서 이 모델에 준 공간이 너무 작습니다. Mike에는 {} 토큰의 컨텍스트가 필요합니다.
+
+Show How…
+nl: Laat zien hoe…
+de: Zeigen, wie …
+fr: Montrer comment…
+es: Mostrar cómo…
+it: Mostra come…
+pt-BR: Mostrar como…
+zh-Hans: 查看方法…
+zh-Hant: 查看方法…
+ja: 方法を見る…
+ko: 방법 보기…
+
+OpenRouter passes it on to the company that runs the model. Mike allows only those that don’t train on it, and that keep it only to look for abuse, if at all.
+nl: OpenRouter geeft het door aan het bedrijf waar het model draait. Mike staat alleen bedrijven toe die er niet mee trainen, en die het hooguit bewaren om misbruik op te sporen.
+de: OpenRouter gibt es an das Unternehmen weiter, bei dem das Modell läuft. Mike erlaubt nur solche, die nicht damit trainieren und es höchstens aufbewahren, um Missbrauch zu erkennen.
+fr: OpenRouter le transmet à l’entreprise qui fait tourner le modèle. Mike n’accepte que celles qui ne s’en servent pas pour l’entraînement et qui le conservent tout au plus pour détecter les abus.
+es: OpenRouter lo pasa a la empresa que ejecuta el modelo. Mike solo admite las que no lo usan para entrenar y que lo guardan, como mucho, para detectar abusos.
+it: OpenRouter lo passa all’azienda che esegue il modello. Mike ammette solo quelle che non lo usano per l’addestramento e che lo conservano al massimo per individuare gli abusi.
+pt-BR: O OpenRouter repassa isso à empresa que executa o modelo. O Mike só aceita as que não treinam com isso e que o guardam, no máximo, para detectar abusos.
+zh-Hans: OpenRouter 会把它转给运行该模型的公司。Mike 只允许不用它来训练、且最多只为查找滥用行为而保留它的公司。
+zh-Hant: OpenRouter 會把它轉給執行該模型的公司。Mike 只允許不用它來訓練、且最多只為查找濫用行為而保留它的公司。
+ja: OpenRouter は、モデルを動かしている会社にそれを渡します。Mike が認めるのは、それを学習に使わず、保存するとしても不正利用を調べるためだけの会社に限ります。
+ko: OpenRouter는 이 내용을 모델을 운영하는 회사에 전달합니다. Mike는 이를 학습에 쓰지 않고, 보관하더라도 악용을 찾기 위해서만 보관하는 회사만 허용합니다.

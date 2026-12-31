@@ -245,7 +245,7 @@ that command alone.
 | `openai` | OpenAI | a key |
 | `openrouter` | the models OpenRouter has | a key |
 | `olo` | ChatGPT, through Olo's Token Manager | a Codex account there |
-| `ollama` | a model on this computer | Ollama running, and `models.operator` with the model's name |
+| `ollama` | [a model on this computer](#a-model-on-this-computer) | Ollama running, and `models.operator` with the model's name |
 
 ```sh
 mike providers add openai                    # asks for the key and doesn't show it
@@ -262,6 +262,12 @@ Only you may read these files, and Mike refuses one that others can read.
 Mike never goes to another provider by itself, also when yours is busy or
 refuses the key. When it is busy, Mike asks it once more. The screen's text goes
 to whoever you choose, so choose someone you trust with it.
+
+OpenRouter passes the text on to the company that runs the model you ask. Mike
+allows only companies that, by OpenRouter's account, don't train on it, and that
+keep it only to look for abuse, if at all. Claude, GPT and Gemini all run at such
+companies. On 31 December 2026 half of OpenRouter's models that can work with Mike
+did, and few of the free ones. For another, Mike says that it has no such company.
 
 Longer jobs ([Working with Claude on a task](#working-with-claude-on-a-task)) go
 to the one you choose as well, if that is Claude or OpenAI. The others can't do
@@ -298,7 +304,11 @@ servers. OpenAI's is GPT-6.1 Terra, without thinking: it was as good and as
 fast as Haiku in our tests, and costs about three times as much, a quarter of
 a cent for a task of a few steps. GPT-6 Luna (`models.operator = "gpt-6-luna"`)
 is twice as fast and cheaper than both, and got a third of those tasks wrong
-([docs/MEASURED.md](docs/MEASURED.md)). If you named a model in
+([docs/MEASURED.md](docs/MEASURED.md)). OpenRouter's is Claude Haiku 5.5, as
+good and as fast as when Anthropic is asked directly. For another, give its name
+there, such as `models.operator = "google/gemini-3.8-flash"`: that one did 11 of
+12 tasks, for a cent each. OpenRouter lets a new account ask a model 20 times a
+minute, which two or three longer commands can reach. If you named a model in
 `models.operator` or `models.worker` for one provider, change or remove that
 line when you choose another. `MIKE_PROVIDER` chooses for one run, and
 `MIKE_MODEL_BASE` and `MIKE_MODEL_KEY` point one run at an address of your own.
@@ -308,6 +318,45 @@ Every provider's calls count for your budgets, except those of Token Manager
 OpenRouter says what each call cost. For the others Mike knows the prices of
 Anthropic's and OpenAI's models. One it doesn't know counts at the dearest
 one's price, unless `[prices.MODEL]` in the settings gives its own.
+
+### A model on this computer
+
+With `ollama` nothing of your screen leaves the computer, and there is nothing
+to pay. It is slower and wrong more often. On our laptop (Apple M1 Pro, on its
+processor alone) Qwen 3.5 4B chose right for 16 of 23 commands of one step, in
+ten seconds each, and finished 3 of our 12 tasks of several steps. Haiku and
+Terra did all of those ([docs/MEASURED.md](docs/MEASURED.md)). It can't do
+longer jobs with Mike.
+
+It needs:
+
+- **Ollama 0.13.3 or later**, the first with the API that Mike uses. Fedora 44's
+  package is older; [ollama.com](https://ollama.com/download/linux) has a newer
+  one.
+- **A model that can use tools, with room for 16,000 tokens.** Ollama gives
+  4,096 on a computer without a large graphics card, and a command of several
+  steps needs up to 10,000.
+- **Memory.** This model takes 4 GB. Beside that Ollama's server keeps up to 8 GB
+  of earlier conversations. `LLAMA_ARG_CACHE_RAM=512` in the environment of
+  `ollama serve` limits that to 512 MB; it then took 6 GB in all.
+- **Fewer threads than processors.** Olo keeps one processor for itself
+  (Preferences ▸ Performance ▸ Scheduler ▸ Kept Core). Ollama doesn't see that
+  and starts one thread too many, and was then more than twenty times slower.
+
+The room and the threads go in a model of your own, made from one you download:
+
+```sh
+ollama pull qwen3.5:4b                       # 3.3 GB
+printf 'FROM qwen3.5:4b\nPARAMETER num_ctx 16384\nPARAMETER num_thread 7\n' > Modelfile
+ollama create mike -f Modelfile
+mike settings set models.provider ollama
+mike settings set models.operator mike
+mike providers check ollama                  # the first answer takes longest: the model has to load
+```
+
+7 threads suit eight fast cores of which Olo keeps one; take one less than you
+have. Try It in Mike Settings says so when the model has too little room. Mike
+gives a model on this computer three minutes to answer and the others one.
 
 ## Working with Claude on a task
 

@@ -413,7 +413,8 @@ pub fn check(name: &str, model: Option<&str>) -> Result<String, String> {
         refused @ Check::Refuse(_) => Err(Trouble::from(refused.to_string())),
         _ => Ok(()),
     };
-    let free = matches!(&provider, Provider::Responses(server) if server.free);
+    let server = if let Provider::Responses(server) = &provider { Some(server.clone()) } else { None };
+    let free = server.as_ref().is_some_and(|s| s.free);
     let ctx = made_up()?;
     let tried = match over.and(model.clone()).and_then(|model| Brain::new(s, provider, model).first_call(TRY, &ctx, false)) {
         Ok(first) => {
@@ -421,6 +422,14 @@ pub fn check(name: &str, model: Option<&str>) -> Result<String, String> {
             (entry.model, entry.who) = (Some(model.clone()), Some(name.to_owned()));
             entry.calls = vec![ModelCall { model: model.clone(), ms: first.ms, usage: first.usage, cost: first.cost, free, ..ModelCall::default() }];
             journal::add(entry);
+            if let Some(t) = first.broke {
+                return Ok(serde_json::to_string(&Tried { model, ms: first.ms, cost: first.cost, free, trouble: Some(t.what), problem: Some(t.whole()), ..Tried::default() }).unwrap_or_default());
+            }
+            // (This one call fits. A command of a few steps wouldn't.)
+            if let Some(Trouble { what, .. }) = short_of_room(server.as_ref(), &model) {
+                let why = format!("it has less than {} tokens of context", providers::ROOM);
+                return Ok(serde_json::to_string(&Tried { model, ms: first.ms, cost: first.cost, free, trouble: Some(what), problem: Some(why), ..Tried::default() }).unwrap_or_default());
+            }
             let (right, did) = match &first.call {
                 Some(Ok(ToolCall::Act(action))) => (is_bold(action, &ctx), chose(action, &ctx)),
                 Some(Ok(_)) => (false, String::new()),
@@ -432,6 +441,17 @@ pub fn check(name: &str, model: Option<&str>) -> Result<String, String> {
         Err(t) => Tried { model: model.unwrap_or_default(), free, trouble: Some(t.what), problem: Some(t.whole()), ..Tried::default() },
     };
     Ok(serde_json::to_string(&tried).unwrap_or_default())
+}
+
+/// Whether Ollama runs `model` with too little room for a command of
+/// several steps. It says how much once the model is loaded.
+fn short_of_room(server: Option<&Server>, model: &str) -> Option<Trouble> {
+    let server = server.filter(|s| s.name == "ollama")?;
+    let root = server.base.trim_end_matches('/').trim_end_matches("/v1");
+    let said: Value = serde_json::from_str(&crate::responses::agent(server).get(format!("{root}/api/ps")).config().timeout_global(Some(HERE)).build().call().ok()?.body_mut().read_to_string().ok()?).ok()?;
+    let named = |m: &&Value| ["name", "model"].iter().any(|k| m[k].as_str().is_some_and(|n| n == model || n.strip_suffix(":latest") == Some(model)));
+    let room = said["models"].as_array()?.iter().find(named)?["context_length"].as_u64()?;
+    (room < providers::ROOM).then(|| Trouble::new(What::Room, &server.title, format!("{room} tokens")))
 }
 
 /// The menu command `action` chooses on `ctx`, if it is one.

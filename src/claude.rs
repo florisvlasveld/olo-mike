@@ -112,7 +112,7 @@ fn trouble(model: &str, e: impl Into<anthropic::Error>) -> Trouble {
             _ => What::Other,
         },
         Error::Event(event) if matches!(event.kind(), Kind::RateLimit | Kind::Overloaded) => What::Busy,
-        Error::Timeout(t) if !t.is_connect() => What::Busy,
+        Error::Timeout(t) if !t.is_connect() => What::Slow,
         Error::Timeout(_) => What::Network,
         Error::Connection(c) if c.is_connect() => What::Network,
         _ => What::Other,
@@ -349,7 +349,7 @@ impl Session {
             let made = made(&brain.model, t, &reply);
             let call = if reply.stop_reason == Some(BetaStopReason::ToolUse) { reply.tool_uses().next().map(|c| brain::action_for(&c.name, &c.input, ctx)) } else { None };
             let (first_event, first_block) = (first_event.unwrap_or(ms), first_block.unwrap_or(ms));
-            Ok(FirstCall { call, broke: false, text: reply.text().trim().to_owned(), ms, usage: made.usage, cost: made.cost, first_event, first_block })
+            Ok(FirstCall { call, broke: None, text: reply.text().trim().to_owned(), ms, usage: made.usage, cost: made.cost, first_event, first_block })
         })
     }
 }
