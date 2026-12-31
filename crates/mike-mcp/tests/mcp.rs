@@ -226,6 +226,31 @@ async fn a_long_result_is_cut_with_a_note() {
     mcp.close().await;
 }
 
+/// What a server has to read is listed, but not what is for people alone nor
+/// more than is of use, and read as a tool's result is: cut, and with a file
+/// that isn't text only named. The person's notes come along.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_servers_documents_are_listed_and_read() {
+    let server = HttpMock::start(Guard::Open).await;
+    let dir = Scratch::new("documents");
+    let config = ServerConfig { notes: Some(" Mine, from school.\n".into()), ..http(server.mcp_url()) };
+    let mcp = Mcp::connect_with(&[("notes".into(), config)], Options { max_result_chars: 1000, ..options(&dir) }).await;
+    assert_eq!(mcp.notes(), [("notes", "Mine, from school.")]);
+    let all = mcp.documents();
+    assert_eq!((all.len(), all[0].uri.as_str(), all[0].name.as_str(), all[0].description.as_str()), (mike_mcp::MAX_DOCUMENTS, "notes://guide", "How to use the notes", "Read this first."));
+    assert!(all.iter().any(|d| d.uri == "notes://note/0") && !all.iter().any(|d| d.uri == "notes://welcome"));
+    let guide = mcp.read("notes", "notes://guide", None).await.unwrap();
+    assert_eq!((guide.text.as_str(), guide.tool.as_str(), guide.is_error), ("Look a word up before you add a note.", "notes://guide", false));
+    let long = mcp.read("notes", "notes://long", None).await.unwrap();
+    assert!(long.chars == 100_000 && long.text.len() < 1100 && long.text.ends_with("characters left out.]"), "{}", long.text.len());
+    // (It isn't listed, and can be read: a tool may have named it.)
+    let picture = mcp.read("notes", "notes://picture", None).await.unwrap();
+    assert!(picture.text.starts_with("[notes://picture]\nA plan.\n[notes://picture/1: image/png, "), "{}", picture.text);
+    assert_eq!(mcp.read("notes", "notes://nothing", None).await.unwrap_err().kind, CallErrorKind::Server);
+    assert_eq!(mcp.read("other", "notes://guide", None).await.unwrap_err().kind, CallErrorKind::UnknownTool);
+    mcp.close().await;
+}
+
 /// Results say whether the server marked them sensitive, or failed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sensitive_result_is_flagged() {

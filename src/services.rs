@@ -1,6 +1,7 @@
 //! The person's MCP servers as Mike Settings ▸ Services shows them: which
-//! there are, adding one, taking one away, and whether each answers. The
-//! window asks for these through `mike mcp json|add|remove|check`.
+//! there are, adding one, taking one away, what the person notes about one,
+//! and whether each answers. The window asks for these through `mike mcp
+//! json|add|remove|notes|check`.
 //!
 //! They stay in the settings file (`[mcp.servers.NAME]`), and what the person
 //! wrote there is left as it is ([`crate::tables`]). A token given in the window goes in a file of its own
@@ -19,6 +20,10 @@ use crate::tables::{self, headers, read, text, write};
 /// The longest name a service may have: it begins the name of each of its
 /// tools, which are 64 characters at most.
 const LONGEST: usize = 32;
+
+/// The most characters the notes about a service may have: every step of a
+/// job reads them.
+const MOST_NOTES: usize = mike_mcp::MAX_INSTRUCTIONS_CHARS;
 
 /// A server to add, as the window gives it. On stdin, not in the command
 /// line: an address can hold a key, and other programs can read those.
@@ -43,6 +48,8 @@ struct Listed {
     /// Its address without what may be secret in it, or its program.
     place: String,
     oauth: bool,
+    /// What the person says of it.
+    notes: String,
     /// Why Mike leaves it out: what is wrong with its table in the file.
     problem: Option<String>,
 }
@@ -64,14 +71,14 @@ pub fn json() -> String {
 
 fn listed(text: &str) -> Vec<Listed> {
     let s = read(text);
-    let mut all: Vec<Listed> = s.mcp.iter().map(|(name, c)| Listed { name: name.clone(), place: c.place(), oauth: c.oauth, problem: None }).collect();
+    let mut all: Vec<Listed> = s.mcp.iter().map(|(name, c)| Listed { name: name.clone(), place: c.place(), oauth: c.oauth, notes: c.notes.clone().unwrap_or_default(), problem: None }).collect();
     for (_, name) in servers(text) {
         if all.iter().any(|l| l.name == name) {
             continue;
         }
         let setting = format!("mcp.servers.{name}");
         let why = s.problems.iter().find(|p| p.setting.strip_prefix(&setting).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')));
-        all.push(Listed { problem: Some(why.map_or("its settings can't be read".into(), ToString::to_string)), name, place: String::new(), oauth: false });
+        all.push(Listed { problem: Some(why.map_or("its settings can't be read".into(), ToString::to_string)), name, place: String::new(), oauth: false, notes: String::new() });
     }
     all.sort_by(|a, b| a.name.cmp(&b.name));
     all
@@ -128,6 +135,12 @@ pub fn add(name: &str, new: &str) -> Result<(), String> {
             let _ = std::fs::remove_file(&kept);
         }
     })
+}
+
+/// `mike mcp notes NAME`: keeps `notes`, what the person says of the server, in
+/// its settings; without any words, those there are go.
+pub fn note(name: &str, notes: &str) -> Result<(), String> {
+    write(&noted(&text()?, name, notes)?)
 }
 
 /// `mike mcp remove NAME`: takes the server out of the settings, and what
@@ -236,6 +249,21 @@ fn with(text: &str, name: &str, config: &ServerConfig) -> Result<String, String>
     if stayed { Ok(new) } else { Err(format!("{name} can't be added to this settings file for you; add it by hand")) }
 }
 
+/// `text` with `notes` about server `name`.
+fn noted(text: &str, name: &str, notes: &str) -> Result<String, String> {
+    let notes = Some(notes.trim()).filter(|n| !n.is_empty());
+    if notes.is_some_and(|n| n.chars().count() > MOST_NOTES) {
+        return Err(format!("the notes about a service can be {MOST_NOTES} characters at most"));
+    }
+    let mut want = read(text);
+    let Some(config) = want.mcp.get_mut(name) else {
+        return Err(if servers(text).iter().any(|(_, n)| n == name) { format!("something else is wrong with {name} in the settings; put that right first") } else { format!("the settings have no service called {name}") });
+    };
+    config.notes = notes.map(str::to_owned);
+    let new = tables::put(text, &["mcp", "servers", name], "notes", notes.map(settings::quote).as_deref());
+    new.filter(|new| tables::same(&read(new), &want)).ok_or_else(|| format!("the notes about {name} can't be put in this settings file for you; do it by hand"))
+}
+
 /// `text` without server `name`. A comment above its table, or between it and
 /// the next one, stays.
 fn without(text: &str, name: &str) -> Result<String, String> {
@@ -280,6 +308,28 @@ mod tests {
         assert_eq!(with("", "files", &program).unwrap(), "[mcp.servers.files]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\"]\n");
         assert_eq!(without("[mcp.servers.files]\ncommand = \"npx\"\n", "files").unwrap(), "");
         assert!(with(FILE, "vea", &config).unwrap_err().contains("already"));
+    }
+
+    /// Notes are the last of the server's own lines, are replaced where they
+    /// are, in one line or more, and leave the file as it was when they go.
+    #[test]
+    fn the_person_says_what_a_service_is_for() {
+        let new = noted(FILE, "vea", " Dates are \"day first\".\nMy calendar is in here. ").unwrap();
+        assert!(new.contains("  \"wipe\",\n]\nnotes = \"Dates are \\\"day first\\\".\\nMy calendar is in here.\"\n\n# What it may cost.\n"), "{new}");
+        assert_eq!(read(&new).mcp["vea"].notes.as_deref(), Some("Dates are \"day first\".\nMy calendar is in here."));
+        assert_eq!(noted(&new, "vea", "").unwrap(), FILE);
+        assert_eq!(noted(FILE, "vea", " ").unwrap(), FILE);
+        // Over its own table and not in the one under it.
+        let new = noted(FILE, "notes", "From school.").unwrap();
+        assert!(new.contains("command = \"notes-mcp\"\nnotes = \"From school.\"\n[mcp.servers.notes.env]\n"), "{new}");
+        assert_eq!(noted(&new, "notes", "Ours.").unwrap(), new.replace("From school.", "Ours."));
+        let long = "[mcp.servers.a]\nnotes = \"\"\"\nOne.\nTwo.\"\"\" # as I see it\ncommand = \"a\"\n";
+        assert_eq!(noted(long, "a", "Three.").unwrap(), "[mcp.servers.a]\nnotes = \"Three.\" # as I see it\ncommand = \"a\"\n");
+        assert_eq!(noted(long, "a", "").unwrap(), "[mcp.servers.a]\ncommand = \"a\"\n");
+        assert!(noted(FILE, "tasks", "Mine.").unwrap_err().contains("no service"));
+        assert!(noted(FILE, "vea", &"a".repeat(4001)).unwrap_err().contains("4000"));
+        assert!(noted("mcp.servers.a.command = \"a\"\n", "a", "Mine.").unwrap_err().contains("by hand"));
+        assert!(noted("[mcp.servers.a]\ncomand = \"a\"\n", "a", "Mine.").unwrap_err().contains("right first"));
     }
 
     /// The person's comments stay, those over the next table too, and a table

@@ -25,6 +25,9 @@
 //!   letters, digits, `_` and `-`, at most 64, unique.
 //! - **Results** come back as text, cut to a set size with a note of how much
 //!   was left out, and say whether the server marked anything sensitive.
+//! - **Documents.** What a server offers to read beside its tools (MCP's
+//!   resources, often a guide to itself) is listed, and read with
+//!   [`Mcp::read`]. The person's own `notes` about a server come along.
 //! - **Secrets.** Tokens never appear in an error, a result or `Debug`
 //!   output: what a server echoes back is hidden too.
 //!
@@ -42,7 +45,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use rmcp::model::CallToolRequestParams;
+use rmcp::model::{CallToolRequestParams, ReadResourceRequestParams, Resource, Role};
 use rmcp::service::ServiceError;
 use serde::Serialize;
 use serde_json::Value;
@@ -63,6 +66,10 @@ pub const MAX_RESULT_CHARS: usize = 20_000;
 /// Server instructions longer than this many characters are cut: they go in
 /// every request's system prompt.
 pub const MAX_INSTRUCTIONS_CHARS: usize = 4_000;
+
+/// More of a server's documents than these aren't listed: they go in every
+/// request's system prompt too. One that isn't listed can still be read.
+pub const MAX_DOCUMENTS: usize = 20;
 
 /// What applies to every server.
 #[derive(Clone, Debug)]
@@ -124,6 +131,29 @@ pub struct Tool {
     pub policy: Policy,
 }
 
+/// Something one server has to read: a guide to its tools, a file, a table's
+/// layout.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Document {
+    /// The server's name in the settings.
+    pub server: String,
+    /// Its address, by which it is read.
+    pub uri: String,
+    pub name: String,
+    pub description: String,
+}
+
+impl Document {
+    /// As `server` lists it; None when it says that it is for people alone.
+    fn of(server: &Server, r: Resource) -> Option<Document> {
+        if r.annotations.and_then(|a| a.audience).is_some_and(|a| !a.is_empty() && !a.contains(&Role::Assistant)) {
+            return None;
+        }
+        let clean = |s: &str| server.redactor.clean(s);
+        Some(Document { server: server.name.clone(), uri: r.uri, name: clean(r.title.as_deref().unwrap_or(&r.name)), description: clean(r.description.as_deref().unwrap_or_default()) })
+    }
+}
+
 /// A server that couldn't be connected to.
 #[derive(Clone, Debug, Serialize)]
 pub struct Failure {
@@ -177,7 +207,7 @@ pub enum Consent {
 #[derive(Clone, Debug, Serialize)]
 pub struct Outcome {
     pub server: String,
-    /// The tool's own name.
+    /// The tool's own name, or the address of the document that was read.
     pub tool: String,
     /// The result as the model reads it, cut to [`Options::max_result_chars`]
     /// with a note of how much was left out.
@@ -198,7 +228,7 @@ pub struct Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CallErrorKind {
-    /// No tool has that qualified name.
+    /// No tool has that qualified name, or no server the name given.
     UnknownTool,
     /// The settings refuse the tool.
     Refused,
@@ -245,6 +275,7 @@ struct Server {
     timeout: Duration,
     redactor: Redactor,
     instructions: Option<String>,
+    notes: Option<String>,
     stderr: Option<Tail>,
 }
 
@@ -252,6 +283,7 @@ struct Server {
 pub struct Mcp {
     servers: Vec<Server>,
     tools: Vec<Tool>,
+    documents: Vec<Document>,
     /// Qualified name to (tool, server) indexes.
     by_name: HashMap<String, (usize, usize)>,
     failures: Vec<Failure>,
@@ -289,7 +321,7 @@ impl Mcp {
         });
         let results = futures::future::join_all(attempts).await;
 
-        let mut mcp = Mcp { servers: Vec::new(), tools: Vec::new(), by_name: HashMap::new(), failures: Vec::new(), warnings: Vec::new(), options };
+        let mut mcp = Mcp { servers: Vec::new(), tools: Vec::new(), documents: Vec::new(), by_name: HashMap::new(), failures: Vec::new(), warnings: Vec::new(), options };
         let mut seen = std::collections::HashSet::new();
         let mut found: Vec<(usize, rmcp::model::Tool, &ServerConfig)> = Vec::new();
         for (name, config, redactor, timeout, result) in results {
@@ -298,10 +330,13 @@ impl Mcp {
                 continue;
             }
             match result {
-                Ok(Connected { service, tools, instructions, stderr }) => {
+                Ok(Connected { service, tools, instructions, documents, stderr }) => {
                     let index = mcp.servers.len();
                     let instructions = instructions.map(|i| text::cut(redactor.clean(&i), MAX_INSTRUCTIONS_CHARS).0);
-                    mcp.servers.push(Server { name: name.clone(), service, timeout, redactor, instructions, stderr });
+                    let notes = config.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(|n| text::cut(n.to_owned(), MAX_INSTRUCTIONS_CHARS).0);
+                    let server = Server { name: name.clone(), service, timeout, redactor, instructions, notes, stderr };
+                    mcp.documents.extend(documents.into_iter().filter_map(|d| Document::of(&server, d)).take(MAX_DOCUMENTS));
+                    mcp.servers.push(server);
                     for list in [("allow", &config.allow), ("ask", &config.ask), ("refuse", &config.refuse)] {
                         for unknown in list.1.iter().filter(|n| !tools.iter().any(|t| t.name == **n)) {
                             mcp.warnings.push(format!("{name}: `{}` names {unknown}, which {name} doesn't have", list.0));
@@ -350,6 +385,18 @@ impl Mcp {
         self.servers.iter().filter_map(|s| s.instructions.as_deref().map(|i| (s.name.as_str(), i))).collect()
     }
 
+    /// What the person says of each connected server (`notes` in its
+    /// settings), cut to [`MAX_INSTRUCTIONS_CHARS`].
+    pub fn notes(&self) -> Vec<(&str, &str)> {
+        self.servers.iter().filter_map(|s| s.notes.as_deref().map(|n| (s.name.as_str(), n))).collect()
+    }
+
+    /// What there is to read of every connected server, [`MAX_DOCUMENTS`] of
+    /// each at most.
+    pub fn documents(&self) -> &[Document] {
+        &self.documents
+    }
+
     /// The servers that couldn't be connected to, and why.
     pub fn failures(&self) -> &[Failure] {
         &self.failures
@@ -373,18 +420,11 @@ impl Mcp {
     /// [`Consent::Given`]; a [`Policy::Refuse`] tool never runs. Cancelling
     /// `cancel`, or dropping the future, stops the call and tells the server.
     pub async fn call(&self, qualified: &str, args: Value, consent: Consent, cancel: Option<&CancellationToken>) -> Result<Outcome, CallError> {
-        let fail = |kind, message: String, server: Option<&Server>, tool: Option<&Tool>, elapsed| CallError {
-            kind,
-            message: server.map_or_else(|| message.clone(), |s| s.redactor.clean(&message)),
-            server: server.map(|s| s.name.clone()),
-            tool: tool.map(|t| t.name.clone()),
-            elapsed,
-        };
         let Some(&(t, s)) = self.by_name.get(qualified) else {
             return Err(fail(CallErrorKind::UnknownTool, format!("No MCP tool is called {qualified}."), None, None, Duration::ZERO));
         };
         let (tool, server) = (&self.tools[t], &self.servers[s]);
-        let here = |kind, message| fail(kind, message, Some(server), Some(tool), Duration::ZERO);
+        let here = |kind, message| fail(kind, message, Some(server), Some(&tool.name), Duration::ZERO);
         match (tool.policy, consent) {
             (Policy::Refuse, _) => return Err(here(CallErrorKind::Refused, format!("Mike's settings refuse {} on {}.", tool.name, server.name))),
             (Policy::Ask, Consent::NotAsked) => {
@@ -402,42 +442,27 @@ impl Mcp {
             params = params.with_arguments(map);
         }
 
-        let started = Instant::now();
-        let never = CancellationToken::new();
-        let cancel = cancel.unwrap_or(&never);
-        // Dropping the call's future (a timeout, a cancel) sends the server
-        // `notifications/cancelled`.
-        let answer = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => {
-                return Err(fail(CallErrorKind::Cancelled, format!("Stopped before {} answered.", server.name), Some(server), Some(tool), started.elapsed()));
-            }
-            answer = tokio::time::timeout(server.timeout, server.service.peer().call_tool(params)) => answer,
-        };
-        let elapsed = started.elapsed();
-        let result = match answer {
-            Err(_) => {
-                return Err(fail(CallErrorKind::TimedOut, format!("{} gave no answer within {}, so Mike stopped the call.", server.name, seconds(server.timeout)), Some(server), Some(tool), elapsed));
-            }
-            Ok(Err(ServiceError::McpError(e))) => {
-                return Err(fail(CallErrorKind::Server, format!("{} refused the call: {}", server.name, e.message), Some(server), Some(tool), elapsed));
-            }
-            Ok(Err(e)) if e.is_authorization_required() || e.auth_challenge().is_some() => {
-                let message = format!("{} no longer takes Mike's token: the person has to sign in again, or renew its token file.", server.name);
-                return Err(fail(CallErrorKind::Connection, message, Some(server), Some(tool), elapsed));
-            }
-            Ok(Err(e)) => {
-                let said = server.stderr.as_ref().and_then(Tail::last).map(|l| format!("; it said: {l}")).unwrap_or_default();
-                return Err(fail(CallErrorKind::Connection, format!("The call to {} failed: {}{said}", server.name, connect::describe(&e)), Some(server), Some(tool), elapsed));
-            }
-            Ok(Ok(result)) => result,
-        };
+        let (result, elapsed) = answered(server, &tool.name, cancel, server.service.peer().call_tool(params)).await?;
+        let full = text::render(&result);
+        Ok(self.outcome(server, &tool.name, full, result.is_error.unwrap_or(false), text::sensitivity(&result), elapsed))
+    }
 
-        let sensitivity = text::sensitivity(&result);
-        let full = server.redactor.clean(&text::render(&result));
+    /// Reads the document at `uri` of the server called `name`, within that
+    /// server's timeout; cut like a tool's result. Reading changes nothing, so
+    /// nobody is asked.
+    pub async fn read(&self, name: &str, uri: &str, cancel: Option<&CancellationToken>) -> Result<Outcome, CallError> {
+        let Some(server) = self.servers.iter().find(|s| s.name == name) else {
+            return Err(fail(CallErrorKind::UnknownTool, format!("No MCP server is called {name}."), None, None, Duration::ZERO));
+        };
+        let (result, elapsed) = answered(server, uri, cancel, server.service.peer().read_resource(ReadResourceRequestParams::new(uri))).await?;
+        Ok(self.outcome(server, uri, text::read(&result), false, text::marked(&result), elapsed))
+    }
+
+    fn outcome(&self, server: &Server, what: &str, full: String, is_error: bool, sensitivity: Sensitivity, elapsed: Duration) -> Outcome {
+        let full = server.redactor.clean(&full);
         let chars = full.chars().count();
         let (text, left_out) = text::cut(full, self.options.max_result_chars);
-        Ok(Outcome { server: server.name.clone(), tool: tool.name.clone(), text, is_error: result.is_error.unwrap_or(false), sensitivity, elapsed, chars, left_out })
+        Outcome { server: server.name.clone(), tool: what.to_owned(), text, is_error, sensitivity, elapsed, chars, left_out }
     }
 
     /// Closes every connection and stops the servers Mike started, each
@@ -473,6 +498,40 @@ pub fn forget(name: &str, options: &Options) -> Result<(), (PathBuf, std::io::Er
     }
 }
 
+/// A call that gave nothing, its message without `server`'s secrets.
+fn fail(kind: CallErrorKind, message: String, server: Option<&Server>, tool: Option<&str>, elapsed: Duration) -> CallError {
+    let message = server.map_or_else(|| message.clone(), |s| s.redactor.clean(&message));
+    CallError { kind, message, server: server.map(|s| s.name.clone()), tool: tool.map(str::to_owned), elapsed }
+}
+
+/// What `server` answers to `call` (of the tool, or the document, `what`), and
+/// how long that took; or why it gave nothing, in words for the model and the
+/// person.
+async fn answered<T>(server: &Server, what: &str, cancel: Option<&CancellationToken>, call: impl Future<Output = Result<T, ServiceError>>) -> Result<(T, Duration), CallError> {
+    let started = Instant::now();
+    let failed = |kind, message| Err(fail(kind, message, Some(server), Some(what), started.elapsed()));
+    let never = CancellationToken::new();
+    // Dropping the call's future (a timeout, a cancel) sends the server
+    // `notifications/cancelled`.
+    let answer = tokio::select! {
+        biased;
+        _ = cancel.unwrap_or(&never).cancelled() => return failed(CallErrorKind::Cancelled, format!("Stopped before {} answered.", server.name)),
+        answer = tokio::time::timeout(server.timeout, call) => answer,
+    };
+    match answer {
+        Err(_) => failed(CallErrorKind::TimedOut, format!("{} gave no answer within {}, so Mike stopped the call.", server.name, seconds(server.timeout))),
+        Ok(Err(ServiceError::McpError(e))) => failed(CallErrorKind::Server, format!("{} refused the call: {}", server.name, e.message)),
+        Ok(Err(e)) if e.is_authorization_required() || e.auth_challenge().is_some() => {
+            failed(CallErrorKind::Connection, format!("{} no longer takes Mike's token: the person has to sign in again, or renew its token file.", server.name))
+        }
+        Ok(Err(e)) => {
+            let said = server.stderr.as_ref().and_then(Tail::last).map(|l| format!("; it said: {l}")).unwrap_or_default();
+            failed(CallErrorKind::Connection, format!("The call to {} failed: {}{said}", server.name, connect::describe(&e)))
+        }
+        Ok(Ok(result)) => Ok((result, started.elapsed())),
+    }
+}
+
 /// The policy for `tool` of a server with `config`: the settings' lists
 /// first (refuse, then ask, then allow), then the server's hints.
 fn policy(tool: &str, hints: Hints, config: &ServerConfig) -> Policy {
@@ -503,5 +562,6 @@ fn spawnable(mcp: &'static Mcp, servers: &'static [(String, ServerConfig)], canc
     fn send<T: Send + 'static>(_: T) {}
     send(Mcp::connect(servers));
     send(mcp.call("", Value::Null, Consent::Given, Some(cancel)));
+    send(mcp.read("", "", Some(cancel)));
     send(sign_in("", &servers[0].1, options, |_| {}));
 }

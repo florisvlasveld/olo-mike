@@ -250,6 +250,8 @@ class Model(http.server.BaseHTTPRequestHandler):
                 most = 4
             else:
                 s.worker.append(json.dumps(messages, ensure_ascii=False))
+                s.system = body["instructions"] if openai else json.dumps(body["system"], ensure_ascii=False).replace("\\n", "\n")
+                s.tools = json.dumps(body["tools"])
             s.asked.append({k: body.get(k) for k in ("thinking", "reasoning", "stream")} | {"betas": self.headers.get("anthropic-beta", "")})
             time.sleep(s.slow)
             pause = s.pause
@@ -740,6 +742,43 @@ for line in sys.stdin:
 """
 
 
+# Another, which explains itself only in a document.
+GUIDED = NOTES.replace('"capabilities": {"tools": {}}', '"capabilities": {"tools": {}, "resources": {}}').replace(', "instructions": "The person\'s notes."', "").replace(
+    '        "ping"',
+    """        "resources/list": lambda p: {"resources": [{"uri": "notes://guide", "name": "guide", "title": "Guide", "description": "How the notes are looked up."}]},
+        "resources/read": lambda p: {"contents": [{"uri": p["uri"], "mimeType": "text/plain", "text": "Look them up by one word, in Latin."}]},
+        "ping"""
+    + '"',
+)
+
+
+def guide(args):
+    """A service explains itself only in a document, and the person has notes about it."""
+    settings = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(GUIDED)}]\nnotes = \"Mine, from school.\"\n"
+    steps = [("read_document", {"service": "notes", "address": "notes://guide"}), ("notes__lookup", {"words": "patientia"}), ("read_document", {"service": "tasks", "address": "x"}), ("done", {"said": "It says to wait."})]
+    s = Chat("guide", args, steps, settings)
+    try:
+        s.shows("the service connects", "MCP servers: .*notes")
+        s.say("Find a quote about patience.")
+        s.shows("the line says who is asked", "Asking Notes")
+        s.shows("the job ends", "It says to wait")
+        first, work = s.model.system, s.model.worker
+        s.check("the job is told what there is to read", 'notes, notes://guide, “Guide”: How the notes are looked up.' in first)
+        s.check("and what the person says of it", "The person says of the service notes" in first and "Mine, from school." in first)
+        s.check("and which tool reads it", "read_document" in s.model.tools)
+        s.check("the guide went back to the model", len(work) == 4 and "by one word, in Latin" in work[1])
+        s.check("then what the service said", "The note on patientia says: wait." in work[2])
+        s.check("a service that isn't there is an error it hears of", "No MCP server is called tasks" in work[3])
+        time.sleep(0.3)
+        job = next((e for e in s.journal() if e.get("kind") == "job"), {})
+        s.check("the journal has the calls", [(t["tool"], t["ok"]) for t in job.get("tools", [])] == [("notes__read_document", True), ("notes__lookup", True), ("tasks__read_document", False)])
+        kept = subprocess.run([str(args.mike), "mcp", "notes", "notes"], env=s.env, input="Theirs, from work.\n", capture_output=True, text=True)
+        s.check(f"other notes take their place {kept.stderr}", kept.returncode == 0 and '\nnotes = "Theirs, from work."\n' in (s.dir / "config/mike/settings.toml").read_text())
+    finally:
+        s.end()
+    return s
+
+
 def service(args):
     """A job looks something up in one of the person's own services."""
     settings = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(NOTES)}]\n"
@@ -750,6 +789,7 @@ def service(args):
         s.say("Find a quote about patience.")
         s.shows("the line says who is asked", "Asking Notes")
         s.shows("the job ends", "It says to wait")
+        s.check("with nothing to read, the job hears of no documents", "read_document" not in s.model.system + s.model.tools)
         s.check("what the service said went back to the model", len(s.model.worker) == 2 and "The note on patience says: wait." in s.model.worker[1])
         time.sleep(0.3)
         job = next((e for e in s.journal() if e.get("kind") == "job"), {})
@@ -762,7 +802,7 @@ def service(args):
     return s
 
 
-SCENARIOS = {"costs": costs, "service": service, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
+SCENARIOS = {"costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):

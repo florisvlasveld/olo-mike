@@ -5,11 +5,11 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use mike_mcp::{Consent, Mcp, Policy, ServerConfig};
+use mike_mcp::{CallError, Consent, Mcp, Outcome, Policy, ServerConfig};
 use serde_json::Value;
 
 use crate::settings::Guarded;
-use crate::worker::{ExtResult, ExtTool, Toolbox};
+use crate::worker::{ExtDocument, ExtResult, ExtTool, Toolbox};
 
 pub struct Servers {
     mcp: Mcp,
@@ -56,15 +56,31 @@ impl Toolbox for Servers {
         self.mcp.instructions().into_iter().map(|(s, t)| (s.to_owned(), t.to_owned())).collect()
     }
 
+    fn notes(&self) -> Vec<(String, String)> {
+        self.mcp.notes().into_iter().map(|(s, t)| (s.to_owned(), t.to_owned())).collect()
+    }
+
+    fn documents(&self) -> Vec<ExtDocument> {
+        self.mcp.documents().iter().map(|d| ExtDocument { service: d.server.clone(), address: d.uri.clone(), name: d.name.clone(), about: d.description.clone() }).collect()
+    }
+
+    fn read<'a>(&'a self, service: &'a str, address: &'a str) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
+        Box::pin(async move { result(self.mcp.read(service, address, None).await) })
+    }
+
     fn call<'a>(&'a self, name: &'a str, args: Value, asked: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
         Box::pin(async move {
             // A tool the settings don't ask about has the person's yes in them.
             let settled = self.tools.iter().any(|t| t.name == name && !t.ask_first && !t.refused);
             let consent = if asked || settled { Consent::Given } else { Consent::NotAsked };
-            match self.mcp.call(name, args, consent, None).await {
-                Ok(o) => ExtResult { text: o.text, is_error: o.is_error, sensitive: o.sensitivity.is_sensitive(), ms: o.elapsed.as_millis() as u64, bytes: o.chars },
-                Err(e) => ExtResult { text: e.to_string(), is_error: true, sensitive: false, ms: e.elapsed.as_millis() as u64, bytes: 0 },
-            }
+            result(self.mcp.call(name, args, consent, None).await)
         })
+    }
+}
+
+fn result(came: Result<Outcome, CallError>) -> ExtResult {
+    match came {
+        Ok(o) => ExtResult { text: o.text, is_error: o.is_error, sensitive: o.sensitivity.is_sensitive(), ms: o.elapsed.as_millis() as u64, bytes: o.chars },
+        Err(e) => ExtResult { text: e.to_string(), is_error: true, sensitive: false, ms: e.elapsed.as_millis() as u64, bytes: 0 },
     }
 }

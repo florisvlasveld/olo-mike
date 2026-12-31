@@ -1,6 +1,6 @@
 #!/usr/bin/python3
-"""Tries whom Mike asks in Mike's window, as a person would: the tab Models,
-Add a Key, and the buttons for what goes wrong.
+"""Tries Mike's window as a person would: whom Mike asks (the tab Models, Add a
+Key, and the buttons for what goes wrong) and the notes about a service.
 
     tools/try-window [SCENE ...] [--shots FOLDER] [--keep]
     tools/try-window --shots FOLDER --languages nl de …
@@ -62,8 +62,13 @@ class Seen(pictures.Stage):
     def tree(self):
         return self.olo("tree", self.window)
 
-    def press(self, name, role="Button"):
-        self.olo("click", self.window, "--role", role, "--name", name)
+    def press(self, name, role="Button", title=None):
+        """Clicks it, in the window called `title` where more have one."""
+        of = ["--window", self.titled(title)] if title else []
+        self.olo("click", self.window, "--role", role, "--name", name, *of)
+
+    def titled(self, title):
+        return next((w["id"] for w in json.loads(self.olo("windows", self.window)) if w["title"] == title), None)
 
     def choose(self, menu, what):
         """Chooses from a pop-up menu."""
@@ -94,7 +99,7 @@ class Seen(pictures.Stage):
         if self.args.shots:
             time.sleep(0.6)
             self.shots += 1
-            of = next((w["id"] for w in json.loads(self.olo("windows", self.window)) if w["title"] == title), None)
+            of = self.titled(title)
             self.olo("look", self.window, self.args.shots / f"{self.name}-{self.shots}.png", "--no-pointer", *(["--window", of] if of else []))
 
     def lisbon(self):
@@ -217,6 +222,40 @@ def choose(s):
     s.shot("Mike")
 
 
+def notes(s):
+    """What the person notes about a service is kept with it, and goes again."""
+    s.lisbon()
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    s.press("Services", "Tab")
+    s.shows("the service answers", "1 tool")
+    s.press("Notes…")
+    s.shows("a window for the notes", "What Mike should know about notes")
+    s.shows("with the notes there are", 'TextInput "Notes for Mike" value="From school."')
+    s.olo("key", s.window, "Cmd+a")
+    s.olo("type", s.window, "My reading notes, since 2019. Titles are in Latin.")
+    s.olo("key", s.window, "Return")
+    s.olo("type", s.window, "Look things up by one word.")
+    s.shot("Notes for Mike")
+    s.press("Save", title="Notes for Mike")
+    want = 'notes = "My reading notes, since 2019. Titles are in Latin.\\nLook things up by one word."'
+    end = time.monotonic() + 6
+    while time.monotonic() < end and want not in s.settings().splitlines():
+        time.sleep(0.1)
+    s.check("Save keeps them in the settings, and nothing else moves", s.settings().splitlines()[-1] == want and s.settings().count("command = ") == 1)
+    s.shows("the tab is there again", "1 tool")
+    s.shot()
+    s.press("Notes…")
+    s.shows("they are there the next time", "since 2019")
+    s.olo("key", s.window, "Cmd+a")
+    s.olo("key", s.window, "Delete")
+    s.press("Save", title="Notes for Mike")
+    end = time.monotonic() + 6
+    while time.monotonic() < end and "notes = " in s.settings():
+        time.sleep(0.1)
+    s.check("without words they go", "notes = " not in s.settings())
+
+
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
@@ -249,7 +288,9 @@ def words(code):
     return {b[0]: line.removeprefix(f"{code}: ") for b in blocks for line in b if line.startswith(f"{code}: ")}
 
 
+SERVICE = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(pictures.jobs.NOTES)}]\nnotes = \"From school.\"\n"
 SCENES = {
+    "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
     "choose": (choose, {"settings": '[providers.openai]\nurl = "STAND-IN"\n[providers.ollama]\nurl = "STAND-IN"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}}),

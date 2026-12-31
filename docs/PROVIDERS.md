@@ -542,7 +542,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
     wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
     It begins with measuring whether it can be good enough. Added on 31 December
     2026, when Floris asked for it, and moved before the release the same day.
-12. **Services that say little about themselves.** An MCP server can say how to use
+12. **Services that say little about themselves.** *Done on 31 December 2026.* An MCP server can say how to use
     it when it connects. Mike gives that to jobs and not to commands. Vea's says to
     read its guide first, and Claude did so in all three jobs that used Vea, for
     one more step of 1 to 2 seconds and about a cent. So what works stays as it is,
@@ -556,8 +556,10 @@ servers. Only stages 4, 7 and 9 ask a real model.
       not as a tool, which Mike can't open. A job gets a way to see which there
       are and read one, cut to the same length as a tool's result.
 
-    To try: a made-up server that explains itself only in a resource, with Claude's
-    API and with OpenAI's, against the stand-ins.
+    Tried with a made-up server that explains itself only in a resource, with
+    Claude's API and with OpenAI's, against the stand-ins (`tools/try-jobs guide`),
+    and the notes in the window (`tools/try-window notes`). Not tried: whether a real
+    model opens such a guide by itself.
 13. **A Full Screen button in the window.** Asked for by Floris on 31 December 2026:
     people may want it often, and now it is only in the View menu and under ⇧⌘F. The
     header, the tabs and Take Control are Olo's own pane, which has no room for a

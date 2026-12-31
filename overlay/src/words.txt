@@ -2071,6 +2071,42 @@ zh-Hant: 加入服務
 ja: サービスを追加
 ko: 서비스 추가
 
+Notes…
+nl: Notities…
+de: Notizen …
+fr: Notes…
+es: Notas…
+it: Note…
+pt-BR: Notas…
+zh-Hans: 备注…
+zh-Hant: 備註…
+ja: メモ…
+ko: 메모…
+
+Notes for Mike
+nl: Notities voor Mike
+de: Notizen für Mike
+fr: Notes pour Mike
+es: Notas para Mike
+it: Note per Mike
+pt-BR: Notas para o Mike
+zh-Hans: 给 Mike 的备注
+zh-Hant: 給 Mike 的備註
+ja: Mike へのメモ
+ko: Mike를 위한 메모
+
+What Mike should know about {}: what you use it for, and how. Mike reads this for a longer job, not for a command.
+nl: Wat Mike moet weten over {}: waar je het voor gebruikt, en hoe. Mike leest dit voor een langere taak, niet voor een opdracht.
+de: Was Mike über {} wissen soll: wofür Sie es nutzen und wie. Mike liest das für eine längere Aufgabe, nicht für einen Befehl.
+fr: Ce que Mike doit savoir sur {} : à quoi il vous sert, et comment. Mike le lit pour une tâche plus longue, pas pour une commande.
+es: Lo que Mike debe saber sobre {}: para qué lo usa y cómo. Mike lo lee para una tarea más larga, no para una orden.
+it: Che cosa Mike deve sapere su {}: a che cosa le serve e come lo usa. Mike lo legge per un’attività più lunga, non per un comando.
+pt-BR: O que o Mike precisa saber sobre {}: para que você o usa, e como. O Mike lê isto para uma tarefa mais longa, não para um comando.
+zh-Hans: Mike 应了解的有关 {} 的事：您用它做什么，怎么用。Mike 在做较长的任务时会读这些，执行命令时不读。
+zh-Hant: Mike 應了解的有關 {} 的事：您用它做什麼，怎麼用。Mike 在做較長的工作時會讀這些，執行指令時不讀。
+ja: {} について Mike が知っておくべきこと：何に、どう使うか。Mike は長めの作業のときに読み、指示のときは読みません。
+ko: {}에 대해 Mike가 알아야 할 것: 무엇에, 어떻게 쓰는지. Mike는 긴 작업을 할 때 읽고, 명령에는 읽지 않습니다.
+
 Letters, digits, - and _. You can say it to Mike: “look it up in notes”.
 nl: Letters, cijfers, - en _. Je kunt hem tegen Mike zeggen: “zoek het op in notes”.
 de: Buchstaben, Ziffern, - und _. Sie können ihn Mike sagen: „such das in notes“.

@@ -9,6 +9,9 @@
 //! `fail` (a tool error), `slow` (runs until cancelled), `whoami` (echoes
 //! the Authorization header it got), `stats` (what the server saw), and
 //! three whose names Anthropic's API wouldn't take as they are.
+//!
+//! Its documents, over two pages: a guide, one for people alone, a long one
+//! and more than Mike lists. It can be asked for a picture too.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -23,7 +26,8 @@ use hyper::body::{Bytes, Incoming};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+    Annotations, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
+    ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, Role, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -109,11 +113,34 @@ fn text(s: impl Into<String>) -> CallToolResult {
 
 impl ServerHandler for Mock {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(INSTRUCTIONS).with_server_info(Implementation::new("mock", "1.0"))
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build()).with_instructions(INSTRUCTIONS).with_server_info(Implementation::new("mock", "1.0"))
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
         Ok(ListToolsResult::with_all_items(tools()))
+    }
+
+    async fn list_resources(&self, request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourcesResult, ErrorData> {
+        let mut page = ListResourcesResult::default();
+        if request.and_then(|r| r.cursor).is_none() {
+            let people = Resource::new("notes://welcome", "welcome").with_annotations(Annotations::default().with_audience(vec![Role::User]));
+            page.resources = vec![Resource::new("notes://guide", "guide").with_title("How to use the notes").with_description("Read this first."), people, Resource::new("notes://long", "long")];
+            page.next_cursor = Some("2".into());
+        } else {
+            page.resources = (0..30).map(|i| Resource::new(format!("notes://note/{i}"), format!("note {i}"))).collect();
+        }
+        Ok(page)
+    }
+
+    async fn read_resource(&self, request: ReadResourceRequestParams, _context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, ErrorData> {
+        let words = |s: &str| ResourceContents::text(s, request.uri.clone());
+        let contents = match request.uri.as_str() {
+            "notes://guide" => vec![words("Look a word up before you add a note.")],
+            "notes://long" => vec![words(&long_text())],
+            "notes://picture" => vec![words("A plan."), ResourceContents::blob("AAAA", "notes://picture/1").with_mime_type("image/png")],
+            _ => return Err(ErrorData::resource_not_found("no such document", None)),
+        };
+        Ok(ReadResourceResult::new(contents).into())
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {

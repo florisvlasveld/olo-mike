@@ -1,12 +1,13 @@
 //! Connecting to one server: starting it (stdio) or reaching it (HTTP), the
-//! MCP handshake, and its list of tools.
+//! MCP handshake, and its lists of tools and documents.
 
 use std::collections::VecDeque;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use rmcp::model::{ClientCapabilities, ClientConfig, Implementation, ProtocolVersion};
+use rmcp::model::{ClientCapabilities, ClientConfig, Implementation, PaginatedRequestParams, ProtocolVersion, Resource};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::{IntoTransport, StreamableHttpClientTransport, TokioChildProcess};
@@ -25,6 +26,7 @@ pub(crate) struct Connected {
     pub service: Service,
     pub tools: Vec<rmcp::model::Tool>,
     pub instructions: Option<String>,
+    pub documents: Vec<Resource>,
     pub stderr: Option<Tail>,
 }
 
@@ -38,6 +40,29 @@ impl Refusal {
     pub(crate) fn new(kind: FailureKind, reason: impl Into<String>) -> Refusal {
         Refusal { kind, reason: reason.into() }
     }
+}
+
+/// How long a server may take to list its documents, and how many are enough.
+const DOCUMENTS_WITHIN: Duration = Duration::from_secs(5);
+const DOCUMENTS: usize = 100;
+
+/// The documents a server has to read (MCP's resources), page by page. Its
+/// tools are there without them, so when it fails or is slow, those it had
+/// listed by then are all.
+async fn documents(service: &Service) -> Vec<Resource> {
+    let mut all: Vec<Resource> = Vec::new();
+    let _ = tokio::time::timeout(DOCUMENTS_WITHIN, async {
+        let mut page = None;
+        while let Ok(more) = service.peer().list_resources(page.take()).await {
+            all.extend(more.resources);
+            match more.next_cursor {
+                Some(next) if all.len() < DOCUMENTS => page = Some(PaginatedRequestParams::default().with_cursor(Some(next))),
+                _ => break,
+            }
+        }
+    })
+    .await;
+    all
 }
 
 /// Mike's environment variables that hold its keys: a server Mike starts
@@ -119,8 +144,10 @@ pub(crate) async fn connect(name: &str, config: &ServerConfig, state_dir: &Path,
         Ok(tools) => tools,
         Err(e) => return Err(failed(format!("it didn't list its tools: {e}"))),
     };
-    let instructions = service.peer().peer_info().and_then(|info| info.instructions.clone()).filter(|i| !i.trim().is_empty());
-    Ok(Connected { service, tools, instructions, stderr })
+    let info = service.peer().peer_info();
+    let instructions = info.as_ref().and_then(|info| info.instructions.clone()).filter(|i| !i.trim().is_empty());
+    let documents = if info.is_some_and(|info| info.capabilities.resources.is_some()) { documents(&service).await } else { Vec::new() };
+    Ok(Connected { service, tools, instructions, documents, stderr })
 }
 
 /// The MCP handshake. Mike asks for the 2026-07-28 protocol and falls back

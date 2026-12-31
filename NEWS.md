@@ -54,6 +54,18 @@
   it no longer sends that.
 - A model without a price counts at that of the dearest one Mike knows, which
   is now GPT-6 Astra: $10 a million tokens in and $50 out.
+- Mike notices a sign-in from `ant auth login` by itself.
+- MCP servers that Mike starts no longer see variables that begin with
+  `OPENAI_` or `OPENROUTER_`, as they never saw your Anthropic key. Give one
+  that needs such a variable its own, under `env` in the settings.
+- A key in `MIKE_MODEL_KEY` goes only to an https address or to this computer.
+
+## Services that say little about themselves
+
+- Tell Mike what a service is for and how you use it: Mike Settings ▸ Services ▸
+  Notes…. Longer jobs read it, after what the service says of itself.
+- A job can read the documents a service offers, such as a guide to its tools.
+  `mike mcp` lists them.
 
 ## Your answers and your language
 
@@ -62,11 +74,6 @@
   no text for as silence, and start nothing.
 - After you go from one language to another, Mike follows with your next
   command. It could go on in Dutch after a single command in Dutch.
-- Mike notices a sign-in from `ant auth login` by itself.
-- MCP servers that Mike starts no longer see variables that begin with
-  `OPENAI_` or `OPENROUTER_`, as they never saw your Anthropic key. Give one
-  that needs such a variable its own, under `env` in the settings.
-- A key in `MIKE_MODEL_KEY` goes only to an https address or to this computer.
 
 ## Add your own services
 

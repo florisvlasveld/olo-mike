@@ -72,7 +72,17 @@ pub struct ExtTool {
     pub refused: bool,
 }
 
-/// What a call to such a tool gave.
+/// Something one of those servers has to read, such as a guide to itself.
+#[derive(Debug, Clone)]
+pub struct ExtDocument {
+    /// The server's name.
+    pub service: String,
+    pub address: String,
+    pub name: String,
+    pub about: String,
+}
+
+/// What a call to such a tool gave, or such a document.
 #[derive(Debug, Clone)]
 pub struct ExtResult {
     pub text: String,
@@ -100,6 +110,12 @@ pub trait Toolbox: Send + Sync {
     fn tools(&self) -> Vec<ExtTool>;
     /// Each server's name and its instructions for the model.
     fn instructions(&self) -> Vec<(String, String)>;
+    /// Each server's name and what the person says of it.
+    fn notes(&self) -> Vec<(String, String)>;
+    /// What the servers have to read.
+    fn documents(&self) -> Vec<ExtDocument>;
+    /// The document of `service` at `address`.
+    fn read<'a>(&'a self, service: &'a str, address: &'a str) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>>;
     /// `asked`: the person said yes to this call (a tool that asks first).
     fn call<'a>(&'a self, name: &'a str, args: Value, asked: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>>;
 }
@@ -148,6 +164,41 @@ pub fn services(toolbox: &dyn Toolbox) -> Option<String> {
             lines.join("\n")
         )
     })
+}
+
+/// Tells a job how the services are used: what each says of itself, what the
+/// person says of it, and what there is to read.
+fn how_to_use(toolbox: &dyn Toolbox) -> String {
+    let mut told = String::new();
+    for (server, text) in toolbox.instructions() {
+        if !text.trim().is_empty() {
+            told.push_str(&format!("\n\nThe service {server} says how to use its tools:\n{}", text.trim()));
+        }
+    }
+    for (server, text) in toolbox.notes() {
+        told.push_str(&format!("\n\nThe person says of the service {server}, which goes before what it says itself:\n{}", text.trim()));
+    }
+    let documents = toolbox.documents();
+    if !documents.is_empty() {
+        told.push_str(&format!("\n\nWhat the services have to read, which {READ} gives you. Where a guide among it is the only explanation of a service there is, read that before you use the service's tools:"));
+        for d in documents {
+            let about = if d.about.trim().is_empty() { String::new() } else { format!(": {}", short(&d.about.split_whitespace().collect::<Vec<_>>().join(" "), 200)) };
+            told.push_str(&format!("\n- {}, {}, “{}”{about}", d.service, d.address, d.name.trim()));
+        }
+    }
+    told
+}
+
+/// The tool that reads a service's document.
+const READ: &str = "read_document";
+
+/// [`READ`], for a job whose services have something to read.
+fn reader() -> Tool {
+    Tool {
+        name: READ.into(),
+        description: "Gives you a document of one of the person's services, by the service's name and the document's address as they are listed.".into(),
+        schema: json!({"type": "object", "properties": {"service": {"type": "string"}, "address": {"type": "string"}}, "required": ["service", "address"], "additionalProperties": false}),
+    }
 }
 
 const INSTRUCTIONS: &str = "\
@@ -490,6 +541,7 @@ impl Job {
         let mut tools: Vec<Tool> = worker_tools().into_iter().map(|(name, description, schema)| Tool { name: name.into(), description: description.into(), schema }).collect();
         let screens = brain::tools().into_iter().filter(|t| !NOT_FOR_JOBS.contains(&t.name));
         tools.extend(screens.map(|t| Tool { name: t.name.into(), description: t.description.into(), schema: t.schema }));
+        tools.extend(self.toolbox.iter().filter(|t| !t.documents().is_empty()).map(|_| reader()));
         let mut first = String::new();
         let screen = Screen::new(&self.spec.screen).context();
         match self.spec.kind {
@@ -518,11 +570,7 @@ impl Job {
             system.push_str(&text);
         }
         if let Some(tb) = &self.toolbox {
-            for (server, text) in tb.instructions() {
-                if !text.trim().is_empty() {
-                    system.push_str(&format!("\n\nThe service {server} says how to use its tools:\n{}", text.trim()));
-                }
-            }
+            system.push_str(&how_to_use(&**tb));
         }
         let place = match &self.spec.place {
             Some(p) => format!("They were in window {} “{}” ({}){}.", p.window, p.title, p.app, p.field.as_ref().map(|f| format!(", in {f}")).unwrap_or_default()),
@@ -739,6 +787,14 @@ impl Job {
                 }
             }
             "done" => ("Done.".into(), true, Next::End(How::Done, text("said"))),
+            READ => {
+                let Some(tb) = self.toolbox.clone() else { return (format!("There is no tool {name}."), false, Next::Go) };
+                let (service, address) = (text("service"), text("address"));
+                self.show(&asking(&service));
+                let r = tb.read(&service, &address).await;
+                self.took(format!("{service}__{READ}"), &r);
+                (r.text, !r.is_error, Next::Go)
+            }
             _ if self.toolbox.as_ref().is_some_and(|t| t.tools().iter().any(|x| x.name == name)) => self.external(name, args).await,
             _ if !NOT_FOR_JOBS.contains(&name) => {
                 let did = self.on_screen(name, args).await;
@@ -899,11 +955,21 @@ impl Job {
                 _ => return (format!("Not done: the person said no to {what}."), false, Next::Go),
             }
         }
-        self.show(&format!("Asking {}", undo::capital(name.split("__").next().unwrap_or(name))));
+        self.show(&asking(name.split("__").next().unwrap_or(name)));
         let r = tb.call(name, args.clone(), tool.ask_first).await;
-        self.tool_calls.push(ToolUse { tool: name.to_owned(), ms: r.ms, bytes: r.bytes, ok: !r.is_error });
+        self.took(name.to_owned(), &r);
         (r.text, !r.is_error, Next::Go)
     }
+
+    /// Keeps for the journal that a service was asked.
+    fn took(&mut self, tool: String, r: &ExtResult) {
+        self.tool_calls.push(ToolUse { tool, ms: r.ms, bytes: r.bytes, ok: !r.is_error });
+    }
+}
+
+/// The job's line while a service is asked.
+fn asking(service: &str) -> String {
+    format!("Asking {}", undo::capital(service))
 }
 
 fn sources(args: &Value) -> Vec<Source> {
@@ -994,6 +1060,18 @@ mod tests {
             vec![("todo".into(), "The person's tasks. Dates are ISO.".into())]
         }
 
+        fn notes(&self) -> Vec<(String, String)> {
+            vec![("todo".into(), "Work goes under “Office”.".into())]
+        }
+
+        fn documents(&self) -> Vec<ExtDocument> {
+            vec![ExtDocument { service: "todo".into(), address: "todo://guide".into(), name: "Guide".into(), about: "How the lists\nare arranged.".into() }]
+        }
+
+        fn read<'a>(&'a self, service: &'a str, address: &'a str) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
+            Box::pin(async move { ExtResult { text: format!("{service} at {address}: Work comes first."), is_error: false, sensitive: false, ms: 1, bytes: 40 } })
+        }
+
         fn call<'a>(&'a self, _: &'a str, _: Value, _: bool) -> Pin<Box<dyn Future<Output = ExtResult> + Send + 'a>> {
             unimplemented!()
         }
@@ -1005,6 +1083,17 @@ mod tests {
     fn names_the_services_a_job_can_use() {
         let told = services(&Two).unwrap();
         assert!(told.ends_with(":\n- todo: The person's tasks."), "{told}");
+    }
+
+    /// A job is told what a service says of itself, then what the person says
+    /// of it, and what there is to read; a command hears nothing of the
+    /// person's notes.
+    #[test]
+    fn a_job_hears_how_a_service_is_used() {
+        let told = how_to_use(&Two);
+        let at = |s: &str| told.find(s).unwrap_or_else(|| panic!("{s} isn't in {told}"));
+        assert!(at("The person's tasks. Dates are ISO.") < at("Work goes under “Office”.") && told.ends_with("\n- todo, todo://guide, “Guide”: How the lists are arranged."), "{told}");
+        assert!(!services(&Two).unwrap().contains("Office"));
     }
 
     /// A job hears of the services that are connected and of no other: the

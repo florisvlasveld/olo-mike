@@ -273,6 +273,11 @@ when Floris says so.
   about 10K tokens, and Vea's alone do. Each server's instructions go in
   the worker's cached system prompt. A long result is cut to a set size,
   with a note of how much was left out.
+- **A service explains itself, or the person does.** Beside its instructions a
+  job gets the person's `notes` about a server, and a list of what it has to read
+  (MCP's resources, 20 of each server at most), which `read_document` opens. A
+  guide is read only by a job that needs it: ahead of time every job would pay for
+  it. What a server marks as for people alone isn't listed.
 - **Reading is free, writing asks.** A tool marked read-only by its server
   (`readOnlyHint`) runs; any other asks the person first, like a send or a
   delete on the screen. Settings can allow, ask or refuse each tool.
@@ -591,10 +596,10 @@ Mike Settings has those a person is most likely to change, on six tabs
 (Listening, Speaking, Models, Permissions, Services, Budget), and writes each to
 its own line of the file.
 
-Services adds and removes MCP servers and signs in to them, through `mike mcp
-json`, `check`, `add`, `remove` and `sign-in`. `add` reads the server as JSON
+Services adds and removes MCP servers, keeps notes about them and signs in to
+them, through `mike mcp json`, `check`, `add`, `remove`, `notes` and `sign-in`. `add` reads the server as JSON
 on its input, so a token is never on a command line, and keeps the token in
-`tokens/NAME` beside the settings file (mode 600). Both change only that
+`tokens/NAME` beside the settings file (mode 600). They change only that
 server's part of the file: the result is read again before it is written, and
 when anything else in it would change, nothing is written and the person is
 told to do it by hand. They take effect at once, as Mike's core starts again
@@ -609,7 +614,7 @@ tools are only in the file.
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
 | `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `speech_rate`, `speaker` |
-| `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `timeout_s` |
+| `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
 | `budget` | `day`, `month`, `job` |

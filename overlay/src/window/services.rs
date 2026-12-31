@@ -1,8 +1,8 @@
 //! Mike Settings ▸ Services: the person's MCP servers, which Mike's jobs ask
 //! and act through. Mike's own program knows them (`mike mcp json|check|add|
-//! remove|sign-in`) and keeps them in its settings file; here they are
-//! listed, added, taken away and signed in to, each at once and not with the
-//! dialog's Save.
+//! remove|notes|sign-in`) and keeps them in its settings file; here they are
+//! listed, added, taken away, written about and signed in to, each at once and
+//! not with the dialog's Save.
 
 use std::{
     collections::HashMap,
@@ -12,9 +12,9 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m,
-    open_window_here, px, tr,
-    widgets::{Button, Column, ColumnListView, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, inline_error, list_height, open_alert, text_field},
+    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, MouseButton, MouseDownEvent, ParentElement as _, ScrollHandle, SharedString, Styled as _,
+    View, WindowOptions, div, metrics as m, open_window_here, px, theme, tr,
+    widgets::{Button, Column, ColumnListView, ListModel, MenuField, ScrollView, StringView, TextControl, TextField, TextFieldEvent, button_row, inline_error, list_height, open_alert, text_field},
     words,
 };
 use olo_xdg::open::{Target, open};
@@ -29,6 +29,8 @@ pub struct Service {
     name: String,
     place: String,
     oauth: bool,
+    /// What the person says of it.
+    notes: String,
     /// Why Mike leaves it out: what is wrong with it in the settings file.
     problem: Option<String>,
 }
@@ -185,6 +187,9 @@ pub enum Msg {
     Remove,
     Removing(String),
     Removed(Result<(), String>),
+    Notes,
+    /// The window for its notes closed; whether they are others now.
+    Noted(bool),
     SignIn,
     SignedIn(String, Result<(), String>),
 }
@@ -198,6 +203,8 @@ pub struct Services {
     /// The one that is selected, by its name.
     selected: Option<String>,
     adding: bool,
+    /// The window for the notes about one is open.
+    noting: bool,
     /// The one being signed in to.
     signing: Option<String>,
     sign_in: SignIn,
@@ -209,7 +216,7 @@ const ROWS: usize = 6;
 
 impl Services {
     pub fn new() -> Services {
-        Services { all: None, checked: HashMap::new(), list: ListModel::new(false), selected: None, adding: false, signing: None, sign_in: SignIn::default(), error: None }
+        Services { all: None, checked: HashMap::new(), list: ListModel::new(false), selected: None, adding: false, noting: false, signing: None, sign_in: SignIn::default(), error: None }
     }
 
     fn chosen(&self) -> Option<&Service> {
@@ -286,6 +293,18 @@ impl View for Services {
                 self.error = how.err();
                 cx.work(read, Msg::Read);
             }
+            Msg::Notes => {
+                let Some(service) = self.chosen().filter(|_| !self.noting).cloned() else { return };
+                self.error = None;
+                let to = cx.messenger();
+                self.noting = open_window_here(cx, Notes::options(), move |cx| Notes::new(service, to, cx)).is_some();
+            }
+            Msg::Noted(others) => {
+                self.noting = false;
+                if others {
+                    cx.work(read, Msg::Read);
+                }
+            }
             Msg::SignIn if self.signing.is_some() => self.sign_in.stop(),
             Msg::SignIn => {
                 let Some(name) = self.selected.clone() else { return };
@@ -324,7 +343,9 @@ impl View for Services {
             .items_center()
             .gap(px(m::SPACING))
             .child(Button::new("Add…").id("add-service").enabled(!self.adding).on_click(cx.msg(Msg::Add)))
-            .child(Button::new("Remove…").id("remove-service").enabled(chosen.is_some() && self.signing.is_none()).on_click(cx.msg(Msg::Remove)));
+            .child(Button::new("Remove…").id("remove-service").enabled(chosen.is_some() && self.signing.is_none()).on_click(cx.msg(Msg::Remove)))
+            // (Of one that is left out, the settings file has to be put right first.)
+            .child(Button::new("Notes…").id("service-notes").enabled(chosen.is_some_and(|s| s.problem.is_none()) && !self.noting).on_click(cx.msg(Msg::Notes)));
         if self.signing.is_some() {
             buttons = buttons.child(Button::new("Stop").id("sign-in").on_click(cx.msg(Msg::SignIn)));
         } else if chosen.is_some_and(|s| s.oauth) {
@@ -345,6 +366,109 @@ impl View for Services {
             page = page.child(inline_error(why));
         }
         page.child(StringView::new("Which of its tools ask you first, a service’s variables and more are in the settings file.").dim(true).wrap(true)).into_element()
+    }
+}
+
+#[derive(Clone)]
+enum Note {
+    Typed,
+    Save,
+    Saved(Result<(), String>),
+    Cancel,
+}
+
+/// The window for what the person says of a service, for the jobs that use it.
+struct Notes {
+    to: Messenger<Msg>,
+    service: Service,
+    text: Child<TextField>,
+    scroll: ScrollHandle,
+    saving: bool,
+    saved: bool,
+    error: Option<String>,
+}
+
+/// How high the box for them is.
+const NOTES: f32 = 120.0;
+
+impl Notes {
+    fn options() -> WindowOptions {
+        WindowOptions { fixed: true, ..WindowOptions::new("Notes for Mike", 420.0, 1.0).dialog().child() }
+    }
+
+    fn new(service: Service, to: Messenger<Msg>, cx: &mut Cx<Self>) -> Notes {
+        let scroll = ScrollHandle::new();
+        let text = text_field(cx, |f| f.name("Notes for Mike").multiline(false).max_len(4000).with_text(service.notes.clone()).scrolled_by(&scroll));
+        cx.subscribe(&text, |_, _: &TextFieldEvent, cx| cx.send(Note::Typed));
+        text.focus(cx);
+        Notes { to, service, text, scroll, saving: false, saved: false, error: None }
+    }
+}
+
+/// However it closes, the tab hears of it.
+impl Drop for Notes {
+    fn drop(&mut self) {
+        self.to.send(Msg::Noted(self.saved));
+    }
+}
+
+impl View for Notes {
+    type Message = Note;
+
+    fn message(&mut self, message: Note, cx: &mut Cx<Self>) {
+        match message {
+            Note::Typed => {}
+            Note::Save if self.saving => return,
+            Note::Save => {
+                let (name, text) = (self.service.name.clone(), self.text.read(cx).text().trim().to_owned());
+                if text == self.service.notes.trim() {
+                    cx.close_window();
+                    return;
+                }
+                self.saving = true;
+                self.error = None;
+                cx.work(move || ask(&["notes", &name], Some(&text)).map(|_| hub().again()), Note::Saved);
+            }
+            Note::Saved(Ok(())) => {
+                self.saved = true;
+                cx.close_window();
+            }
+            Note::Saved(Err(why)) => {
+                self.saving = false;
+                self.error = Some(why);
+            }
+            Note::Cancel => cx.close_window(),
+        }
+        cx.invalidate();
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let about = tr!("What Mike should know about {}: what you use it for, and how. Mike reads this for a longer job, not for a command.", self.service.name);
+        let below = cx.listener(|v: &mut Notes, _: &MouseDownEvent, cx| {
+            v.text.focus(cx);
+            v.text.update(cx, |f, cx| f.caret_to_end(cx));
+        });
+        let text = ScrollView::new(&self.scroll).auto_hide(true).focused(self.text.read(cx).is_focused()).background(theme::palette().document_background).child(
+            // (A click under the last line is in the text too.)
+            div().min_h(px(NOTES - 4.0)).flex().flex_col().px(px(m::TIGHT)).py(px(m::TIGHT / 2.0)).child(&self.text).child(div().flex_1().on_mouse_down(MouseButton::Left, below)),
+        );
+        let mut form = div()
+            .w_full()
+            .p(px(m::WINDOW_INSET))
+            .flex()
+            .flex_col()
+            .gap(px(m::STACK))
+            .on_key_down(cx.listener(|_: &mut Notes, e: &KeyDownEvent, cx| {
+                if e.keystroke.key == "escape" {
+                    cx.close_window();
+                }
+            }))
+            .child(StringView::new(about).wrap(true))
+            .child(div().w_full().h(px(NOTES)).child(text));
+        if let Some(why) = &self.error {
+            form = form.child(inline_error(why.clone()));
+        }
+        form.child(button_row().child(Button::new("Cancel").on_click(cx.msg(Note::Cancel))).child(Button::new("Save").default(true).enabled(!self.saving).on_click(cx.msg(Note::Save)))).into_element()
     }
 }
 

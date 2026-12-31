@@ -209,6 +209,7 @@ fn mcp(o: &Options) -> Result<(), String> {
         }
         ["add", name] => return services::add(name, &std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?),
         ["remove", name] => return services::remove(name),
+        ["notes", name] => return services::note(name, &std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?),
         _ => {}
     }
     let servers = mike::settings::get().mcp_servers();
@@ -230,6 +231,9 @@ fn mcp(o: &Options) -> Result<(), String> {
                     };
                     println!("  {mark} {}", t.name);
                 }
+                for d in mcp.documents().iter().filter(|d| d.server == *server) {
+                    println!("  to read: {} ({})", d.name, d.uri);
+                }
             }
             for f in mcp.failures() {
                 println!("{}: {}{}", f.server, f.reason, if f.needs_sign_in() { format!(" (mike mcp sign-in {})", f.server) } else { String::new() });
@@ -247,7 +251,7 @@ fn mcp(o: &Options) -> Result<(), String> {
             println!("Signed in to {name}.");
             Ok(())
         }
-        other => Err(format!("mike mcp {other}? It takes list, sign-in NAME, check NAME, add NAME, remove NAME or json")),
+        other => Err(format!("mike mcp {other}? It takes list, sign-in NAME, check NAME, add NAME, remove NAME, notes NAME or json")),
     }
 }
 

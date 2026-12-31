@@ -68,6 +68,45 @@ pub fn added(text: &str, table: &str) -> String {
     if before.is_empty() { table.to_owned() } else { format!("{before}\n\n{table}") }
 }
 
+/// The line after the last that the table whose header is on line `start` has:
+/// blank lines and comments under it are the next one's.
+fn end(starts: &[usize], lines: &[&str], start: usize) -> usize {
+    let mut end = starts.iter().copied().find(|&s| s > start).unwrap_or(lines.len()).min(lines.len());
+    while end > start + 1 && matches!(lines[end - 1].trim_start().chars().next(), None | Some('#')) {
+        end -= 1;
+    }
+    end
+}
+
+/// `text` with `key` in the table `path` as `value`, written as TOML; with
+/// none, the key goes. None when the table has no header of its own.
+pub fn put(text: &str, path: &[&str], key: &str, value: Option<&str>) -> Option<String> {
+    let starts = headers(text);
+    let start = starts.iter().find(|(_, p)| p.iter().eq(path)).map(|(line, _)| *line)?;
+    let doc = DeTable::parse(text).ok()?;
+    let mut table = doc.get_ref();
+    for name in path {
+        let DeValue::Table(t) = table.iter().find(|(k, _)| k.get_ref() == name)?.1.get_ref() else { return None };
+        table = t;
+    }
+    let line = value.map(|v| format!("{key} = {v}"));
+    if let Some((k, v)) = table.iter().find(|(k, _)| k.get_ref() == key) {
+        let (from, to) = (k.span().start, v.span().end);
+        if let Some(line) = line {
+            return Some(format!("{}{line}{}", &text[..from], &text[to..]));
+        }
+        // (With the comment after it, which was about it.)
+        let from = text[..from].rfind('\n').map_or(0, |i| i + 1);
+        let to = text[to..].find('\n').map_or(text.len(), |i| to + i + 1);
+        return Some(format!("{}{}", &text[..from], &text[to..]));
+    }
+    let Some(line) = line else { return Some(text.to_owned()) };
+    let mut lines: Vec<&str> = text.lines().collect();
+    let starts: Vec<usize> = starts.iter().map(|(line, _)| *line).collect();
+    lines.insert(end(&starts, &lines, start), &line);
+    Some(lines.join("\n") + "\n")
+}
+
 /// `text` without the tables whose headers are on the lines `theirs`. A
 /// comment above one, or between it and the next, stays.
 pub fn without(text: &str, theirs: &[usize]) -> String {
@@ -75,10 +114,7 @@ pub fn without(text: &str, theirs: &[usize]) -> String {
     let mut lines: Vec<&str> = text.lines().collect();
     // (From the last, so that the lines before stay where they were.)
     for &start in theirs.iter().rev() {
-        let mut end = starts.iter().copied().find(|&s| s > start).unwrap_or(lines.len()).min(lines.len());
-        while end > start + 1 && matches!(lines[end - 1].trim_start().chars().next(), None | Some('#')) {
-            end -= 1;
-        }
+        let end = end(&starts, &lines, start);
         lines.drain(start..end);
         let blank = |at: Option<usize>| at.and_then(|i| lines.get(i)).is_none_or(|l| l.trim().is_empty());
         if start < lines.len() && blank(Some(start)) && blank(start.checked_sub(1)) {

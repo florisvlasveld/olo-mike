@@ -421,8 +421,15 @@ the roadmap?”.
 - **The list** says of each whether it answers and how many tools it has, or
   what is wrong.
 - **Remove…** takes one out again, with its sign-in or the token Mike kept.
+- **Notes…** is for what Mike should know about it: what you use it for, and how.
+  Some services say little about themselves, or don't know your habits (“my work
+  tasks are under Office”). A job reads your notes after what the service says of
+  itself, and they go first. Commands don't read them.
 
-Adding and removing take effect at once, without Save. A token you type there
+A service can also have documents to read, such as a guide to its tools. A job
+sees which there are and reads the ones it needs.
+
+Adding, removing and notes take effect at once, without Save. A token you type there
 goes in a file of its own in `~/.config/mike/tokens` that only you can read,
 and never in `settings.toml`.
 
@@ -436,11 +443,13 @@ The same in a terminal:
 echo '{"url": "https://example.com/mcp", "oauth": true}' | mike mcp add notes
 mike mcp sign-in notes       # prints the address to open in your browser
 mike mcp check notes         # does it answer, and with how many tools?
-mike mcp                     # every server's tools, and which ask first
+mike mcp                     # every server's tools, which ask first, and what it has to read
+echo 'My reading notes. Titles are in Latin.' | mike mcp notes notes
 mike mcp remove notes
 ```
 
 `add` reads `url` or `command`, and one of `token`, `token_file` and `oauth`.
+`notes` reads your notes about a service; without a word in them, they go.
 What a server needs beyond that goes in [the settings file](#settings), under
 `[mcp.servers.NAME]`: `env` for a program, `client_id`, `scopes` and
 `redirect_uri` for a sign-in, `timeout_s`, and `allow`, `ask` and `refuse` with

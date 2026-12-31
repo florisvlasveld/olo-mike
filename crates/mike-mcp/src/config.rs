@@ -25,6 +25,7 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// token_file = "~/.vea/mcp-http-token"
 /// refuse = ["vea-pipeline-run-act"]
 /// timeout_s = 120
+/// notes = "My calendar is in here too. Dates are day first."
 ///
 /// # A server Mike starts itself and talks to over stdin and stdout.
 /// [mcp.servers.notes]
@@ -99,6 +100,10 @@ pub struct ServerConfig {
     /// `allow`.
     #[serde(default)]
     pub refuse: Vec<String>,
+    /// What the person says of the server, for the model that uses it: what it
+    /// is for and how to go about it, where the server says too little itself.
+    #[serde(default)]
+    pub notes: Option<String>,
     /// Seconds connecting and each call may take: 30 unless this says.
     #[serde(default)]
     pub timeout_s: Option<f64>,
@@ -296,6 +301,7 @@ impl std::fmt::Debug for ServerConfig {
             .field("allow", &self.allow)
             .field("ask", &self.ask)
             .field("refuse", &self.refuse)
+            .field("notes", &self.notes)
             .field("timeout_s", &self.timeout_s)
             .finish()
     }
@@ -335,6 +341,9 @@ impl Serialize for ServerConfig {
             if !list.is_empty() {
                 m.serialize_entry(key, list)?;
             }
+        }
+        if let Some(notes) = &self.notes {
+            m.serialize_entry("notes", notes)?;
         }
         if let Some(t) = self.timeout_s {
             m.serialize_entry("timeout_s", &t)?;
