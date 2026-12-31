@@ -28,5 +28,7 @@ olo-protocol.workspace = true
 olo-screen-pane.workspace = true
 olo-system.workspace = true
 olo-xdg.workspace = true
+# (As Olo's Viewer has it.)
+pulldown-cmark = { version = "0.13", default-features = false }
 serde.workspace = true
 serde_json.workspace = true

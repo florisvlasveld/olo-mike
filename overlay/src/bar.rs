@@ -26,7 +26,7 @@ use std::{
 };
 
 use olo_kit::{
-    Bounds, Cx, Element, FontWeight, Hsla, LocalWindow, ParentElement as _, Pixels, Size, Styled as _, View, agent, canvas, div, icons, metrics as m,
+    Bounds, Cx, Element, FontWeight, Hsla, LocalWindow, ParentElement as _, Pixels, Size, StrikethroughStyle, Styled as _, TextRun, View, agent, canvas, div, icons, metrics as m,
     palette::{self, Palette},
     para::Para,
     point, px, size,
@@ -37,6 +37,7 @@ use olo_kit::{
 
 use crate::{
     highlight::{self, Highlight},
+    markdown::{self, Span, Spans},
     model::{self, Chosen, Model},
     protocol::{Event, JobState, Microphone, Rect, Source, State},
     server::Heard,
@@ -433,14 +434,17 @@ struct Card {
 /// Words beside a card's icon: one line in bold (a heading), or wrapped
 /// to `lines` at most.
 struct Block {
-    text: String,
-    bold: bool,
+    text: Spans,
     lines: usize,
 }
 
 impl Block {
     fn heading(text: String) -> Block {
-        Block { text, bold: true, lines: 1 }
+        Block::bold(text, 1)
+    }
+
+    fn bold(text: String, lines: usize) -> Block {
+        Block { text: vec![Span { text, bold: true, ..Span::default() }], lines }
     }
 }
 
@@ -546,18 +550,40 @@ fn sources_line(sources: &[Source]) -> String {
 /// The room a card's words have.
 const TEXT_W: f32 = WIDE - TEXT_X - PAD;
 
-/// How tall `text` is, wrapped to a card's words' width, `lines` at most.
-fn wrapped_height(text: &str, bold: bool, lines: usize) -> f32 {
-    Para::plain(text.trim(), style::PLAIN_SIZE, font(bold), Hsla::default(), TEXT_W, Some(lines)).h
+/// `text` in `ink`, wrapped to a card's words' width, `lines` at most.
+fn wrapped(text: &[Span], lines: usize, ink: Hsla) -> Para {
+    let runs: Vec<TextRun> = text
+        .iter()
+        .filter(|s| !s.text.is_empty())
+        .map(|s| {
+            let weight = if s.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
+            let font = if s.code { style::mono_font(weight) } else { style::ui_font(weight) };
+            TextRun {
+                len: s.text.len(),
+                font: if s.italic { font.italic() } else { font },
+                color: ink,
+                background_color: None,
+                underline: None,
+                strikethrough: s.strike.then(|| StrikethroughStyle { thickness: px(1.0), color: None }),
+                size: s.code.then(|| px(style::PLAIN_SIZE - 0.5)),
+            }
+        })
+        .collect();
+    let whole: String = text.iter().map(|s| s.text.as_str()).collect();
+    Para::new(&whole, style::PLAIN_SIZE, &runs, TEXT_W, Some(lines))
+}
+
+fn plainly(text: &str) -> Spans {
+    vec![Span { text: text.to_owned(), ..Span::default() }]
 }
 
 fn card_height(c: &Card) -> f32 {
     let line = style::line_row(style::PLAIN_SIZE);
     let detail = style::line_row(style::DETAIL_SIZE);
-    let first = if c.first.lines > 1 { wrapped_height(&c.first.text, c.first.bold, c.first.lines).max(line) } else { line };
+    let first = if c.first.lines > 1 { wrapped(&c.first.text, c.first.lines, Hsla::default()).h.max(line) } else { line };
     let mut h = PAD + first;
     if let Some(body) = &c.body {
-        h += m::TIGHT + wrapped_height(body, false, TEXT_LINES);
+        h += m::TIGHT + wrapped(&plainly(body), TEXT_LINES, Hsla::default()).h;
     }
     let details = [!c.sources.is_empty(), c.note.is_some(), c.hint.is_some()].into_iter().filter(|d| *d).count();
     if details > 0 {
@@ -584,7 +610,7 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
             let mut c = Card {
                 icon: "message-reply",
                 role: "Question",
-                first: Block { text: ask.question.trim().to_owned(), bold: true, lines: QUESTION_LINES },
+                first: Block::bold(markdown::plain(&ask.question), QUESTION_LINES),
                 body: None,
                 sources: String::new(),
                 note: None,
@@ -650,14 +676,18 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
     if let Some(a) = &model.answer {
         let sources = sources_line(&a.sources);
         let (key, panel) = lay(key_of(("answer", &a.text, &sources, a.until)), &mut || {
+            let (mut text, table) = markdown::brief(&a.text);
+            if text.is_empty() {
+                text = plainly(tr!("A table"));
+            }
             let mut c = Card {
                 icon: "message",
                 role: "Answer",
-                first: Block { text: a.text.trim().to_owned(), bold: false, lines: TEXT_LINES },
+                first: Block { text, lines: TEXT_LINES },
                 body: None,
                 sources: sources.clone(),
                 note: None,
-                hint: None,
+                hint: table.then(|| tr!("Say “show me the rest” for the table.").to_owned()),
                 height: 0.0,
                 until: Some(a.until),
             };
@@ -994,22 +1024,23 @@ fn paint_card(g: &mut olo_kit::Painter, r: Bounds<Pixels>, c: &Card, p: &Palette
     // The icon, its middle on the first line's.
     let first_mid = style::snap_coord(g, y + px(line / 2.0));
     icons::paint(g, mark_at(g, r, first_mid), c.icon);
-    let words = |g: &mut olo_kit::Painter, text: &str, bold: bool, lines: usize, y: Pixels| -> f32 {
-        let laid = Para::plain(text, style::PLAIN_SIZE, font(bold), ink, TEXT_W, Some(lines));
+    let words = |g: &mut olo_kit::Painter, text: &[Span], lines: usize, y: Pixels| -> f32 {
+        let laid = wrapped(text, lines, ink);
         laid.paint(g, point(x, y));
-        agent::record(g, agent::Node { role: "Label", name: Some(text.to_owned().into()), bounds: Bounds::new(point(x, y), size(px(laid.w), px(laid.h))), enabled: true, ..Default::default() });
+        agent::record(g, agent::Node { role: "Label", name: Some(markdown::words(text).into()), bounds: Bounds::new(point(x, y), size(px(laid.w), px(laid.h))), enabled: true, ..Default::default() });
         laid.h.max(line)
     };
     if c.first.lines > 1 {
-        y += px(words(g, &c.first.text, c.first.bold, c.first.lines, y));
+        y += px(words(g, &c.first.text, c.first.lines, y));
     } else {
-        let at = style::label_fit(g, x, first_mid, Align::Left, c.first.text.clone(), style::PLAIN_SIZE, font(c.first.bold), ink, px(TEXT_W));
-        agent::record(g, agent::Node { role: "Label", name: Some(c.first.text.clone().into()), bounds: at, enabled: true, ..Default::default() });
+        let text = markdown::words(&c.first.text);
+        let at = style::label_fit(g, x, first_mid, Align::Left, text.clone(), style::PLAIN_SIZE, font(true), ink, px(TEXT_W));
+        agent::record(g, agent::Node { role: "Label", name: Some(text.into()), bounds: at, enabled: true, ..Default::default() });
         y += px(line);
     }
     if let Some(body) = &c.body {
         y += px(m::TIGHT);
-        y += px(words(g, body, false, TEXT_LINES, y));
+        y += px(words(g, &plainly(body), TEXT_LINES, y));
     }
     let details = [(Some(c.sources.as_str()).filter(|s| !s.is_empty()), style::secondary_text(p)), (c.note.as_deref(), style::warning_text(p)), (c.hint.as_deref(), style::secondary_text(p))];
     if details.iter().any(|(said, _)| said.is_some()) {
@@ -1021,7 +1052,7 @@ fn paint_card(g: &mut olo_kit::Painter, r: Bounds<Pixels>, c: &Card, p: &Palette
             y += px(detail);
         }
     }
-    let value = c.body.clone().unwrap_or_else(|| c.first.text.clone());
+    let value = c.body.clone().unwrap_or_else(|| markdown::words(&c.first.text));
     agent::record(g, agent::Node { role: "Group", name: Some(c.role.into()), value: Some(value.into()), bounds: r, enabled: true, ..Default::default() });
 }
 

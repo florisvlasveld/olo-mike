@@ -273,6 +273,13 @@ mod tests {
         for s in said {
             assert_eq!(control(s), Some(Control::ShowRest), "{s}");
         }
+        // What a card says to say for its table.
+        let words = include_str!("../overlay/src/words.txt");
+        let card = words.split("\n\n").find(|b| b.starts_with("Say “show me the rest”")).unwrap();
+        for line in card.lines() {
+            let said = line.split(['“', '”', '„', '«', '»', '「', '」']).nth(1).unwrap().trim();
+            assert_eq!(control(said), Some(Control::ShowRest), "{line}");
+        }
         for s in ["Zeig die Datei an.", "Affiche le menu.", "Muestra la barra lateral.", "Mostra i segnalibri.", "显示行号。"] {
             assert_eq!(control(s), None, "{s}");
         }

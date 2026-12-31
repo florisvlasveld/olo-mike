@@ -290,7 +290,11 @@ and its sources, and the choices “Put it in”, “Another one” and “No”
 voice or by click. Mike remembers where the person was when they asked
 (the window, the field, the cursor) and puts the text there with
 `set_text` or `type_text`, which the app's Undo takes back. A fact or quote
-without a source says so on the card (“from memory, not checked”). When Mike can't tell where the text should go, it asks.
+without a source says so on the card (“from memory, not checked”). It is
+plain text: the worker is told so, and Mike takes out Markdown's marks that are
+there all the same (`markdown::unmarked`, which leaves blank lines, indents and
+all else as they were), unless the call says `as_is`, for code or for Markdown
+the person asked for. When Mike can't tell where the text should go, it asks.
 
 ### Remembering the conversation
 
@@ -361,6 +365,13 @@ written anywhere but the journal.
   window the text (`reply`, below), and the window comes to the front, or opens, for it.
   With no window that follows Mike, it says that it can show it only there. What is about
   the reply itself (“read the rest”) is no newer thing: its `path` is `reply`.
+- **A reply in Markdown.** Models write it, so one reader (`overlay/src/markdown.rs`,
+  which Mike, its window and its overlay all build) makes of it what each place can use.
+  The window draws all of it (`marked.rs`), and a table with too little room for its columns
+  becomes a list for each row. The card draws bold, lists and code, and for a table says to
+  say “show me the rest”. The status line has the words alone. The voice says no marks, no
+  address but the name of its site, and of a table or code that it is on the screen. HTML
+  stays text, and nothing a reply points to is fetched.
 - **The microphone mark stays on while the microphone is open,** smaller
   while Mike waits than while it takes a command.
 - **Mike's own voice is no command.** Olo's voice service removes it from

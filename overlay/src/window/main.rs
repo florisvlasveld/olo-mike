@@ -14,6 +14,10 @@ mod fit;
 mod hub;
 mod kept;
 mod keys;
+#[path = "../markdown.rs"]
+#[allow(dead_code)]
+mod markdown;
+mod marked;
 #[path = "../model.rs"]
 #[allow(dead_code)]
 mod model;

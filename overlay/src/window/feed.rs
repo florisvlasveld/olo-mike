@@ -88,6 +88,9 @@ pub struct Entry {
     /// It is about the reply before it: that was read out, or shown.
     #[serde(default)]
     pub on_reply: bool,
+    /// A model wrote it, perhaps in Markdown.
+    #[serde(default)]
+    pub written: bool,
 }
 
 /// What helps when something was wrong: a button for each.
@@ -114,7 +117,13 @@ impl Help {
 
 impl Entry {
     pub fn new(kind: Kind, came: String, at: i64) -> Entry {
-        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false, on_reply: false }
+        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false, on_reply: false, written: kind == Kind::Answer }
+    }
+
+    /// What came of it as text for elsewhere: without a model's marks, and a
+    /// table's cells a tab apart, as a spreadsheet takes them.
+    pub fn to_copy(&self) -> String {
+        if self.written { crate::markdown::unmarked(&self.came, "\t") } else { self.came.clone() }
     }
 
     /// The buttons for what was wrong, the one that helps most first.
@@ -207,7 +216,7 @@ impl Feed {
             if !again {
                 let kind = if did.failed { Kind::Failed } else { Kind::Done };
                 let came = if did.came.trim().is_empty() { tr!("Done.").into() } else { did.came.clone() };
-                self.add(Entry { how: how(&did), on_reply: did.path == "reply", said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
+                self.add(Entry { how: how(&did), on_reply: did.path == "reply", written: !did.failed && matches!(did.path.as_str(), "model" | "job"), said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
             }
         }
         if let Some(notice) = told.notice {
@@ -257,7 +266,7 @@ impl Feed {
 
     /// The conversation as text, for the clipboard.
     pub fn as_text(&self) -> String {
-        let lines = self.entries.iter().map(|e| [e.said.as_str(), e.came.as_str(), e.how.as_str()].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"));
+        let lines = self.entries.iter().map(|e| [e.said.clone(), e.to_copy(), e.how.clone()].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"));
         lines.collect::<Vec<_>>().join("\n\n")
     }
 }

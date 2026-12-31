@@ -21,6 +21,7 @@ import importlib.util
 import json
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -344,6 +345,55 @@ def reply(s):
     s.shot()
 
 
+def marked(s):
+    """Markdown in a reply is drawn: a heading, a list, a table, a quote, code and a link."""
+    s.lisbon()
+    s.say("Compare the three walks.")
+    s.shows("the conversation has the table's words", 'Label "Old mill"')
+    s.check("and no marks", not re.search(r'(Label|Link) "[^"]*(\*\*|\| |## |`)', s.tree()))
+    s.shows("a link says where it goes", 'https://example.org/walks')
+    s.shot()
+    s.press("Full Screen")
+    s.press("Show Reply")
+    s.shows("whole, over the picture", 'Button "Copy"')
+    s.shot()
+    s.olo("key", s.window, "Escape")
+    s.olo("key", s.window, "Escape")
+    s.olo("invoke", s.window, "sidebar")
+    s.shows("in the bar it is one line of plain text", "Three walks These are the walks people like best")
+
+
+def wide(s):
+    """The same in the dark look: a table wider than the sidebar, and code."""
+    s.lisbon()
+    s.say("Which laptop is the best for me?")
+    s.shows("the conversation has it", 'Label "Weight"')
+    s.shot()
+    s.olo("invoke", s.window, "sidebar")
+    s.press("Show Reply")
+    s.shows("whole, over the picture", 'Button "Copy"')
+    s.shot()
+    s.press("Copy")
+    time.sleep(0.5)
+    on = dict(line.removeprefix("export ").split("=", 1) for line in s.olo("env", s.window).splitlines() if "=" in line)
+    env = s.env | {k: v.strip().strip("'\"").rstrip(";") for k, v in on.items()}
+    copied = subprocess.run(["wl-paste", "-n"], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10).stdout
+    s.check("Copy leaves the marks out", copied.startswith("The second is the best for you") and not re.search(r"\*\*|```|~~|\|--", copied))
+    s.check("and a table's cells are a tab apart", "\nSixteen inches\t3840 × 2400\t2.10 kg\t7 h\tHeavy; made for a desk\n" in copied)
+
+
+def card(s):
+    """What a job answers in Markdown: its table in the window, and the card on Mike's screen to look at."""
+    s.lisbon()
+    s.say("Which laptop is the best for me?", 0)
+    s.shows("the window has the table", 'Label "Weight"', within=20)
+    s.shows("and the job goes on", "Is that what you meant")
+    # (The overlay is a layer, which no tree has: --shots, and look.)
+    if s.args.shots:
+        time.sleep(0.6)
+        s.olo("look", s.screen, s.args.shots / "card-1.png", "--no-pointer")
+
+
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
@@ -384,7 +434,57 @@ WALKS = """These are the three walks people like best:
 2. Over the hill to the lake. It takes two hours, so take something to drink. From the top you can see the sea on a clear day.
 
 3. Through the woods to the tower. It takes three hours, and the last part is steep."""
+TABLE = """## Three walks
+These are the walks people like **best**. Start early: the *river path* is narrow.
+
+| Walk | Time | Climb | Good for |
+|:--|--:|--:|:--|
+| Old mill | 1 h | 20 m | coffee at the end |
+| Lake | 2 h | 180 m | a view of the sea |
+| Tower | 3 h | 310 m | **quiet** woods |
+
+> The last part is steep, and wet after rain.
+
+What to bring:
+
+1. Good shoes
+2. Water, for the lake and the tower
+   - half a litre an hour
+   - more in summer
+3. The map, `walks-lisbon.pdf`, from [the walkers' site](https://example.org/walks)
+"""
+LAPTOPS = """The **second** is the best for you: it is the lightest, and you travel a lot.
+
+| Laptop | Screen | Weight | Battery | What people say of it |
+|---|---|--:|--:|---|
+| Thirteen inches, the cheapest | 2880 × 1920, matte | 1.34 kg | 9 h | Good keys, but the fan is loud under load |
+| Fourteen inches, the lightest | 2560 × 1600 | 0.98 kg | 14 h | Quiet, and it gets through a flight to Tokyo |
+| Sixteen inches | 3840 × 2400 | 2.10 kg | 7 h | Heavy; made for a desk |
+
+To see what yours has now:
+
+```
+upower -i $(upower -e | grep BAT)
+free -h
+```
+
+- [x] Compared on weight and battery
+- [ ] Not on price: ~~shops~~ prices change every day
+"""
+CARD = """**Two are light** enough to travel with:
+
+- **Fourteen inches**, 0.98 kg, and *quiet*
+- Thirteen inches, 1.34 kg; see `lsblk` for its disk
+
+| Laptop | Weight |
+|---|--:|
+| Thirteen inches | 1.34 kg |
+| Fourteen inches | 0.98 kg |
+"""
 SCENES = {
+    "card": (card, {"hand": {"task": "Find the best laptop for them.", "title": "The best laptop", "kind": "find"}, "steps": [("answer", {"text": CARD, "sources": [{"title": "Laptops compared", "url": "https://example.org/laptops"}]}), ("ask_person", {"question": "Is that what you meant?"})]}),
+    "wide": (wide, {"theme": "dark", "settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": LAPTOPS}, 1000)], "keys": {"openai": KEY}}),
+    "marked": (marked, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": TABLE}, 1000)], "keys": {"openai": KEY}}),
     "reply": (reply, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": WALKS}, 1000)], "keys": {"openai": KEY}}),
     "full": (full, {"answers": [DONE]}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),

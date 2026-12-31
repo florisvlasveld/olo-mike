@@ -31,6 +31,8 @@ pub mod jobs;
 pub mod journal;
 pub mod keys;
 pub mod limits;
+#[path = "../overlay/src/markdown.rs"]
+pub mod markdown;
 pub mod mcp;
 pub mod mic;
 pub mod names;

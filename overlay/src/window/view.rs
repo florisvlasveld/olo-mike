@@ -29,8 +29,8 @@ use crate::{
     fit::{self, Fit},
     hub::hub,
     kept::Kept,
-    keys,
-    model::{Chosen, Job, Suggestion},
+    keys, marked,
+    model::{Chosen, Job, Suggestion, one_line},
     protocol::State,
     reply::{self, Reply},
     settings,
@@ -42,6 +42,9 @@ use crate::{
 /// The sidebar, with the conversation: as wide as it comes, and at least.
 const SIDEBAR: f32 = 360.0;
 const SIDEBAR_LEAST: f32 = 330.0;
+/// What is beside the conversation's text in it: the insets, the well's and
+/// the scroll bar.
+const BESIDE: f32 = 74.0;
 /// What the screen beside it needs. In a window too narrow for both, one of
 /// them shows.
 const SCREEN_LEAST: f32 = 460.0;
@@ -584,7 +587,7 @@ impl Mike {
     }
 
     /// The sidebar: all but the screen.
-    fn sidebar(&self, cx: &mut Cx<Self>) -> Element {
+    fn sidebar(&self, wide: f32, cx: &mut Cx<Self>) -> Element {
         let today = hub().feed().today();
         div()
             .h_full()
@@ -595,7 +598,7 @@ impl Mike {
             .on_key_down(cx.listener(never_mind))
             .child(self.top(cx))
             .children(self.now(cx))
-            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation(cx)))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation(wide - BESIDE, cx)))
             .child(TextControl::new(cx, &self.field))
             .children(news(false, cx))
             // (At the left: at the right, under what is typed, it would
@@ -650,7 +653,7 @@ impl Mike {
             let feed = hub().feed();
             let busy = feed.phase != Phase::Ready || feed.now.status.as_ref().is_some_and(|s| !matches!(s.state, State::Done | State::Failed));
             if let Some(e) = feed.entries.last().filter(|_| !busy) {
-                let came = StringView::new(e.came.clone());
+                let came = StringView::new(if e.written { one_line(&e.came) } else { e.came.clone() });
                 let came = if failed(e) { came.color(style::c(theme::palette().failure)) } else { came };
                 let came = came.wrap(true).lines(if e.said.is_empty() { 2 } else { 1 });
                 let last = div().flex().flex_col().children((!e.said.is_empty()).then(|| StringView::new(e.said.clone()).bold(true).wrap(true).lines(1))).child(came);
@@ -683,7 +686,7 @@ impl Mike {
         cx.after(KEEP_AFTER, Msg::Keep);
     }
 
-    fn conversation(&self, cx: &Cx<Self>) -> Element {
+    fn conversation(&self, wide: f32, cx: &Cx<Self>) -> Element {
         let feed = hub().feed();
         let ready = feed.phase == Phase::Ready;
         let p = theme::palette();
@@ -692,7 +695,7 @@ impl Mike {
             list = list.child(StringView::new("What you ask Mike, and what came of it, is listed here. Try “open Tracker”.").dim(true).wrap(true));
         }
         for e in &feed.entries {
-            list = list.child(entry(e, &p, ready, cx));
+            list = list.child(entry(e, wide, &p, ready, cx));
         }
         ScrollView::new(&self.scroll).background(p.document_background).child(list).into_element()
     }
@@ -764,13 +767,21 @@ fn helps(e: &Entry, ready: bool, cx: &Cx<Mike>) -> Option<Element> {
 
 /// One of the conversation's entries: what was said, what came of it, what
 /// helps if it went wrong, and how long it took.
-fn entry(e: &Entry, p: &olo_kit::palette::Palette, ready: bool, cx: &Cx<Mike>) -> Element {
+fn entry(e: &Entry, wide: f32, p: &olo_kit::palette::Palette, ready: bool, cx: &Cx<Mike>) -> Element {
     let mut col = div().flex().flex_col().gap(px(2.0));
     if !e.said.is_empty() {
         col = col.child(StringView::new(e.said.clone()).bold(true).wrap(true));
     }
-    let came = StringView::new(e.came.clone()).wrap(true);
-    col = col.child(if failed(e) { came.color(style::c(p.failure)) } else { came });
+    let came = || StringView::new(e.came.clone()).wrap(true);
+    col = col.child(if failed(e) {
+        came().color(style::c(p.failure)).into_element()
+    } else if e.written {
+        // (A heading of its own is apart from what was asked.)
+        let apart = !e.said.is_empty() && marked::is_headed(&e.came);
+        div().pt(px(if apart { m::TIGHT } else { 0.0 })).child(marked::draw(&e.came, wide, p)).into_element()
+    } else {
+        came().into_element()
+    });
     col = col.children(helps(e, ready, cx).map(|b| div().py(px(m::TIGHT)).child(b)));
     let time = when::time(e.at, olo_kit::clock::twenty_four_hour());
     let how = if e.how.is_empty() { time } else { format!("{time}, {}", e.how) };
@@ -1045,7 +1056,7 @@ impl View for Mike {
             "stop-update" => update::stop(),
             "later-update" => update::later(),
             "update-page" => update::page(),
-            "copy-reply" => _ = self.replied.as_ref().map(|(e, _)| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(e.came.clone()))),
+            "copy-reply" => _ = self.replied.as_ref().map(|(e, _)| olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(e.to_copy()))),
             "copy" => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(hub().feed().as_text())),
             "clear" => {
                 hub().feed().entries.clear();
@@ -1116,9 +1127,9 @@ impl View for Mike {
         // (The grip at the window's edge brings the sidebar back.)
         let grip = (self.screen_shown && !self.side.alone()).then(|| side_divider_within(&self.side, two, "Sidebar", cx.msg(Msg::Sized)));
         let content = match self.shows {
-            Panes::Pane => content.child(self.sidebar(cx)),
+            Panes::Pane => content.child(self.sidebar(wide, cx)),
             Panes::Rest => content.flex().flex_col().gap(px(m::SPACING)).child(div().flex_1().min_h_0().child(&self.pane)).child(self.bar(wide, cx)),
-            Panes::Both(w) => content.flex().child(div().w(px(w)).flex_shrink_0().h_full().child(self.sidebar(cx))).child(div().flex_1().min_w_0().h_full().child(&self.pane)),
+            Panes::Both(w) => content.flex().child(div().w(px(w)).flex_shrink_0().h_full().child(self.sidebar(w, cx))).child(div().flex_1().min_w_0().h_full().child(&self.pane)),
         };
         div().w_full().h(px(tall)).flex().flex_col().child(bar).child(content.children(grip)).into_element()
     }

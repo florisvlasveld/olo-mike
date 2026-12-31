@@ -2244,6 +2244,30 @@ zh-Hant: 其餘內容在螢幕上。
 ja: 続きは画面にあります。
 ko: 나머지는 화면에 있습니다.
 
+> The table is on the screen.
+nl: De tabel staat op het scherm.
+de: Die Tabelle steht auf dem Bildschirm.
+fr: Le tableau est à l’écran.
+es: La tabla está en la pantalla.
+it: La tabella è sullo schermo.
+pt-BR: A tabela está na tela.
+zh-Hans: 表格在屏幕上。
+zh-Hant: 表格在螢幕上。
+ja: 表は画面にあります。
+ko: 표는 화면에 있습니다.
+
+> The code is on the screen.
+nl: De code staat op het scherm.
+de: Der Code steht auf dem Bildschirm.
+fr: Le code est à l’écran.
+es: El código está en la pantalla.
+it: Il codice è sullo schermo.
+pt-BR: O código está na tela.
+zh-Hans: 代码在屏幕上。
+zh-Hant: 程式碼在螢幕上。
+ja: コードは画面にあります。
+ko: 코드는 화면에 있습니다.
+
 > Reading it out.
 nl: Ik lees het voor.
 de: Ich lese es vor.

@@ -593,6 +593,31 @@ servers. Only stages 4, 7 and 9 ask a real model.
 
     Tried with `tools/open-mic aloud` and `tools/try-window reply`.
 
+15. **Replies in Markdown.** *Done on 31 December 2026.* Floris asked that day whether
+    the cards draw it, as models write it a lot. They didn't: marks showed as they were, and
+    Mike's voice said them (“asterisk asterisk two hours”, and an address letter by letter).
+    - **The conversation and Show Reply** draw all of it: headings, bold, lists, quotes,
+      code, links and tables. A table with too little room for its columns becomes a list for
+      each row, so that no word is broken. A link opens on a click and says where it goes;
+      a picture is only its description, and nothing is fetched. Floris chose this from
+      pictures.
+    - **The voice** says no marks and only a link's words, an address by its site's name,
+      and of a table or code that it is on the screen. `tools/open-mic marks`: the
+      same answer takes as long to say with marks as without.
+    - **The status line** and the bar under the screen show the words alone.
+    - **The card on Mike's screen** draws bold, lists and code. It has eight lines and goes
+      away, so for a table it says to say “show me the rest”.
+    - **Their documents:** no marks in what Mike puts into a letter or a mail, unless they
+      ask for Markdown. The model is told, and Mike takes out what it writes all the same;
+      `suggest` has a word, `as_is`, for Markdown they asked for and for code.
+    - **Copy** gives the words without marks, and a table's cells a tab apart, for a
+      spreadsheet. Floris agreed to that rather than the Markdown as it came.
+    - **The models** are asked for plain sentences in short answers, and may use Markdown
+      where it helps, as in a comparison.
+
+    Tried with `tools/try-window marked`, `wide` and `card`, and `tools/try-jobs place`. Not
+    tried: what real models make of the new instructions.
+
 Later, with a plan of its own: **Olo's API accounts**, when they exist. Mike
 finds them by itself and lists them with the rest, with the key in the password
 manager.

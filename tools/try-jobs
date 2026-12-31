@@ -476,7 +476,8 @@ def place(args):
     editor = next(w["id"] for w in windows() if w["app_id"] == "olo.styled-edit")
     before = text()
     olo("run", "olo-deskcalc")
-    offer = {"text": "Offered by a job of Mike's.", "sources": [], "note": None}
+    # (In Markdown, though it was told not to: the marks stay out of the letter.)
+    offer = {"text": "**Offered** by a *job* of `Mike's`.", "as_is": False, "sources": [], "note": None}
     s = Chat("place", args, [("read_screen", {}), ("suggest", offer | {"window": 99999}), ("switch_to", {"window": editor}), ("suggest", offer | {"window": editor}), ("ask_person", {"question": "Is it right?"})])
     try:
         s.check("DeskCalc is in front", in_front() == "olo.deskcalc")

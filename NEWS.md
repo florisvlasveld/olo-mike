@@ -75,6 +75,17 @@
 - After you go from one language to another, Mike follows with your next
   command. It could go on in Dutch after a single command in Dutch.
 
+## Replies with tables, lists and code
+
+- Models write Markdown, and Mike showed its marks as they were. The conversation and
+  Show Reply now draw it: headings, bold, lists, quotes, code, links and tables. A table
+  that is too wide for the sidebar is a list there for each row.
+- Mike no longer says the marks aloud (“asterisk asterisk”), nor a link's whole address. Of a
+  table or code it says that it is on the screen.
+- The card on Mike's screen draws bold, lists and code. For a table, say “show me the rest”.
+- What Mike puts into your letter or mail has no marks, unless you ask for Markdown.
+- Copy copies a reply without them too, and a table so that a spreadsheet takes it.
+
 ## Long replies
 
 - Show Reply shows a long reply whole, over Mike's screen, when you can't see the

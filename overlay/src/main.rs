@@ -7,6 +7,8 @@
 
 mod bar;
 mod highlight;
+#[allow(dead_code)]
+mod markdown;
 mod model;
 mod protocol;
 mod server;

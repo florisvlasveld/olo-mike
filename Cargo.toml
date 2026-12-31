@@ -25,6 +25,8 @@ mike-mcp = { path = "crates/mike-mcp" }
 mike-voice = { path = "crates/mike-voice" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Replies, as models write them: read as Mike's window reads them.
+pulldown-cmark = { version = "0.13", default-features = false }
 # Fuzzy matching of what was said against names on screen.
 strsim = "0.11"
 # The model path: Responses API over HTTP, streamed.

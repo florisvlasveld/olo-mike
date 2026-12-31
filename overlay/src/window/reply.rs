@@ -13,12 +13,14 @@ use olo_kit::{
 
 use crate::feed::{Entry, Kind};
 use crate::view::Msg;
-use crate::wire;
+use crate::{marked, wire};
 
 /// Wide enough for a line to be read with ease.
 const WIDE: f32 = 620.0;
 /// What is round the text: the insets, the words it answers and the buttons.
 const ROUND: f32 = 130.0;
+/// And beside it: the insets, the well's and the scroll bar.
+const BESIDE: f32 = 74.0;
 /// At most this much of the window's height.
 const MOST: f32 = 0.7;
 /// Between a tip and what it is beside (`popup_positioner`'s).
@@ -44,16 +46,10 @@ pub fn saying(entries: &[Entry], text: &str) -> Entry {
 pub struct Reply {
     said: String,
     came: String,
+    /// The text's column.
+    wide: f32,
     scroll: ScrollHandle,
     window: Messenger<Msg>,
-}
-
-/// About how many lines `text` takes. (East Asian characters are twice as
-/// wide. The text scrolls when it is more after all.)
-fn lines(text: &str) -> usize {
-    const FIT: usize = 88;
-    let wide = |l: &str| l.chars().map(|c| if c >= '\u{2e80}' { 2 } else { 1 }).sum::<usize>();
-    text.trim().lines().map(|l| wide(l).div_ceil(FIT).max(1)).sum()
 }
 
 impl View for Reply {
@@ -69,7 +65,7 @@ impl View for Reply {
                 window.send(does.clone());
             }
         };
-        let text = div().p(px(m::SPACING)).child(StringView::new(self.came.trim().to_owned()).wrap(true).color(style::c(p.document_text)));
+        let text = div().p(px(m::SPACING)).child(marked::draw(&self.came, self.wide, &p));
         div()
             .id("reply")
             .size_full()
@@ -98,13 +94,12 @@ impl View for Reply {
 
 /// Opens `e` over `cx`'s window, `wide` and `tall`, from `top`.
 pub fn open(e: &Entry, wide: f32, tall: f32, top: f32, window: Messenger<Msg>, cx: &mut WindowCx) -> Option<LocalWindow<Reply>> {
-    let line = style::line_row(style::PLAIN_SIZE);
     let w = WIDE.min(wide - 2.0 * m::WINDOW_INSET);
-    let h = (ROUND + lines(&e.came) as f32 * line).min((tall - top) * MOST);
+    let h = (ROUND + marked::height(&e.came, w - BESIDE)).min((tall - top) * MOST);
     let anchor = Bounds { origin: point(px(((wide - w) / 2.0).round() - TIP_GAP), px(top)), size: size(px(0.0), px(1.0)) };
     let kind = WindowKind::Tip { parent: cx.window_id(), anchor, place: TipPlace::Right, takes_pointer: true };
     let (said, came) = (e.said.clone(), e.came.clone());
-    cx.open_window_here(WindowSpec { kind, focus: false, ..WindowSpec::new("Mike’s reply", w, h) }, move |_| Reply { said, came, scroll: ScrollHandle::new(), window })
+    cx.open_window_here(WindowSpec { kind, focus: false, ..WindowSpec::new("Mike’s reply", w, h) }, move |_| Reply { said, came, wide: w - BESIDE, scroll: ScrollHandle::new(), window })
 }
 
 #[cfg(test)]
@@ -118,13 +113,11 @@ mod tests {
         assert!(is_long(&e(&"word ".repeat(60))));
         assert!(is_long(&e("These three:\n1. One\n2. Two\n3. Three")));
         assert!(!is_long(&Entry { kind: Kind::Failed, ..e(&"word ".repeat(60)) }));
-        assert_eq!(lines("one\n\ntwo"), 3);
         let walks = Entry { said: "Which walks?".into(), ..e("These three.") };
         let read = Entry { said: "Read the rest.".into(), on_reply: true, ..e("Reading it out.") };
         let all = [walks.clone(), read];
         assert_eq!(latest(&all), Some(&walks));
         assert_eq!(saying(&all, "These three.\n").said, "Which walks?");
         assert_eq!(saying(&all, "Gone since.").came, "Gone since.");
-        assert_eq!(lines(&"字".repeat(100)), 3);
     }
 }

@@ -1882,6 +1882,9 @@ struct Out {
 /// An answer of which more can be said or shown than was.
 #[derive(Clone)]
 struct Long {
+    /// As it came, to show.
+    shown: String,
+    /// As it is said.
     all: String,
     /// What Mike didn't say of it.
     left: String,
@@ -1904,6 +1907,9 @@ impl Default for Out {
 
 /// Said after the first sentences of a long answer.
 const REST: &str = "The rest is on the screen.";
+/// Said in place of what only the eye can make something of.
+const TABLE: &str = "The table is on the screen.";
+const CODE: &str = "The code is on the screen.";
 
 /// How often the screen is read while a mark stands, so that it goes along
 /// with what it is round.
@@ -2118,14 +2124,15 @@ impl Out {
         // Never by another language's voice.
         let told = self.told(text);
         let code = if told == text { mike::tongue::language_of(text) } else { None }.unwrap_or(self.theirs().0);
-        let text = &told;
         let lang = Lang::from_code(code);
+        let own = |sentence| mike::retell::into(sentence, mike::retell::code(code, &told));
+        let text = &mike::markdown::aloud(&told, &own(TABLE), &own(CODE));
         let (first, rest) = mike::aloud::parts(text);
         if answer {
             let left = if go { rest } else { text };
-            *self.long.lock().unwrap() = (!rest.is_empty() || mike::window::is_long(text)).then(|| Long { all: text.clone(), left: left.to_owned(), lang });
+            *self.long.lock().unwrap() = (!rest.is_empty() || mike::window::is_long(&told)).then(|| Long { shown: told.clone(), all: text.clone(), left: left.to_owned(), lang });
         }
-        let first = if rest.is_empty() { first.to_owned() } else { format!("{first}\n{}", mike::retell::into(REST, mike::retell::code(code, text))) };
+        let first = if rest.is_empty() { first.to_owned() } else { format!("{first}\n{}", own(REST)) };
         let saying = self.voice().filter(|_| go).zip(lang).filter(|(v, l)| v.langs().contains(l)).map(|(v, l)| v.say(&first, l));
         if saying.is_some() {
             self.saying.lock().unwrap().clone_from(&saying);
@@ -2156,7 +2163,7 @@ impl Out {
         if !self.windows.as_ref().is_some_and(Windows::anyone) {
             return Some("I can show it only in my window, and that isn’t open.".into());
         }
-        self.tell(Told { reply: Some(long.all), ..Told::default() });
+        self.tell(Told { reply: Some(long.shown), ..Told::default() });
         Some("Here it is.".into())
     }
 

@@ -41,10 +41,10 @@ pub fn alpha(until: Option<Instant>, now: Instant) -> f32 {
     .clamp(0.0, 1.0)
 }
 
-/// The status is one line, whatever a reply has: a line break has no letter to
-/// show for it.
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// `text` in one line, whatever a reply has: its marks would show as they
+/// are, and a line break has no letter to show for it.
+pub fn one_line(text: &str) -> String {
+    crate::markdown::plain(text).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The status line: what Mike does now.

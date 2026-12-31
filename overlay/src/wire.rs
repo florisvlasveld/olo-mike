@@ -23,7 +23,7 @@ pub const LONG: usize = 240;
 /// Whether `text` is more than is said and shown of a reply at once.
 pub fn is_long(text: &str) -> bool {
     let text = text.trim();
-    text.chars().count() > LONG || text.lines().count() > 3
+    text.chars().count() > LONG || text.lines().count() > 3 || crate::markdown::has_more(text)
 }
 
 /// What the person wants, by the window: `{"key": true}`, `"cancel"`.

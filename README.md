@@ -66,6 +66,10 @@ works from any app, also while the window is closed. You can type a command
 as well. In the menu at the top you choose what Mike listens to: the
 shortcut, its name, or anything.
 
+- **Replies** can have headings, lists, tables, code and links, and the window
+  draws them. Copy in Show Reply takes the words without Markdown's marks, and a
+  table so that a spreadsheet takes it. The same goes for text Mike puts into
+  your document or mail: no marks, unless you ask for Markdown.
 - **Another shortcut:** File ▸ Mike Settings…, Record…, and press it. The
   microphone key of an Apple keyboard (F5) mutes the microphone in Olo
   before any app sees it, so Mike can't have it. With Fn it is F5, which
@@ -489,7 +493,8 @@ it says the first sentences, about 15 seconds, and that the rest is on the scree
 “Read it out” has it say all of it, and “read the rest” what it left out. The whole
 answer is in the conversation; in full screen, or with the sidebar put away, the button
 Show Reply shows it over Mike's screen. “Show me the rest” does that anywhere, and opens
-Mike's window for it when that is closed. The key you
+Mike's window for it when that is closed. Of a table or code it says only that it is
+on the screen. The key you
 speak with stops it talking, and so do Escape in its window (in full screen
 it closes the reply or goes back instead) and a command you type. While the microphone is open,
 its name or “stop” does too, if Olo's voice service takes Mike's own voice

@@ -31,6 +31,30 @@ zh-Hant: 來源：{}
 ja: 出典: {}
 ko: 출처: {}
 
+Say “show me the rest” for the table.
+nl: Zeg “laat me de rest zien” voor de tabel.
+de: Sagen Sie „Zeig mir den Rest“ für die Tabelle.
+fr: Dites « montre-moi le reste » pour le tableau.
+es: Diga «muéstrame el resto» para ver la tabla.
+it: Di’ “mostrami il resto” per la tabella.
+pt-BR: Diga “mostre-me o resto” para ver a tabela.
+zh-Hans: 说“给我看剩下的”来查看表格。
+zh-Hant: 說「給我看剩下的」來查看表格。
+ja: 「続きを見せて」と言うと表を表示します。
+ko: “나머지 보여줘”라고 말하면 표를 보여 줍니다.
+
+A table
+nl: Een tabel
+de: Eine Tabelle
+fr: Un tableau
+es: Una tabla
+it: Una tabella
+pt-BR: Uma tabela
+zh-Hans: 一个表格
+zh-Hant: 一個表格
+ja: 表
+ko: 표
+
 Say your answer.
 nl: Zeg je antwoord.
 de: Sagen Sie Ihre Antwort.
