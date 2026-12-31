@@ -11,6 +11,25 @@ added in Mike's settings.
 
 ![Mike's window: what was said on the left, and the screen it acts on beside it](docs/pictures/window.png)
 
+**What it does**
+
+- **Everyday commands without a model**, in ten languages: menus, windows, typing,
+  “where is Export?”, “undo that”.
+- **Speech stays on this computer:** both writing down what you say and Mike's own voice.
+- **[You choose the model](#the-model-path) for the rest:** Claude, OpenAI, OpenRouter, a
+  ChatGPT account in Olo's Token Manager, Ollama on this computer, or a server of your
+  own. Mike Settings shows how each did in Mike's own tests: how often it was right, how
+  long it took and what it cost.
+- **[Longer jobs](#longer-jobs) go on in the background:** finding things out, writing
+  text for you to accept, or many steps on the screen, with
+  [your own services](#your-own-services-mcp) if you add them.
+- **A [screen of its own](#the-window)** beside the conversation, or on the whole of
+  yours. You can take control of it at any time.
+- **Answers aloud and on the screen,** with lists, tables and code drawn as they are meant.
+- **It asks before** it sends, deletes, pays or signs out, and keeps to a budget for a day.
+
+[NEWS.md](NEWS.md) has what changed.
+
 Mike isn't part of Olo, and Olo's authors don't make it.
 
 [docs/DESIGN.md](docs/DESIGN.md) says how it works and why;
@@ -70,6 +89,9 @@ shortcut, its name, or anything.
   draws them. Copy in Show Reply takes the words without Markdown's marks, and a
   table so that a spreadsheet takes it. The same goes for text Mike puts into
   your document or mail: no marks, unless you ask for Markdown.
+
+  ![A reply with a table, whole over Mike's screen, with Copy and Close](docs/pictures/reply.png)
+
 - **Another shortcut:** File ▸ Mike Settings…, Record…, and press it. The
   microphone key of an Apple keyboard (F5) mutes the microphone in Olo
   before any app sees it, so Mike can't have it. With Fn it is F5, which

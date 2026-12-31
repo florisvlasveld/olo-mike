@@ -233,6 +233,40 @@ def window(args):
         s.end()
 
 
+# What a model writes when it is asked to compare.
+WALKS = """The **lake** is the best for Saturday: you are back before dinner.
+
+| Walk | Time | Climb | Good for |
+|---|--:|--:|---|
+| Old mill | 1 h | 20 m | coffee at the end |
+| Lake | 2 h | 180 m | a view of the sea |
+| Tower | 3 h | 310 m | quiet woods |
+
+What to bring:
+
+1. Good shoes
+2. Water, for the lake and the tower
+"""
+
+
+def reply(args):
+    """A reply with a table, whole over Mike's screen."""
+    s = Stage("reply", args, "1080x720", answers=[("done", {"message": WALKS}, 1000)], settings='[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', keys={"openai": "sk-a-key-that-is-none"})
+    try:
+        s.open("olo-styled-edit", s.trip / PLAN_NAME, 40, 64, "640x420")
+        s.mike()
+        s.say("Which walk is the best for Saturday?")
+        s.sees("Old mill")
+        s.olo("invoke", s.window, "sidebar")
+        s.sees("Show Reply")
+        s.olo("click", s.window, "--role", "Button", "--name", "Show Reply")
+        s.sees('Button "Copy"')
+        time.sleep(0.8)
+        s.look(s.window, *s.whole())
+    finally:
+        s.end()
+
+
 def where(args):
     """The mark round what was asked for."""
     s = Stage("where", args, "860x480")
@@ -350,7 +384,7 @@ oauth = true
         s.end()
 
 
-SCENES = {"window": window, "where": where, "asks": asks, "job": job, "settings": settings, "models": models, "services": services}
+SCENES = {"window": window, "reply": reply, "where": where, "asks": asks, "job": job, "settings": settings, "models": models, "services": services}
 
 
 def main():
