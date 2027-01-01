@@ -111,6 +111,8 @@ as they do for the MCP servers.
   This and Edit Corrections….
 - A click on a word that is wrong has Correct “Kalska”…. It asks what you meant, and that
   is all. Most people would rarely need the tab, then, but to import a list.
+- Both only for what was said. What you typed is as you typed it.
+- Mike then writes in the conversation what changed: from now on “Kalska” is Kowalska.
 
 Names I say in the settings file (`listen.vocabulary`) keeps working. The right spellings
 of a list count as names Mike knows, so it asks about them less often.
@@ -134,6 +136,8 @@ Without them Mike counts: several misheard words share one right spelling, and h
 ever the other way round. When that doesn't settle it either, it asks in the preview.
 
 No model is asked to read the file: nobody would expect their list of names to go to one.
+
+A file that is imported again takes the place of the list it gave before, by its name.
 
 Corrections that are patterns (regular expressions) are left out at first, and Mike says
 how many, as Floris agreed. It is hard to see what a pattern can spoil.
@@ -162,6 +166,8 @@ it later. That is why it can't touch the words that steer Mike.
   not in `settings.toml`, which would grow by hundreds of lines.
 - **One place for the rules:** `mike-core` reads, checks and changes the lists. The window
   asks it to (`mike words`), and a Mike that runs sees that a file has changed.
+- **Tried** by `tools/try-window corrected`, which says a name through a microphone that is no
+  person's: heard wrong, corrected from the conversation, and right the next time.
 - **The journal** has what was heard and what it became, as it has the words now.
 - **Time:** 0.13 ms for a sentence with 5,000 corrections
   ([MEASURED.md](MEASURED.md#corrections)). Judging them takes 90 ms, so Mike does that
@@ -175,7 +181,7 @@ Each ends in a commit.
 2. **The core:** the list, the check, what it does to what Mike hears. A test
    with a list made to do harm, which has every ordinary word of the commands in `tests` as
    a misheard name: only a word with a capital inside a sentence may change. Done.
-3. **The window,** import from a file, and correcting from the conversation.
+3. **The window,** import from a file, and correcting from the conversation. Done.
 4. **Web addresses,** with a server of the test's own.
 5. **The README:** a part of its own on corrections, with the formats, an example file and
    a picture, and the places that speak of `vocabulary` today. DESIGN.md, MEASURED.md and

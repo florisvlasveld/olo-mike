@@ -116,8 +116,8 @@ mod tests {
                 for asks in ["tr!(", "Button::new(", ".item(", "Menu::new(", "StringView::new(", ".label(", "CheckBox::new(", "about(", ".name(", ".hint(", "Column::new(", "BBox::new(", "WindowOptions::new(", "WindowSpec::new(", "LinkButton::new(", "words::of(", "labelled(", "field(", "link("] {
                     for (i, _) in code.match_indices(asks).filter(|(i, _)| !code[..*i].ends_with("include_s")) {
                         let Some(word) = code[i + asks.len()..].strip_prefix('"').and_then(|r| r.split('"').next()) else { continue };
-                        // (A thread's name, a file, and a window nobody sees the title of.)
-                        let unseen = word.starts_with("mike-") || word.starts_with('/') || word == "Mike’s highlight";
+                        // (A thread's name, a file, a menu without a title, and a window nobody sees the title of.)
+                        let unseen = word.is_empty() || word.starts_with("~/") || word.starts_with("mike-") || word.starts_with('/') || word == "Mike’s highlight";
                         if word != "Mike" && !unseen && !known.contains(word) {
                             missing.push(word.to_owned());
                         }

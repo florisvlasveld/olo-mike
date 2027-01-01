@@ -132,6 +132,7 @@ class Stage:
         for f, to in ((args.mike, self.program), *((args.mike.with_name(n), self.home / ".local/lib/mike" / n) for n in ("mike-core", "mike-overlay"))):
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, to)
+        (self.home / ".local/lib/mike/words").symlink_to(ROOT / "data/words")
         run = self.home / "run"
         run.mkdir(mode=0o700)
         self.model.whose, self.model.answers, self.claude = "claude", list(answers), claude

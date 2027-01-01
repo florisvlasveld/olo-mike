@@ -117,6 +117,11 @@ fn text(spans: &[Span], size: f32, bold: bool, ink: Hsla, inks: &Inks) -> Elemen
             None => tip::hover(cx, LINK_TIP, "", at, false),
         }
     })
+    .on_hover(|hovered, cx| {
+        if !hovered {
+            tip::hover(cx, LINK_TIP, "", cx.listener_bounds(), false);
+        }
+    })
     .into_element()
 }
 

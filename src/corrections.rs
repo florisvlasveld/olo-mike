@@ -51,7 +51,8 @@ pub struct Own {
     /// Ordinary words to correct everywhere all the same.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub everywhere: Vec<Pair>,
-    /// Corrections of a list that are turned off.
+    /// Corrections of a list that are turned off; with nothing heard, all
+    /// that lists have for that word.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub off: Vec<Pair>,
 }
@@ -75,8 +76,7 @@ fn is_none(n: &usize) -> bool {
 }
 
 /// When something is corrected.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum When {
     /// Wherever it is heard as a whole word.
     Always,
@@ -87,8 +87,7 @@ pub enum When {
 }
 
 /// Why something is never corrected.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Why {
     /// It steers Mike (yes, stop), or is Mike's name.
     Steers,
@@ -161,7 +160,7 @@ impl Book {
         let keys: HashSet<String> = heard.iter().map(|h| key(h)).collect();
         // (A word that had only this stays, as a name to know.)
         self.own.words.iter_mut().for_each(|w| w.heard.retain(|h| !keys.contains(&key(h))));
-        self.own.off.retain(|(h, m)| !(keys.contains(&key(h)) && *m == meant));
+        self.own.off.retain(|(h, m)| !((h.is_empty() || keys.contains(&key(h))) && *m == meant));
         match self.own.words.iter_mut().find(|w| w.meant == meant) {
             Some(w) => w.heard.extend(heard),
             None => self.own.words.push(Word { meant, heard }),
@@ -175,10 +174,72 @@ impl Book {
         let had = self.own.words.len();
         self.own.words.retain(|w| w.meant != meant);
         self.own.everywhere.retain(|(_, m)| m != meant);
-        let others: Vec<Pair> = self.lists.values().flat_map(|l| &l.words).filter(|w| w.meant == meant).flat_map(|w| w.heard.iter().map(|h| (h.clone(), meant.to_owned()))).collect();
-        let found = had > self.own.words.len() || !others.is_empty();
-        others.into_iter().for_each(|p| self.off(&p.0, &p.1));
-        found
+        let gone = (String::new(), meant.to_owned());
+        let listed = !self.own.off.contains(&gone) && self.lists.values().flat_map(|l| &l.words).any(|w| w.meant == meant);
+        if listed {
+            self.own.off.retain(|(_, m)| m != meant);
+            self.own.off.push(gone);
+        }
+        listed || had > self.own.words.len()
+    }
+
+    /// The person means `meant`, and Mike hears just `heard` instead. `was`
+    /// is what the word was before; of one that is new here, what is known of
+    /// it already stays. What a list has already stays the list's. With
+    /// `everywhere`, those that are ordinary words too are corrected
+    /// everywhere.
+    pub fn set(&mut self, was: Option<&str>, meant: &str, heard: &[String], everywhere: bool, settings: &crate::settings::Listen) -> Result<(), String> {
+        let mut new = self.clone();
+        let meant = &tidy(meant);
+        if let Some(was) = was.filter(|w| w != meant) {
+            new.remove(was);
+        }
+        let keys: HashSet<String> = heard.iter().map(|h| key(h)).collect();
+        let listed: Vec<String> = new.lists.values().flat_map(|l| &l.words).filter(|w| w.meant == *meant).flat_map(|w| w.heard.clone()).collect();
+        if was.is_some_and(|w| w == meant) {
+            listed.iter().filter(|h| !keys.contains(&key(h))).for_each(|h| new.off(h, meant));
+            new.own.words.iter_mut().filter(|w| w.meant == *meant).for_each(|w| w.heard.clear());
+            new.own.everywhere.retain(|(_, m)| m != meant);
+        }
+        // (One that is turned off, or that others disagree on, becomes the
+        // person's own.)
+        let table = Table::new(&new, &settings.vocabulary, &settings.name);
+        let theirs: HashSet<String> = table.rules.iter().filter(|r| r.list.is_some() && r.meant == *meant && !matches!(r.when, When::Never(Why::Off | Why::Disagrees))).map(|r| key(&r.heard)).collect();
+        let mine: Vec<String> = heard.iter().filter(|h| !theirs.contains(&key(h))).cloned().collect();
+        if !mine.is_empty() || listed.is_empty() && !table.names().any(|n| n == meant) {
+            new.add(meant, &mine)?;
+        }
+        // (A word of the person's that a list has whole needs no second place.)
+        new.own.words.retain(|w| w.meant != *meant || !w.heard.is_empty() || listed.is_empty());
+        if everywhere {
+            let table = Table::new(&new, &settings.vocabulary, &settings.name);
+            table.rules.iter().filter(|r| r.meant == *meant && r.when == When::AsName && keys.contains(&key(&r.heard))).for_each(|r| new.everywhere(&r.heard, meant, true));
+        }
+        *self = new;
+        Ok(())
+    }
+
+    /// Takes `list` in the place of the one from the same place, or as a new
+    /// one; its name.
+    pub fn take(&mut self, list: List) -> String {
+        let had = self.lists.iter().find(|(_, l)| l.from == list.from).map(|(id, _)| id.clone());
+        let id = had.unwrap_or_else(|| {
+            let plain: String = list.from.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+            let plain = plain.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+            let plain = format!("list-{}", plain.chars().take(40).collect::<String>());
+            (1..).map(|n| if n == 1 { plain.clone() } else { format!("{plain}-{n}") }).find(|id| !self.lists.contains_key(id)).unwrap_or(plain)
+        });
+        self.lists.insert(id.clone(), list);
+        id
+    }
+
+    /// Keeps the list called `id`, or takes its file away when it is gone.
+    pub fn keep_list(&self, folder: &Path, id: &str) -> Result<(), String> {
+        let file = folder.join(format!("{id}.json"));
+        match self.lists.get(id) {
+            Some(list) => keep(&file, list),
+            None => std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display())),
+        }
     }
 
     /// `heard` is not corrected to `meant` any more.
@@ -294,6 +355,22 @@ pub struct Table {
     called: String,
 }
 
+impl When {
+    /// As the window is told of it.
+    pub fn name(self) -> &'static str {
+        match self {
+            When::Always => "always",
+            When::AsName => "as_name",
+            When::Never(Why::Steers) => "steers",
+            When::Never(Why::Small) => "small",
+            When::Never(Why::Disagrees) => "disagrees",
+            When::Never(Why::Off) => "off",
+            When::Never(Why::NoSpaces) => "no_spaces",
+            When::Never(Why::NoWord) => "no_word",
+        }
+    }
+}
+
 impl Table {
     /// Judges what is in `book`. `known` are the names in the settings,
     /// `called` is Mike's own.
@@ -309,8 +386,9 @@ impl Table {
         let mut lists: Vec<(usize, &List)> = book.lists.values().enumerate().collect();
         lists.sort_by_key(|(_, l)| l.at);
         let all = std::iter::once((None, &book.own.words)).chain(lists.iter().map(|(i, l)| (Some(*i), &l.words)));
+        let gone: HashSet<&str> = book.own.off.iter().filter(|(h, _)| h.is_empty()).map(|(_, m)| m.as_str()).collect();
         for (list, words) in all {
-            for w in words.iter().filter(|w| is_word(&w.meant)) {
+            for w in words.iter().filter(|w| is_word(&w.meant) && !(list.is_some() && gone.contains(w.meant.as_str()))) {
                 right.entry(key(&w.meant)).or_default().insert(&w.meant);
                 names.push(w.meant.clone());
                 for heard in w.heard.iter().filter(|h| **h != w.meant) {
@@ -368,6 +446,12 @@ impl Table {
     /// The right spellings of names and words, the person's own first.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
+    }
+
+    /// What those who say something of `heard` take it for.
+    pub fn meant(&self, heard: &str) -> Vec<&str> {
+        let k = key(heard);
+        self.rules.iter().filter(|r| r.when != When::Never(Why::Off) && key(&r.heard) == k).map(|r| r.meant.as_str()).collect()
     }
 
     /// `said` as it was meant, on this screen, and what was changed in it.
@@ -664,6 +748,51 @@ mod tests {
         // Fetched again, the list has them still, and they stay off.
         list(&mut book, "a", &[("Kowalska", &["Kalska", "Kovalska"])]);
         assert_eq!(said(&table(&book), "Mail Kalska and Kovalska."), "Mail Kalska and Kovalska.");
+    }
+
+    /// A word as the person leaves it in the window: what a list has stays
+    /// the list's, and only what they changed is their own.
+    #[test]
+    fn a_word_is_changed() {
+        let listen = crate::settings::Settings::default().listen;
+        let heard = |h: &[&str]| h.iter().map(|h| (*h).to_owned()).collect::<Vec<_>>();
+        let mut book = Book::default();
+        list(&mut book, "a", &[("Kowalska", &["Kalska", "Kovalska"]), ("Shaw", &["Show"]), ("Wieringa", &["Wieringer"])]);
+        list(&mut book, "b", &[("Wierenga", &["Wieringer"])]);
+        book.set(Some("Kowalska"), "Kowalska", &heard(&["Kalska", "Kovalska"]), false, &listen).unwrap();
+        assert_eq!(book.own, Own::default());
+        book.set(Some("Kowalska"), "Kowalska", &heard(&["Kalska", "Kowalsca"]), false, &listen).unwrap();
+        assert_eq!((&book.own.words[..], &book.own.off[..]), (&[word("Kowalska", &["Kowalsca"])][..], &[("Kovalska".to_owned(), "Kowalska".to_owned())][..]));
+        // Kept as it is, one that lists disagree on is the person's choice.
+        book.set(Some("Wieringa"), "Wieringa", &heard(&["Wieringer"]), false, &listen).unwrap();
+        assert_eq!(said(&table(&book), "Mail Wieringer and Kovalska."), "Mail Wieringa and Kovalska.");
+        book.set(Some("Shaw"), "Shaw", &heard(&["Show", "Sjaw"]), true, &listen).unwrap();
+        assert_eq!(book.own.everywhere, [("Show".to_owned(), "Shaw".to_owned())]);
+        book.set(Some("Shaw"), "Shaw", &heard(&["Show"]), false, &listen).unwrap();
+        assert!(book.own.everywhere.is_empty() && book.own.words.iter().all(|w| w.meant != "Shaw"));
+        // Spelt otherwise, the old one goes.
+        book.set(Some("Shaw"), "Shore", &heard(&["Show"]), false, &listen).unwrap();
+        assert_eq!(said(&table(&book), "Mail Show."), "Mail Shore.");
+        assert!(!table(&book).names().any(|n| n == "Shaw"));
+        // From the conversation: what was known of it stays.
+        book.set(None, "Kowalska", &heard(&["Kalsca"]), false, &listen).unwrap();
+        assert_eq!(said(&table(&book), "Mail Kalsca, Kowalsca and Kalska."), "Mail Kowalska, Kowalska and Kowalska.");
+        book.set(None, "Lisbon", &[], false, &listen).unwrap();
+        assert!(table(&book).names().any(|n| n == "Lisbon"));
+        let was = book.clone();
+        assert!(book.set(Some("Lisbon"), " ", &[], false, &listen).is_err() && book == was);
+    }
+
+    #[test]
+    fn a_list_takes_the_place_of_the_one_before() {
+        let from = |from: &str| List { from: from.into(), ..List::default() };
+        let mut book = Book::default();
+        assert_eq!(book.take(from("My names.csv")), "list-my-names-csv");
+        assert_eq!(book.take(from("My names.csv")), "list-my-names-csv");
+        assert_eq!(book.take(from("my-names.csv")), "list-my-names-csv-2");
+        assert_eq!(book.take(from("own")), "list-own");
+        assert_eq!(book.take(from("名前")), "list-");
+        assert_eq!(book.lists.len(), 4);
     }
 
     /// What is kept is read again as it was, and a file that can't be read

@@ -16,7 +16,7 @@ use olo_kit::{
 use olo_system::audio;
 
 use crate::{
-    core,
+    core, corrections,
     hub::hub,
     keys, models, services,
     voices::{self, SPEEDS, Service, Trial, Voice},
@@ -118,11 +118,12 @@ const BUDGETS: [(&str, &str, &str, &str); 3] = [
     ("budget.job", "Budget for a job, in dollars", "A job: $", "Work of several steps stops here. While it runs you can say “you can spend a dollar”."),
 ];
 
-const TABS: [&str; 6] = ["Listening", "Speaking", "Models", "Permissions", "Services", "Budget"];
+const TABS: [&str; 7] = ["Listening", "Words", "Speaking", "Models", "Permissions", "Services", "Budget"];
 const LISTENING: usize = 0;
-const MODELS: usize = 2;
-const SERVICES: usize = 4;
-const BUDGET: usize = 5;
+const WORDS: usize = 1;
+const MODELS: usize = 3;
+const SERVICES: usize = 5;
+const BUDGET: usize = 6;
 
 /// The names in a field, with commas between them, each once.
 fn names(text: &str) -> Vec<String> {
@@ -188,6 +189,8 @@ pub enum Msg {
     /// The tab Models, and the window for a key there: for whom, if that is
     /// known.
     Models(Option<Option<String>>),
+    /// The tab Words, at this one.
+    Words(String),
     Save,
     Saved(Result<(), String>),
     Close,
@@ -203,7 +206,6 @@ pub struct Dialog {
     /// The languages the person speaks; with none, any of them.
     speaks: Vec<String>,
     /// Names to hear right, and apps to stay out of, with commas between.
-    vocabulary: Child<TextField>,
     never_in: Child<TextField>,
     /// Apps it only looks in, and what it should always keep to.
     look_only: Child<TextField>,
@@ -214,6 +216,8 @@ pub struct Dialog {
     models: Child<models::Models>,
     /// The MCP servers, changed at once and not with Save.
     services: Child<services::Services>,
+    /// The words Mike should know: changed at once too.
+    corrections: Child<corrections::Corrections>,
     /// The amounts of [`BUDGETS`].
     budgets: [Child<TextField>; BUDGETS.len()],
     ends: bool,
@@ -247,7 +251,7 @@ pub struct Dialog {
 }
 
 pub fn options() -> WindowOptions {
-    WindowOptions::new("Mike Settings", models::WIDTH + 2.0 * (m::WINDOW_INSET + m::SPACING) + 20.0, 420.0).dialog()
+    WindowOptions::new("Mike Settings", models::WIDTH + 2.0 * (m::WINDOW_INSET + m::SPACING) + 46.0, 420.0).dialog()
 }
 
 fn index_of(choices: &[(&str, &str)], value: &str) -> usize {
@@ -259,13 +263,12 @@ impl Dialog {
         let was = hub().values();
         let ends = hub().feed().ready.as_ref().is_none_or(|r| r.ends_by_itself);
         let name = text_field(cx, |f| f.name("Name").max_len(40).no_controls().with_text(was.text("listen.name")));
-        let vocabulary = text_field(cx, |f| f.name("Names you say often").max_len(4000).no_controls().with_text(was.words("listen.vocabulary").join(", ")));
         let never_in = text_field(cx, |f| f.name("Apps Mike stays out of").max_len(4000).no_controls().with_text(was.words("act.never_in").join(", ")));
         let look_only = text_field(cx, |f| f.name("Apps Mike only looks in").max_len(4000).no_controls().with_text(was.words("act.look_only").join(", ")));
         let instructions = text_field(cx, |f| f.name("What Mike should always do").max_len(4000).no_controls().with_text(was.text("act.instructions").replace('\n', " ")));
         let budgets = BUDGETS.map(|(setting, name, ..)| text_field(cx, |f| f.name(name).max_len(8).no_controls().with_text(money(&was.text(setting)))));
         let ask_before = was.words("act.ask_before");
-        for field in [&name, &vocabulary, &never_in, &look_only, &instructions].into_iter().chain(&budgets) {
+        for field in [&name, &never_in, &look_only, &instructions].into_iter().chain(&budgets) {
             cx.subscribe(field, |_, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     cx.send(Msg::Save);
@@ -301,12 +304,12 @@ impl Dialog {
             tab: LISTENING,
             name,
             speaks: was.words("listen.languages"),
-            vocabulary,
             never_in,
             look_only,
             instructions,
             models,
             services: cx.new_view(|_| services::Services::new()),
+            corrections: cx.new_view(corrections::Corrections::new),
             asks: ASKS.map(|(what, _)| ask_before.iter().any(|a| a == what)),
             budgets,
             ends,
@@ -357,7 +360,7 @@ impl Dialog {
         if self.was.words("listen.languages") != self.speaks {
             changes.push(("listen.languages", self.speaks.join(" ")));
         }
-        for (setting, field) in [("listen.vocabulary", &self.vocabulary), ("act.never_in", &self.never_in), ("act.look_only", &self.look_only)] {
+        for (setting, field) in [("act.never_in", &self.never_in), ("act.look_only", &self.look_only)] {
             let (now, was) = (names(field.read(cx).text()), self.was.words(setting));
             // (A name with a comma in it, from the file, is left as it is
             // until the field is changed.)
@@ -541,6 +544,8 @@ impl View for Dialog {
                 self.tab = i;
                 if i == SERVICES {
                     self.services.send(cx, services::Msg::Shown);
+                } else if i == WORDS {
+                    self.corrections.send(cx, corrections::Msg::Shown);
                 } else if i == MODELS {
                     self.models.send(cx, models::Msg::Shown);
                 }
@@ -550,6 +555,11 @@ impl View for Dialog {
                 if let Some(who) = add {
                     self.models.send(cx, models::Msg::Add(who));
                 }
+                return;
+            }
+            Msg::Words(word) => {
+                cx.send(Msg::Tab(WORDS));
+                self.corrections.send(cx, corrections::Msg::Find(word));
                 return;
             }
             Msg::Save if !self.saving && !self.recording => match self.changes(cx) {
@@ -577,7 +587,7 @@ impl View for Dialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let pages = [self.listening(cx), self.speaking(cx), self.models.element(), self.permissions(cx), self.services.element(), self.budget(cx)];
+        let pages = [self.listening(cx), page().child(&self.corrections).into_element(), self.speaking(cx), self.models.element(), self.permissions(cx), self.services.element(), self.budget(cx)];
         let tabs = TabView::new("settings-tabs", TABS.map(SharedString::from).to_vec(), self.tab).grows().on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).pages(pages);
         let mut col = div()
             .p(px(m::WINDOW_INSET))
@@ -678,8 +688,6 @@ impl Dialog {
             .children((self.microphone != SAME).then(|| about("Olo takes noise and echo out of its own input only, not out of this one.")))
             .child(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("I speak:"))).child(spoken))
             .child(about("Commands work in these. With none chosen, in all of them."))
-            .child(TextControl::new(cx, &self.vocabulary).label("Names I say:").divider(DIVIDER))
-            .child(about("People, places and words Mike should know, with commas between them, such as Ursula Le Guin, Olo."))
             .child(under().child(CheckBox::new("Keep recordings of commands", self.keep).id("keep").on_toggle(cx.listener(|v: &mut Dialog, on: &bool, cx| {
                 v.keep = *on;
                 cx.invalidate();

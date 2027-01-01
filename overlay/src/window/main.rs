@@ -9,6 +9,7 @@
 //! leaves to `mike-core`: that one becomes this process.
 
 mod core;
+mod corrections;
 mod feed;
 mod fit;
 mod hub;
@@ -26,6 +27,7 @@ mod models;
 #[allow(dead_code)]
 mod protocol;
 mod reply;
+mod said;
 mod services;
 mod settings;
 mod strip;

@@ -25,6 +25,7 @@ use olo_kit::{
 use olo_screen_pane::{LocalScreenSource, ScreenInfo, ScreenPane, ScreenPaneEvent, ScreenSource, Tab, screens};
 
 use crate::{
+    corrections::{self, Saved},
     feed::{Entry, Help, Kind, ListensTo, Phase, dollars},
     fit::{self, Fit},
     hub::hub,
@@ -33,10 +34,10 @@ use crate::{
     model::{Chosen, Job, Suggestion, one_line},
     protocol::State,
     reply::{self, Reply},
-    settings,
+    said, settings,
     strip::{self, Offer, Says, Strip},
     update,
-    wire::Wish,
+    wire::{Change, Wish},
 };
 
 /// The sidebar, with the conversation: as wide as it comes, and at least.
@@ -102,6 +103,12 @@ pub enum Msg {
     Settings,
     /// A button of the entry with this id.
     Help(u64, Help),
+    /// What the person wants with a word of what they said.
+    Word(said::Do),
+    /// It is no longer corrected.
+    Left(Result<Change, String>),
+    /// The window to correct one closed: what it changed.
+    Corrected(Option<Saved>),
     /// The screen Mike acts on fills the person's own, or stops doing so.
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
@@ -138,6 +145,8 @@ pub struct Mike {
     /// How many entries were there when it was last drawn.
     entries: usize,
     settings: Option<WindowHandle<settings::Dialog>>,
+    /// The window to correct a word is open.
+    correcting: bool,
     /// Full screen, as the last body found it, and what has the keyboard
     /// then: there is no field to have it.
     full: bool,
@@ -219,7 +228,7 @@ impl Mike {
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false, reply: None, replied: None }
+        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, correcting: false, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false, reply: None, replied: None }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -770,7 +779,7 @@ fn helps(e: &Entry, ready: bool, cx: &Cx<Mike>) -> Option<Element> {
 fn entry(e: &Entry, wide: f32, p: &olo_kit::palette::Palette, ready: bool, cx: &Cx<Mike>) -> Element {
     let mut col = div().flex().flex_col().gap(px(2.0));
     if !e.said.is_empty() {
-        col = col.child(StringView::new(e.said.clone()).bold(true).wrap(true));
+        col = col.child(if e.spoken { said::draw(e, p, cx) } else { StringView::new(e.said.clone()).bold(true).wrap(true).into_element() });
     }
     let came = || StringView::new(e.came.clone()).wrap(true);
     col = col.child(if failed(e) {
@@ -943,6 +952,33 @@ impl View for Mike {
                 core.wish(Wish::Stop(id));
             }
             Msg::TryAgain => core.start(),
+            Msg::Word(what) => match what {
+                said::Do::Copy(words) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(words)),
+                said::Do::Edit(word) => {
+                    olo_kit::open_or_raise(&mut self.settings, settings::options(), settings::Dialog::new);
+                    if let Some(settings) = &self.settings {
+                        let _ = settings.messenger().send(settings::Msg::Words(word));
+                    }
+                }
+                said::Do::Off(c) => cx.work(move || corrections::off(&c.heard, &c.meant).map(|()| c), Msg::Left),
+                said::Do::Correct(heard) if !self.correcting => {
+                    let to = cx.messenger();
+                    self.correcting = corrections::open_new(cx, heard, move |saved| _ = to.send(Msg::Corrected(saved)));
+                }
+                said::Do::Correct(_) => {}
+            },
+            Msg::Left(Ok(c)) => {
+                let mut feed = hub().feed();
+                feed.unmark(&c.heard, &c.meant);
+                feed.note(tr!("From now on Mike leaves “{}” as it is.", c.heard), when::now());
+            }
+            Msg::Left(Err(why)) => hub().feed().note(why, when::now()),
+            Msg::Corrected(saved) => {
+                self.correcting = false;
+                if let Some(saved) = saved {
+                    hub().feed().note(saved.said(), when::now());
+                }
+            }
             Msg::Help(id, help) => {
                 let words = {
                     let mut feed = hub().feed();

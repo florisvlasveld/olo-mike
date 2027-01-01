@@ -643,18 +643,6 @@ zh-Hant: Mike 設定…
 ja: Mike の設定…
 ko: Mike 설정…
 
-Names you say often
-nl: Namen die je vaak zegt
-de: Namen, die Sie oft sagen
-fr: Noms que vous dites souvent
-es: Nombres que dice a menudo
-it: Nomi che dici spesso
-pt-BR: Nomes que você diz com frequência
-zh-Hans: 你常说的名字
-zh-Hant: 你常說的名字
-ja: よく口にする名前
-ko: 자주 말하는 이름
-
 Apps Mike stays out of
 nl: Apps waar Mike uit blijft
 de: Apps, die Mike meidet
@@ -834,30 +822,6 @@ zh-Hans: 命令可用这些语言说。一个都不选时，全部可用。
 zh-Hant: 指令可用這些語言說。一個都不選時，全部可用。
 ja: これらの言語で指示できます。何も選ばないと、すべてで使えます。
 ko: 이 언어로 명령할 수 있습니다. 아무것도 고르지 않으면 모두 됩니다.
-
-Names I say:
-nl: Namen die ik zeg:
-de: Meine Namen:
-fr: Noms que je dis :
-es: Nombres que digo:
-it: Nomi che dico:
-pt-BR: Nomes que digo:
-zh-Hans: 我说的名字：
-zh-Hant: 我說的名字：
-ja: 口にする名前:
-ko: 말하는 이름:
-
-People, places and words Mike should know, with commas between them, such as Ursula Le Guin, Olo.
-nl: Mensen, plaatsen en woorden die Mike moet kennen, met komma’s ertussen, zoals Ursula Le Guin, Olo.
-de: Menschen, Orte und Wörter, die Mike kennen soll, mit Kommas dazwischen, etwa Ursula Le Guin, Olo.
-fr: Personnes, lieux et mots que Mike doit connaître, séparés par des virgules, comme Ursula Le Guin, Olo.
-es: Personas, lugares y palabras que Mike debe conocer, separados por comas, como Ursula Le Guin, Olo.
-it: Persone, luoghi e parole che Mike deve conoscere, separati da virgole, come Ursula Le Guin, Olo.
-pt-BR: Pessoas, lugares e palavras que o Mike deve conhecer, separados por vírgulas, como Ursula Le Guin, Olo.
-zh-Hans: Mike 应该认识的人名、地名和词语，用逗号分隔，例如 Ursula Le Guin, Olo。
-zh-Hant: Mike 應該認識的人名、地名和詞語，用逗號分隔，例如 Ursula Le Guin, Olo。
-ja: Mike に覚えてほしい人名、地名、言葉をコンマで区切って入れます（例: Ursula Le Guin, Olo）。
-ko: Mike가 알아야 할 사람, 장소, 낱말을 쉼표로 나누어 적으세요. 예: Ursula Le Guin, Olo
 
 Keep recordings of commands
 nl: Opnamen van opdrachten bewaren
@@ -3870,3 +3834,879 @@ zh-Hans: 温暖
 zh-Hant: 溫暖
 ja: 温かい
 ko: 따뜻한
+
+Words
+nl: Woorden
+de: Wörter
+fr: Mots
+es: Palabras
+it: Parole
+pt-BR: Palavras
+zh-Hans: 词语
+zh-Hant: 詞語
+ja: 言葉
+ko: 낱말
+
+Names and words Mike should know, and what it hears instead. Changes count at once.
+nl: Namen en woorden die Mike moet kennen, en wat het in plaats daarvan hoort. Wijzigingen gelden meteen.
+de: Namen und Wörter, die Mike kennen soll, und was es stattdessen hört. Änderungen gelten sofort.
+fr: Les noms et les mots que Mike doit connaître, et ce qu’il entend à la place. Les changements comptent tout de suite.
+es: Nombres y palabras que Mike debe conocer, y lo que oye en su lugar. Los cambios valen enseguida.
+it: Nomi e parole che Mike deve conoscere, e che cosa sente al loro posto. Le modifiche valgono subito.
+pt-BR: Nomes e palavras que o Mike deve conhecer, e o que ele ouve no lugar. As mudanças valem na hora.
+zh-Hans: Mike 应该认识的名字和词语，以及它误听成什么。更改立即生效。
+zh-Hant: Mike 應該認識的名字和詞語，以及它誤聽成什麼。更改立即生效。
+ja: Mike に覚えてほしい名前や言葉と、その代わりに聞こえるもの。変更はすぐに有効になります。
+ko: Mike가 알아야 할 이름과 낱말, 그리고 Mike가 대신 듣는 말입니다. 바꾸면 바로 적용됩니다.
+
+Find a word
+nl: Zoek een woord
+de: Wort suchen
+fr: Chercher un mot
+es: Buscar una palabra
+it: Cerca una parola
+pt-BR: Buscar uma palavra
+zh-Hans: 查找词语
+zh-Hant: 尋找詞語
+ja: 言葉を探す
+ko: 낱말 찾기
+
+You mean
+nl: Jij bedoelt
+de: Sie meinen
+fr: Vous voulez dire
+es: Usted quiere decir
+it: Intendi
+pt-BR: Você quer dizer
+zh-Hans: 你的意思
+zh-Hant: 你的意思
+ja: 正しい言葉
+ko: 맞는 말
+
+Mike hears
+nl: Mike hoort
+de: Mike hört
+fr: Mike entend
+es: Mike oye
+it: Mike sente
+pt-BR: O Mike ouve
+zh-Hans: Mike 听到
+zh-Hant: Mike 聽到
+ja: Mike に聞こえる言葉
+ko: Mike가 듣는 말
+
+You mean:
+nl: Jij bedoelt:
+de: Sie meinen:
+fr: Vous dites :
+es: Usted dice:
+it: Intendi:
+pt-BR: Você diz:
+zh-Hans: 你的意思：
+zh-Hant: 你的意思：
+ja: 正しい言葉:
+ko: 맞는 말:
+
+Mike hears:
+nl: Mike hoort:
+de: Mike hört:
+fr: Mike entend :
+es: Mike oye:
+it: Mike sente:
+pt-BR: O Mike ouve:
+zh-Hans: Mike 听到：
+zh-Hant: Mike 聽到：
+ja: 聞こえる言葉:
+ko: 듣는 말:
+
+No words yet. Add a name that Mike gets wrong, or import a list.
+nl: Nog geen woorden. Voeg een naam toe die Mike verkeerd hoort, of importeer een lijst.
+de: Noch keine Wörter. Fügen Sie einen Namen hinzu, den Mike falsch hört, oder importieren Sie eine Liste.
+fr: Pas encore de mots. Ajoutez un nom que Mike entend mal, ou importez une liste.
+es: Aún no hay palabras. Añada un nombre que Mike oiga mal, o importe una lista.
+it: Ancora nessuna parola. Aggiungi un nome che Mike sente male, o importa una lista.
+pt-BR: Nenhuma palavra ainda. Adicione um nome que o Mike ouve errado, ou importe uma lista.
+zh-Hans: 还没有词语。添加一个 Mike 听错的名字，或导入一份列表。
+zh-Hant: 還沒有詞語。新增一個 Mike 聽錯的名字，或匯入一份清單。
+ja: まだ言葉がありません。Mike が聞き違える名前を加えるか、リストをインポートしてください。
+ko: 아직 낱말이 없습니다. Mike가 잘못 듣는 이름을 추가하거나 목록을 가져오세요.
+
+{} (as a name)
+nl: {} (als naam)
+de: {} (als Name)
+fr: {} (comme nom)
+es: {} (como nombre)
+it: {} (come nome)
+pt-BR: {} (como nome)
+zh-Hans: {}（作为名字）
+zh-Hant: {}（作為名字）
+ja: {}（名前として）
+ko: {}(이름으로)
+
+{} (two meanings)
+nl: {} (twee betekenissen)
+de: {} (zwei Bedeutungen)
+fr: {} (deux sens)
+es: {} (dos significados)
+it: {} (due significati)
+pt-BR: {} (dois sentidos)
+zh-Hans: {}（两种意思）
+zh-Hant: {}（兩種意思）
+ja: {}（意味が二つ）
+ko: {}(뜻이 둘)
+
+{} (not yet)
+nl: {} (nog niet)
+de: {} (noch nicht)
+fr: {} (pas encore)
+es: {} (aún no)
+it: {} (non ancora)
+pt-BR: {} (ainda não)
+zh-Hans: {}（暂不支持）
+zh-Hant: {}（暫不支援）
+ja: {}（まだ不可）
+ko: {}(아직 안 됨)
+
+{} (never)
+nl: {} (nooit)
+de: {} (nie)
+fr: {} (jamais)
+es: {} (nunca)
+it: {} (mai)
+pt-BR: {} (nunca)
+zh-Hans: {}（从不）
+zh-Hant: {}（從不）
+ja: {}（直さない）
+ko: {}(안 고침)
+
+{n} corrections
+nl: 1 correctie ¦ {n} correcties
+de: 1 Korrektur ¦ {n} Korrekturen
+fr: {n} correction ¦ {n} corrections
+es: 1 corrección ¦ {n} correcciones
+it: 1 correzione ¦ {n} correzioni
+pt-BR: {n} correção ¦ {n} correções
+zh-Hans: {n} 条更正 ¦ {n} 条更正
+zh-Hant: {n} 條更正 ¦ {n} 條更正
+ja: 訂正 {n} 件 ¦ 訂正 {n} 件
+ko: 고침 {n}개 ¦ 고침 {n}개
+
+{n} lists
+nl: 1 lijst ¦ {n} lijsten
+de: 1 Liste ¦ {n} Listen
+fr: {n} liste ¦ {n} listes
+es: 1 lista ¦ {n} listas
+it: 1 lista ¦ {n} liste
+pt-BR: {n} lista ¦ {n} listas
+zh-Hans: {n} 份列表 ¦ {n} 份列表
+zh-Hant: {n} 份清單 ¦ {n} 份清單
+ja: リスト {n} 件 ¦ リスト {n} 件
+ko: 목록 {n}개 ¦ 목록 {n}개
+
+{} from {}.
+nl: {} uit {}.
+de: {} aus {}.
+fr: {} de {}.
+es: {} de {}.
+it: {} da {}.
+pt-BR: {} de {}.
+zh-Hans: {}，来自 {}。
+zh-Hant: {}，來自 {}。
+ja: {}（{}から）。
+ko: {}, 출처: {}.
+
+Imported Lists…
+nl: Geïmporteerde lijsten…
+de: Importierte Listen …
+fr: Listes importées…
+es: Listas importadas…
+it: Liste importate…
+pt-BR: Listas importadas…
+zh-Hans: 已导入的列表…
+zh-Hant: 已匯入的清單…
+ja: インポートしたリスト…
+ko: 가져온 목록…
+
+Imported Lists
+nl: Geïmporteerde lijsten
+de: Importierte Listen
+fr: Listes importées
+es: Listas importadas
+it: Liste importate
+pt-BR: Listas importadas
+zh-Hans: 已导入的列表
+zh-Hant: 已匯入的清單
+ja: インポートしたリスト
+ko: 가져온 목록
+
+Add Word
+nl: Woord toevoegen
+de: Wort hinzufügen
+fr: Ajouter un mot
+es: Añadir palabra
+it: Aggiungi parola
+pt-BR: Adicionar palavra
+zh-Hans: 添加词语
+zh-Hant: 新增詞語
+ja: 言葉を追加
+ko: 낱말 추가
+
+Edit Word
+nl: Woord bewerken
+de: Wort bearbeiten
+fr: Modifier le mot
+es: Editar palabra
+it: Modifica parola
+pt-BR: Editar palavra
+zh-Hans: 编辑词语
+zh-Hant: 編輯詞語
+ja: 言葉を編集
+ko: 낱말 편집
+
+With commas between them. Leave it empty if Mike should only know the word.
+nl: Met komma’s ertussen. Laat het leeg als Mike het woord alleen hoeft te kennen.
+de: Mit Kommas dazwischen. Lassen Sie es leer, wenn Mike das Wort nur kennen soll.
+fr: Séparés par des virgules. Laissez vide si Mike doit seulement connaître le mot.
+es: Separadas por comas. Déjelo vacío si Mike solo debe conocer la palabra.
+it: Separate da virgole. Lascia vuoto se Mike deve solo conoscere la parola.
+pt-BR: Separadas por vírgulas. Deixe vazio se o Mike só precisa conhecer a palavra.
+zh-Hans: 用逗号分隔。如果 Mike 只需认识这个词，就留空。
+zh-Hant: 用逗號分隔。如果 Mike 只需認識這個詞，就留空。
+ja: コンマで区切ります。Mike が言葉を知っているだけでよければ、空のままにします。
+ko: 쉼표로 나눕니다. Mike가 낱말을 알기만 하면 되면 비워 두세요.
+
+Correct “{}” everywhere
+nl: Corrigeer “{}” overal
+de: „{}“ überall korrigieren
+fr: Corriger « {} » partout
+es: Corregir “{}” en todas partes
+it: Correggi “{}” ovunque
+pt-BR: Corrigir “{}” em todo lugar
+zh-Hans: 在任何地方都更正“{}”
+zh-Hant: 在任何地方都更正「{}」
+ja: 「{}」をどこでも直す
+ko: “{}”을(를) 어디서나 고치기
+
+Ordinary words are corrected only as a name: with a capital, and not at the start of a sentence.
+nl: Gewone woorden worden alleen als naam gecorrigeerd: met een hoofdletter, en niet aan het begin van een zin.
+de: Gewöhnliche Wörter werden nur als Name korrigiert: großgeschrieben und nicht am Satzanfang.
+fr: Les mots courants ne sont corrigés que comme noms : avec une majuscule, et pas en début de phrase.
+es: Las palabras corrientes solo se corrigen como nombre: con mayúscula y no al principio de una frase.
+it: Le parole comuni sono corrette solo come nome: con la maiuscola e non all’inizio di una frase.
+pt-BR: Palavras comuns só são corrigidas como nome: com maiúscula, e não no começo de uma frase.
+zh-Hans: 普通词语只有作为名字时才更正：首字母大写，并且不在句首。
+zh-Hant: 普通詞語只有作為名字時才更正：首字母大寫，並且不在句首。
+ja: ふつうの言葉は、名前のときだけ直します。大文字で始まり、文の最初ではないときです。
+ko: 흔한 낱말은 이름일 때만 고칩니다. 대문자로 시작하고 문장 맨 앞이 아닐 때입니다.
+
+“{}” steers Mike, so it is never corrected.
+nl: “{}” stuurt Mike, en wordt dus nooit gecorrigeerd.
+de: „{}“ steuert Mike und wird deshalb nie korrigiert.
+fr: « {} » dirige Mike, et n’est donc jamais corrigé.
+es: “{}” dirige a Mike, así que nunca se corrige.
+it: “{}” guida Mike, quindi non viene mai corretto.
+pt-BR: “{}” comanda o Mike, então nunca é corrigido.
+zh-Hans: “{}”用来控制 Mike，所以从不更正。
+zh-Hant: 「{}」用來控制 Mike，所以從不更正。
+ja: 「{}」は Mike を動かす言葉なので、直しません。
+ko: “{}”은(는) Mike를 조종하는 말이라 고치지 않습니다.
+
+“{}” is in nearly every sentence, so it is never corrected.
+nl: “{}” staat in bijna elke zin, en wordt dus nooit gecorrigeerd.
+de: „{}“ steht in fast jedem Satz und wird deshalb nie korrigiert.
+fr: « {} » est dans presque toutes les phrases, et n’est donc jamais corrigé.
+es: “{}” está en casi todas las frases, así que nunca se corrige.
+it: “{}” è in quasi ogni frase, quindi non viene mai corretto.
+pt-BR: “{}” está em quase toda frase, então nunca é corrigido.
+zh-Hans: 几乎每句话都有“{}”，所以从不更正。
+zh-Hant: 幾乎每句話都有「{}」，所以從不更正。
+ja: 「{}」はほとんどの文にあるので、直しません。
+ko: “{}”은(는) 거의 모든 문장에 있어서 고치지 않습니다.
+
+“{}” is no word Mike can hear.
+nl: “{}” is geen woord dat Mike kan horen.
+de: „{}“ ist kein Wort, das Mike hören kann.
+fr: « {} » n’est pas un mot que Mike peut entendre.
+es: “{}” no es una palabra que Mike pueda oír.
+it: “{}” non è una parola che Mike può sentire.
+pt-BR: “{}” não é uma palavra que o Mike possa ouvir.
+zh-Hans: “{}”不是 Mike 能听到的词。
+zh-Hant: 「{}」不是 Mike 能聽到的詞。
+ja: 「{}」は Mike に聞こえる言葉ではありません。
+ko: “{}”은(는) Mike가 들을 수 있는 낱말이 아닙니다.
+
+“{}” isn’t corrected yet: Mike can’t do that in writing without spaces.
+nl: “{}” wordt nog niet gecorrigeerd: dat kan Mike niet in schrift zonder spaties.
+de: „{}“ wird noch nicht korrigiert: In Schrift ohne Leerzeichen kann Mike das nicht.
+fr: « {} » n’est pas encore corrigé : Mike ne sait pas le faire dans une écriture sans espaces.
+es: “{}” aún no se corrige: Mike no puede hacerlo en una escritura sin espacios.
+it: “{}” non è ancora corretto: Mike non può farlo in una scrittura senza spazi.
+pt-BR: “{}” ainda não é corrigido: o Mike não consegue fazer isso em escrita sem espaços.
+zh-Hans: “{}”暂时不会更正：Mike 还不能更正没有空格的文字。
+zh-Hant: 「{}」暫時不會更正：Mike 還不能更正沒有空格的文字。
+ja: 「{}」はまだ直せません。Mike は空白のない文字ではまだ直せません。
+ko: “{}”은(는) 아직 고치지 않습니다. Mike는 띄어쓰기가 없는 글에서는 고치지 못합니다.
+
+“{}” is corrected to {} now. Save this, and it is {}.
+nl: “{}” wordt nu {}. Bewaar dit, en het wordt {}.
+de: „{}“ wird jetzt zu {} korrigiert. Sichern Sie dies, dann zu {}.
+fr: « {} » est corrigé en {} pour l’instant. Enregistrez, et ce sera {}.
+es: “{}” se corrige ahora a {}. Si guarda esto, será {}.
+it: “{}” ora è corretto in {}. Salva, e sarà {}.
+pt-BR: “{}” é corrigido para {} agora. Salve isto, e será {}.
+zh-Hans: “{}”现在更正为 {}。存储后，会更正为 {}。
+zh-Hant: 「{}」現在更正為 {}。儲存後，會更正為 {}。
+ja: 「{}」は今は {} に直しています。保存すると {} になります。
+ko: “{}”은(는) 지금 {}(으)로 고칩니다. 저장하면 {}(으)로 고칩니다.
+
+From now on Mike knows {}.
+nl: Vanaf nu kent Mike {}.
+de: Ab jetzt kennt Mike {}.
+fr: Désormais, Mike connaît {}.
+es: A partir de ahora, Mike conoce {}.
+it: Da ora Mike conosce {}.
+pt-BR: De agora em diante, o Mike conhece {}.
+zh-Hans: 从现在起，Mike 认识 {}。
+zh-Hant: 從現在起，Mike 認識 {}。
+ja: これから Mike は {} を知っています。
+ko: 이제부터 Mike가 {}을(를) 압니다.
+
+From now on “{}” is {}.
+nl: Vanaf nu is “{}” {}.
+de: Ab jetzt ist „{}“ {}.
+fr: Désormais, « {} » est {}.
+es: A partir de ahora, “{}” es {}.
+it: Da ora “{}” è {}.
+pt-BR: De agora em diante, “{}” é {}.
+zh-Hans: 从现在起，“{}”就是 {}。
+zh-Hant: 從現在起，「{}」就是 {}。
+ja: これから「{}」は {} になります。
+ko: 이제부터 “{}”은(는) {}입니다.
+
+From now on Mike leaves “{}” as it is.
+nl: Vanaf nu laat Mike “{}” zoals het is.
+de: Ab jetzt lässt Mike „{}“, wie es ist.
+fr: Désormais, Mike laisse « {} » tel quel.
+es: A partir de ahora, Mike deja “{}” como está.
+it: Da ora Mike lascia “{}” com’è.
+pt-BR: De agora em diante, o Mike deixa “{}” como está.
+zh-Hans: 从现在起，Mike 不再更改“{}”。
+zh-Hant: 從現在起，Mike 不再更改「{}」。
+ja: これから Mike は「{}」をそのままにします。
+ko: 이제부터 Mike는 “{}”을(를) 그대로 둡니다.
+
+Import Corrections
+nl: Correcties importeren
+de: Korrekturen importieren
+fr: Importer des corrections
+es: Importar correcciones
+it: Importa correzioni
+pt-BR: Importar correções
+zh-Hans: 导入更正
+zh-Hant: 匯入更正
+ja: 訂正をインポート
+ko: 고침 가져오기
+
+File:
+nl: Bestand:
+de: Datei:
+fr: Fichier :
+es: Archivo:
+it: File:
+pt-BR: Arquivo:
+zh-Hans: 文件：
+zh-Hant: 檔案：
+ja: ファイル:
+ko: 파일:
+
+A text, a table (CSV) or JSON with what Mike hears and what you mean. You see what is in it before Mike keeps it.
+nl: Een tekst, een tabel (CSV) of JSON met wat Mike hoort en wat jij bedoelt. Je ziet wat erin staat voordat Mike het bewaart.
+de: Ein Text, eine Tabelle (CSV) oder JSON mit dem, was Mike hört und was Sie meinen. Sie sehen, was darin steht, bevor Mike es behält.
+fr: Un texte, un tableau (CSV) ou du JSON, avec ce que Mike entend et ce que vous voulez dire. Vous voyez ce qu’il contient avant que Mike ne le garde.
+es: Un texto, una tabla (CSV) o JSON con lo que Mike oye y lo que usted quiere decir. Verá lo que contiene antes de que Mike lo guarde.
+it: Un testo, una tabella (CSV) o JSON con quello che Mike sente e quello che intendi. Vedi che cosa contiene prima che Mike lo conservi.
+pt-BR: Um texto, uma tabela (CSV) ou JSON com o que o Mike ouve e o que você quer dizer. Você vê o que há nele antes de o Mike guardar.
+zh-Hans: 文本、表格（CSV）或 JSON，写有 Mike 听到的和你的意思。Mike 保存之前，你会看到其中的内容。
+zh-Hant: 文字、表格（CSV）或 JSON，寫有 Mike 聽到的和你的意思。Mike 儲存之前，你會看到其中的內容。
+ja: Mike に聞こえる言葉と正しい言葉を書いたテキスト、表（CSV）、または JSON。Mike が保存する前に中身を確かめられます。
+ko: Mike가 듣는 말과 맞는 말이 적힌 텍스트, 표(CSV) 또는 JSON입니다. Mike가 보관하기 전에 내용을 볼 수 있습니다.
+
+A table with commas
+nl: Een tabel met komma’s
+de: Eine Tabelle mit Kommas
+fr: Un tableau avec des virgules
+es: Una tabla con comas
+it: Una tabella con virgole
+pt-BR: Uma tabela com vírgulas
+zh-Hans: 用逗号分隔的表格
+zh-Hant: 用逗號分隔的表格
+ja: コンマ区切りの表
+ko: 쉼표로 나눈 표
+
+A table with semicolons
+nl: Een tabel met puntkomma’s
+de: Eine Tabelle mit Semikolons
+fr: Un tableau avec des points-virgules
+es: Una tabla con puntos y comas
+it: Una tabella con punti e virgola
+pt-BR: Uma tabela com ponto e vírgula
+zh-Hans: 用分号分隔的表格
+zh-Hant: 用分號分隔的表格
+ja: セミコロン区切りの表
+ko: 세미콜론으로 나눈 표
+
+A table with tabs
+nl: Een tabel met tabs
+de: Eine Tabelle mit Tabulatoren
+fr: Un tableau avec des tabulations
+es: Una tabla con tabuladores
+it: Una tabella con tabulazioni
+pt-BR: Uma tabela com tabulações
+zh-Hans: 用制表符分隔的表格
+zh-Hant: 用定位字元分隔的表格
+ja: タブ区切りの表
+ko: 탭으로 나눈 표
+
+A text with one on each line
+nl: Een tekst met één per regel
+de: Ein Text mit einer pro Zeile
+fr: Un texte, une par ligne
+es: Un texto con una por línea
+it: Un testo con una per riga
+pt-BR: Um texto com uma por linha
+zh-Hans: 每行一条的文本
+zh-Hant: 每行一條的文字
+ja: 1 行に 1 件のテキスト
+ko: 한 줄에 하나씩인 텍스트
+
+Names alone
+nl: Alleen namen
+de: Nur Namen
+fr: Des noms seuls
+es: Solo nombres
+it: Solo nomi
+pt-BR: Só nomes
+zh-Hans: 只有名字
+zh-Hant: 只有名字
+ja: 名前だけ
+ko: 이름만
+
+A list
+nl: Een lijst
+de: Eine Liste
+fr: Une liste
+es: Una lista
+it: Una lista
+pt-BR: Uma lista
+zh-Hans: 一份列表
+zh-Hant: 一份清單
+ja: リスト
+ko: 목록
+
+{}: {}.
+nl: {}: {}.
+de: {}: {}.
+fr: {} : {}.
+es: {}: {}.
+it: {}: {}.
+pt-BR: {}: {}.
+zh-Hans: {}：{}。
+zh-Hant: {}：{}。
+ja: {}: {}。
+ko: {}: {}.
+
+{n} names to know
+nl: 1 naam om te kennen ¦ {n} namen om te kennen
+de: 1 Name zum Kennen ¦ {n} Namen zum Kennen
+fr: {n} nom à connaître ¦ {n} noms à connaître
+es: 1 nombre que conocer ¦ {n} nombres que conocer
+it: 1 nome da conoscere ¦ {n} nomi da conoscere
+pt-BR: {n} nome para conhecer ¦ {n} nomes para conhecer
+zh-Hans: {n} 个要认识的名字 ¦ {n} 个要认识的名字
+zh-Hant: {n} 個要認識的名字 ¦ {n} 個要認識的名字
+ja: 覚える名前 {n} 件 ¦ 覚える名前 {n} 件
+ko: 알아 둘 이름 {n}개 ¦ 알아 둘 이름 {n}개
+
+{n} are always corrected.
+nl: 1 wordt altijd gecorrigeerd. ¦ {n} worden altijd gecorrigeerd.
+de: 1 wird immer korrigiert. ¦ {n} werden immer korrigiert.
+fr: {n} est toujours corrigée. ¦ {n} sont toujours corrigées.
+es: 1 se corrige siempre. ¦ {n} se corrigen siempre.
+it: 1 è sempre corretta. ¦ {n} sono sempre corrette.
+pt-BR: {n} sempre é corrigida. ¦ {n} sempre são corrigidas.
+zh-Hans: {n} 条总是更正。 ¦ {n} 条总是更正。
+zh-Hant: {n} 條總是更正。 ¦ {n} 條總是更正。
+ja: {n} 件はいつも直します。 ¦ {n} 件はいつも直します。
+ko: {n}개는 늘 고칩니다. ¦ {n}개는 늘 고칩니다.
+
+{n} only as a name, as they are ordinary words too.
+nl: 1 alleen als naam, omdat het ook een gewoon woord is. ¦ {n} alleen als naam, omdat het ook gewone woorden zijn.
+de: 1 nur als Name, weil es auch ein gewöhnliches Wort ist. ¦ {n} nur als Name, weil es auch gewöhnliche Wörter sind.
+fr: {n} seulement comme nom, car c’est aussi un mot courant. ¦ {n} seulement comme noms, car ce sont aussi des mots courants.
+es: 1 solo como nombre, pues también es una palabra corriente. ¦ {n} solo como nombre, pues también son palabras corrientes.
+it: 1 solo come nome, perché è anche una parola comune. ¦ {n} solo come nome, perché sono anche parole comuni.
+pt-BR: {n} só como nome, pois também é uma palavra comum. ¦ {n} só como nome, pois também são palavras comuns.
+zh-Hans: {n} 条只作为名字更正，因为也是普通词语。 ¦ {n} 条只作为名字更正，因为也是普通词语。
+zh-Hant: {n} 條只作為名字更正，因為也是普通詞語。 ¦ {n} 條只作為名字更正，因為也是普通詞語。
+ja: {n} 件はふつうの言葉でもあるので、名前のときだけ直します。 ¦ {n} 件はふつうの言葉でもあるので、名前のときだけ直します。
+ko: {n}개는 흔한 낱말이기도 해서 이름일 때만 고칩니다. ¦ {n}개는 흔한 낱말이기도 해서 이름일 때만 고칩니다.
+
+{n} are held back.
+nl: 1 wordt tegengehouden. ¦ {n} worden tegengehouden.
+de: 1 wird zurückgehalten. ¦ {n} werden zurückgehalten.
+fr: {n} est retenue. ¦ {n} sont retenues.
+es: 1 se retiene. ¦ {n} se retienen.
+it: 1 è trattenuta. ¦ {n} sono trattenute.
+pt-BR: {n} é retida. ¦ {n} são retidas.
+zh-Hans: {n} 条不使用。 ¦ {n} 条不使用。
+zh-Hant: {n} 條不使用。 ¦ {n} 條不使用。
+ja: {n} 件は使いません。 ¦ {n} 件は使いません。
+ko: {n}개는 쓰지 않습니다. ¦ {n}개는 쓰지 않습니다.
+
+{n} patterns are left out.
+nl: 1 patroon is weggelaten. ¦ {n} patronen zijn weggelaten.
+de: 1 Muster ist weggelassen. ¦ {n} Muster sind weggelassen.
+fr: {n} motif est laissé de côté. ¦ {n} motifs sont laissés de côté.
+es: 1 patrón se omite. ¦ {n} patrones se omiten.
+it: 1 modello è escluso. ¦ {n} modelli sono esclusi.
+pt-BR: {n} padrão fica de fora. ¦ {n} padrões ficam de fora.
+zh-Hans: 略去 {n} 个模式。 ¦ 略去 {n} 个模式。
+zh-Hant: 略去 {n} 個模式。 ¦ 略去 {n} 個模式。
+ja: パターン {n} 件は除きました。 ¦ パターン {n} 件は除きました。
+ko: 패턴 {n}개는 뺐습니다. ¦ 패턴 {n}개는 뺐습니다.
+
+Always
+nl: Altijd
+de: Immer
+fr: Toujours
+es: Siempre
+it: Sempre
+pt-BR: Sempre
+zh-Hans: 总是
+zh-Hant: 總是
+ja: いつも
+ko: 늘
+
+As a name
+nl: Als naam
+de: Als Name
+fr: Comme nom
+es: Como nombre
+it: Come nome
+pt-BR: Como nome
+zh-Hans: 作为名字
+zh-Hant: 作為名字
+ja: 名前として
+ko: 이름으로
+
+Never: steers Mike
+nl: Nooit: stuurt Mike
+de: Nie: steuert Mike
+fr: Jamais : dirige Mike
+es: Nunca: dirige a Mike
+it: Mai: guida Mike
+pt-BR: Nunca: comanda o Mike
+zh-Hans: 从不：控制 Mike
+zh-Hant: 從不：控制 Mike
+ja: 直さない: 操作の言葉
+ko: 안 고침: 조종하는 말
+
+Never: too common
+nl: Nooit: te gewoon
+de: Nie: zu häufig
+fr: Jamais : trop courant
+es: Nunca: demasiado común
+it: Mai: troppo comune
+pt-BR: Nunca: comum demais
+zh-Hans: 从不：太常见
+zh-Hant: 從不：太常見
+ja: 直さない: よくある言葉
+ko: 안 고침: 너무 흔함
+
+Never: no word
+nl: Nooit: geen woord
+de: Nie: kein Wort
+fr: Jamais : pas un mot
+es: Nunca: no es palabra
+it: Mai: non è una parola
+pt-BR: Nunca: não é palavra
+zh-Hans: 从不：不是词语
+zh-Hant: 從不：不是詞語
+ja: 直さない: 言葉でない
+ko: 안 고침: 낱말 아님
+
+Two meanings
+nl: Twee betekenissen
+de: Zwei Bedeutungen
+fr: Deux sens
+es: Dos significados
+it: Due significati
+pt-BR: Dois sentidos
+zh-Hans: 两种意思
+zh-Hant: 兩種意思
+ja: 意味が二つ
+ko: 뜻이 둘
+
+Not yet
+nl: Nog niet
+de: Noch nicht
+fr: Pas encore
+es: Aún no
+it: Non ancora
+pt-BR: Ainda não
+zh-Hans: 暂不支持
+zh-Hant: 暫不支援
+ja: まだ不可
+ko: 아직 안 됨
+
+Known
+nl: Bekend
+de: Bekannt
+fr: Connu
+es: Conocido
+it: Conosciuto
+pt-BR: Conhecido
+zh-Hans: 认识
+zh-Hant: 認識
+ja: 覚える
+ko: 알고 있음
+
+Corrected
+nl: Gecorrigeerd
+de: Korrigiert
+fr: Corrigé
+es: Se corrige
+it: Corretto
+pt-BR: Corrigido
+zh-Hans: 更正
+zh-Hant: 更正
+ja: 直すとき
+ko: 고침
+
+The list doesn’t say which word is the misheard one. Look whether the columns are right.
+nl: De lijst zegt niet welk woord verkeerd gehoord is. Kijk of de kolommen kloppen.
+de: Die Liste sagt nicht, welches Wort falsch gehört ist. Sehen Sie nach, ob die Spalten stimmen.
+fr: La liste ne dit pas quel mot est mal entendu. Regardez si les colonnes sont les bonnes.
+es: La lista no dice qué palabra es la mal oída. Mire si las columnas son correctas.
+it: La lista non dice quale parola è quella sentita male. Guarda se le colonne sono giuste.
+pt-BR: A lista não diz qual palavra é a ouvida errado. Veja se as colunas estão certas.
+zh-Hans: 列表没有说明哪个是误听的词。请看看两列是否正确。
+zh-Hant: 清單沒有說明哪個是誤聽的詞。請看看兩欄是否正確。
+ja: どちらが聞き違えた言葉か、リストに書かれていません。列が正しいか確かめてください。
+ko: 어느 쪽이 잘못 들은 말인지 목록에 없습니다. 열이 맞는지 보세요.
+
+Swap Columns
+nl: Kolommen omwisselen
+de: Spalten tauschen
+fr: Inverser les colonnes
+es: Intercambiar columnas
+it: Scambia colonne
+pt-BR: Trocar colunas
+zh-Hans: 交换两列
+zh-Hant: 交換兩欄
+ja: 列を入れ替える
+ko: 열 바꾸기
+
+Corrections
+nl: Correcties
+de: Korrekturen
+fr: Corrections
+es: Correcciones
+it: Correzioni
+pt-BR: Correções
+zh-Hans: 更正
+zh-Hant: 更正
+ja: 訂正
+ko: 고침
+
+Imported {}
+nl: Geïmporteerd {}
+de: Importiert {}
+fr: Importée {}
+es: Importada {}
+it: Importata {}
+pt-BR: Importada {}
+zh-Hans: {}导入
+zh-Hant: {}匯入
+ja: {}にインポート
+ko: {} 가져옴
+
+Import a file again to bring its list up to date. What you changed or removed yourself stays that way.
+nl: Importeer een bestand opnieuw om de lijst bij te werken. Wat je zelf hebt gewijzigd of verwijderd, blijft zo.
+de: Importieren Sie eine Datei erneut, um ihre Liste zu aktualisieren. Was Sie selbst geändert oder entfernt haben, bleibt so.
+fr: Importez à nouveau un fichier pour mettre sa liste à jour. Ce que vous avez changé ou retiré vous-même reste ainsi.
+es: Vuelva a importar un archivo para actualizar su lista. Lo que usted haya cambiado o quitado se queda así.
+it: Importa di nuovo un file per aggiornare la sua lista. Quello che hai cambiato o rimosso tu resta così.
+pt-BR: Importe um arquivo de novo para atualizar a lista dele. O que você mesmo mudou ou removeu fica assim.
+zh-Hans: 再次导入文件即可更新它的列表。你自己更改或移除的内容保持不变。
+zh-Hant: 再次匯入檔案即可更新它的清單。你自己更改或移除的內容保持不變。
+ja: ファイルをもう一度インポートすると、リストが新しくなります。自分で変えたものや削除したものはそのままです。
+ko: 파일을 다시 가져오면 목록이 새로워집니다. 직접 바꾸거나 제거한 것은 그대로 남습니다.
+
+Remove List
+nl: Lijst verwijderen
+de: Liste entfernen
+fr: Retirer la liste
+es: Quitar lista
+it: Rimuovi lista
+pt-BR: Remover lista
+zh-Hans: 移除列表
+zh-Hant: 移除清單
+ja: リストを削除
+ko: 목록 제거
+
+Its corrections go with it. What you added or changed yourself stays.
+nl: De correcties eruit gaan mee. Wat je zelf hebt toegevoegd of gewijzigd, blijft.
+de: Ihre Korrekturen gehen mit. Was Sie selbst hinzugefügt oder geändert haben, bleibt.
+fr: Ses corrections partent avec elle. Ce que vous avez ajouté ou changé vous-même reste.
+es: Sus correcciones se van con ella. Lo que usted haya añadido o cambiado se queda.
+it: Le sue correzioni vanno via con lei. Quello che hai aggiunto o cambiato tu resta.
+pt-BR: As correções dela vão junto. O que você mesmo adicionou ou mudou fica.
+zh-Hans: 其中的更正会一起移除。你自己添加或更改的内容会保留。
+zh-Hant: 其中的更正會一起移除。你自己新增或更改的內容會保留。
+ja: その訂正も一緒になくなります。自分で加えたものや変えたものは残ります。
+ko: 그 안의 고침도 함께 없어집니다. 직접 추가하거나 바꾼 것은 남습니다.
+
+Heard “{}”
+nl: Gehoord: “{}”
+de: Gehört: „{}“
+fr: Entendu : « {} »
+es: Oído: “{}”
+it: Sentito: “{}”
+pt-BR: Ouvido: “{}”
+zh-Hans: 听到的是“{}”
+zh-Hant: 聽到的是「{}」
+ja: 聞こえた言葉:「{}」
+ko: 들은 말: “{}”
+
+Don’t Correct This
+nl: Dit niet corrigeren
+de: Nicht korrigieren
+fr: Ne pas corriger
+es: No corregir esto
+it: Non correggere
+pt-BR: Não corrigir isto
+zh-Hans: 不更正这个
+zh-Hant: 不更正這個
+ja: これは直さない
+ko: 이것은 고치지 않기
+
+Edit Corrections…
+nl: Correcties bewerken…
+de: Korrekturen bearbeiten …
+fr: Modifier les corrections…
+es: Editar correcciones…
+it: Modifica correzioni…
+pt-BR: Editar correções…
+zh-Hans: 编辑更正…
+zh-Hant: 編輯更正…
+ja: 訂正を編集…
+ko: 고침 편집…
+
+Correct “{}”…
+nl: Corrigeer “{}”…
+de: „{}“ korrigieren …
+fr: Corriger « {} »…
+es: Corregir “{}”…
+it: Correggi “{}”…
+pt-BR: Corrigir “{}”…
+zh-Hans: 更正“{}”…
+zh-Hant: 更正「{}」…
+ja: 「{}」を直す…
+ko: “{}” 고치기…
+
+Click a word that is wrong to correct it.
+nl: Klik op een woord dat niet klopt om het te corrigeren.
+de: Klicken Sie auf ein falsches Wort, um es zu korrigieren.
+fr: Cliquez sur un mot faux pour le corriger.
+es: Haga clic en una palabra equivocada para corregirla.
+it: Fai clic su una parola sbagliata per correggerla.
+pt-BR: Clique em uma palavra errada para corrigi-la.
+zh-Hans: 点按错误的词即可更正。
+zh-Hant: 點按錯誤的詞即可更正。
+ja: 間違った言葉をクリックすると直せます。
+ko: 틀린 낱말을 클릭하면 고칠 수 있습니다.
+
+It is larger than 1 MB, and no list of corrections.
+nl: Het is groter dan 1 MB, en geen lijst met correcties.
+de: Sie ist größer als 1 MB und keine Liste von Korrekturen.
+fr: Il dépasse 1 Mo, et n’est pas une liste de corrections.
+es: Ocupa más de 1 MB, y no es una lista de correcciones.
+it: Supera 1 MB, e non è una lista di correzioni.
+pt-BR: Tem mais de 1 MB, e não é uma lista de correções.
+zh-Hans: 它超过 1 MB，不是更正列表。
+zh-Hant: 它超過 1 MB，不是更正清單。
+ja: 1 MB を超えていて、訂正のリストではありません。
+ko: 1 MB보다 커서 고침 목록이 아닙니다.
+
+There is nothing in it.
+nl: Er staat niets in.
+de: Es steht nichts darin.
+fr: Il n’y a rien dedans.
+es: No contiene nada.
+it: Non contiene nulla.
+pt-BR: Não há nada nele.
+zh-Hans: 里面什么都没有。
+zh-Hant: 裡面什麼都沒有。
+ja: 中に何もありません。
+ko: 안에 아무것도 없습니다.
+
+It has more than 5,000 words, too many for a list of names.
+nl: Er staan meer dan 5.000 woorden in, te veel voor een lijst met namen.
+de: Es stehen mehr als 5.000 Wörter darin, zu viele für eine Namensliste.
+fr: Il contient plus de 5 000 mots, trop pour une liste de noms.
+es: Contiene más de 5000 palabras, demasiadas para una lista de nombres.
+it: Contiene più di 5.000 parole, troppe per una lista di nomi.
+pt-BR: Tem mais de 5.000 palavras, demais para uma lista de nomes.
+zh-Hans: 里面有超过 5,000 个词，作为名字列表太多了。
+zh-Hant: 裡面有超過 5,000 個詞，作為名字清單太多了。
+ja: 5,000 語を超えていて、名前のリストとしては多すぎます。
+ko: 낱말이 5,000개가 넘어 이름 목록으로는 너무 많습니다.
+
+It only has patterns, and Mike doesn’t take those.
+nl: Er staan alleen patronen in, en die neemt Mike niet over.
+de: Es stehen nur Muster darin, und die übernimmt Mike nicht.
+fr: Il ne contient que des motifs, et Mike ne les prend pas.
+es: Solo contiene patrones, y Mike no los admite.
+it: Contiene solo modelli, e Mike non li accetta.
+pt-BR: Só tem padrões, e o Mike não os aceita.
+zh-Hans: 里面只有模式，Mike 不接受这些。
+zh-Hant: 裡面只有模式，Mike 不接受這些。
+ja: パターンしかなく、Mike はそれを使いません。
+ko: 패턴만 있는데, Mike는 그것을 받지 않습니다.
+
+Mike finds no words in it.
+nl: Mike vindt er geen woorden in.
+de: Mike findet keine Wörter darin.
+fr: Mike n’y trouve aucun mot.
+es: Mike no encuentra palabras en él.
+it: Mike non vi trova parole.
+pt-BR: O Mike não encontra palavras nele.
+zh-Hans: Mike 在里面找不到词语。
+zh-Hant: Mike 在裡面找不到詞語。
+ja: Mike は中に言葉を見つけられません。
+ko: Mike가 안에서 낱말을 찾지 못합니다.
+
+It is no text.
+nl: Het is geen tekst.
+de: Es ist kein Text.
+fr: Ce n’est pas du texte.
+es: No es un texto.
+it: Non è un testo.
+pt-BR: Não é um texto.
+zh-Hans: 这不是文本。
+zh-Hant: 這不是文字。
+ja: テキストではありません。
+ko: 텍스트가 아닙니다.
+
+It looks like JSON, but it isn’t whole.
+nl: Het lijkt op JSON, maar het is niet compleet.
+de: Es sieht nach JSON aus, ist aber nicht vollständig.
+fr: Cela ressemble à du JSON, mais il n’est pas complet.
+es: Parece JSON, pero no está completo.
+it: Sembra JSON, ma non è completo.
+pt-BR: Parece JSON, mas não está completo.
+zh-Hans: 看起来像 JSON，但不完整。
+zh-Hant: 看起來像 JSON，但不完整。
+ja: JSON のようですが、完全ではありません。
+ko: JSON처럼 보이지만 온전하지 않습니다.

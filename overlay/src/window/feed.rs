@@ -13,7 +13,7 @@ use crate::{
     model::Model,
     models::known_as,
     protocol::{self, Line},
-    wire::{Did, Ready, Spent, Told, Trouble},
+    wire::{Change, Did, Ready, Spent, Told, Trouble},
 };
 
 /// How Mike stands.
@@ -91,6 +91,12 @@ pub struct Entry {
     /// A model wrote it, perhaps in Markdown.
     #[serde(default)]
     pub written: bool,
+    /// The person said it, so words of it may have been heard wrong.
+    #[serde(default)]
+    pub spoken: bool,
+    /// What Mike put right in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corrected: Vec<Change>,
 }
 
 /// What helps when something was wrong: a button for each.
@@ -117,7 +123,7 @@ impl Help {
 
 impl Entry {
     pub fn new(kind: Kind, came: String, at: i64) -> Entry {
-        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false, on_reply: false, written: kind == Kind::Answer }
+        Entry { kind, said: String::new(), came, how: String::new(), at, id: 0, trouble: None, now: false, opened: false, on_reply: false, written: kind == Kind::Answer, spoken: false, corrected: Vec::new() }
     }
 
     /// What came of it as text for elsewhere: without a model's marks, and a
@@ -216,7 +222,7 @@ impl Feed {
             if !again {
                 let kind = if did.failed { Kind::Failed } else { Kind::Done };
                 let came = if did.came.trim().is_empty() { tr!("Done.").into() } else { did.came.clone() };
-                self.add(Entry { how: how(&did), on_reply: did.path == "reply", written: !did.failed && matches!(did.path.as_str(), "model" | "job"), said: did.said, trouble: did.trouble, ..Entry::new(kind, came, unix) });
+                self.add(Entry { how: how(&did), on_reply: did.path == "reply", written: !did.failed && matches!(did.path.as_str(), "model" | "job"), said: did.said, trouble: did.trouble, spoken: did.spoken, corrected: did.corrected, ..Entry::new(kind, came, unix) });
             }
         }
         if let Some(notice) = told.notice {
@@ -241,6 +247,16 @@ impl Feed {
             (Some(n), Some(who)) if spent.today < 0.005 => Some(tr!("Today: {} asked {}", olo_kit::words::count(n, "1 command", "{n} commands"), who.title)),
             _ => Some(tr!("Today: {} of {}", dollars(spent.today), dollars(spent.day))),
         }
+    }
+
+    /// Says something in the conversation that no command brought.
+    pub fn note(&mut self, words: String, unix: i64) {
+        self.add(Entry::new(Kind::Notice, words, unix));
+    }
+
+    /// `heard` is no longer corrected to `meant`: not marked any more.
+    pub fn unmark(&mut self, heard: &str, meant: &str) {
+        self.entries.iter_mut().for_each(|e| e.corrected.retain(|c| c.heard != heard || c.meant != meant));
     }
 
     fn add(&mut self, entry: Entry) {

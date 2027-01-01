@@ -16,6 +16,7 @@ those of the widest pages in other languages instead, to look whether all fits.
 """
 
 import argparse
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
@@ -33,6 +34,9 @@ sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("pictures", str(ROOT / "tools/pictures"))
 pictures = importlib.util.module_from_spec(importlib.util.spec_from_loader("pictures", loader))
 loader.exec_module(pictures)
+loader = importlib.machinery.SourceFileLoader("open_mic", str(ROOT / "tools/open-mic"))
+open_mic = importlib.util.module_from_spec(importlib.util.spec_from_loader("open_mic", loader))
+loader.exec_module(open_mic)
 
 BOLD, DONE = ("invoke", {"command": "bold"}, 1000), ("done", {"message": "Hm."}, 1000)
 KEY, REFUSED = "sk-proj-0123456789-good", "sk-proj-0123456789-refused"
@@ -322,6 +326,124 @@ def notes(s):
     s.check("without words they go", "notes = " not in s.settings())
 
 
+def corrected(s):
+    """A name that is heard wrong is put right from the conversation, in the settings, and from a list."""
+    with spoken(s, "Send this file to Sanne Bakker.") as say:
+        correct(s, say)
+
+
+@contextlib.contextmanager
+def spoken(s, words):
+    """Gives Mike a microphone that is no person's, and what says `words` in it."""
+    clip, remote = s.home / "said.wav", "pipewire-0"
+    subprocess.run(["flite", "-voice", "slt", "-t", words, "-o", clip], check=True)
+    s.sound.terminate()
+    s.sound.wait()
+    policy = s.home / ".config/wireplumber/wireplumber.conf.d/test.conf"
+    policy.parent.mkdir(parents=True)
+    policy.write_text(open_mic.WIREPLUMBER % {"remote": remote})
+    (s.home / "sound.conf").write_text(open_mic.PIPEWIRE % {"remote": remote, "mic": "mic", "echo": ""})
+    env = s.env | {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/nowhere", "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nowhere"}
+    quiet = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    s.sound = subprocess.Popen(["pipewire", "-c", str(s.home / "sound.conf")], **quiet)
+    while not (s.home / "run" / remote).exists():
+        time.sleep(0.05)
+    links = subprocess.Popen(["wireplumber", "-p", remote], **quiet)
+    settings = s.home / ".config/mike/settings.toml"
+    settings.write_text(settings.read_text().replace('microphone = "none"', 'microphone = "mic"'))
+
+    def say():
+        s.press("Talk")
+        time.sleep(0.8)
+        subprocess.run(["pw-cat", "-p", "--target", "talk", clip], env=env, check=True, capture_output=True, timeout=10)
+
+    try:
+        yield say
+    finally:
+        links.terminate()
+        links.wait()
+
+
+def correct(s, say):
+    (s.home / "names.csv").write_text("heard,correct\nKalska,Kowalska\nKovalska,Kowalska\nmark,Marc\nyes,Jess\n/colou?r/,colour\n,Lisbon\n")
+    (s.home / "two.txt").write_text("Kowalska = Kalska\nWieringa = Wieringer\n")
+
+    def last(words):
+        """Where the last line that reads so is."""
+        return [int(n) for n in re.findall(rf'"{re.escape(words)}".* at (\d+),(\d+) (\d+)x(\d+)', s.tree())[-1]]
+
+    def menu(words, along, button="left"):
+        x, y, *_ = last(words)
+        s.olo("click", s.window, x + along, y + 8, "--button", button)
+        time.sleep(0.7)
+
+    own = s.home / ".local/share/mike/corrections/own.json"
+    s.lisbon()
+    say()
+    s.shows("it is heard wrong", "Send this file to Sandbacker")
+    menu("Send this file to Sandbacker.", 150)
+    s.shows("a click on the word offers to correct it", "Correct “Sandbacker”…")
+    s.shot("Mike")
+    s.press("Correct “Sandbacker”…", "MenuItem")
+    s.shows("it asks what is meant, and has what was heard", 'TextInput "Mike hears" value="Sandbacker"')
+    s.olo("type", s.window, "Sanne Bakker")
+    s.shot("Add Word")
+    s.olo("key", s.window, "Return")
+    s.shows("the conversation says so", "From now on “Sandbacker” is Sanne Bakker")
+    say()
+    s.shows("the next time it is right", "Send this file to Sanne Bakker")
+    menu("Send this file to Sanne Bakker.", 150)
+    s.shows("a click on it says what was heard", "Heard “Sandbacker”")
+    s.shot("Mike")
+    s.press("Edit Corrections…", "MenuItem")
+    s.shows("the tab Words has it", "Names and words Mike should know")
+    s.shows("and it is selected", r'Button "Edit…"(?!.*disabled)')
+    s.shot()
+    s.press("Edit…")
+    s.shows("its window", 'TextInput "You mean" value="Sanne Bakker"')
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Mike hears", "Sandbacker, Show, stop")
+    s.shows("an ordinary word can be corrected everywhere", "Correct “Show” everywhere")
+    s.shows("one that steers Mike can’t", "“stop” steers Mike")
+    s.shot("Edit Word")
+    s.press("Save", title="Edit Word")
+    s.shows("the list says where Mike is careful", re.escape("Sandbacker, Show (as a name), stop (never)"))
+    s.press("Import…")
+    s.shows("a window for a list", "You see what is in it before Mike keeps it")
+    s.olo("type", s.window, s.home / "two.txt")
+    s.shows("it asks when the list doesn’t say which is which", "doesn’t say which word is the misheard one")
+    s.shot("Import Corrections")
+    s.press("Swap Columns")
+    s.olo("set", s.window, "--role", "TextInput", "--name", "File", s.home / "names.csv")
+    s.shows("it says what it found", "A table with commas: 4 corrections, 1 name to know")
+    s.shows("and how careful it is", re.escape("2 are always corrected. 1 only as a name, as it is an ordinary word too. 1 is held back. 1 pattern is left out."))
+    s.shot("Import Corrections")
+    s.press("Import", title="Import Corrections")
+    s.shows("the tab says where they come from", re.escape("4 corrections from names.csv."))
+    s.shot()
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Find a word", "kovals")
+    s.shows("a word is found by what is heard", "Kalska, Kovalska")
+    s.check("and the others aren’t there", "Sandbacker, Show" not in s.tree())
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Find a word", "")
+    s.press("Imported Lists…")
+    s.shows("the lists", "Imported today at")
+    s.shot("Imported Lists")
+    s.press("Remove…", title="Imported Lists")
+    s.shows("it asks first", "Its corrections go with it")
+    s.press("Remove", title="Remove List")
+    time.sleep(1)
+    s.check("the list is gone, and the person’s own are not", "Kovalska" not in s.tree() and "Sandbacker, Show" in s.tree() and not list(own.parent.glob("list-*")))
+    s.press("Close", title="Mike Settings")
+    s.press("Cancel", title="Mike Settings")
+    time.sleep(0.5)
+    menu("Send this file to Sanne Bakker.", 150)
+    s.press("Don’t Correct This", "MenuItem")
+    s.shows("it is not corrected any more", "From now on Mike leaves “Sandbacker” as it is")
+    say()
+    time.sleep(3)
+    s.check("and the next time it isn’t", s.tree().count("Send this file to Sandbacker.") == 2)
+    s.shot("Mike")
+
+
 def full(s):
     """Full screen in one press: from the sidebar, the bar and the Screen menu."""
 
@@ -461,6 +583,14 @@ def card(s):
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
+    lists = s.home / ".local/share/mike/corrections"
+    lists.mkdir(parents=True)
+    own = [{"meant": "Kowalska", "heard": ["Kalska", "Kovalska"]}, {"meant": "Lisbon", "heard": []}, {"meant": "Shaw", "heard": ["Show", "de", "stop"]}]
+    (lists / "own.json").write_text(json.dumps({"words": own}))
+    for name, meant in (("names.csv", "Wieringa"), ("people.json", "Wierenga")):
+        (lists / f"list-{name.replace('.', '-')}.json").write_text(json.dumps({"from": name, "at": int(time.time()) - 86400, "words": [{"meant": meant, "heard": ["Wieringer"]}]}))
+    (s.home / "two.txt").write_text("Kowalska = Kalska\nMark = Marc\nyes = Jess\n/colou?r/ = colour\n")
+    last = lambda: max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"]
     s.lisbon()
     field = re.search(r"TextInput .* at (\d+),(\d+) ", s.tree())
     s.olo("click", s.window, int(field[1]) + 20, int(field[2]) + 10)
@@ -470,12 +600,39 @@ def look(s):
     s.shot("Mike")
     s.olo("key", s.window, "Cmd+,")
     time.sleep(0.8)
-    # (The third tab: its word is one of Olo's own.)
+    # (Some tabs have a word of Olo's own.)
     dialog = s.tree().rsplit("\nwindow ", 1)[1]
-    s.press(re.findall(r'Tab "([^"]+)"', dialog)[2], "Tab")
+    tabs = re.findall(r'Tab "([^"]+)"', dialog)
+    settings = last()
+    s.press(tabs[1], "Tab")
+    s.shows("its words", "Wierenga")
+    s.olo("click", s.window, "--role", "Row", "--name", next(r for r in re.findall(r'Row "([^"]+)"', s.tree()) if r.startswith("Shaw")))
+    s.shot(settings)
+    s.press(said["Edit…"], title=settings)
+    s.shows("an ordinary word", re.escape(said["Correct “{}” everywhere"].replace("{}", "Show")))
+    s.shot(last())
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.press(said["Import…"], title=settings)
+    time.sleep(0.5)
+    s.shot(last())
+    s.olo("type", s.window, s.home / "two.txt")
+    s.shows("what is in a list", "Marc")
+    s.shot(last())
+    s.olo("key", s.window, "Cmd+a")
+    s.olo("type", s.window, "/dev/null")
+    s.shows("what is wrong with one", re.escape(said["There is nothing in it."]))
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.press(said["Imported Lists…"], title=settings)
+    s.shows("the imported lists", "people.json")
+    s.shot(last())
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.press(tabs[3], "Tab")
     s.shows("the tab", re.escape(said["Which models"]))
-    title = max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"]
-    s.press(re.findall(r'Tab "([^"]+)"', dialog)[1], "Tab")
+    title = settings
+    s.press(tabs[2], "Tab")
     s.press("OpenAI", "RadioButton")
     s.shows("who gets what it says", "OpenAI")
     s.shot(title)
@@ -484,21 +641,23 @@ def look(s):
     s.press(re.search(r'ComboBox "([^"]+)" value="Puck"', s.tree())[1], "ComboBox")
     s.shot(title)
     s.olo("key", s.window, "Escape")
-    s.press(re.findall(r'Tab "([^"]+)"', dialog)[2], "Tab")
+    s.press(tabs[3], "Tab")
     s.press(said["Another for jobs"], "CheckBox")
     s.press(said["Which models"], "DisclosureTriangle")
-    s.shot(max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"])
+    s.shot(last())
     s.press(said["Add a Key…"])
     s.shows("Add a Key", re.escape(said["Paste a key:"]))
     s.olo("type", s.window, REFUSED)
     time.sleep(1.5)
-    s.shot(max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"])
+    s.shot(last())
 
 
 def words(code):
-    """Mike's words in a language, by the English."""
+    """Olo's words and Mike's in a language, by the English."""
+    olos = next(iter(sorted(ROOT.glob(f"work/olo-v*/data/words/{code}.txt"), reverse=True))).read_text()
+    pairs = [[line for line in b.splitlines() if not line.startswith("#")] for b in olos.split("\n\n")]
     blocks = [b.splitlines() for b in (ROOT / "overlay/src/words.txt").read_text().split("\n\n")]
-    return {b[0]: line.removeprefix(f"{code}: ") for b in blocks for line in b if line.startswith(f"{code}: ")}
+    return {p[0]: p[1] for p in pairs if len(p) == 2} | {b[0]: line.removeprefix(f"{code}: ") for b in blocks for line in b if line.startswith(f"{code}: ")}
 
 
 SERVICE = f"[mcp.servers.notes]\ncommand = {json.dumps(sys.executable)}\nargs = [\"-c\", {json.dumps(pictures.jobs.NOTES)}]\nnotes = \"From school.\"\n"
@@ -564,6 +723,7 @@ SCENES = {
     "full": (full, {"answers": [DONE]}),
     "speaking": (speaking, {"claude": False, "settings": '[providers.openrouter]\nurl = "STAND-IN"\n'}),
     "gone": (gone, {"settings": 'voice_from = "gemini"\nvoice_gemini = "Oldie"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openrouter": "sk-or-v1-0123456789"}}),
+    "corrected": (corrected, {"answers": [DONE, DONE, DONE]}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
