@@ -205,7 +205,10 @@ Mike Settings gets a tab, Models, after Speaking (the figures are examples):
 
 ### Comparing models
 
-Which models shows what Mike's tests found, and nothing else:
+Which models shows what Mike's tests found, and nothing else. Since 1 January 2027 it lists
+only the models of who was chosen in the menus above, as Floris expected of it. Everyone's are
+beside each other, as below but with nothing to choose, in a window of their own behind
+“Compare With Others…”:
 
 ```
  For commands:                 Tasks right   Time for a task   100 tasks cost

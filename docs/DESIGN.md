@@ -679,7 +679,8 @@ pointer movement of theirs pauses Mike.
 settings` prints the ones in effect and where each came from. The window's
 Mike Settings has those a person is most likely to change, on seven
 tabs (Listening, Words, Speaking, Models, Permissions, Services, Budget), and writes
-each to its own line of the file.
+each to its own line of the file. It is as tall as the tab that shows, so its buttons move
+from tab to tab; Olo's own windows with tabs are as tall as their tallest.
 
 Services adds and removes MCP servers, keeps notes about them and signs in to
 them, through `mike mcp json`, `check`, `add`, `remove`, `notes` and `sign-in`. `add` reads the server as JSON
@@ -726,7 +727,8 @@ and 1.5 seconds for one elsewhere. The others are asked nothing. `mike screen te
 The window's tab Models (`overlay/src/window/models.rs`) is these commands with a
 face, as Services is for `mike mcp`. It writes `models.provider`,
 `models.worker_provider`, `models.operator` and `models.worker`, and leaves a
-model empty when it is the provider's usual one. Choosing somebody who can't do
+model empty when it is the provider's usual one. Which models has those of the chosen provider,
+and Compare With Others… everyone's, to look at. Choosing somebody who can't do
 jobs chooses nobody for those: the person does, as a job sends more. The figures
 come from `measured.json`, which `tools/measured` makes from the results of
 `tools/run-tasks` and `tools/run-jobs`. When something can't be asked, the core

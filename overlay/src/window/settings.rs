@@ -251,7 +251,9 @@ pub struct Dialog {
 }
 
 pub fn options() -> WindowOptions {
-    WindowOptions::new("Mike Settings", models::WIDTH + 2.0 * (m::WINDOW_INSET + m::SPACING) + 46.0, 420.0).dialog()
+    // As tall as the tab that shows: the kit follows that up, and down only for
+    // a window nobody makes larger.
+    WindowOptions { fixed: true, ..WindowOptions::new("Mike Settings", models::WIDTH + 2.0 * (m::WINDOW_INSET + m::SPACING) + 46.0, 260.0).dialog() }
 }
 
 fn index_of(choices: &[(&str, &str)], value: &str) -> usize {
@@ -579,8 +581,18 @@ impl View for Dialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let pages = [self.listening(cx), page().child(&self.corrections).into_element(), self.speaking(cx), self.models.element(), self.permissions(cx), self.services.element(), self.budget(cx)];
-        let tabs = TabView::new("settings-tabs", TABS.map(SharedString::from).to_vec(), self.tab).grows().on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).pages(pages);
+        // (The one that shows alone: with all of them, `pages`, the window would be
+        // as tall as the tallest, and half empty on the others.)
+        let shown = match self.tab {
+            0 => self.listening(cx),
+            1 => page().child(&self.corrections).into_element(),
+            2 => self.speaking(cx),
+            3 => self.models.element(),
+            4 => self.permissions(cx),
+            5 => self.services.element(),
+            _ => self.budget(cx),
+        };
+        let tabs = TabView::new("settings-tabs", TABS.map(SharedString::from).to_vec(), self.tab).grows().on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).child(shown);
         let mut col = div()
             .p(px(m::WINDOW_INSET))
             .flex()

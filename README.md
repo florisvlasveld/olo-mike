@@ -310,8 +310,9 @@ same command has one that says Do It Now.
 - **Add a Key…** takes a key, sees whose it is and tries it at once.
 - **Try It** has the one you selected make a word bold on a made-up screen, and
   says what it chose, how fast and for how much.
-- **Which models** shows how each did in Mike's own tests, and takes the name of
-  another.
+- **Which models** has those of whom you chose, with how each did in Mike's own
+  tests, and takes the name of another. **Compare With Others…** puts everyone's
+  beside each other.
 - **See What Is Sent…** shows Mike's screen as a model reads it.
 
 When a model can't be asked, the conversation says why, with a button for what

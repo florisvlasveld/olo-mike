@@ -5346,3 +5346,39 @@ zh-Hans: 其余内容在 Mike 的窗口中。
 zh-Hant: 其餘內容在 Mike 的視窗中。
 ja: 続きは Mike のウインドウにあります。
 ko: 나머지는 Mike 창에 있습니다.
+
+Compare With Others…
+nl: Vergelijk met andere…
+de: Mit anderen vergleichen …
+fr: Comparer avec d’autres…
+es: Comparar con otros…
+it: Confronta con altri…
+pt-BR: Comparar com outros…
+zh-Hans: 与其他模型比较…
+zh-Hant: 與其他模型比較…
+ja: ほかと比較…
+ko: 다른 모델과 비교…
+
+Models Compared
+nl: Modellen vergeleken
+de: Modelle im Vergleich
+fr: Comparaison des modèles
+es: Comparación de modelos
+it: Modelli a confronto
+pt-BR: Comparação de modelos
+zh-Hans: 模型比较
+zh-Hant: 模型比較
+ja: モデルの比較
+ko: 모델 비교
+
+Each did the same tests. What you use now is in bold.
+nl: Elk model deed dezelfde tests. Wat je nu gebruikt, is vet.
+de: Alle haben dieselben Tests gemacht. Was Sie jetzt verwenden, ist fett.
+fr: Tous ont passé les mêmes tests. Ce que vous utilisez est en gras.
+es: Todos hicieron las mismas pruebas. Lo que usa ahora está en negrita.
+it: Tutti hanno fatto gli stessi test. Quello che usa ora è in grassetto.
+pt-BR: Todos fizeram os mesmos testes. O que você usa agora está em negrito.
+zh-Hans: 每个模型都做了同样的测试。您现在使用的以粗体显示。
+zh-Hant: 每個模型都做了同樣的測試。您現在使用的以粗體顯示。
+ja: どれも同じテストをしました。今使っているものは太字です。
+ko: 모두 같은 테스트를 했습니다. 지금 쓰는 모델은 굵게 표시됩니다.

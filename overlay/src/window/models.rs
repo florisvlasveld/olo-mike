@@ -292,15 +292,19 @@ struct Row<'a> {
 /// The most models of one that has many: the others are for Other….
 const MOST_MODELS: usize = 6;
 
-/// The models to choose from: those that were measured, and then those of
-/// `chosen`, who does it now.
-fn rows<'a>(all: &'a [Provider], table: &'static Table, chosen: Option<&'a Provider>, jobs: bool) -> Vec<Row<'a>> {
-    let mut rows: Vec<Row> = table.models.iter().filter_map(|f| Some(Row { who: all.iter().find(|p| p.name == f.who)?, model: f.model.clone(), figures: Some(f) })).collect();
-    let Some(p) = chosen else { return rows };
+/// The models that were measured, with who has them.
+fn compared<'a>(all: &'a [Provider], table: &'static Table) -> Vec<Row<'a>> {
+    table.models.iter().filter_map(|f| Some(Row { who: all.iter().find(|p| p.name == f.who)?, model: f.model.clone(), figures: Some(f) })).collect()
+}
+
+/// The models of `p` to choose from: those that were measured, and then the
+/// others it is known to have.
+fn rows<'a>(all: &'a [Provider], table: &'static Table, p: &'a Provider, jobs: bool) -> Vec<Row<'a>> {
+    let mut rows: Vec<Row> = compared(all, table).into_iter().filter(|r| r.who.name == p.name).collect();
     let usual = if jobs { &p.worker } else { &p.operator };
     // (What it says it has may do no jobs.)
     for model in usual.iter().chain(p.models.iter().take(if jobs { 0 } else { MOST_MODELS })) {
-        if !rows.iter().any(|r| r.who.name == p.name && r.model == *model) {
+        if !rows.iter().any(|r| r.model == *model) {
             rows.push(Row { who: p, model: model.clone(), figures: None });
         }
     }
@@ -385,6 +389,8 @@ pub enum Msg {
     Typed(bool),
     Entered,
     Sent,
+    /// The models of everyone beside each other.
+    Compare,
 }
 
 /// The tab's page.
@@ -492,7 +498,7 @@ impl Models {
             let jobs = i == 1;
             let who = if jobs { self.now.jobs(all) } else { self.now.commands(all) };
             let model = who.map(|p| self.now.model(p, jobs)).unwrap_or_default();
-            let listed = who.is_some_and(|w| rows(all, table, who, jobs).iter().any(|r| r.who.name == w.name && r.model == model));
+            let listed = who.is_some_and(|w| rows(all, table, w, jobs).iter().any(|r| r.model == model));
             self.other[i] = who.is_some() && !listed;
             if self.other[i] {
                 self.typed[i].update(cx, |f, cx| f.set_text(&model, cx));
@@ -659,6 +665,12 @@ impl View for Models {
             Msg::Sent => {
                 let who = self.now.commands(&all).map(|p| p.called.clone());
                 open_window_here(cx, Sent::options(), move |cx| Sent::new(who, cx));
+            }
+            Msg::Compare => {
+                let all = self.all.clone().unwrap_or_default();
+                let with = |p: Option<&Provider>, jobs: bool| p.map(|p| (p.name.clone(), self.now.model(p, jobs)));
+                let now = [with(self.now.commands(&all), false), with(self.now.jobs(&all), true)];
+                open_window_here(cx, Compared::options(), move |_| Compared { all, now, focus: FocusHandle::new() });
                 return;
             }
         }
@@ -739,6 +751,34 @@ fn about(words: impl Into<SharedString>) -> Element {
     div().pl(px(DIVIDER)).child(StringView::new(words).dim(true).wrap(true)).into_element()
 }
 
+/// A line of a table of models, and one of its cells.
+fn row() -> impl olo_kit::ParentElement + olo_kit::IntoElement {
+    div().flex().items_center().min_h(px(m::MARK_ROW))
+}
+
+fn cell(at: usize, words: StringView) -> Element {
+    div().w(px(COLUMNS.get(at).copied().unwrap_or(WIDTH - INDENT - COLUMNS.iter().sum::<f32>()))).flex_shrink_0().child(words).into_element()
+}
+
+/// What its columns are.
+fn heads(jobs: bool) -> Element {
+    let heads = if jobs { ["For jobs:", "Jobs right", "Time for a job", "10 jobs cost"] } else { ["For commands:", "Tasks right", "Time for a task", "100 tasks cost"] };
+    let head = |at: usize| StringView::new(words::of(heads[at])).dim(true).small(true);
+    row().child(cell(0, StringView::new(words::of(heads[0])))).children((1..4).map(|at| cell(at, head(at)))).into_element()
+}
+
+/// How a model did, in the cells after its name.
+fn results(figures: Option<&Figures>, jobs: bool) -> Vec<Element> {
+    let Some(f) = figures else { return vec![StringView::new("not measured").dim(true).into_element()] };
+    let many = if jobs { 10.0 } else { 100.0 };
+    vec![cell(1, StringView::new(tr!("{} of {}", f.right, f.of))), cell(2, StringView::new(format!("{:.1} s", f.seconds))), cell(3, StringView::new(format!("${:.2}", f.dollars * many)))]
+}
+
+/// Whose figures they are, and of when.
+fn tested(t: &Table) -> Element {
+    StringView::new(tr!("From Mike’s own tests, {}.", day(&t.date))).dim(true).small(true).into_element()
+}
+
 impl Models {
     /// Who does commands, and who jobs.
     fn who(&self, all: &[Provider], commands: Option<&Provider>, jobs: Option<&Provider>, cx: &Cx<Self>) -> Vec<Element> {
@@ -789,46 +829,29 @@ impl Models {
     fn which(&self, all: &[Provider], commands: Option<&Provider>, jobs: Option<&Provider>, cx: &Cx<Self>) -> Element {
         let all_measured = measured();
         let mut col = div().pl(px(INDENT)).flex().flex_col().gap(px(m::STACK));
-        let heads = [["For commands:", "Tasks right", "Time for a task", "100 tasks cost"], ["For jobs:", "Jobs right", "Time for a job", "10 jobs cost"]];
-        let dates = |t: &Table| StringView::new(tr!("From Mike’s own tests, {}.", day(&t.date))).dim(true).small(true);
         for (i, (table, who)) in [(&all_measured.commands, commands), (&all_measured.jobs, jobs)].into_iter().enumerate() {
             let is_for_jobs = i == 1;
             // (While nobody does jobs, that is chosen first.)
             let Some(who) = who else { continue };
-            col = col.child(self.table(all, table, heads[i], who, is_for_jobs, cx));
+            col = col.child(self.table(all, table, who, is_for_jobs, cx));
             if is_for_jobs || jobs.is_none() || all_measured.jobs.date != table.date {
-                col = col.child(dates(table));
+                col = col.child(tested(table));
             }
         }
-        col.into_element()
+        col.child(div().flex().child(LinkButton::new("Compare With Others…").id("compare").on_click(cx.msg(Msg::Compare)))).into_element()
     }
 
-    fn table(&self, all: &[Provider], table: &'static Table, heads: [&'static str; 4], who: &Provider, jobs: bool, cx: &Cx<Self>) -> Element {
+    fn table(&self, all: &[Provider], table: &'static Table, who: &Provider, jobs: bool, cx: &Cx<Self>) -> Element {
         let i = usize::from(jobs);
         let model = self.now.model(who, jobs);
-        let row = || div().flex().items_center().min_h(px(m::MARK_ROW));
-        let cell = |at: usize, words: StringView| div().w(px(COLUMNS.get(at).copied().unwrap_or(WIDTH - INDENT - COLUMNS.iter().sum::<f32>()))).flex_shrink_0().child(words);
-        let head = |at: usize| StringView::new(words::of(heads[at])).dim(true).small(true);
-        let mut col = div().flex().flex_col().child(row().child(cell(0, StringView::new(words::of(heads[0])))).children((1..4).map(|at| cell(at, head(at)))));
-        for r in rows(all, table, Some(who), jobs) {
-            let chosen = !self.other[i] && r.who.name == who.name && r.model == model;
+        let mut col = div().flex().flex_col().child(heads(jobs));
+        for r in rows(all, table, who, jobs) {
+            let chosen = !self.other[i] && r.model == model;
             let mark = RadioButton::new(SharedString::from(known_as(&r.model)), chosen)
                 .id(format!("{}-{}-{}", if jobs { "job" } else { "command" }, r.who.name, r.model))
                 .enabled(chosen || r.who.trouble.is_none())
                 .on_select(cx.msg(Msg::With(r.who.name.clone(), r.model.clone(), jobs)));
-            // (Claude's have it in their names.)
-            let whose = (r.who.name != "claude").then(|| StringView::new(r.who.called.clone()).dim(true).small(true).cut(true));
-            let name = div().w(px(COLUMNS[0])).flex_shrink_0().flex().items_center().gap(px(m::TIGHT)).child(mark).children(whose.map(|w| div().min_w_0().flex_1().child(w)));
-            let line = row().child(name);
-            col = col.child(match r.figures {
-                Some(f) => {
-                    let many = if jobs { 10.0 } else { 100.0 };
-                    line.child(cell(1, StringView::new(tr!("{} of {}", f.right, f.of))))
-                        .child(cell(2, StringView::new(format!("{:.1} s", f.seconds))))
-                        .child(cell(3, StringView::new(format!("${:.2}", f.dollars * many))))
-                }
-                None => line.child(StringView::new("not measured").dim(true)),
-            });
+            col = col.child(row().child(div().w(px(COLUMNS[0])).flex_shrink_0().flex().child(mark)).children(results(r.figures, jobs)));
         }
         let other = RadioButton::new(tr!("Other…"), self.other[i]).id(if jobs { "job-other" } else { "command-other" }).on_select(cx.msg(Msg::Other(jobs)));
         col = col.child(row().child(div().w(px(COLUMNS[0])).flex_shrink_0().flex().child(other)).child(StringView::new("not measured").dim(true)));
@@ -1108,6 +1131,62 @@ impl View for Add {
     }
 }
 
+/// How the models of everyone did in Mike's own tests, to look at.
+struct Compared {
+    all: Vec<Provider>,
+    /// Who does commands and jobs now, and with which model.
+    now: [Option<(String, String)>; 2],
+    focus: FocusHandle,
+}
+
+impl Compared {
+    fn options() -> WindowOptions {
+        WindowOptions { fixed: true, ..WindowOptions::new("Models Compared", WIDTH - INDENT + 2.0 * m::WINDOW_INSET, 200.0).dialog().child() }
+    }
+}
+
+impl View for Compared {
+    type Message = ();
+
+    fn message(&mut self, (): (), cx: &mut Cx<Self>) {
+        cx.close_window();
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        self.focus.focus_if_none(cx);
+        let both = measured();
+        let table = |table: &'static Table, jobs: bool| {
+            let now = self.now[usize::from(jobs)].as_ref();
+            div().flex().flex_col().child(heads(jobs)).children(compared(&self.all, table).into_iter().map(|r| {
+                let chosen = now.is_some_and(|(who, model)| *who == r.who.name && *model == r.model);
+                // (Claude's have it in their names.)
+                let whose = (r.who.name != "claude").then(|| div().min_w_0().flex_1().child(StringView::new(r.who.called.clone()).dim(true).small(true).cut(true)));
+                let name = div().flex_shrink_0().child(StringView::new(known_as(&r.model)).bold(chosen));
+                row().child(div().w(px(COLUMNS[0])).flex_shrink_0().flex().items_center().gap(px(m::TIGHT)).child(name).children(whose)).children(results(r.figures, jobs))
+            }))
+        };
+        div()
+            .size_full()
+            .p(px(m::WINDOW_INSET))
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|_: &mut Compared, e: &KeyDownEvent, cx| {
+                if e.keystroke.key == "escape" {
+                    cx.close_window();
+                }
+            }))
+            .child(StringView::new("Each did the same tests. What you use now is in bold.").dim(true).wrap(true))
+            .child(table(&both.commands, false))
+            .children((both.commands.date != both.jobs.date).then(|| tested(&both.commands)))
+            .child(table(&both.jobs, true))
+            .child(tested(&both.jobs))
+            .child(button_row().child(Button::new("Close").default(true).on_click(cx.msg(()))))
+            .into_element()
+    }
+}
+
 /// What is on Mike's screen now, as a model is told of it.
 struct Sent {
     who: Option<String>,
@@ -1248,21 +1327,22 @@ mod tests {
         assert_eq!(now.changes(&was), [("models.operator", String::new())]);
     }
 
-    /// Those that were measured come first, and nothing is made up for the
-    /// others.
+    /// Only those of who does it. Those that were measured come first, and
+    /// nothing is made up for the others.
     #[test]
     fn the_models_to_choose_from() {
         let all = all();
         let m = measured();
         assert!([&m.commands, &m.jobs].iter().all(|t| !t.models.is_empty() && t.date.len() == 10 && t.models.iter().all(|f| f.of > 0 && f.right <= f.of && f.seconds > 0.0)));
         let of = |who: &str, jobs: bool| {
-            let who = all.iter().find(|p| p.name == who);
+            let who = all.iter().find(|p| p.name == who).unwrap();
             rows(&all, if jobs { &m.jobs } else { &m.commands }, who, jobs).into_iter().map(|r| (known_as(&r.model), r.figures.is_some())).collect::<Vec<_>>()
         };
-        let first = |n: usize, rows: Vec<(String, bool)>| rows.into_iter().skip(n).collect::<Vec<_>>();
-        assert!(of("claude", false).iter().all(|(_, measured)| *measured) && of("claude", false)[0].0 == "Claude Haiku 5.5");
-        assert_eq!(first(m.commands.models.len(), of("ollama", false)), [("qwen3:8b".to_owned(), false), ("gemma4".to_owned(), false)]);
-        assert_eq!(first(m.jobs.models.len(), of("openai", true)), []);
+        assert!(of("claude", false).iter().all(|(name, measured)| *measured && name.starts_with("Claude")) && of("claude", false)[0].0 == "Claude Haiku 5.5");
+        assert!(of("openai", true).iter().all(|(name, measured)| *measured && name.starts_with("GPT")) && !of("openai", true).is_empty());
+        assert_eq!(of("ollama", false), [("qwen3:8b".to_owned(), false), ("gemma4".to_owned(), false)]);
+        // (Nobody's are left out of the comparison.)
+        assert!([&m.commands, &m.jobs].iter().all(|t| compared(&all, t).len() == t.models.len()));
     }
 
     #[test]
