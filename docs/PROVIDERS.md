@@ -676,6 +676,10 @@ servers. Only stages 4, 7 and 9 ask a real model.
     and it comes before stage 11. What could spoil an ordinary command is held back, and
     patterns are left out at first. **Done**, the same day.
 
+18. **A memory.** Which app you mean by a word, what you told Mike, what you did together, and
+    what you had in hand a moment ago. An ordinary command gets no extra model call for it.
+    [A plan of its own](MEMORY.md) too, added on 1 January 2027, when Floris asked for it.
+
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
 app runs. It could be a way to talk something through, beside commands and not in their

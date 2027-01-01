@@ -1,0 +1,229 @@
+# What Mike remembers: a plan
+
+Written on 1 January 2027, before anything was built. Floris asked that day for a memory,
+short and long, that costs next to no time or tokens. It is stage 18 of
+[the plan for providers](PROVIDERS.md#stages).
+
+## In short
+
+- Mike remembers what you tell it, which app or thing you mean by a word, what you did
+  together, and what you had in hand a moment ago. These are four small memories, as each
+  is used in another way.
+- An ordinary command never waits for an extra model call because of it. Much of it works
+  without any model.
+- Only your own words make Mike remember something. A mail or a web page can't.
+- You see what it notes, when it notes it, and can undo that. Everything is in one window.
+- It is kept in plain files on this computer. What Mike uses for a command goes to the
+  model you chose, with that command.
+- Mike gets its own memory. The ones that exist want a server, a database or a model call
+  for each thing they store.
+
+## The four memories
+
+| | For example | When it is looked at | Kept |
+| --- | --- | --- | --- |
+| **Names** | “the lamp” is the lamp app, “email” is Thunderbird, “my regular browser” | Before any model, with each command | Until you remove it |
+| **What you told Mike** | “I think purple is an ugly color” | With a command it has to do with, and with each job | Until you remove it |
+| **The diary** | “We made the slides for the spring meeting” | When you ask about the past | A year |
+| **At hand** | The mail you just had open | When you go back to something | Until Mike quits |
+
+What Mike has now: the last 8 exchanges, until ten minutes after the last command;
+standing wishes, which the person types in Mike Settings (`act.instructions`); and the
+journal, which Mike never looks anything up in.
+
+### Names
+
+- A name stands for an app, something an app can do, a connected service, a folder or a web
+  address. Nothing else, and it has to exist on this computer.
+- **Most need no memory.** An app says in its desktop entry what it is for (`Keywords`, such
+  as “light” and “lamp”) and what it can do at once (`Actions`). Mike reads neither now. With
+  them “turn off the light” can work the first time, without a model. On one
+  computer 112 of 347 entries had keywords, and 25 had actions.
+- Of two apps that answer to a word, the one you named wins, then the one you used last.
+  “My regular browser” is the one Mike uses on its screen, unless you said otherwise.
+- An action goes past the guard by its name, as a button does.
+- `apps::instructed` does a part of this already: by “Use Thunderbird for email”, “open my
+  email” is Thunderbird without a model.
+
+### What you told Mike
+
+- **“Remember …”** is noted in your own words, with the date.
+- **An opinion in passing** is noted too, if it is about you, said to Mike, and would change
+  how Mike does something later. “I love this song” isn't. Floris agreed to this on
+  1 January 2027.
+- **Only after “remember”:** what you say about your health, your beliefs or money, or about
+  someone else.
+- **Never:** passwords, codes and card numbers. Mike says that the password manager is the
+  place for them.
+- **Changing your mind** replaces the old one. Mike never keeps two that disagree.
+- **“Forget that I don't like purple”** removes it. “Forget that”, and nothing more, still
+  starts a new conversation.
+
+**“Remember” often means “remind me”.** In 16,521 public requests to an assistant
+([MASSIVE](https://github.com/alexa/massive), English), 19 begin with it. 10 of those are for
+once, like “Remember to send the presentation at one”. Those go to To-Do, and Mike says so.
+“Don't forget …” is the same. Of the 9 that are to last, most say “this song” or “this
+email”: then Mike shows what it takes “this” to be, and asks before it keeps it.
+
+### The diary
+
+- One entry for each conversation, which ends ten minutes after its last command: the date,
+  what you asked, what came of it in Mike's own closing words, and the apps, files and pages
+  it was about. Mike writes it from what it has already, so it takes no model call.
+- Scrolling, volume and going from window to window aren't in it.
+- It is kept for a year, and the journal for 30 days as now.
+- **Questions about the past** take one extra call: the model says what to look for and
+  between which days, Mike looks here, and the model answers from what was found. The model can
+  look for words in both your languages at once.
+- The models aren't told today's date now. They need it for “Friday” and “last week”.
+- **Mike gives the date** of what it found. If it finds nothing, it says that it has nothing
+  about it. “Did we order that present for Robin?” is never answered with “no”, as you may have
+  ordered it without Mike. It offers to look in your mail instead.
+
+### At hand
+
+- The last 20 things you had in front of you with Mike: the window, its title, and the
+  page or file if Mike can tell.
+- “Back to that email” goes to the last window of the mail app. If only one fits, no model is
+  asked.
+- If the window is gone, Mike opens the thing again, where it knows how.
+
+## Time, tokens and being right
+
+What it may cost at most. These are limits to test against; nothing has been measured
+unless it says so.
+
+| | Limit |
+| --- | --- |
+| A command without a model | 1 ms more |
+| A command with a model | No extra call, and 300 tokens more at most |
+| A question about the past | One call more |
+| Noting something | No extra call: the model that does the command notes it along the way |
+| The [commands with known answers](MEASURED.md#the-model-path-which-claude) | As many right with 300 memories that don't matter as with none |
+
+300 tokens more cost $0.00003 with Haiku 5.5. Being distracted is the greater danger. In
+[OP-Bench](https://arxiv.org/html/2601.13722v1) every setup with a memory did worse than the
+same assistant without one, by 26 to 61%, on a test of bringing up what doesn't matter. In
+[PersistBench](https://arxiv.org/html/2602.01146) a strict filter cured most of that, but then
+97% of the cases where a memory would have helped went wrong.
+
+So Mike chooses like this:
+
+- **Names** never go to a model as memories. They are worked out here.
+- **A command** gets at most 5 of the things you told Mike: those that share a word with it,
+  or are about the app in front.
+- **Words that aren't shared** are the hard part: “make this slide look better” has no
+  “purple” in it. So when something is noted, the model also gives a few words for when it
+  matters (colors, slides, design), in the languages you speak. These are for matching alone,
+  and no model sees them again.
+- **A job** gets up to 30, as it has the time, and more often makes something where your taste
+  counts.
+
+**No database.** Going through 40,000 made-up diary lines (9.9 MB, about 100 a day for a year)
+for three words took 7 ms: the median of 21 runs, twice, on 1 January 2027, with a throwaway
+Rust program, outside Mike. Embeddings are left out until the tests show that words alone miss too much.
+
+## What must hold
+
+1. **Only your words make a memory.** What is noted is what you said, word for word, and Mike
+   checks in code that you said it. The worker, which reads mail and web pages, can't note
+   anything. In [a study of this](https://arxiv.org/html/2606.04329) planted instructions got
+   into the memory of two agents half the time, and the filters it tried missed many.
+2. **Nothing in passing with an open microphone** that listens to everything. It may be
+   somebody else talking.
+3. **A memory is never a yes.** The guard asks as it does now.
+4. **The diary is data.** A window's title or a page's name in it can come from a stranger. It
+   goes to the model as such, as the screen does.
+5. **Forgetting is real.** The words also go from the diary and the journal, wherever that
+   memory was made or used. Of other entries that mention it, Mike says how many there are and
+   asks. Numbers stay, for the budget. What a provider keeps of earlier commands is up to
+   that provider.
+6. **Apps Mike stays out of** (`act.never_in`) are in none of the four.
+
+## On and off
+
+- **What I tell Mike:** on from the start.
+- **What we did:** Mike asks once, in its window, and the first time you ask about the past.
+  Until you say yes there is no diary.
+- **“Don't remember this”:** for the rest of the conversation nothing is noted or kept in the
+  diary, and the journal gets the numbers only.
+- Turned off, Mike neither notes nor uses anything. What is there stays until you remove it.
+
+## What it is like
+
+To be chosen from pictures first. The idea:
+
+- **A window of its own,** Mike's Memory, from the menu and from Mike Settings, which has
+  seven tabs already. It has what you told Mike, which you can change and remove, and what you
+  did by day, with a field to search.
+- **In the conversation,** a quiet line when something is noted: “Noted: I think purple is an
+  ugly color”, with Undo. When a memory made a difference, the reply can show which.
+- **The wishes typed in Mike Settings** become part of this list, as Names I say became
+  part of Words. The setting in the file keeps working.
+
+## Why not one that exists
+
+| | What it wants |
+| --- | --- |
+| [Mem0](https://github.com/mem0ai/mem0) | Python or Node, a store for vectors, and a model call for each thing it stores |
+| [Graphiti](https://github.com/getzep/graphiti) | Python, a graph database, and several calls for each thing |
+| [Letta](https://github.com/letta-ai/letta) | A server that runs the whole agent |
+| [Claude's memory tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool) | Claude only. It looks in its files before each task, which would be a call more |
+| [The MCP memory server](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) | Node, and a model that calls it each time |
+
+Simple ways do well besides. [SmartSearch](https://arxiv.org/html/2603.15599) searches the plain
+text of old conversations, without a model to store or to search, and reports 88 to 93% on two
+tests that are much used. It finds that putting the best on top matters more than structure. In [one
+comparison](https://arxiv.org/html/2602.19320) an elaborate system took 32 seconds a turn.
+
+Who has a memory elsewhere can connect it as an MCP server, and jobs can use it, as now.
+
+## How it is built
+
+- **Kept in** `~/.local/share/mike/memory/`, readable by you alone: `told.json` with the names
+  and what you told Mike, and `diary.jsonl`. At hand is never written down.
+- **One place for the rules:** `mike-core` notes, finds and forgets. The window asks it to
+  (`mike memory`), as it does for corrections.
+- **Three tools for the operator:** `remember`, `forget` and `recall`. They make each request
+  a little longer, which the provider's cache takes most of.
+- **“Remember …” and “Forget …”** are also caught without a model, so they work with
+  any provider and with a model on this computer.
+- **The journal** says which memories a command was given, so a wrong one can be found.
+
+## Stages
+
+Each ends in a commit.
+
+1. **Pictures:** Mike's Memory, the line in the conversation, the question about the diary,
+   and an answer about the past.
+2. **Names:** keywords and actions of apps, and the names you give.
+3. **What you told Mike:** noting, choosing, forgetting, and the window for it. With a test
+   in which a mail and a web page try to get something remembered.
+4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
+5. **Going back:** what is at hand, and “let's continue where we left off on Friday”, which
+   opens the files and pages again.
+6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a model
+   found the same way more than once.
+7. **The README,** DESIGN.md, MEASURED.md and NEWS.md.
+
+The tests use stand-in servers. Whether real models note the right things is tried once at the
+end of stage 3, with made-up sentences, and only after a yes to what it may cost.
+
+Not now: playing back a whole task that went well. [EchoPath](https://neurips.cc/virtual/2026/165722)
+reports over 90% fewer tokens with that, and about 60% less time. It is the largest gain of all
+these, but a playback that goes wrong clicks the wrong things. The names come first.
+
+## Not known yet
+
+- Whether Mike can tell which file or page a window shows. It knows the title. Without more,
+  “continue” can only open the app and look for the title.
+- Whether a small model notes the right remarks in passing, and leaves the others.
+- Whether the words for when something matters are enough, or embeddings are needed after all.
+- How “this song” and “this email” are best kept.
+
+## Sources
+
+Read on 1 January 2027, the papers in part. Most figures are the authors' own, and no
+two tests are alike. [ConvoMem](https://arxiv.org/html/2511.10523v1), which finds that giving the
+model everything works best for the first 30 conversations, was read too. The rest is linked
+where it is used.
