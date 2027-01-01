@@ -737,11 +737,16 @@ def look(s):
     told.parent.mkdir(parents=True)
     memo = {"id": 2, "said": "My reports are in the folder Work, by month, and the newest is always the one I mean", "on": "2026-12-28"}
     told.write_text(json.dumps({"names": [{"name": "lamp", "is": "Key Light", "on": "2026-12-30"}], "memos": [{"id": 1, "said": "I like my mails short", "always": True}, memo]}))
+    write_diary(told.with_name("diary.jsonl"))
     s.lisbon()
     field = re.search(r"TextInput .* at (\d+),(\d+) ", s.tree())
-    s.olo("click", s.window, int(field[1]) + 20, int(field[2]) + 10)
-    s.olo("type", s.window, "Make this sound friendlier.")
-    s.olo("key", s.window, "Return")
+
+    def say(words):
+        s.olo("click", s.window, int(field[1]) + 20, int(field[2]) + 10)
+        s.olo("type", s.window, words)
+        s.olo("key", s.window, "Return")
+
+    say("Make this sound friendlier.")
     s.shows("two buttons", re.escape(said["New Key…"]))
     s.shot("Mike")
     s.olo("key", s.window, "Cmd+,")
@@ -824,6 +829,21 @@ def look(s):
     s.press(said["Add…"] if "Add…" in said else re.findall(r'Button "([^"]+…)"', s.tree().rsplit("\nwindow ", 1)[1])[0])
     time.sleep(0.6)
     s.shot(last())
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.press(said["What We Did"], "Tab")
+    s.shows("what they did together", "Compared three lamps")
+    x, y = re.findall(r'Spring Meeting.odp.* at (\d+),(\d+) ', s.tree())[-1]
+    s.olo("click", s.window, int(x) + 12, int(y) + 6)
+    s.shot(last())
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.olo("key", s.window, "Escape")
+    for _ in range(3):
+        say("Which photos have no date?")
+        time.sleep(1.5)
+    s.shows("whether Mike may keep a diary", re.escape(said["Keep a Diary"]))
+    s.shot("Mike")
 
 
 def words(code):
@@ -906,6 +926,101 @@ CARD = """**Two are light** enough to travel with:
 | Thirteen inches | 1.34 kg |
 | Fourteen inches | 0.98 kg |
 """
+def diary(s):
+    """The diary: asked about once, an answer from it, its tab, what is found, forgotten and put back."""
+    file = s.home / ".local/share/mike/memory/diary.jsonl"
+    had = lambda: [l for l in map(json.loads, file.read_text().splitlines()) if "said" in l or "of" in l] if file.exists() else []
+    title, count = "Mike’s Memory", len(DIARY)
+
+    def until(what, holds):
+        end = time.monotonic() + 6
+        while not holds() and time.monotonic() < end:
+            time.sleep(0.1)
+        s.check(what, holds())
+
+    def line(words):
+        x, y = re.findall(rf'"{re.escape(words)}".* at (\d+),(\d+) ', s.tree())[-1]
+        s.olo("click", s.window, int(x) + 12, int(y) + 6)
+        time.sleep(0.4)
+
+    s.lisbon()
+    s.say("Make the title shorter.")
+    s.sees("The title is short now")
+    s.say("And what rhymes with Lisbon?")
+    s.sees("Nothing does")
+    s.check("nothing is asked at first", "May Mike keep a diary?" not in s.tree())
+    s.say("How far is the castle?")
+    s.shows("after a few commands Mike asks for a diary", "May Mike keep a diary")
+    s.shot("Mike")
+    s.press("Keep a Diary")
+    until("a yes is kept", lambda: 'diary = "on"' in s.settings())
+    s.check("and the question goes", "May Mike keep a diary?" not in s.tree())
+    write_diary(file)
+    s.say("What did we do last week?")
+    s.shows("an answer from the diary says of which days", r"From the diary, \w+ \d+ to \w+ \d+")
+    s.check("the model had the lines of those days", "The castle is an hour by train" in json.dumps(s.model.asked[-1]["input"], ensure_ascii=False))
+    s.say("Did we ever order a lamp for Alex?")
+    s.shows("and from when on it looked when there is nothing", r"Looked in the diary, from \w+ \d+ on")
+    s.shot("Mike")
+    s.press("Mike’s Memory…")
+    s.shows("the link opens the tab", "Tab \"What We Did\".*selected|What you and Mike did")
+    s.shows("with the days", 'Label "Yesterday"')
+    s.shows("what a job was called and came to", "The red one costs 24 euros")
+    s.shows("and with what", "example.com/lamps")
+    s.shot(title)
+    line("A present for Robin")
+    s.shot(title)
+    s.press("Forget", title=title)
+    until("one line goes, with how its job ended", lambda: not [l for l in had() if "red one" in l.get("came", "") or l.get("job") == "A present for Robin"])
+    s.shows("which it says", "Forgotten: “A present for Robin”")
+    s.press("Undo", title=title)
+    until("and can take back", lambda: len([l for l in had() if "red one" in l.get("came", "") or l.get("job") == "A present for Robin"]) == 2)
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Find in the diary", "photos")
+    time.sleep(0.6)
+    s.check("words typed find lines", "Photos of the summer" in s.tree() and "Title slide" not in s.tree())
+    s.shot(title)
+    s.press("Forget These…", title=title)
+    s.shows("those can be forgotten, once it is sure", "Forget the 2 lines with “photos”")
+    s.shot("Mike’s Memory")
+    s.press("Forget")
+    until("they go", lambda: not [l for l in had() if "hotos" in l.get("said", "")])
+    s.shows("with how many it were", "Forgotten: 2 lines of the diary")
+    s.press("Keep a diary of what we do, for a year", "CheckBox", title=title)
+    until("it can be turned off there", lambda: 'diary = "off"' in s.settings())
+    s.check("what is in it stays", len(had()) > 5)
+    s.press("What You Told Mike", "Tab", title=title)
+    s.shows("the other tab has what was told", "What you told Mike")
+    s.shot(title)
+
+
+def write_diary(file):
+    """Two weeks of made-up work, and older things, as Mike writes them."""
+    now, n = time.time(), 0
+    lines = []
+    for days, clock, said, job, came, things in DIARY:
+        day = time.localtime(now - days * 86400)
+        at = int(time.mktime((day.tm_year, day.tm_mon, day.tm_mday, *map(int, clock.split(":")), 0, 0, 0, -1)) * 1000)
+        lines.append({"id": at, "talk": at // 1000, "said": said, **({"job": job} if job else {"came": came}), "things": things})
+        if job:
+            lines.append({"id": at + 90_000, "talk": at // 1000, "came": came, "of": at, "things": []})
+    file.parent.mkdir(parents=True, exist_ok=True)
+    kept = file.read_text() if file.exists() else ""
+    file.write_text("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in sorted(lines, key=lambda l: l["id"])) + kept)
+
+
+# (Days ago, when, what was said, the job's title, what came of it, with what.)
+DIARY = [
+    (81, "10:12", "Find a hotel near the station in Porto.", "A hotel in Porto", "Three have a room. The one on the square is the quietest.", [{"app": "Chrome", "title": "Hotels in Porto", "url": "https://www.example.com/porto/hotels?stars=3"}]),
+    (30, "15:40", "Put these photos in a folder for each month.", "Photos of the summer", "214 photos are in folders by month.", [{"app": "Tracker", "title": "Photos"}]),
+    (29, "9:05", "Which photos have no date?", "", "Six photos have none. They are selected now.", [{"app": "Tracker", "title": "Photos"}]),
+    (8, "11:30", "Look for a castle to visit from Lisbon.", "A castle near Lisbon", "The castle is an hour by train. It opens at nine.", [{"app": "StyledEdit", "title": "Lisbon.txt"}]),
+    (7, "14:02", "Write a friendlier first line.", "", "The first line is friendlier now.", [{"app": "StyledEdit", "title": "Lisbon.txt"}]),
+    (6, "9:12", "Send Noor the sheet with the budget.", "", "It is sent, with the sheet of December.", [{"app": "Thunderbird", "title": "Budget"}]),
+    (1, "16:05", "Compare lamps for Robin's bicycle.", "A present for Robin", "Compared three lamps. The red one costs 24 euros.", [{"app": "Chrome", "title": "Bicycle lamps", "url": "https://www.example.com/lamps"}]),
+    (1, "9:40", "Give the title slide a darker color.", "Title slide for the spring meeting", "It is dark green, with the date under the title.", [{"app": "Presenter", "title": "Spring Meeting.odp"}]),
+]
+
+
 def remembered(s):
     """What Mike remembers: under a reply, in its window, changed, forgotten and put back."""
     told = s.home / ".local/share/mike/memory/told.json"
@@ -1043,6 +1158,15 @@ SCENES = {
         ("done", {"message": "I made it dark green. [told 1]"}, 1000),
         ("remember", {"words": "I like long walks", "this": "", "about": "them", "when": ["walk"], "replaces": 0, "message": "The castle is a good one, an hour from the river."}, 1000),
     ]}),
+    "diary": (diary, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "diary": "ask", "keys": {"openai": KEY}, "answers": [
+        ("done", {"message": "The title is short now."}, 1000),
+        ("done", {"message": "Nothing does."}, 1000),
+        ("done", {"message": "It is 28 km from Lisbon."}, 1000),
+        ("recall", {"words": [], "from": time.strftime("%Y-%m-%d", time.localtime(time.time() - 9 * 86400)), "to": time.strftime("%Y-%m-%d", time.localtime(time.time() - 5 * 86400))}, 1000),
+        ("done", {"message": "Three things:\n\n- **A castle** near Lisbon, an hour by train.\n- A friendlier first line for your plan.\n- The budget, sent to Noor."}, 1000),
+        ("recall", {"words": ["clock", "Alex", "present"], "from": "", "to": "2020-01-01"}, 1000),
+        ("done", {"message": "I have nothing about a lamp for Alex. Shall I look in your mail?"}, 1000),
+    ]}),
     "card": (card, {"hand": {"task": "Find the best laptop for them.", "title": "The best laptop", "kind": "find"}, "steps": [("answer", {"text": CARD, "sources": [{"title": "Laptops compared", "url": "https://example.org/laptops"}]}), ("ask_person", {"question": "Is that what you meant?"})]}),
     "offer": (offer, {"hand": {"task": "Write down their day.", "title": "Your day", "kind": "find"}, "steps": [("suggest", {"text": DAY, "as_is": True, "sources": [], "note": None, "window": None}), ("suggest", {"text": LETTER, "as_is": False, "sources": [], "note": None, "window": None})]}),
     "wide": (wide, {"theme": "dark", "settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": LAPTOPS}, 1000)], "keys": {"openai": KEY}}),
@@ -1061,7 +1185,7 @@ SCENES = {
 
 
 def run(name, args, results):
-    does, more = SCENES[name] if name in SCENES else (look, {"language": name, "answers": [401, 401], "settings": SCENES["wrong"][1]["settings"] + '[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}})
+    does, more = SCENES[name] if name in SCENES else (look, {"language": name, "answers": [401, 401, DONE, DONE, DONE], "diary": "ask", "settings": SCENES["wrong"][1]["settings"] + '[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}})
     s = Seen(name, args, **more)
     try:
         does(s)

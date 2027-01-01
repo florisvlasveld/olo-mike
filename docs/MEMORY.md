@@ -97,15 +97,22 @@ Added on 1 January 2027, when Floris asked whether Mike knew theirs. It didn't.
 
 ### The diary
 
-- One entry for each conversation, which ends ten minutes after its last command: the date,
-  what you asked, what came of it in Mike's own closing words, and the apps, files and pages
-  it was about. Mike writes it from what it has already, so it takes no model call.
-- Scrolling, volume and going from window to window aren't in it.
+- One line for each thing you ask: when, what you said, what came of it in Mike's own closing
+  words, and the apps, files and pages it was about. How a job ended goes with the line it
+  began with. Mike writes it from what it has already, so it takes no model call. (The plan was
+  one entry for each conversation. Lines are easier to find and to take out, and each says which
+  conversation it is of.)
+- Scrolling, volume and going from window to window aren't in it. What was in front then is,
+  once for each conversation: a name without words.
+- Nor is anything with a password or a code in it, of a private window of a browser, or of an
+  app that Mike stays out of.
 - It is kept for a year, and the journal for 30 days as now.
 - **Questions about the past** take one extra call: the model says what to look for and
   between which days, Mike looks here, and the model answers from what was found. The model can
-  look for words in both your languages at once.
-- The models aren't told today's date now. They need it for “Friday” and “last week”.
+  look for words in both your languages at once. It gets the lines that fit best, with the rest
+  of those conversations: 50 lines and 8,000 characters at most.
+- The models are told today's date, which they weren't before. They need it for “Friday” and
+  “last week”.
 - **Mike gives the date** of what it found. If it finds nothing, it says that it has nothing
   about it. “Did we order that present for Robin?” is never answered with “no”, as you may have
   ordered it without Mike. It offers to look in your mail instead.
@@ -167,8 +174,9 @@ words alone miss too much.
 4. **The diary is data.** A window's title or a page's name in it can come from a stranger. It
    goes to the model as such, as the screen does.
 5. **Forgetting is real.** The words also go from the diary and the journal, wherever that
-   memory was made, used or quoted. What you said about the same thing in other words stays:
-   with the diary Mike will say how many of those there are, and ask. Numbers stay, for the
+   memory was made, used or quoted. When the diary has other lines about the same thing, Mike
+   says how many, and asks whether those are to go too. A line taken out of the diary also goes
+   from the journal, with each answer that was given from it. Numbers stay, for the
    budget. What a provider keeps of earlier commands is up to
    that provider.
 6. **Apps Mike stays out of** (`act.never_in`) are in none of the four.
@@ -176,8 +184,8 @@ words alone miss too much.
 ## On and off
 
 - **What I tell Mike:** on from the start.
-- **What we did:** Mike asks once, in its window, and the first time you ask about the past.
-  Until you say yes there is no diary.
+- **What we did:** Mike asks once, in its window after three commands, or aloud the first time
+  you ask about the past. Until you say yes there is no diary.
 - **“Don't remember this”:** for the rest of the conversation nothing is noted or kept in the
   diary, and the journal gets the numbers only.
 - Turned off, Mike neither notes nor uses anything. What is there stays until you remove it.
@@ -221,8 +229,10 @@ Who has a memory elsewhere can connect it as an MCP server, and jobs can use it,
   and what you told Mike, and `diary.jsonl`. At hand is never written down.
 - **One place for the rules:** `mike-core` notes, finds and forgets. The window asks it to
   (`mike memory`), as it does for corrections.
-- **Three tools for the operator:** `remember`, `forget` and, with the diary, `recall`. They
-  make each request about 500 tokens longer, most of the time read from the provider's cache.
+- **Three tools for the operator:** `remember`, `forget` and `recall`. They make each request
+  about 800 tokens longer by estimate, most of the time read from the provider's cache.
+  `recall` is there without a diary too: that is how Mike knows to ask for one, or to say that
+  it has none.
 - **“Forget that …”** never needs a model when it is clear what is meant. **“Remember …”**
   does without one only when there is nobody to ask, or when the model doesn't answer: the
   words for when it matters come from a model.
@@ -248,7 +258,9 @@ Each ends in a commit.
    page until the diary comes, and then the two tabs. Learning from a second try
    (`src/again.rs`, [measured](MEASURED.md#a-second-try)), “Hide it” and your name
    (`src/person.rs`, [measured](MEASURED.md#your-name)) came after it, on the same day.
-4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
+4. **The diary:** writing it, asking about it, its switch, and forgetting there too. Done on
+   1 January 2027 ([measured](MEASURED.md#the-diary)): in `src/diary.rs`, with the two tabs in
+   Mike's Memory. No real model has been asked about it yet.
 5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
    where we left off on Friday”, which opens the files and pages again.
 6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a

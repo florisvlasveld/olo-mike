@@ -94,6 +94,10 @@ pub struct Entry {
     pub told: Vec<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub went_by: Vec<u64>,
+    /// The lines of the diary the model was given ([`crate::diary::Line`]):
+    /// its answer may quote them, and goes when one of them is forgotten.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recalled: Vec<u64>,
     /// Stops, pauses and words added while it ran.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub steering: Vec<Steer>,
@@ -547,7 +551,7 @@ fn rewritten(journal: &File, file: &Path, mut becomes: impl FnMut(&Entry) -> Lin
 /// in its place while this waits, so it opens the file again until the one
 /// it holds is the one at the path. It is made readable by the person
 /// alone.
-fn locked(file: &Path, append: bool) -> io::Result<File> {
+pub(crate) fn locked(file: &Path, append: bool) -> io::Result<File> {
     loop {
         let f = if append {
             if let Some(dir) = file.parent() {

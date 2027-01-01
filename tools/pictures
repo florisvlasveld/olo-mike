@@ -93,7 +93,7 @@ for line in sys.stdin:
 class Stage:
     """Two screens: Mike's window is on one, and Mike acts on the other."""
 
-    def __init__(self, scene, args, size, theme="light", hand=None, steps=(), slow=0.4, pointer=(900, 600), settings="", claude=True, answers=(), keys=None, language="", desk="1400x860"):
+    def __init__(self, scene, args, size, theme="light", hand=None, steps=(), slow=0.4, pointer=(900, 600), settings="", claude=True, answers=(), keys=None, language="", desk="1400x860", diary="off"):
         self.name, self.args, self.pointer, self.language = scene, args, pointer, language
         self.window, self.screen = "desk", "mike"
         self.home = Path(tempfile.mkdtemp(prefix=f"mike-pictures-{scene}-", dir="/var/tmp"))
@@ -107,7 +107,7 @@ class Stage:
         (config / "olo").mkdir(parents=True)
         (config / "olo/app_server.json").write_text(json.dumps({"language": language, "appearance": {"theme": theme}, "deskbar": {"folded": True}}))
         (config / "mike").mkdir()
-        (config / "mike/settings.toml").write_text('[listen]\nmicrophone = "none"\n[feedback]\nspeech = "off"\nsounds = false\n' + settings)
+        (config / "mike/settings.toml").write_text(f'[memory]\ndiary = "{diary}"\n' '[listen]\nmicrophone = "none"\n[feedback]\nspeech = "off"\nsounds = false\n' + settings)
         for whose, key in (keys or {}).items():
             file = config / "mike/keys" / whose
             file.parent.mkdir(mode=0o700, exist_ok=True)

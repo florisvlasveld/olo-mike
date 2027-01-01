@@ -211,6 +211,9 @@ pub struct Memory {
     /// The person's name for mails, letters and forms: `account` for the one
     /// in their account, another, or nothing ([`crate::person`]).
     pub name: String,
+    /// Whether Mike keeps a diary of what they do together ([`crate::diary`]):
+    /// until the person says yes or no it is to be asked.
+    pub diary: Diary,
 }
 
 #[derive(Debug, Clone)]
@@ -293,6 +296,7 @@ named!(Effort { "low" => Low, "medium" => Medium, "high" => High, "xhigh" => XHi
 named!(ActOn { "agent-screen" => AgentScreen, "take-and-give" => TakeAndGive });
 named!(Guarded { "send" => Send, "delete" => Delete, "pay" => Pay, "sign-out" => SignOut, "mcp-write" => McpWrite, "shell" => Shell, "name" => Name });
 named!(Overlay { "full" => Full, "minimal" => Minimal, "off" => Off });
+named!(Diary { "ask" => Ask, "on" => On, "off" => Off });
 named!(Speech { "always" => Always, "answers" => Answers, "off" => Off });
 
 /// The languages Mike listens for unless the settings say others: English,
@@ -338,7 +342,7 @@ impl Default for Settings {
             mcp: BTreeMap::new(),
             providers: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
-            memory: Memory { told: true, name: crate::person::ACCOUNT.into() },
+            memory: Memory { told: true, name: crate::person::ACCOUNT.into(), diary: Diary::Ask },
             privacy: Privacy { keep_days: 30, log_contents: false, keep_audio: false },
             budget: Budget { day: 2.0, month: 20.0, job: 0.5 },
             prices: Prices::default(),
@@ -892,6 +896,7 @@ impl Settings {
             ("web.searches_per_job", None, Slot::Count(&mut w.searches_per_job, 0, 100)),
             ("memory.told", None, Slot::Flag(&mut memory.told)),
             ("memory.name", Some("MIKE_PERSON"), Slot::Text(&mut memory.name, a_name)),
+            ("memory.diary", None, Slot::One(&mut memory.diary)),
             ("privacy.keep_days", None, Slot::Count(&mut p.keep_days, 1, 3650)),
             ("privacy.log_contents", None, Slot::Flag(&mut p.log_contents)),
             ("privacy.keep_audio", None, Slot::Flag(&mut p.keep_audio)),

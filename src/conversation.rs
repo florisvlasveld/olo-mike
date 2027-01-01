@@ -60,6 +60,12 @@ impl Conversation {
         *self.since.get_or_insert_with(crate::journal::now)
     }
 
+    /// When it began, in seconds.
+    pub fn since(&mut self) -> u64 {
+        self.expire();
+        *self.since.get_or_insert_with(crate::journal::now)
+    }
+
     pub fn is_private(&mut self) -> bool {
         self.expire();
         self.private

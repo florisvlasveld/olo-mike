@@ -177,6 +177,7 @@ impl Hub {
             // (It may be closed, or behind another.)
             olo_kit::proxy().send(crate::Show);
         }
+        let diary = matches!(&said, Said::Told(told) if told.diary.is_some());
         let free = {
             let mut feed = self.feed();
             feed.hear(said, Instant::now(), olo_kit::when::now());
@@ -185,6 +186,9 @@ impl Hub {
         if free {
             self.restart();
             olo_kit::upgrade_may_be_free();
+        }
+        if diary {
+            crate::memory::look();
         }
         self.changed();
     }

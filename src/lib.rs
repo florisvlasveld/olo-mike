@@ -24,6 +24,7 @@ pub mod control;
 pub mod conversation;
 pub mod corrections;
 pub mod cost;
+pub mod diary;
 pub mod ear;
 pub mod endpoint;
 pub mod eval;

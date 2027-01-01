@@ -86,13 +86,14 @@ impl Windows {
     }
 
     /// Tells the windows something. What says how Mike stands now
-    /// (`ready`, `listens_to`, `spent`) is told to later windows too.
+    /// (`ready`, `listens_to`, `spent`, `diary`) is told to later windows too.
     pub fn tell(&self, told: Told) {
         let mut inner = self.0.lock().unwrap();
         let line = serde_json::to_string(&told).unwrap_or_default();
         inner.now.ready = told.ready.or(inner.now.ready.take());
         inner.now.listens_to = told.listens_to.or(inner.now.listens_to.take());
         inner.now.spent = told.spent.or(inner.now.spent.take());
+        inner.now.diary = told.diary.or(inner.now.diary.take());
         self.send(&mut inner, &line);
     }
 

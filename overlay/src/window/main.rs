@@ -12,6 +12,7 @@
 mod columns;
 mod core;
 mod corrections;
+mod diary;
 mod feed;
 mod fit;
 mod hub;

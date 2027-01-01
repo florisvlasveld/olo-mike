@@ -597,8 +597,9 @@ impl Job {
         }
         let l = self.spec.limits;
         first.push_str(&format!(
-            "{}The person said: “{}”\nThe operator's note: {}\n{place}\nLimits: {} model calls, {} minutes, ${:.2}, {} web searches.",
+            "{}{}\nThe person said: “{}”\nThe operator's note: {}\n{place}\nLimits: {} model calls, {} minutes, ${:.2}, {} web searches.",
             if self.spec.conversation.is_empty() { String::new() } else { format!("Earlier in this conversation:\n{}\n\n", self.spec.conversation) },
+            crate::cost::for_a_model(crate::journal::now()),
             self.spec.said.trim(),
             self.spec.task.trim(),
             l.calls,

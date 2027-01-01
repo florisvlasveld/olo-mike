@@ -158,6 +158,9 @@ impl Entry {
     }
 }
 
+/// How many commands are done before Mike asks whether it may keep a diary.
+const DIARY_AFTER: usize = 3;
+
 /// The most entries kept.
 const KEPT: usize = 200;
 
@@ -171,6 +174,8 @@ pub struct Feed {
     /// The last [`Entry::id`] there was.
     last: u64,
     pub spent: Option<Spent>,
+    /// Whether Mike keeps a diary: `on`, `off` or `ask`.
+    pub diary: Option<String>,
     /// The shortcut, as the settings write it, and whether Olo gave it.
     pub key: String,
     pub key_taken: Option<bool>,
@@ -178,7 +183,7 @@ pub struct Feed {
 
 impl Feed {
     pub fn new() -> Feed {
-        Feed { phase: Phase::Starting(String::new()), ready: None, listens_to: ListensTo::Key, now: Model::default(), entries: Vec::new(), last: 0, spent: None, key: String::new(), key_taken: None }
+        Feed { phase: Phase::Starting(String::new()), ready: None, listens_to: ListensTo::Key, now: Model::default(), entries: Vec::new(), last: 0, spent: None, diary: None, key: String::new(), key_taken: None }
     }
 
     /// Mike said something, at `at` (and `unix`, for the entry's clock).
@@ -219,6 +224,9 @@ impl Feed {
         if told.spent.is_some() {
             self.spent = told.spent;
         }
+        if told.diary.is_some() {
+            self.diary = told.diary;
+        }
         if let Some(did) = told.did {
             // (What Mike asked about was answered.)
             if did.path == "told" {
@@ -256,6 +264,13 @@ impl Feed {
             (Some(n), Some(who)) if spent.today < 0.005 => Some(tr!("Today: {} asked {}", olo_kit::words::count(n, "1 command", "{n} commands"), who.title)),
             _ => Some(tr!("Today: {} of {}", dollars(spent.today), dollars(spent.day))),
         }
+    }
+
+    /// Whether it is time to ask if Mike may keep a diary: once they have
+    /// done a few things together, and nothing else waits for an answer.
+    pub fn asks_for_diary(&self) -> bool {
+        let done = self.entries.iter().filter(|e| e.kind == Kind::Done && !e.said.is_empty()).count();
+        self.phase == Phase::Ready && self.diary.as_deref() == Some("ask") && done >= DIARY_AFTER && self.now.ask.is_none() && self.now.suggestions.is_empty()
     }
 
     /// Says something in the conversation that no command brought.
@@ -402,6 +417,23 @@ mod tests {
         assert_eq!(carried, f.entries);
         let old: Entry = serde_json::from_str(r#"{"kind":"Failed","said":"Hey","came":"No","how":"","at":5}"#).unwrap();
         assert!(old.helps().is_empty());
+    }
+
+    /// The question about the diary waits for the third command, and for
+    /// what Mike itself asks.
+    #[test]
+    fn the_diary_is_asked_about_after_a_few_commands() {
+        let mut f = Feed::new();
+        heard(&mut f, r#"{"ready":{"screen":"mike","name":"Mike","ends_by_itself":true},"diary":"ask"}"#);
+        let did = r#"{"did":{"said":"Open the calculator.","came":"Done: Open DeskCalc.","path":"fast"}}"#;
+        heard(&mut f, did);
+        heard(&mut f, r#"{"did":{"said":"Delete it","came":"Nothing was done.","path":"refused","failed":true}}"#);
+        heard(&mut f, did);
+        assert!(!f.asks_for_diary());
+        heard(&mut f, did);
+        assert!(f.asks_for_diary());
+        heard(&mut f, r#"{"diary":"off"}"#);
+        assert!(!f.asks_for_diary());
     }
 
     /// New settings wait for a command to end, and not for the next one.

@@ -1009,7 +1009,7 @@ def memory(args):
         s.check("and puts it back", kept() == ["Keep my mails short"])
         off.say(purple + ".")
         off.wait("Is it")
-        off.check("turned off, no model is offered to note anything", not {"remember", "forget"} & {t["name"] for t in off.model.asked[0]["tools"]} and not file(off).exists())
+        off.check("turned off, no model is offered to note anything", "remember" not in {t["name"] for t in off.model.asked[0]["tools"]} and not file(off).exists())
         off.say("Write a mail to Noor.")
         off.wait("Written")
         off.check("nor told their name, when they want none used", "person's name" not in json.dumps(off.model.asked))
@@ -1019,6 +1019,122 @@ def memory(args):
     finally:
         for c in (s, off, alone):
             c.end()
+    return s
+
+
+def diary(args):
+    """What they did together: asked about once, written down, found again, forgotten and kept out."""
+    done = lambda message: ("done", {"message": message}, 10)
+    recall = lambda *words, **days: ("recall", {"words": list(words), "from": "", "to": ""} | days, 10)
+    forget = lambda *lines: ("forget", {"numbers": [], "diary": list(lines), "message": ""}, 10)
+    present = {"task": "Find a present for Robin.", "title": "Present for Robin", "kind": "find"}
+    today = time.strftime("%Y-%m-%d")
+    answers = [
+        recall(**{"from": "2026-12-01"}),
+        done("Ninety-six."),
+        ("hand_off", present, 10),
+        recall("present", "cadeau"),
+        done("We looked for one today: a blue scarf."),
+        recall("holiday"),
+        done("I have nothing about that."),
+        recall("scarf"),
+        forget(2),
+        recall("scarf"),
+        forget(2),
+        ("remember", {"words": "I like green", "this": "", "about": "them", "when": ["green", "color"], "replaces": 0, "message": ""}, 10),
+        done("Green it is."),
+        done("Ninety-nine."),
+    ]
+    steps = [("done", {"said": "A **blue scarf** goes well."})]
+    s = Chat("diary", args, steps, answers=answers)
+    no = Chat("diary-no", args, [], answers=[recall(), recall()])
+    off = Chat("diary-off", args, [], "[memory]\ndiary = \"off\"\n", answers=[recall(), done("It is four.")])
+    file = lambda c=s: c.dir / "data/mike/memory/diary.jsonl"
+    # (What was only in front of them has lines too.)
+    lines = lambda c=s: [l for l in map(json.loads, file(c).read_text().splitlines()) if l.get("said") or l.get("of")] if file(c).exists() else []
+    settings = lambda c: (c.dir / "config/mike/settings.toml").read_text()
+    heard = lambda n=-1: json.dumps(s.model.asked[n]["input"], ensure_ascii=False)
+    try:
+        s.say("What did we do last week?")
+        s.shows("the first question about the past: Mike asks", "I keep no diary of what we do yet")
+        s.check("and the model knows what day it is", time.strftime("%A %-d %B %Y") in heard())
+        s.say("Yes.")
+        s.shows("a yes", "From now on I keep a diary")
+        s.check("is kept", 'diary = "on"' in settings(s) and not lines())
+        s.say("What is 12 times 8?")
+        s.wait("said   Ninety-six")
+        s.say("Look for a present for Robin.")
+        s.wait(r"ended \(Done\)")
+        time.sleep(0.3)
+        have = lines()
+        s.check("a line for each, and for how the job ended", [(l.get("said"), l.get("job"), l.get("came")) for l in have] == [("What is 12 times 8?", None, "Ninety-six."), ("Look for a present for Robin.", "Present for Robin", None), (None, None, "A blue scarf goes well.")])
+        s.check("for this person alone", file().stat().st_mode & 0o777 == 0o600)
+        s.say("Did we get that present for Robin?")
+        s.shows("a question about the past", "We looked for one today")
+        s.check("the model had the line, its day and how to answer", f"{today}\\n" in heard() and "“Look for a present for Robin.” (a job: Present for Robin): A blue scarf goes well." in heard() and "never say that something didn't happen" in heard())
+        s.check("with the rest of that conversation", "[1] They said “What is 12 times 8?”: Ninety-six." in heard())
+        s.say("Where did we go on holiday?")
+        s.wait("nothing about that")
+        s.check("what isn't there", "The diary has nothing about that" in heard() and "other lines in those days" in heard())
+        s.check("such questions aren't in it themselves", len(lines()) == 3)
+        s.say("Forget about that scarf.")
+        s.shows("before it forgets, Mike asks", "Shall I forget “Present for Robin”")
+        s.say("No.")
+        s.shows("a no holds", "Then I forget nothing")
+        s.say("Do forget about that scarf.")
+        s.wait("Shall I forget")
+        s.say("Yes.")
+        s.shows("a yes too", "Forgotten: “Present for Robin”")
+        time.sleep(0.3)
+        s.check("with how the job ended", len(lines()) == 1)
+        s.check("and the journal has it no more", "blue scarf" not in (s.dir / "state/mike/commands.jsonl").read_text())
+        s.say("Undo that.")
+        s.shows("it can be undone", "Undone: forgetting")
+        s.check("(it is there again)", len(lines()) == 3)
+
+        def mine(*words, given=None):
+            r = subprocess.run([str(args.mike), "memory", *words], env=s.env, input=given and json.dumps(given), capture_output=True, text=True, timeout=20)
+            return json.loads(r.stdout)
+
+        page = mine("diary", "json", given={"find": "", "before": 0, "most": 1})
+        s.check("the window gets a page of it", page["kept"] == "on" and page["more"] and page["fit"] == 3 and page["lines"][0]["came"] == "A blue scarf goes well.")
+        s.check("and what fits the words typed", [l["said"] for l in mine("diary", "json", given={"find": "times NINETY", "most": 9})["lines"]] == ["What is 12 times 8?"])
+        gone = mine("forget", given={"found": "scarf"})
+        s.check("and forgets what was found", len(lines()) == 1 and gone[0]["said"] == "Present for Robin")
+        s.say("I like green.")
+        s.wait("Noted: “I like green”")
+        s.say("Which color suits me?")
+        s.wait("Green it is")
+        time.sleep(0.3)
+        s.check("what is only noted has no line, and an answer has", [l["said"] for l in lines()][1:] == ["Which color suits me?"])
+        s.say("Forget that I like green.")
+        s.shows("forgetting something told asks about the diary too", r"The diary has “Which color suits me\?” about that too")
+        s.say("Yes.")
+        s.shows("and does it", r"^mike  +Forgotten: “Which color suits me\?”")
+        s.check("(it is gone)", len(lines()) == 1)
+        s.say("Don't remember this.")
+        s.wait("I keep nothing of this conversation")
+        s.say("What is 9 times 11?")
+        s.wait("Ninety-nine")
+        time.sleep(0.3)
+        s.check("“Don't remember this” goes for the diary too", lines() == [])
+        no.say("What did we do last week?")
+        no.wait("Shall I keep one")
+        no.say("No.")
+        no.shows("a no", "Then I keep none")
+        no.say("What did we do last week?")
+        no.wait("You can turn it on")
+        no.check("is kept too, and not asked again", 'diary = "off"' in settings(no) and sum("Shall I keep one" in l for l in no.lines) == 1)
+        off.say("What did we do last week?")
+        off.shows("turned off, Mike says so", "You can turn it on in Mike’s Memory")
+        off.say("What is 2 plus 2?")
+        off.wait("It is four")
+        time.sleep(0.3)
+        off.check("and writes nothing", not file(off).exists())
+    finally:
+        for c in (s, no, off):
+            c.end()
+    s.checks += no.checks + off.checks
     return s
 
 
@@ -1057,14 +1173,15 @@ def again(args):
         s.shows("and done", "^done   scroll down")
         s.check("without a model", len(s.model.asked) == asked)
         s.say("Where does one stroll down?")
-        s.wait("^said ")
+        s.wait("^time ")
+        time.sleep(0.3)
         s.check("in the middle of other words nothing is put right", any(e["said"] == "Where does one stroll down?" and not e.get("corrected") for e in s.journal()))
     finally:
         s.end()
     return s
 
 
-SCENARIOS = {"memory": memory, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
+SCENARIOS = {"memory": memory, "diary": diary, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):
@@ -1083,7 +1200,7 @@ def main():
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
         both = [args.whose] if args.whose else ["claude", "openai"]
-        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "again", "names", "providers") else both)}
+        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "diary", "again", "names", "providers") else both)}
     for (name, whose), run in runs.items():
         print(f"\n{name}, with {'OpenAI' if whose == 'openai' else 'Claude'}: {SCENARIOS[name].__doc__}")
         if run.exception():

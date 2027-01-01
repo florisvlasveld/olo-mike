@@ -886,6 +886,150 @@ zh-Hant: 要我忘記「{}」嗎？
 ja: 「{}」を忘れますか？
 ko: “{}”을(를) 잊을까요?
 
+> Forgotten: {} lines of the diary.
+nl: Vergeten: {} regels van het dagboek.
+de: Vergessen: {} Zeilen des Tagebuchs.
+fr: C’est oublié : {} lignes du journal.
+es: Olvidado: {} líneas del diario.
+it: Dimenticato: {} righe del diario.
+pt-BR: Esquecido: {} linhas do diário.
+zh-Hans: 已忘记日记中的 {} 条。
+zh-Hant: 已忘記日記中的 {} 條。
+ja: 日記の {} 行を忘れました。
+ko: 일기에서 {}줄을 잊었습니다.
+
+> Shall I forget {} lines of the diary, such as “{}”?
+nl: Zal ik {} regels van het dagboek vergeten, zoals “{}”?
+de: Soll ich {} Zeilen des Tagebuchs vergessen, etwa „{}“?
+fr: J’oublie {} lignes du journal, comme « {} » ?
+es: ¿Olvido {} líneas del diario, como “{}”?
+it: Devo dimenticare {} righe del diario, come “{}”?
+pt-BR: Devo esquecer {} linhas do diário, como “{}”?
+zh-Hans: 要我忘记日记中的 {} 条吗？例如“{}”。
+zh-Hant: 要我忘記日記中的 {} 條嗎？例如「{}」。
+ja: 日記の {} 行（「{}」など）を忘れますか？
+ko: 일기에서 “{2}” 등 {1}줄을 잊을까요?
+
+> The diary has “{}” about that too.
+nl: In het dagboek staat daar ook “{}” over.
+de: Im Tagebuch steht dazu auch „{}“.
+fr: Le journal contient aussi « {} » à ce sujet.
+es: El diario también tiene “{}” sobre eso.
+it: Anche nel diario c’è “{}” al riguardo.
+pt-BR: O diário também tem “{}” sobre isso.
+zh-Hans: 日记中也有相关内容：“{}”。
+zh-Hant: 日記中也有相關內容：「{}」。
+ja: 日記にもそれについて「{}」があります。
+ko: 일기에도 그에 관한 “{}”이(가) 있습니다.
+
+> Shall I forget it as well?
+nl: Zal ik dat ook vergeten?
+de: Soll ich das auch vergessen?
+fr: Je l’oublie aussi ?
+es: ¿Lo olvido también?
+it: Devo dimenticare anche questo?
+pt-BR: Devo esquecer isso também?
+zh-Hans: 要一起忘记吗？
+zh-Hant: 要一起忘記嗎？
+ja: それも忘れますか？
+ko: 그것도 잊을까요?
+
+> The diary has {} lines about that too, such as “{}”.
+nl: In het dagboek staan daar ook {} regels over, zoals “{}”.
+de: Im Tagebuch stehen dazu auch {} Zeilen, etwa „{}“.
+fr: Le journal contient aussi {} lignes à ce sujet, comme « {} ».
+es: El diario también tiene {} líneas sobre eso, como “{}”.
+it: Anche nel diario ci sono {} righe al riguardo, come “{}”.
+pt-BR: O diário também tem {} linhas sobre isso, como “{}”.
+zh-Hans: 日记中也有 {} 条相关内容，例如“{}”。
+zh-Hant: 日記中也有 {} 條相關內容，例如「{}」。
+ja: 日記にもそれについて {} 行あります（「{}」など）。
+ko: 일기에도 “{2}” 등 그에 관한 내용이 {1}줄 있습니다.
+
+> Shall I forget those as well?
+nl: Zal ik die ook vergeten?
+de: Soll ich die auch vergessen?
+fr: Je les oublie aussi ?
+es: ¿Las olvido también?
+it: Devo dimenticare anche quelle?
+pt-BR: Devo esquecer essas também?
+zh-Hans: 要把这些也忘记吗？
+zh-Hant: 要把這些也忘記嗎？
+ja: それらも忘れますか？
+ko: 그것들도 잊을까요?
+
+> I keep no diary of what we do yet.
+nl: Ik houd nog geen dagboek bij van wat we doen.
+de: Ich führe noch kein Tagebuch über das, was wir tun.
+fr: Je ne tiens pas encore de journal de ce que nous faisons.
+es: Todavía no llevo un diario de lo que hacemos.
+it: Non tengo ancora un diario di quello che facciamo.
+pt-BR: Ainda não mantenho um diário do que fazemos.
+zh-Hans: 我还没有为我们做的事写日记。
+zh-Hant: 我還沒有為我們做的事寫日記。
+ja: 一緒にしたことの日記は、まだつけていません。
+ko: 아직 우리가 한 일을 일기로 남기지 않고 있습니다.
+
+> Shall I keep one from now on?
+nl: Zal ik dat vanaf nu doen?
+de: Soll ich von jetzt an eines führen?
+fr: J’en tiens un à partir de maintenant ?
+es: ¿Empiezo a llevar uno desde ahora?
+it: Ne tengo uno da adesso in poi?
+pt-BR: Devo manter um a partir de agora?
+zh-Hans: 要从现在开始写吗？
+zh-Hant: 要從現在開始寫嗎？
+ja: これからつけますか？
+ko: 이제부터 남길까요?
+
+> I keep no diary of what we do.
+nl: Ik houd geen dagboek bij van wat we doen.
+de: Ich führe kein Tagebuch über das, was wir tun.
+fr: Je ne tiens pas de journal de ce que nous faisons.
+es: No llevo un diario de lo que hacemos.
+it: Non tengo un diario di quello che facciamo.
+pt-BR: Não mantenho um diário do que fazemos.
+zh-Hans: 我没有为我们做的事写日记。
+zh-Hant: 我沒有為我們做的事寫日記。
+ja: 一緒にしたことの日記は、つけていません。
+ko: 우리가 한 일을 일기로 남기지 않습니다.
+
+> You can turn it on in Mike’s Memory.
+nl: Je kunt het aanzetten in Mikes geheugen.
+de: Sie können es in Mikes Gedächtnis einschalten.
+fr: Vous pouvez l’activer dans Mémoire de Mike.
+es: Puede activarlo en Memoria de Mike.
+it: Può attivarlo in Memoria di Mike.
+pt-BR: Você pode ativá-lo em Memória do Mike.
+zh-Hans: 您可以在“Mike 的记忆”中打开它。
+zh-Hant: 您可以在「Mike 的記憶」中開啟它。
+ja: 「Mike の記憶」でオンにできます。
+ko: ‘Mike의 기억’에서 켤 수 있습니다.
+
+> From now on I keep a diary of what we do, for a year.
+nl: Vanaf nu houd ik een dagboek bij van wat we doen, een jaar lang.
+de: Von jetzt an führe ich ein Tagebuch über das, was wir tun, und behalte es ein Jahr.
+fr: À partir de maintenant, je tiens un journal de ce que nous faisons, gardé un an.
+es: Desde ahora llevo un diario de lo que hacemos, que guardo un año.
+it: Da adesso tengo un diario di quello che facciamo, per un anno.
+pt-BR: A partir de agora mantenho um diário do que fazemos, por um ano.
+zh-Hans: 从现在起，我会为我们做的事写日记，并保留一年。
+zh-Hant: 從現在起，我會為我們做的事寫日記，並保留一年。
+ja: これから一緒にしたことの日記をつけ、1年間残します。
+ko: 이제부터 우리가 한 일을 일기로 남기고 1년 동안 보관합니다.
+
+> Then I keep none.
+nl: Dan houd ik er geen bij.
+de: Dann führe ich keines.
+fr: Alors je n’en tiens pas.
+es: Entonces no llevo ninguno.
+it: Allora non ne tengo.
+pt-BR: Então não mantenho nenhum.
+zh-Hans: 那我就不写了。
+zh-Hant: 那我就不寫了。
+ja: では、つけません。
+ko: 그럼 남기지 않겠습니다.
+
 > Then I note nothing.
 nl: Dan onthoud ik niets.
 de: Dann merke ich mir nichts.

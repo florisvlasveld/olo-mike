@@ -105,6 +105,11 @@ impl Log {
         }
     }
 
+    /// The command or job that did the last thing Mike did.
+    pub fn last_of(&self) -> Option<String> {
+        self.0.lock().unwrap().last().map(|d| d.of.clone())
+    }
+
     /// The job that did the last thing Mike did, if a job did it.
     pub fn last_job(&self) -> Option<u64> {
         self.0.lock().unwrap().last()?.of.strip_prefix("job ")?.parse().ok()

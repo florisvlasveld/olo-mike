@@ -352,7 +352,7 @@ const THINKS: &[&str] = &[
 const ABOUT_THINGS: &[&str] = &["mail", "file", "list", "page", "text", "window", "door", "week", "euro", "costs"];
 
 /// The words of `text` without their endings, each once.
-fn all_words(text: &str) -> Vec<String> {
+pub(crate) fn all_words(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for w in fast::words(text) {
         parts(&w, &mut out);
@@ -360,8 +360,15 @@ fn all_words(text: &str) -> Vec<String> {
     out
 }
 
+/// Words to look for, without their endings: those that say what `text` is
+/// about, or else all there are.
+pub(crate) fn stems(text: &str) -> Vec<String> {
+    let about = topics(text);
+    if about.is_empty() { all_words(text) } else { about }
+}
+
 /// Those that say what it is about.
-fn topics(text: &str) -> Vec<String> {
+pub(crate) fn topics(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for w in fast::words(text) {
         let common = !ABOUT_THINGS.contains(&w.as_str()) && (THINKS.contains(&w.as_str()) || tongue::is_common(&w));

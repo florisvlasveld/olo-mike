@@ -5,14 +5,21 @@
 use std::sync::Mutex;
 
 use olo_kit::{
-    Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowOptions, div, metrics as m, open_window_here,
+    Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, Messenger, ParentElement, ScrollHandle, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowOptions, div, metrics as m, open_window_here,
     px, style, theme, tr, when,
-    widgets::{Button, CheckBox, LinkButton, ScrollView, StringView, TextControl, TextField, TextFieldEvent, button_row, inline_error, text_field},
+    widgets::{Button, CheckBox, LinkButton, ScrollView, StringView, TabView, TextControl, TextField, TextFieldEvent, button_row, inline_error, open_alert, text_field},
     words,
 };
 use serde::Deserialize;
 
-use crate::{feed::Entry, hub::hub, services::program, view, wire::Memory as Kept};
+use crate::{
+    diary::{self, Asked, Page, Past},
+    feed::Entry,
+    hub::hub,
+    services::program,
+    view,
+    wire::Memory as Kept,
+};
 
 /// The label column of the window for one of them.
 const DIVIDER: f32 = 120.0;
@@ -122,12 +129,17 @@ impl One {
 
 /// 2027-01-01 as a person says it; nothing for no day.
 fn day(on: &str) -> String {
+    noon(on).map(|at| when::day(at, when::now())).unwrap_or_default()
+}
+
+/// 2027-01-01 in seconds since 1970.
+pub fn noon(on: &str) -> Option<i64> {
     let parts: Option<Vec<i64>> = on.splitn(3, '-').map(|p| p.parse().ok()).collect();
-    let Some(&[y, mo, d]) = parts.as_deref() else { return String::new() };
+    let Some(&[y, mo, d]) = parts.as_deref() else { return None };
     // (Noon of that day, which is the same day nearly everywhere.)
     let (y, mo) = if mo > 2 { (y, mo - 3) } else { (y - 1, mo + 9) };
     let days = 365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + (153 * mo + 2) / 5 + d - 719_469;
-    when::day(days * 86_400 + 43_200, when::now())
+    Some(days * 86_400 + 43_200)
 }
 
 impl Told {
@@ -140,7 +152,7 @@ impl Told {
     }
 }
 
-fn ask(words: &[&str], given: Option<&str>) -> Result<String, String> {
+pub fn ask(words: &[&str], given: Option<&str>) -> Result<String, String> {
     program("memory", words, given).map_err(|why| words::of_text(&why).to_string())
 }
 
@@ -161,6 +173,14 @@ static WINDOW: Mutex<Option<WindowHandle<Memory>>> = Mutex::new(None);
 
 pub fn open() {
     olo_kit::open_or_raise(&mut *WINDOW.lock().unwrap(), options(), Memory::new);
+}
+
+/// The same, on the tab with what they did.
+pub fn open_past() {
+    open();
+    if let Some(window) = &*WINDOW.lock().unwrap() {
+        let _ = window.messenger().send(Msg::Tab(1));
+    }
 }
 
 /// Mike may have noted something, or forgotten it.
@@ -187,6 +207,17 @@ pub enum Msg {
     Remember(bool),
     /// Use their name, or don't.
     Name(bool),
+    Tab(usize),
+    /// Lines of the diary came.
+    Page(Asked, Result<Page, String>),
+    TypedPast,
+    Earlier,
+    ChooseLine(u64),
+    ForgetLine,
+    ForgetAll,
+    /// They are sure: what `mike memory forget` is given.
+    ForgetFound(String),
+    Keep(bool),
 }
 
 pub struct Memory {
@@ -194,6 +225,8 @@ pub struct Memory {
     all: Option<Vec<One>>,
     on: bool,
     name: Person,
+    tab: usize,
+    past: Past,
     find: Child<TextField>,
     scroll: ScrollHandle,
     chosen: Option<String>,
@@ -213,8 +246,9 @@ impl Memory {
     pub fn new(cx: &mut Cx<Self>) -> Memory {
         let find = text_field(cx, |f| f.name("Find").max_len(80).no_controls().hint("Find"));
         cx.subscribe(&find, |_, _: &TextFieldEvent, cx| cx.send(Msg::Typed));
+        let past = Past::new(cx);
         cx.send(Msg::Look);
-        Memory { all: None, on: true, name: Person::default(), find, scroll: ScrollHandle::new(), chosen: None, open: false, gone: Vec::new(), error: None, focus: FocusHandle::new() }
+        Memory { all: None, on: true, name: Person::default(), tab: 0, past, find, scroll: ScrollHandle::new(), chosen: None, open: false, gone: Vec::new(), error: None, focus: FocusHandle::new() }
     }
 
     fn one(&self) -> Option<&One> {
@@ -261,6 +295,57 @@ impl Memory {
         }
         list.into_element()
     }
+
+    /// The tab with what the person told Mike.
+    fn told(&self, cx: &mut Cx<Self>) -> Element {
+        let list = self.page(cx);
+        let name = self.name.is.as_ref().or(self.name.account.as_ref());
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(m::STACK))
+            .child(StringView::new("What you told Mike. It goes by what has to do with what you ask.").dim(true).wrap(true))
+            .child(row().child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.find))).child(Button::new("Add…").id("add").on_click(cx.msg(Msg::Add))))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(ScrollView::new(&self.scroll).background(theme::palette().document_background).child(list)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(m::TIGHT))
+                    .child(CheckBox::new("Remember what I tell Mike", self.on).id("remember").on_toggle(cx.msg_with(|on: &bool| Msg::Remember(*on))))
+                    .children(name.map(|n| CheckBox::new(SharedString::from(tr!("Use my name, {}, in mails, letters and forms", n)), self.name.is.is_some()).id("name").on_toggle(cx.msg_with(|on: &bool| Msg::Name(*on))))),
+            )
+            .into_element()
+    }
+
+    /// And the one with what they did together.
+    fn did(&self, cx: &mut Cx<Self>) -> Element {
+        let list = self.past.draw(cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(m::STACK))
+            .child(StringView::new("What you and Mike did, in short lines. Ask about it, and the lines that fit your question go to the model.").dim(true).wrap(true))
+            .child(row().child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.past.find))).child(self.past.forget_all(cx)))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(ScrollView::new(&self.past.scroll).background(theme::palette().document_background).child(list)))
+            .child(CheckBox::new("Keep a diary of what we do, for a year", self.past.is_kept()).id("keep-diary").on_toggle(cx.msg_with(|on: &bool| Msg::Keep(*on))))
+            .into_element()
+    }
+}
+
+fn row() -> impl ParentElement + IntoElement {
+    div().flex().items_center().gap(px(m::SPACING))
+}
+
+/// What was forgotten, to take back.
+fn forgotten(gone: &[Kept]) -> String {
+    let lines = gone.iter().map(Kept::lines).sum::<usize>();
+    if lines > 1 {
+        return tr!("Forgotten: {} lines of the diary.", lines).to_string();
+    }
+    tr!("Forgotten: “{}”.", gone.iter().map(|g| g.said.as_str()).collect::<Vec<_>>().join("”, “")).to_string()
 }
 
 impl View for Memory {
@@ -268,7 +353,36 @@ impl View for Memory {
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
-            Msg::Look => return cx.work(read, Msg::Read),
+            Msg::Look => {
+                self.past.look(cx);
+                return cx.work(read, Msg::Read);
+            }
+            Msg::Tab(i) => self.tab = i,
+            Msg::Page(asked, Ok(page)) => self.past.came(asked, page, cx),
+            Msg::Page(_, Err(why)) => self.error = Some(why),
+            Msg::TypedPast => return self.past.look(cx),
+            Msg::Earlier => return self.past.earlier(cx),
+            Msg::ChooseLine(id) => self.past.choose(id),
+            Msg::ForgetLine => {
+                let Some(given) = self.past.gone() else { return };
+                cx.send(Msg::ForgetFound(given));
+                return;
+            }
+            Msg::ForgetAll => {
+                let Some((given, asks)) = self.past.all(cx) else { return };
+                let to = cx.messenger();
+                open_alert(cx, tr!("Mike’s Memory"), "warning", &asks, &[tr!("Forget"), tr!("Cancel")], move |c, _| {
+                    if *c == Some(0) {
+                        let _ = to.send(Msg::ForgetFound(given.clone()));
+                    }
+                });
+                return;
+            }
+            Msg::ForgetFound(given) => {
+                self.error = None;
+                return cx.work(move || forget(&given), Msg::Forgotten);
+            }
+            Msg::Keep(on) => return cx.work(move || diary::keep(on), Msg::Undone),
             Msg::Read(Ok(told)) => {
                 self.on = told.on;
                 self.name = told.name.clone();
@@ -297,13 +411,16 @@ impl View for Memory {
                 hub().feed().forgotten(&gone);
                 hub().changed();
                 (self.gone, self.chosen) = (gone, None);
-                return cx.work(read, Msg::Read);
+                cx.send(Msg::Look);
             }
             Msg::Undo => {
                 let changes: Vec<serde_json::Value> = self.gone.drain(..).filter_map(|g| g.change).collect();
                 cx.work(move || undo(&changes), Msg::Undone);
             }
-            Msg::Undone(Ok(())) => return cx.work(read, Msg::Read),
+            Msg::Undone(Ok(())) => {
+                cx.send(Msg::Look);
+                return;
+            }
             Msg::Remember(on) => {
                 self.on = on;
                 cx.work(move || hub().set(&[("memory.told", on.to_string())]), Msg::Undone);
@@ -316,11 +433,9 @@ impl View for Memory {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focus.focus_if_none(cx);
-        let p = theme::palette();
-        let page = self.page(cx);
-        let name = self.name.is.as_ref().or(self.name.account.as_ref());
-        let said = self.gone.iter().map(|g| g.said.as_str()).collect::<Vec<_>>().join("”, “");
-        let undo = (!self.gone.is_empty()).then(|| line(tr!("Forgotten: “{}”.", said), "Undo", "undo", cx.msg(Msg::Undo)));
+        let page = if self.tab == 0 { self.told(cx) } else { self.did(cx) };
+        let tabs = ["What You Told Mike", "What We Did"].map(SharedString::from).to_vec();
+        let undo = (!self.gone.is_empty()).then(|| line(forgotten(&self.gone), "Undo", "undo", cx.msg(Msg::Undo)));
         div()
             .size_full()
             .p(px(m::WINDOW_INSET))
@@ -333,19 +448,9 @@ impl View for Memory {
                     cx.close_window();
                 }
             }))
-            .child(StringView::new("What you told Mike. It goes by what has to do with what you ask.").dim(true).wrap(true))
-            .child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.find))).child(Button::new("Add…").id("add").on_click(cx.msg(Msg::Add))))
-            .child(div().flex_1().min_h_0().flex().flex_col().child(ScrollView::new(&self.scroll).background(p.document_background).child(page)))
+            .child(div().flex_1().min_h_0().flex().flex_col().child(TabView::new("memory-tabs", tabs, self.tab).on_select(cx.msg_with(|i: &usize| Msg::Tab(*i))).child(page)))
             .children(undo)
             .children(self.error.clone().map(inline_error))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(m::TIGHT))
-                    .child(CheckBox::new("Remember what I tell Mike", self.on).id("remember").on_toggle(cx.msg_with(|on: &bool| Msg::Remember(*on))))
-                    .children(name.map(|n| CheckBox::new(SharedString::from(tr!("Use my name, {}, in mails, letters and forms", n)), self.name.is.is_some()).id("name").on_toggle(cx.msg_with(|on: &bool| Msg::Name(*on))))),
-            )
             .into_element()
     }
 }
@@ -505,8 +610,9 @@ pub fn under(e: &Entry, cx: &Cx<view::Mike>) -> Vec<Element> {
         }
         match k.what.as_str() {
             "noted" => Some(line(if said { String::new() } else { tr!("Noted: “{}”.", k.said) }, "Undo", id, does(true))),
-            "forgotten" => Some(line(if said { String::new() } else { tr!("Forgotten: “{}”.", k.said) }, "Undo", id, does(true))),
+            "forgotten" => Some(line(if said { String::new() } else { forgotten(std::slice::from_ref(k)) }, "Undo", id, does(true))),
             "went" => Some(line(tr!("Went by “{}”.", k.said), "Forget", id, does(false))),
+            "diary" => Some(line(diary::looked(k.change.as_ref().unwrap_or(&serde_json::Value::Null)), "Mike’s Memory…", id, cx.msg(view::Msg::Past))),
             "undone" => Some(StringView::new("Undone.").dim(true).small(true).into_element()),
             _ => None,
         }
@@ -537,7 +643,7 @@ mod tests {
     fn newest_first_and_the_settings_lines_last() {
         let memo = |id: u64, on: &str, always| Memo { id, said: format!("memo {id}"), on: on.into(), always, ..Memo::default() };
         let name = Name { name: "lamp".into(), is: "Key Light".into(), on: "2026-12-30".into(), here: true };
-        let told = Told { on: true, memos: vec![memo(1, "2026-12-28", false), memo(2, "2027-01-01", true), memo(3, "2027-01-01", false)], names: vec![name], standing: vec!["Use Thunderbird for email".into()] };
+        let told = Told { on: true, memos: vec![memo(1, "2026-12-28", false), memo(2, "2027-01-01", true), memo(3, "2027-01-01", false)], names: vec![name], standing: vec!["Use Thunderbird for email".into()], name: Person::default() };
         let all = told.all();
         assert_eq!(all.iter().map(One::key).collect::<Vec<_>>(), ["memo-3", "memo-2", "name-lamp", "memo-1", "line-Use Thunderbird for email"]);
         assert!(all[2].has("key light") && !all[2].has("mail") && all[4].has("mail"));

@@ -19,9 +19,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
+    diary,
     fast::{self, key},
     memo::{self, Memo},
     screen::{App, Context, KeptOut},
+    settings::{Diary, Named as _},
     tongue,
 };
 
@@ -120,6 +122,10 @@ pub enum Change {
         meant: String,
         on: bool,
     },
+    /// Lines taken out of the diary.
+    Diary {
+        lines: Vec<crate::diary::Line>,
+    },
 }
 
 impl Change {
@@ -134,6 +140,7 @@ impl Change {
                 (gone.trim().to_owned(), false)
             }
             Change::Heard { heard, meant, on } => (format!("“{heard}” is “{meant}”"), *on),
+            Change::Diary { lines } => (lines.first().map(|l| l.name().to_owned()).unwrap_or_default(), false),
         }
     }
 }
@@ -303,7 +310,21 @@ pub fn forget(ids: &[u64]) -> Result<(String, Vec<Change>), String> {
     let done = forget_in(&file(), ids)?;
     let words: Vec<String> = done.1.iter().map(|c| c.said().0).collect();
     crate::journal::strike(|e| e.went_by.iter().any(|id| ids.contains(id)) || e.quotes(&words)).map_err(|e| format!("the journal still has it: {e}"))?;
+    crate::diary::strike(&words).map_err(|e| format!("the diary still has it: {e}"))?;
     Ok(done)
+}
+
+/// Takes the lines with these ids out of the diary, and their words out of
+/// the journal.
+pub fn forget_lines(ids: &[u64]) -> Result<(String, Vec<Change>), String> {
+    let gone = crate::diary::forget(ids)?;
+    // (How a job ended goes with the line it began with.)
+    let said = match gone.iter().filter(|l| l.of == 0).collect::<Vec<_>>()[..] {
+        [] => return Ok((NOTHING_TO_FORGET.into(), Vec::new())),
+        [one] => format!("Forgotten: “{}”.", one.name()),
+        ref more => format!("Forgotten: {} lines of the diary.", more.len()),
+    };
+    Ok((said, vec![Change::Diary { lines: gone }]))
 }
 
 fn forget_in(file: &Path, ids: &[u64]) -> Result<(String, Vec<Change>), String> {
@@ -366,10 +387,14 @@ fn undo_in(file: &Path, changes: &[Change]) -> Result<String, String> {
                 }
                 did.push(c.said());
             }
+            Change::Diary { lines } => {
+                crate::diary::put_back(lines)?;
+                did.push(c.said());
+            }
             Change::Heard { .. } => {}
         }
     }
-    if changes.iter().any(|c| !matches!(c, Change::Heard { .. })) {
+    if changes.iter().any(|c| !matches!(c, Change::Heard { .. } | Change::Diary { .. })) {
         told.keep(file)?;
     }
     let did: Vec<String> = did.iter().map(|(what, noted)| format!("{} “{what}”", if *noted { "noting" } else { "forgetting" })).collect();
@@ -636,8 +661,18 @@ pub fn hints(said: &str, ctx: &Context, told: &Told) -> Option<String> {
     (!hints.is_empty()).then(|| hints.join("\n"))
 }
 
-const USAGE: &str = "usage: mike memory [json | add WORDS… | name NAME WHAT | forget NAME|NUMBER]
+const USAGE: &str = "usage: mike memory [json | add WORDS… | name NAME WHAT | forget NAME|NUMBER | diary [on|off]]
        mike memory put|forget|undo, with what in JSON on its input (docs/MEMORY.md)";
+
+/// What `mike memory diary json` is given: the words typed to find, the line
+/// before which, and how many.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Page {
+    find: String,
+    before: u64,
+    most: usize,
+}
 
 /// What `mike memory put` is given: something to keep, new or in the place of
 /// what it was.
@@ -664,6 +699,10 @@ struct Gone {
     id: u64,
     name: String,
     standing: String,
+    /// Lines of the diary, by their ids.
+    lines: Vec<u64>,
+    /// All of the diary with these words in it: with none, all of it.
+    found: Option<String>,
 }
 
 /// The settings' standing instructions without `line`, as a change.
@@ -765,6 +804,25 @@ pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<Strin
             let name = json!({"is": crate::person::name(), "account": crate::person::account()});
             Ok(json!({"on": crate::settings::get().memory.told, "names": names, "memos": told.memos, "standing": standing, "name": name}).to_string())
         }
+        ["diary"] | ["diary", "json"] => {
+            let lines = diary::read(&diary::file()).map_err(|e| e.to_string())?;
+            if let ["diary", "json"] = said {
+                let Page { find, before, most } = json(given())?;
+                let (page, more) = diary::page(&lines, &find, before, most.clamp(1, 1000));
+                let fit = diary::matching(&lines, &find).count();
+                return Ok(json!({"kept": diary::kept().name(), "lines": page, "more": more, "fit": fit}).to_string());
+            }
+            let on = match diary::kept() {
+                Diary::On => "",
+                Diary::Ask => "Mike keeps no diary yet: mike memory diary on\n",
+                Diary::Off => "Mike keeps no diary: mike memory diary on\n",
+            };
+            Ok(lines.iter().map(|l| format!("{} {}  {}\n", crate::cost::date(l.at()), crate::cost::clock(l.at()), [l.name(), &l.came].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(": "))).collect::<String>() + on)
+        }
+        ["diary", on @ ("on" | "off")] => {
+            diary::keep(*on == "on")?;
+            Ok(if *on == "on" { "Mike keeps a diary of what you do together, for a year. (If it is running, from the next time it starts.)\n" } else { "Mike keeps no diary now. What is in it stays until you remove it. (If Mike is running, from the next time it starts.)\n" }.into())
+        }
         ["add", ..] if said.len() > 1 => Ok(put(&file, Put { said: said[1..].join(" "), ..Put::default() }, apps)? + "\n"),
         ["put"] => Ok(put(&file, json(given())?, apps)? + "\n"),
         ["undo"] => Ok(undo(&[json(given())?])? + "\n"),
@@ -777,7 +835,12 @@ pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<Strin
         // (For the window: what can be taken back, as it is told of a command.)
         ["forget"] => {
             let gone: Gone = json(given())?;
-            let changes = if gone.id != 0 {
+            let changes = if !gone.lines.is_empty() {
+                forget_lines(&gone.lines)?.1
+            } else if let Some(find) = &gone.found {
+                let all = diary::read(&diary::file()).map_err(|e| e.to_string())?;
+                forget_lines(&diary::matching(&all, find).map(|l| l.id).collect::<Vec<_>>())?.1
+            } else if gone.id != 0 {
                 forget(&[gone.id])?.1
             } else if !gone.name.is_empty() {
                 Says::Forget { names: vec![gone.name] }.keep(&file, "")?.1

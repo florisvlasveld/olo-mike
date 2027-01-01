@@ -1486,3 +1486,32 @@ others were mistakes such as “a ticket form Jaipur to Mumbai”. Of the same r
 was 1,091, all but 6 about mail. Of the 1,312 sentences of Mike's own tests it was 25.
 
 No real model was asked whether it signs with the name.
+
+## The diary
+
+On 1 January 2027, on this computer (`docs/MEMORY.md` has what it is for).
+
+**A full year.** `cargo test --release -p mike --lib a_year -- --ignored --nocapture` makes up a
+year of 30 lines a day: 10,950 lines, 2.5 MB. The medians of 50 runs:
+
+| | |
+| --- | --- |
+| Reading it all | 5.9 ms |
+| Finding the lines for four words, and writing them out for a model | 17.5 ms |
+| Writing one more line | 0.03 ms |
+
+Every line with one of the words counts as found here, which was all of them. Before it looked
+only at the conversations of the lines it gives, the search took 164 ms.
+
+**What a command costs more.** Writing takes no model call. Each request to a
+model that does commands is about 1,150 characters longer: 870 for `recall`, and some 280 more
+for `forget`. That is near 300 tokens by estimate, at four characters each, and most of the time
+they are read from the provider's cache. Today's date adds one short sentence, which isn't. What
+comes back from the diary is 8,000 characters at most, only when it is asked for.
+
+**Nothing else changed.** The 34,354 sentences of the comparison under [A second
+try](#a-second-try) get the same plans as before.
+
+**Not measured yet:** whether real models look in the diary when they should, and only then, and
+whether they answer with “I have nothing about that” and not with “no”. All of this ran with
+stand-in models.

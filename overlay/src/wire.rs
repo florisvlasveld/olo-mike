@@ -48,6 +48,8 @@ pub enum Wish {
     Reject(u64),
     /// Stop, for job N.
     Stop(u64),
+    /// Keep a diary of what they do together, or none.
+    Diary(bool),
 }
 
 /// What Mike tells a window besides the overlay's lines.
@@ -71,6 +73,10 @@ pub struct Told {
     /// The person asked to see this reply, whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<String>,
+    /// Whether Mike keeps a diary: `on`, `off`, or `ask` while the person has
+    /// yet to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diary: Option<String>,
 }
 
 /// How this Mike was started.
@@ -141,7 +147,8 @@ pub struct Did {
 #[serde(default)]
 pub struct Memory {
     /// What became of it with this command: `noted`, `forgotten`, `went` when
-    /// Mike went by it, or `offer` for what it asks about.
+    /// Mike went by it, `offer` for what it asks about, or `diary` when it
+    /// looked there (the days are in `change`).
     pub what: String,
     /// Their words; for a name, “lamp” is Key Light.
     pub said: String,
@@ -157,6 +164,13 @@ impl Memory {
     pub fn misheard(&self) -> Option<(&str, &str)> {
         let c = self.change.as_ref()?.get("heard")?;
         Some((c.get("heard")?.as_str()?, c.get("meant")?.as_str()?))
+    }
+
+    /// For lines taken out of the diary: how many. (How a job ended goes with
+    /// the line it began with.)
+    pub fn lines(&self) -> usize {
+        let lines = self.change.as_ref().and_then(|c| c.get("diary")?.get("lines")?.as_array());
+        lines.map_or(0, |l| l.iter().filter(|l| l.get("of").is_none()).count())
     }
 }
 

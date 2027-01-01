@@ -379,6 +379,24 @@ pub fn date(at: u64) -> String {
     format!("{}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday)
 }
 
+const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// `at`'s local day of the week.
+pub fn weekday(at: u64) -> &'static str {
+    DAYS[local(at).tm_wday.clamp(0, 6) as usize]
+}
+
+/// `at`'s local time: 16:05.
+pub fn clock(at: u64) -> String {
+    let tm = local(at);
+    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+}
+
+/// What a model is told of `at`, for “Friday” and “last week”.
+pub fn for_a_model(at: u64) -> String {
+    format!("It is {} {}, {}.", weekday(at), long_date(at), clock(at))
+}
+
 /// `at`'s local date for a sentence: 29 December 2026.
 fn long_date(at: u64) -> String {
     let tm = local(at);

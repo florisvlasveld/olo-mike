@@ -27,6 +27,7 @@ use olo_screen_pane::{LocalScreenSource, ScreenInfo, ScreenPane, ScreenPaneEvent
 
 use crate::{
     corrections::{self, Saved},
+    diary,
     feed::{Entry, Help, Kind, ListensTo, Phase, dollars},
     fit::{self, Fit},
     hub::hub,
@@ -103,6 +104,10 @@ pub enum Msg {
     Type,
     Chose(u64, Chosen),
     Answer(&'static str),
+    /// Whether Mike may keep a diary.
+    Diary(bool),
+    /// Show it.
+    Past,
     Stop(u64),
     TryAgain,
     Settings,
@@ -608,6 +613,7 @@ impl Mike {
         }
         parts.extend(feed.now.suggestions.iter().map(|s| offered(s, self.offers.entry(s.id).or_default(), wide, cx)));
         parts.extend(feed.now.jobs.iter().map(|j| working(j, cx)));
+        parts.extend(feed.asks_for_diary().then(|| diary::question(cx)));
         parts
     }
 
@@ -660,7 +666,7 @@ impl Mike {
         };
         // (As many beside each other as there is room for.)
         let room = wide - 2.0 * m::WINDOW_INSET;
-        let cards = { let now = &hub().feed().now; usize::from(now.ask.is_some()) + now.suggestions.len() + now.jobs.len() };
+        let cards = { let feed = hub().feed(); let now = &feed.now; usize::from(now.ask.is_some()) + now.suggestions.len() + now.jobs.len() + usize::from(feed.asks_for_diary()) };
         let beside = (((room + m::SPACING) / (CARD_LEAST + m::SPACING)).floor() as usize).clamp(1, cards.max(1)) as f32;
         let now = self.now((room - (beside - 1.0) * m::SPACING) / beside, cx);
         div()
@@ -980,6 +986,11 @@ impl View for Mike {
                 });
             }
             Msg::Answer(answer) => core.wish(Wish::Say(answer.into())),
+            Msg::Diary(on) => {
+                hub().feed().diary = Some(if on { "on" } else { "off" }.into());
+                core.wish(Wish::Diary(on));
+            }
+            Msg::Past => memory::open_past(),
             Msg::Stop(id) => {
                 hub().feed().now.stop(1, id);
                 core.wish(Wish::Stop(id));

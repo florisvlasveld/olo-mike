@@ -486,8 +486,8 @@ fn chat(o: &Options) -> Result<(), String> {
     let (mut live, rx) = Live::new(false);
     live.out.start_bar(&o.screen);
     live.follow_bar();
-    let (conversation, spend, ledger, out) = (live.conversation.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
-    let presenter = std::thread::spawn(move || present(rx, conversation, spend, ledger, out));
+    let (conversation, diary, spend, ledger, out) = (live.conversation.clone(), live.diary.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
+    let presenter = std::thread::spawn(move || present(rx, conversation, diary, spend, ledger, out));
     let mut lines = std::io::stdin().lock().lines();
     while let Some(Ok(said)) = lines.next() {
         if said.trim().is_empty() {
@@ -927,12 +927,15 @@ fn listen(o: &Options) -> Result<(), String> {
     std::thread::spawn(mike::fetched::keep_up);
     live.out.start_bar(&o.screen);
     live.follow_bar();
-    let (conversation, spend, ledger, out) = (live.conversation.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
-    std::thread::spawn(move || present(rx, conversation, spend, ledger, out));
+    let (conversation, diary, spend, ledger, out) = (live.conversation.clone(), live.diary.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
+    std::thread::spawn(move || present(rx, conversation, diary, spend, ledger, out));
     // Old journal lines go while the person gets ready.
     std::thread::spawn(|| {
         if let Err(e) = journal::prune() {
             eprintln!("mike: the journal couldn't be pruned: {e}");
+        }
+        if let Err(e) = mike::diary::prune(&mike::diary::file(), journal::now()) {
+            eprintln!("mike: the diary couldn't be pruned: {e}");
         }
     });
     let settings = mike::settings::get();
@@ -986,7 +989,7 @@ fn listen(o: &Options) -> Result<(), String> {
                 let (asks, jobs) = (somebody(mike::providers::operator(settings, claude)), somebody(mike::providers::worker(settings, claude)));
                 Ready { screen: o.screen.clone(), name: settings.listen.name.clone(), ends_by_itself: by_itself, asks, jobs }
             });
-            l.live.out.tell(Told { ready, listens_to: Some(to.name().to_owned()), ..Told::default() });
+            l.live.out.tell(Told { ready, listens_to: Some(to.name().to_owned()), diary: Some(mike::diary::kept().name().into()), ..Told::default() });
             if was.is_none() {
                 l.live.show_budget();
             }
@@ -1593,6 +1596,7 @@ fn command(
     // The guard's question: shown, asked the way `yes` does, and kept with
     // its answer for the journal.
     let mut asked = Vec::new();
+    let said_no = std::cell::Cell::new(false);
     let mut ask = |question: &str, shown: &str, about: String| {
         live.out.show(Update::Ask { id: 0, question: format!("{shown} {}", live.out.yes_or_no()), yes_or_no: true });
         let answer = yes(question);
@@ -1602,6 +1606,7 @@ fn command(
             Answer { note: None, .. } => println!("  no"),
             Answer { note: Some(why), .. } => println!("  held back: {why}"),
         }
+        said_no.set(!answer.yes && answer.note.is_none());
         asked.push(journal::Asked { question: about, yes: answer.yes, note: answer.note });
         answer.yes
     };
@@ -1641,6 +1646,9 @@ fn command(
     let mut memory: Vec<mike::window::Memory> = Vec::new();
     // Nothing of it is written down but what it cost.
     let mut quiet = false;
+    // What the diary says came of it, when it is worth its words.
+    let mut worth: Option<String> = None;
+    let mut title = String::new();
     let tells = if o.model_only { None } else { mike::told::says(&heard.text, &ctx.apps, &mike::told::now()) }.filter(|t| by != Some(By::Anything) || t.asked());
     if control::control(&heard.text) == Some(Control::Private) {
         // “Don't remember this”: neither what comes, nor what was said.
@@ -1648,6 +1656,7 @@ fn command(
         let jobs = live.jobs.list().into_iter().map(|(id, ..)| id);
         let since = live.conversation.lock().unwrap().keep_private(jobs);
         let undone = if noted.is_empty() || o.dry_run { Ok(String::new()) } else { mike::told::undo(&noted) };
+        let undone = undone.and_then(|u| if o.dry_run { Ok(u) } else { live.diary.lock().unwrap().private(since).map(|()| u).map_err(|e| format!("the diary still has it: {e}")) });
         let struck = if o.dry_run { Ok(0) } else { journal::strike(|e| e.at >= since).map_err(|e| format!("the journal still has it: {e}")) };
         came = match undone.and(struck) {
             Ok(_) => PRIVATELY.into(),
@@ -1684,8 +1693,11 @@ fn command(
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "undo".into();
         let act = Instant::now();
-        let job = live.did.last_job();
+        let (job, of) = (live.did.last_job(), live.did.last_of());
         came = if o.dry_run { "A dry run undoes nothing.".into() } else { mike::undo::undo(&live.did, plain) };
+        if let Some(of) = of.filter(|_| came.starts_with("Undone")) {
+            live.writes(|diary| diary.undone(&of));
+        }
         // A job that goes on would build on what is no longer there.
         if let Some(job) = job.filter(|_| came.starts_with("Undone")) {
             live.jobs.send(job, Input::Words(format!("I had what you did on the screen undone. {came} Don't do it again unless I ask.")));
@@ -1740,6 +1752,14 @@ fn command(
         ms.decide = decide.elapsed().as_millis() as u64;
         println!("mike   {came}");
         live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        if entry.error.is_none() && !o.dry_run {
+            let asks = &mut |question: String| ask(&question, &question, question.trim_end_matches('?').to_owned());
+            let also = live.also_in_diary(o, &heard.text, std::slice::from_ref(forget), asks, &mut memory);
+            if !also.is_empty() {
+                println!("mike  {also}");
+            }
+            came += &also;
+        }
         live.out.say(if entry.error.is_none() { "Forgotten." } else { &came }, false);
     } else {
         let pointed = if o.model_only { None } else { fast::pointed(&heard.text, &ctx) };
@@ -1813,6 +1833,11 @@ fn command(
                 live.look_after(&o.screen);
             }
             came = if done.is_empty() { "Nothing was done.".into() } else { format!("Done: {}.", done.join(", then ")) };
+            // (Of the small ones only what an app does at once, and what was
+            // asked about: a mail that was sent.)
+            if !done.is_empty() && plan.actions().any(|a| matches!(a, Action::Does { .. }) || guard::risky(a, &ctx).is_some()) {
+                worth = Some(live.out.told(&came));
+            }
         } else if let Some((job, Waiting::Verdict(_))) = live.jobs.waiting() {
             // Words about a suggestion that waits (“a shorter one”) go to its job.
             entry.path = "steer".into();
@@ -1853,6 +1878,7 @@ fn command(
             if by == Some(By::Anything) {
                 brain.notes = format!("{}\n\n{}", brain.notes, mike::brain::OVERHEARD);
             }
+            brain.notes = format!("{}\n\n{}", brain.notes, mike::cost::for_a_model(journal::now())).trim_start().to_owned();
             println!("model  {} at {} effort", brain.model, brain.effort);
             // The screen sent ahead must be in the cache before the call reads it.
             if let Some(w) = warming {
@@ -1888,6 +1914,10 @@ fn command(
                     if let Some(words) = heard.text.split_inclusive(['.', '!', ';']).find_map(mike::memo::remembers).filter(|_| out.hand_off.is_some() && remembers_on) {
                         let _ = live.note(o, true, || mike::told::remember(Memo { said: words, ..Memo::new() }, None), &mut memory);
                     }
+                    entry.recalled = out.recalled.iter().flat_map(|found| &found.lines).map(|l| l.id).collect();
+                    if out.recalled.is_some() && out.hand_off.is_none() && out.keep.is_none() {
+                        memory.extend(out.recalled.as_ref().map(looked));
+                    }
                     if let Some(h) = &out.hand_off {
                         // A job about the wrong person costs money and may
                         // look right: a name that is new is said back first.
@@ -1922,6 +1952,8 @@ fn command(
                                     live.out.say(&format!("{}{}{limits}", h.title, if limits.is_empty() { "" } else { "." }), false);
                                     entry.job = Some(id);
                                     said = format!("Handed to job {id}: {}.{limits}", h.title);
+                                    worth = Some(String::new());
+                                    title.clone_from(&h.title);
                                 }
                                 Err(t) => {
                                     println!("failed {}", t.whole());
@@ -1941,7 +1973,7 @@ fn command(
                         let earlier = live.conversation.lock().unwrap().said();
                         let words = mike::memo::Heard { said: &heard.text, earlier: &earlier, overheard: by == Some(By::Anything), given: &given };
                         let asks = &mut |question: String| ask(&question, &question, question.trim_end_matches('?').to_owned());
-                        let kept = live.keep(o, keep, &words, asks, &mut memory).unwrap_or_else(|e| {
+                        let kept = live.keep(o, keep, &words, out.recalled.as_ref(), asks, &mut memory).unwrap_or_else(|e| {
                             entry.error = Some(e.clone());
                             e
                         });
@@ -1958,11 +1990,25 @@ fn command(
                         } else if !memory.iter().any(|m| m.change.is_some()) {
                             said = format!("{said} {kept}").trim_end().to_owned();
                         }
+                    } else if out.no_diary {
+                        said = live.without_diary(by == Some(By::Anything) || o.dry_run, &said_no, &mut |question| ask(question, question, "keeping a diary".into()));
+                        println!("mike   {said}");
+                        live.out.tone(Tone::Done);
+                        live.out.say(&said, true);
                     } else if !said.is_empty() {
                         println!("said   {said}");
                         // With nothing done, what the model said is the answer.
                         live.out.tone(Tone::Done);
                         live.out.say(&said, entry.actions.is_empty());
+                    }
+                    // (Not a question about the diary itself: that would be
+                    // found by the next one. Nor what only notes or points.)
+                    let acted = !out.steps.is_empty();
+                    let only = out.recalled.is_some() || out.no_diary || out.keep.is_some() || out.point.is_some() || out.steer.is_some() || by == Some(By::Anything);
+                    // (What Mike refuses to remember it doesn't keep here either.)
+                    let refused = matches!(out.keep, Some(mike::brain::Keep::Remember(_))) && !memory.iter().any(|m| m.what == "noted");
+                    if worth.is_none() && entry.path == "model" && out.hand_off.is_none() && !refused && (acted || !only && !said.is_empty()) {
+                        worth = Some(if said.is_empty() { live.out.told(did.trim()) } else { said.clone() });
                     }
                     came = did + &said;
                 }
@@ -2011,8 +2057,15 @@ fn command(
         live.out.unpoint();
     }
     // (What was forgotten isn't told to the next command's model either.)
+    let private = quiet || live.conversation.lock().unwrap().is_private();
     if !overheard && !quiet {
         live.conversation.lock().unwrap().add(&heard.text, &came);
+    }
+    if !overheard && !private && !failed && !o.dry_run {
+        let (talk, after) = (live.conversation.lock().unwrap().since(), shown.last.lock().unwrap().clone());
+        let job = entry.job.map(|id| (id, title.as_str())).filter(|_| !title.is_empty());
+        let turn = mike::diary::Turn { talk, said: &heard.text, came: worth.as_deref().unwrap_or_default(), job, of: &of, words: worth.is_some(), before: Some(&ctx), after: after.as_ref() };
+        live.writes(|diary| diary.turn(&turn));
     }
     let total = start.elapsed().as_millis();
     println!("time   read {} · hear {} · decide {} · act {} · end of speech to action {} ms (all {total} ms)", ms.read, ms.hear, ms.decide, ms.act, ms.to_first_action);
@@ -2032,7 +2085,7 @@ fn command(
     entry.ms_total = total as u64;
     entry.told = given.iter().map(|m| m.id).filter(|id| *id != 0).collect();
     entry.went_by = memory.iter().map(|m| m.id).filter(|id| *id != 0).collect();
-    if quiet || live.conversation.lock().unwrap().is_private() {
+    if private {
         if let Some(sound) = &entry.recording {
             journal::drop_recording(&journal::recordings(), sound);
         }
@@ -2152,6 +2205,13 @@ impl Out {
     /// `text`, in their language where it is one of Mike's own sentences.
     fn told(&self, text: &str) -> String {
         mike::retell::into(text, self.theirs().1)
+    }
+
+    /// Keeps a diary from now on, or none, and says so to the window.
+    fn keeps_diary(&self, on: bool) -> Result<(), String> {
+        mike::diary::keep(on)?;
+        self.tell(Told { diary: Some(mike::diary::kept().name().into()), ..Told::default() });
+        Ok(())
     }
 
     /// Tells the person something no command brought, in the window.
@@ -2694,6 +2754,8 @@ struct Live {
     spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>,
     /// What Mike did on the screen, for “undo that”.
     did: mike::undo::Log,
+    /// What writes the diary.
+    diary: Arc<Mutex<mike::diary::Writer>>,
     /// What the last command had Mike remember or forget, for the same.
     noted: Mutex<Vec<mike::told::Change>>,
     /// What came to nothing, for when the person says it again.
@@ -2712,6 +2774,17 @@ struct Live {
 /// Said when nothing of a conversation is to be kept.
 const PRIVATELY: &str = "I keep nothing of this conversation, only what it cost.";
 const NOTES_NOTHING: &str = "I keep nothing of this conversation, so I noted nothing.";
+
+/// Said when the person asks about the past and there is no diary.
+const NO_DIARY_YET: &str = "I keep no diary of what we do yet. Shall I keep one from now on?";
+const NO_DIARY: &str = "I keep no diary of what we do. You can turn it on in Mike’s Memory.";
+
+/// The days that were found in the diary, or from when on it was looked in,
+/// for the window.
+fn looked(found: &mike::diary::Found) -> mike::window::Memory {
+    let (from, to) = found.days().unwrap_or_else(|| (found.since.clone(), String::new()));
+    mike::window::Memory { what: "diary".into(), change: Some(serde_json::json!({"from": from, "to": to})), ..Default::default() }
+}
 
 /// Something the person told Mike before that it went by, for the window.
 fn gone_by(m: &Memo) -> mike::window::Memory {
@@ -2740,7 +2813,7 @@ impl Live {
 
     /// Keeps or forgets what a model wants, as far as [`mike::memo`] lets it:
     /// what Mike says of it, nothing when it was nobody's wish.
-    fn keep(&self, o: &Options, keep: &mike::brain::Keep, heard: &mike::memo::Heard, ask: &mut dyn FnMut(String) -> bool, memory: &mut Vec<mike::window::Memory>) -> Result<String, String> {
+    fn keep(&self, o: &Options, keep: &mike::brain::Keep, heard: &mike::memo::Heard, recalled: Option<&mike::diary::Found>, ask: &mut dyn FnMut(String) -> bool, memory: &mut Vec<mike::window::Memory>) -> Result<String, String> {
         use mike::{brain::Keep, memo};
         match keep {
             Keep::Remember(wants) => {
@@ -2754,8 +2827,17 @@ impl Live {
                     Ok((memo, was)) => self.note(o, true, || mike::told::remember(memo, was), memory),
                 }
             }
-            Keep::Forget(numbers) => {
-                let those: Vec<&Memo> = numbers.iter().filter_map(|n| heard.given.get(n.checked_sub(1)?)).filter(|m| m.id != 0).collect();
+            Keep::Forget { told, diary } => {
+                let of_diary: Vec<&mike::diary::Line> = diary.iter().filter_map(|n| recalled?.lines.get(n.checked_sub(1)?)).collect();
+                if let [first, more @ ..] = &of_diary[..] {
+                    // (Always asked: which ones is the model's guess.)
+                    let question = if more.is_empty() { format!("Shall I forget “{}”?", first.name()) } else { format!("Shall I forget {} lines of the diary, such as “{}”?", of_diary.len(), first.name()) };
+                    if !ask(question) {
+                        return Ok("Then I forget nothing.".into());
+                    }
+                    return self.forget_lines(o, &of_diary, memory);
+                }
+                let those: Vec<&Memo> = told.iter().filter_map(|n| heard.given.get(n.checked_sub(1)?)).filter(|m| m.id != 0).collect();
                 if those.is_empty() {
                     return Ok(mike::told::NOTHING_TO_FORGET.into());
                 }
@@ -2764,9 +2846,59 @@ impl Live {
                     return Ok("Then I forget nothing.".into());
                 }
                 let ids: Vec<u64> = those.iter().map(|m| m.id).collect();
-                self.note(o, false, || mike::told::forget(&ids), memory)
+                let those: Vec<Memo> = those.into_iter().cloned().collect();
+                let answer = self.note(o, false, || mike::told::forget(&ids), memory)?;
+                Ok(answer + &self.also_in_diary(o, heard.said, &those, ask, memory))
             }
         }
+    }
+
+    fn forget_lines(&self, o: &Options, lines: &[&mike::diary::Line], memory: &mut Vec<mike::window::Memory>) -> Result<String, String> {
+        let ids: Vec<u64> = lines.iter().map(|l| l.id).collect();
+        let answer = self.note(o, false, || mike::told::forget_lines(&ids), memory)?;
+        for l in lines.iter().filter(|l| !l.said.is_empty()) {
+            self.conversation.lock().unwrap().forget(&l.said);
+        }
+        Ok(answer)
+    }
+
+    /// Once `gone` is forgotten by the words `said`: asks whether what the
+    /// diary has about the same is to go too, and says what came of that.
+    fn also_in_diary(&self, o: &Options, said: &str, gone: &[Memo], ask: &mut dyn FnMut(String) -> bool, memory: &mut Vec<mike::window::Memory>) -> String {
+        let all = mike::diary::read(&mike::diary::file()).unwrap_or_default();
+        let mut lines: Vec<mike::diary::Line> = gone.iter().flat_map(|m| mike::diary::about(&all, said, m)).collect();
+        lines.sort_by_key(|l| l.id);
+        lines.dedup_by_key(|l| l.id);
+        let question = match &lines[..] {
+            [] => return String::new(),
+            [one] => format!("The diary has “{}” about that too. Shall I forget it as well?", one.name()),
+            [first, ..] => format!("The diary has {} lines about that too, such as “{}”. Shall I forget those as well?", lines.len(), first.name()),
+        };
+        if !ask(question) {
+            return String::new();
+        }
+        format!(" {}", self.forget_lines(o, &lines.iter().collect::<Vec<_>>(), memory).unwrap_or_else(|e| e))
+    }
+
+    /// The person asked about the past, and there is no diary: the first time
+    /// Mike asks whether to keep one.
+    fn without_diary(&self, only_say: bool, said_no: &std::cell::Cell<bool>, ask: &mut dyn FnMut(&str) -> bool) -> String {
+        if only_say || mike::diary::kept() != mike::settings::Diary::Ask {
+            return NO_DIARY.into();
+        }
+        let yes = ask(NO_DIARY_YET);
+        // (Nothing heard isn't a no: then it is asked another time.)
+        if (yes || said_no.get())
+            && let Err(e) = self.out.keeps_diary(yes)
+        {
+            return e;
+        }
+        if yes { "From now on I keep a diary of what we do, for a year.".into() } else { "Then I keep none.".into() }
+    }
+
+    /// Writes in the diary, if the person wants one.
+    fn writes(&self, write: impl FnOnce(&mut mike::diary::Writer) -> std::io::Result<()>) {
+        wrote(&self.diary, write);
     }
 
     /// Keeps in mind how a command went, for a second try: what to ask, when
@@ -2819,6 +2951,7 @@ impl Live {
             servers: Default::default(),
             ledger: Arc::new(Mutex::new(mike::cost::Ledger::open(mike::settings::get()))),
             did: Default::default(),
+            diary: Default::default(),
             noted: Default::default(),
             tries: Default::default(),
             names: Default::default(),
@@ -2933,6 +3066,12 @@ impl Live {
                     let Some(to) = ListenTo::named(&to) else { return };
                     out.listen_to(to);
                     Typed::Switched
+                }
+                Wish::Diary(on) => {
+                    if let Err(e) = out.keeps_diary(on) {
+                        out.notice(&e);
+                    }
+                    return;
                 }
                 Wish::Accept(id) => return pressed(Pressed::Accept(id), &jobs, &out),
                 Wish::Another(id) => return pressed(Pressed::Another(id), &jobs, &out),
@@ -3246,32 +3385,53 @@ fn told_trouble(what: mike::trouble::What, who: String, jobs: bool, words: &str)
     Some(mike::window::Trouble { what: kind, who, words: words.to_owned(), page, instead: instead.map(|(name, title)| Somebody { name: name.into(), title: title.into() }) })
 }
 
+/// Has `diary` written in, if the person wants one.
+fn wrote(diary: &Mutex<mike::diary::Writer>, write: impl FnOnce(&mut mike::diary::Writer) -> std::io::Result<()>) {
+    if mike::diary::kept() == mike::settings::Diary::On
+        && let Err(e) = write(&mut diary.lock().unwrap())
+    {
+        eprintln!("mike: the diary: {e}");
+    }
+}
+
 /// What a job began with, for when it is over.
 #[derive(Clone, Default)]
 struct Began {
     title: String,
     said: String,
     who: String,
+    /// What it answered, and where that is from.
+    answer: Option<(String, Vec<mike::jobs::Source>)>,
 }
 
 type Begun = std::collections::HashMap<u64, Began>;
 
 /// Keeps what a job tells: in the conversation, and in the journal when it
 /// ends.
-fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collections::HashMap<u64, f64>>, begun: &mut Begun, e: &Event) {
+fn record_event(conversation: &Mutex<Conversation>, diary: &Mutex<mike::diary::Writer>, spend: &Mutex<std::collections::HashMap<u64, f64>>, begun: &mut Begun, e: &Event) {
     match e {
         Event::Spent { job, dollars, .. } => {
             spend.lock().unwrap().insert(*job, *dollars);
         }
         Event::Started { job, title, said, who } => {
             conversation.lock().unwrap().began(*job);
-            begun.insert(*job, Began { title: title.clone(), said: said.clone(), who: who.clone() });
+            begun.insert(*job, Began { title: title.clone(), said: said.clone(), who: who.clone(), answer: None });
         }
         Event::Suggest(s) => conversation.lock().unwrap().note(&format!("Job {} offered: “{}”.", s.job, s.text)),
-        Event::Answer { job, text, .. } => conversation.lock().unwrap().note(&format!("Job {job} answered: {text}")),
+        Event::Answer { job, text, sources } => {
+            conversation.lock().unwrap().note(&format!("Job {job} answered: {text}"));
+            if let Some(began) = begun.get_mut(job) {
+                began.answer = Some((text.clone(), sources.clone()));
+            }
+        }
         Event::Ended { job, end } => {
             conversation.lock().unwrap().note(&format!("Job {job} ended: {}", end.said));
             let began = begun.remove(job).unwrap_or_default();
+            let (answer, sources) = began.answer.map_or((None, Vec::new()), |(text, from)| (Some(text), from));
+            let came = answer.or_else(|| (end.how == mike::jobs::How::Done).then(|| end.said.clone()));
+            if !conversation.lock().unwrap().is_quiet(*job) {
+                wrote(diary, |diary| diary.ended(*job, came.as_deref(), &sources));
+            }
             let entry = Entry {
                 kind: journal::Kind::Job,
                 job: Some(*job),
@@ -3311,7 +3471,7 @@ fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collectio
 }
 
 /// While Mike listens: shows and keeps what jobs tell, in the background.
-fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Conversation>>, spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>, ledger: Arc<Mutex<mike::cost::Ledger>>, out: Out) {
+fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Conversation>>, diary: Arc<Mutex<mike::diary::Writer>>, spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>, ledger: Arc<Mutex<mike::cost::Ledger>>, out: Out) {
     let (t, mut begun, mut cards) = (Instant::now(), Begun::default(), Default::default());
     for e in rx {
         show_event(&e, t, true);
@@ -3325,7 +3485,7 @@ fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Convers
             let did = Did { said: began.title, came: end.said.clone(), failed, path: "job".into(), ms: None, model: Some(end.model.clone()), cost, trouble, spoken: false, corrected: Vec::new(), memory: end.went_by.iter().map(gone_by).collect() };
             out.tell(Told { did: Some(did), ..Told::default() });
         }
-        record_event(&conversation, &spend, &mut begun, &e);
+        record_event(&conversation, &diary, &spend, &mut begun, &e);
         if matches!(e, Event::Spent { .. } | Event::Ended { .. }) {
             out.tell(Told { spent: Some(spent(&ledger, &spend)), ..Told::default() });
         }
@@ -3421,7 +3581,7 @@ fn follow(live: &Live, rx: &std::sync::mpsc::Receiver<Event>, accept: bool) {
     };
     for e in rx.iter() {
         show_event(&e, t, false);
-        record_event(&live.conversation, &live.spend, &mut begun, &e);
+        record_event(&live.conversation, &live.diary, &live.spend, &mut begun, &e);
         match &e {
             Event::Suggest(s) => {
                 let verdict = if accept {

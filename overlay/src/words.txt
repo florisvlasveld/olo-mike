@@ -5454,3 +5454,279 @@ zh-Hans: 每个模型都做了同样的测试。您现在使用的以粗体显�
 zh-Hant: 每個模型都做了同樣的測試。您現在使用的以粗體顯示。
 ja: どれも同じテストをしました。今使っているものは太字です。
 ko: 모두 같은 테스트를 했습니다. 지금 쓰는 모델은 굵게 표시됩니다.
+
+What You Told Mike
+nl: Wat je Mike vertelde
+de: Was Sie Mike gesagt haben
+fr: Ce que vous avez dit à Mike
+es: Lo que le dijo a Mike
+it: Ciò che ha detto a Mike
+pt-BR: O que você disse ao Mike
+zh-Hans: 您告诉 Mike 的
+zh-Hant: 您告訴 Mike 的
+ja: Mike に伝えたこと
+ko: Mike에게 말한 것
+
+What We Did
+nl: Wat we deden
+de: Was wir getan haben
+fr: Ce que nous avons fait
+es: Lo que hicimos
+it: Ciò che abbiamo fatto
+pt-BR: O que fizemos
+zh-Hans: 我们做过的事
+zh-Hant: 我們做過的事
+ja: 一緒にしたこと
+ko: 우리가 한 일
+
+Find in the diary
+nl: Zoeken in het dagboek
+de: Im Tagebuch suchen
+fr: Rechercher dans le journal
+es: Buscar en el diario
+it: Cerca nel diario
+pt-BR: Buscar no diário
+zh-Hans: 在日记中查找
+zh-Hant: 在日記中尋找
+ja: 日記の中を検索
+ko: 일기에서 찾기
+
+What you and Mike did, in short lines. Ask about it, and the lines that fit your question go to the model.
+nl: Wat jij en Mike deden, in korte regels. Vraag je ernaar, dan gaan de regels die bij je vraag passen naar het model.
+de: Was Sie und Mike getan haben, in kurzen Zeilen. Wenn Sie danach fragen, gehen die Zeilen, die zu Ihrer Frage passen, an das Modell.
+fr: Ce que vous et Mike avez fait, en lignes courtes. Si vous posez une question à ce sujet, les lignes qui y correspondent sont envoyées au modèle.
+es: Lo que usted y Mike hicieron, en líneas cortas. Si pregunta por ello, las líneas que corresponden a su pregunta se envían al modelo.
+it: Ciò che lei e Mike avete fatto, in righe brevi. Se chiede qualcosa al riguardo, le righe che corrispondono alla domanda vanno al modello.
+pt-BR: O que você e o Mike fizeram, em linhas curtas. Se você perguntar sobre isso, as linhas que correspondem à pergunta vão para o modelo.
+zh-Hans: 您和 Mike 一起做过的事，每件一小条。当您问起时，与问题相符的内容会发送给模型。
+zh-Hant: 您和 Mike 一起做過的事，每件一小條。當您問起時，與問題相符的內容會傳送給模型。
+ja: あなたと Mike がしたことの短い記録です。それについて尋ねると、質問に合う行がモデルに送られます。
+ko: Mike와 함께한 일을 짧게 적은 것입니다. 이에 대해 물으면 질문에 맞는 줄이 모델로 전송됩니다.
+
+Keep a diary of what we do, for a year
+nl: Een dagboek bijhouden van wat we doen, een jaar lang
+de: Ein Tagebuch über das führen, was wir tun, ein Jahr lang
+fr: Tenir un journal de ce que nous faisons, gardé un an
+es: Llevar un diario de lo que hacemos, durante un año
+it: Tieni un diario di ciò che facciamo, per un anno
+pt-BR: Manter um diário do que fazemos, por um ano
+zh-Hans: 为我们做的事写日记，保留一年
+zh-Hant: 為我們做的事寫日記，保留一年
+ja: 一緒にしたことの日記をつけ、1年間残す
+ko: 우리가 한 일을 일기로 남기고 1년 동안 보관
+
+Nothing yet. What you do with Mike from now on comes here.
+nl: Nog niets. Wat je vanaf nu met Mike doet, komt hier.
+de: Noch nichts. Was Sie von jetzt an mit Mike tun, kommt hierher.
+fr: Rien pour l’instant. Ce que vous faites avec Mike à partir de maintenant viendra ici.
+es: Todavía nada. Lo que haga con Mike desde ahora aparecerá aquí.
+it: Ancora niente. Ciò che farà con Mike da adesso apparirà qui.
+pt-BR: Nada ainda. O que você fizer com o Mike a partir de agora aparecerá aqui.
+zh-Hans: 还没有内容。从现在起，您和 Mike 做的事会出现在这里。
+zh-Hant: 還沒有內容。從現在起，您和 Mike 做的事會出現在這裡。
+ja: まだ何もありません。これから Mike とすることがここに並びます。
+ko: 아직 없습니다. 이제부터 Mike와 하는 일이 여기에 나타납니다.
+
+Mike keeps no diary. With one you can ask “What did we do last week?” or “Did we order that present?”
+nl: Mike houdt geen dagboek bij. Met een dagboek kun je vragen: “Wat hebben we vorige week gedaan?” of “Hebben we dat cadeau besteld?”
+de: Mike führt kein Tagebuch. Mit einem können Sie fragen: „Was haben wir letzte Woche gemacht?“ oder „Haben wir das Geschenk bestellt?“
+fr: Mike ne tient pas de journal. Avec un journal, vous pouvez demander « Qu’avons-nous fait la semaine dernière ? » ou « Avons-nous commandé ce cadeau ? »
+es: Mike no lleva un diario. Con uno puede preguntar “¿Qué hicimos la semana pasada?” o “¿Pedimos ese regalo?”
+it: Mike non tiene un diario. Con un diario può chiedere “Che cosa abbiamo fatto la settimana scorsa?” o “Abbiamo ordinato quel regalo?”
+pt-BR: O Mike não mantém um diário. Com um, você pode perguntar “O que fizemos na semana passada?” ou “Pedimos aquele presente?”
+zh-Hans: Mike 没有写日记。有了日记，您可以问“我们上周做了什么？”或“我们订了那份礼物吗？”
+zh-Hant: Mike 沒有寫日記。有了日記，您可以問「我們上週做了什麼？」或「我們訂了那份禮物嗎？」
+ja: Mike は日記をつけていません。日記があれば、「先週は何をした？」や「あのプレゼントは注文した？」と尋ねられます。
+ko: Mike가 일기를 쓰지 않고 있습니다. 일기가 있으면 “지난주에 뭐 했지?”나 “그 선물 주문했나?”라고 물을 수 있습니다.
+
+Earlier…
+nl: Eerder…
+de: Früher …
+fr: Plus tôt…
+es: Anteriores…
+it: Precedenti…
+pt-BR: Anteriores…
+zh-Hans: 更早…
+zh-Hant: 更早…
+ja: これより前…
+ko: 이전…
+
+Forget All…
+nl: Alles vergeten…
+de: Alles vergessen …
+fr: Tout oublier…
+es: Olvidar todo…
+it: Dimentica tutto…
+pt-BR: Esquecer tudo…
+zh-Hans: 全部忘记…
+zh-Hant: 全部忘記…
+ja: すべて忘れる…
+ko: 모두 잊기…
+
+Forget These…
+nl: Deze vergeten…
+de: Diese vergessen …
+fr: Oublier ces lignes…
+es: Olvidar estas…
+it: Dimentica queste…
+pt-BR: Esquecer estas…
+zh-Hans: 忘记这些…
+zh-Hant: 忘記這些…
+ja: これらを忘れる…
+ko: 이것들 잊기…
+
+Forget all of the diary?
+nl: Het hele dagboek vergeten?
+de: Das ganze Tagebuch vergessen?
+fr: Oublier tout le journal ?
+es: ¿Olvidar todo el diario?
+it: Dimenticare tutto il diario?
+pt-BR: Esquecer o diário inteiro?
+zh-Hans: 要忘记全部日记吗？
+zh-Hant: 要忘記全部日記嗎？
+ja: 日記をすべて忘れますか？
+ko: 일기를 모두 잊을까요?
+
+Forget the line with “{}”?
+nl: De regel met “{}” vergeten?
+de: Die Zeile mit „{}“ vergessen?
+fr: Oublier la ligne avec « {} » ?
+es: ¿Olvidar la línea con “{}”?
+it: Dimenticare la riga con “{}”?
+pt-BR: Esquecer a linha com “{}”?
+zh-Hans: 要忘记含有“{}”的这条吗？
+zh-Hant: 要忘記含有「{}」的這條嗎？
+ja: 「{}」を含む行を忘れますか？
+ko: “{}”이(가) 있는 줄을 잊을까요?
+
+Forgotten: {} lines of the diary.
+nl: Vergeten: {} regels van het dagboek.
+de: Vergessen: {} Zeilen des Tagebuchs.
+fr: C’est oublié : {} lignes du journal.
+es: Olvidado: {} líneas del diario.
+it: Dimenticato: {} righe del diario.
+pt-BR: Esquecido: {} linhas do diário.
+zh-Hans: 已忘记日记中的 {} 条。
+zh-Hant: 已忘記日記中的 {} 條。
+ja: 日記の {} 行を忘れました。
+ko: 일기에서 {}줄을 잊었습니다.
+
+From the diary, {}.
+nl: Uit het dagboek, {}.
+de: Aus dem Tagebuch, {}.
+fr: D’après le journal, {}.
+es: Del diario, {}.
+it: Dal diario, {}.
+pt-BR: Do diário, {}.
+zh-Hans: 来自日记，{}。
+zh-Hant: 來自日記，{}。
+ja: 日記より、{}。
+ko: 일기에서, {}.
+
+From the diary, {} to {}.
+nl: Uit het dagboek, {} tot en met {}.
+de: Aus dem Tagebuch, {} bis {}.
+fr: D’après le journal, du {} au {}.
+es: Del diario, del {} al {}.
+it: Dal diario, dal {} al {}.
+pt-BR: Do diário, de {} a {}.
+zh-Hans: 来自日记，{}至{}。
+zh-Hant: 來自日記，{}至{}。
+ja: 日記より、{}から{}まで。
+ko: 일기에서, {}부터 {}까지.
+
+Looked in the diary, from {} on.
+nl: In het dagboek gekeken, vanaf {}.
+de: Im Tagebuch nachgesehen, ab {}.
+fr: Recherché dans le journal, à partir du {}.
+es: Buscado en el diario, desde el {}.
+it: Cercato nel diario, dal {} in poi.
+pt-BR: Buscado no diário, a partir de {}.
+zh-Hans: 已查看日记，从{}起。
+zh-Hant: 已查看日記，從{}起。
+ja: 日記を{}から見ました。
+ko: 일기를 {}부터 찾아보았습니다.
+
+Looked in the diary, which is still empty.
+nl: In het dagboek gekeken, dat nog leeg is.
+de: Im Tagebuch nachgesehen, das noch leer ist.
+fr: Recherché dans le journal, qui est encore vide.
+es: Buscado en el diario, que todavía está vacío.
+it: Cercato nel diario, che è ancora vuoto.
+pt-BR: Buscado no diário, que ainda está vazio.
+zh-Hans: 已查看日记，里面还是空的。
+zh-Hant: 已查看日記，裡面還是空的。
+ja: 日記を見ましたが、まだ空です。
+ko: 일기를 찾아보았지만 아직 비어 있습니다.
+
+May Mike keep a diary?
+nl: Mag Mike een dagboek bijhouden?
+de: Darf Mike ein Tagebuch führen?
+fr: Mike peut-il tenir un journal ?
+es: ¿Puede Mike llevar un diario?
+it: Mike può tenere un diario?
+pt-BR: O Mike pode manter um diário?
+zh-Hans: Mike 可以写日记吗？
+zh-Hant: Mike 可以寫日記嗎？
+ja: Mike が日記をつけてもいいですか？
+ko: Mike가 일기를 써도 될까요?
+
+Then you can ask “What did we do last week?” or “Did we order that present?”
+nl: Dan kun je vragen: “Wat hebben we vorige week gedaan?” of “Hebben we dat cadeau besteld?”
+de: Dann können Sie fragen: „Was haben wir letzte Woche gemacht?“ oder „Haben wir das Geschenk bestellt?“
+fr: Vous pourrez alors demander « Qu’avons-nous fait la semaine dernière ? » ou « Avons-nous commandé ce cadeau ? »
+es: Entonces puede preguntar “¿Qué hicimos la semana pasada?” o “¿Pedimos ese regalo?”
+it: Così può chiedere “Che cosa abbiamo fatto la settimana scorsa?” o “Abbiamo ordinato quel regalo?”
+pt-BR: Aí você pode perguntar “O que fizemos na semana passada?” ou “Pedimos aquele presente?”
+zh-Hans: 这样您就可以问“我们上周做了什么？”或“我们订了那份礼物吗？”
+zh-Hant: 這樣您就可以問「我們上週做了什麼？」或「我們訂了那份禮物嗎？」
+ja: そうすれば、「先週は何をした？」や「あのプレゼントは注文した？」と尋ねられます。
+ko: 그러면 “지난주에 뭐 했지?”나 “그 선물 주문했나?”라고 물을 수 있습니다.
+
+A short line for each thing you do together, kept for a year on this computer. You can read it and take things out.
+nl: Een korte regel voor alles wat jullie samen doen, een jaar lang bewaard op deze computer. Je kunt het lezen en er dingen uit halen.
+de: Eine kurze Zeile für alles, was Sie zusammen tun, ein Jahr lang auf diesem Computer aufbewahrt. Sie können es lesen und Einträge herausnehmen.
+fr: Une courte ligne pour chaque chose que vous faites ensemble, gardée un an sur cet ordinateur. Vous pouvez le lire et en retirer des lignes.
+es: Una línea corta por cada cosa que hagan juntos, guardada un año en este ordenador. Puede leerlo y quitar cosas.
+it: Una riga breve per ogni cosa che fate insieme, conservata per un anno su questo computer. Può leggerlo e togliere ciò che vuole.
+pt-BR: Uma linha curta para cada coisa que vocês fazem juntos, guardada por um ano neste computador. Você pode ler e tirar o que quiser.
+zh-Hans: 一起做的每件事记一小条，在这台电脑上保留一年。您可以阅读，也可以删去其中的内容。
+zh-Hant: 一起做的每件事記一小條，在這台電腦上保留一年。您可以閱讀，也可以刪去其中的內容。
+ja: 一緒にしたことを1件ずつ短く書き、このコンピュータに1年間残します。読んだり、取り除いたりできます。
+ko: 함께한 일마다 짧은 한 줄을 이 컴퓨터에 1년 동안 보관합니다. 읽어 보고 뺄 수도 있습니다.
+
+No, Thanks
+nl: Nee, bedankt
+de: Nein, danke
+fr: Non merci
+es: No, gracias
+it: No, grazie
+pt-BR: Não, obrigado
+zh-Hans: 不用了
+zh-Hant: 不用了
+ja: いいえ
+ko: 아니요
+
+Keep a Diary
+nl: Dagboek bijhouden
+de: Tagebuch führen
+fr: Tenir un journal
+es: Llevar un diario
+it: Tieni un diario
+pt-BR: Manter um diário
+zh-Hans: 写日记
+zh-Hant: 寫日記
+ja: 日記をつける
+ko: 일기 쓰기
+
+Forget the {} lines with “{}”?
+nl: De {} regels met “{}” vergeten?
+de: Die {} Zeilen mit „{}“ vergessen?
+fr: Oublier les {} lignes avec « {} » ?
+es: ¿Olvidar las {} líneas con “{}”?
+it: Dimenticare le {} righe con “{}”?
+pt-BR: Esquecer as {} linhas com “{}”?
+zh-Hans: 要忘记这 {} 条含有“{}”的内容吗？
+zh-Hant: 要忘記這 {} 條含有「{}」的內容嗎？
+ja: {} 行（「{}」を含む）を忘れますか？
+ko: {}줄(“{}” 포함)을 잊을까요?

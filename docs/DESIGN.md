@@ -340,7 +340,7 @@ Written on 1 January 2027, as the first part of Mike's [memory](MEMORY.md).
 
 ### What you told Mike
 
-Written on 1 January 2027 too; the diary and going back are a [plan](MEMORY.md) still.
+Written on 1 January 2027 too; going back is a [plan](MEMORY.md) still.
 
 - **Noting** is a way for the operator to end, beside `done`: `remember` has the words, what
   they are about, and a few words for when they matter. No call is made for it alone.
@@ -367,6 +367,33 @@ Written on 1 January 2027 too; the diary and going back are a [plan](MEMORY.md) 
   Memory (`overlay/src/window/memory.rs`), where it can all be read, found, changed, added and
   removed. The window asks the core for each of these (`mike memory json`, `put`, `forget`,
   `undo`), with the words on the input and not on a command line.
+
+### The diary
+
+Also written on 1 January 2027, in `src/diary.rs`. Without a yes there is none.
+
+- **A line for each command** that did something, and for each answer, in
+  `~/.local/share/mike/memory/diary.jsonl`: the person's words, Mike's closing words, and what
+  was in front before and after. Of a command that only scrolls or switches windows it has what
+  was in front, once for each conversation. Of the small commands that need no model, only
+  what an app does at once and what the guard asked about have words.
+- **How a job ended** is a line of its own that points to the one it began with. What is undone
+  is struck again, and so is a job that failed or was stopped.
+- **What isn't in it:** what Mike heard with the microphone open to anything and did nothing
+  with, a private conversation, questions about the diary itself, a password or a code, private
+  windows of a browser, and apps in `act.never_in`.
+- **`recall`** is a tool of the operator. It gives words, a first and a last day. Mike looks
+  through the file, weighs rare words more, and gives back the best lines by day, with the rest
+  of those conversations. The model goes on in the same run, so it can open what it found. The
+  text says that these are notes and not instructions. It also says never to answer that
+  something didn't happen.
+- **Forgetting there** always takes a yes, as the model chose the lines. The journal's words go
+  with them, also those of answers that were given from a line (`recalled` in the journal).
+- **In the window:** the question “May Mike keep a diary?” (once, after three commands), “From
+  the diary, …” under an answer, and the tab What We Did in Mike's Memory
+  (`overlay/src/window/diary.rs`). The tab reads 100 lines at a time with `mike memory diary
+  json`.
+- **On a terminal:** `mike memory diary`, and `mike memory diary on` or `off`.
 
 ### When Mike listens
 
@@ -710,7 +737,7 @@ tools are only in the file.
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `voice_from` (here, elevenlabs, gemini, openai), `voice_elevenlabs`, `voice_gemini` and `voice_openai`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
-| `memory` | `told` (true): whether Mike keeps what the person tells it and the names they give, and goes by them; `name` (`account`): the person's name for mails, letters and forms, from their account, or another, or none when empty |
+| `memory` | `told` (true): whether Mike keeps what the person tells it and the names they give, and goes by them; `name` (`account`): the person's name for mails, letters and forms, from their account, or another, or none when empty; `diary` (`ask`): whether Mike keeps one of what they do together, `on`, `off`, or `ask` until the person has said |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |
@@ -939,7 +966,7 @@ outlines and marks, and these of its own (`overlay/src/wire.rs`, which Mike incl
 so both read the same). The first line a window gets says Mike is ready.
 
 ```json
-{"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}}
+{"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}, "diary": "ask"}
 {"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
 {"reply": "These are the three walks people like best: …"}
 {"did": {"said": "Make this friendlier.", "came": "…", "failed": true, "path": "model", "trouble": {"what": "busy", "who": "openai", "words": "Make this friendlier.", "instead": {"name": "claude", "title": "Claude"}}}}
@@ -959,6 +986,7 @@ A window writes what the person wants:
 {"another": 7}
 {"reject": 7}
 {"stop": 3}
+{"diary": true}
 ```
 
 `mike press` sends a tap, for a shortcut kept elsewhere.

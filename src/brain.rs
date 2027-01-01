@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 
 use crate::arrange::{Part, Placed};
 use crate::cost::Usage;
+use crate::diary;
 use crate::guard;
 use crate::journal::ModelCall;
 use crate::point::Mark;
@@ -134,6 +135,10 @@ pub struct Outcome {
     pub point: Option<Mark>,
     /// What it wants kept for other days, or forgotten; the run ended there.
     pub keep: Option<Keep>,
+    /// What it was last given of the diary.
+    pub recalled: Option<diary::Found>,
+    /// It wanted to look in the diary, and there is none; the run ended there.
+    pub no_diary: bool,
     /// Each model call, with what it cost, for the journal.
     pub calls: Vec<ModelCall>,
     /// Why the run failed, when it did. What it did and spent until then is
@@ -457,10 +462,26 @@ impl<'a> Acting<'a> {
                 self.out.steer = Some((job, words));
                 return None;
             }
+            Ok(ToolCall::Recall(wants)) => {
+                if diary::kept() != crate::settings::Diary::On {
+                    events("→ asks for the diary, which there isn't");
+                    self.out.no_diary = true;
+                    return None;
+                }
+                let lines = match diary::read(&diary::file()) {
+                    Ok(lines) => lines,
+                    Err(e) => return Some(format!("The diary can't be read: {e}")),
+                };
+                let found = diary::find(&lines, &wants);
+                events(&format!("→ looked in the diary: {} lines", found.lines.len()));
+                let told = found.told(&wants);
+                self.out.recalled = Some(found);
+                return Some(told);
+            }
             Ok(ToolCall::Keep(keep, words)) => {
                 events(match keep {
                     Keep::Remember(_) => "→ to remember something",
-                    Keep::Forget(_) => "→ to forget something",
+                    Keep::Forget { .. } => "→ to forget something",
                 });
                 self.out.said = Some(words).filter(|w| !w.is_empty());
                 self.out.keep = Some(keep);
@@ -621,15 +642,26 @@ call Robin at two”): that goes in their to-do app. Do what else they want firs
                 "message": {"type": "string", "description": "As in done, about what else you did or what else they asked. Empty when there was nothing else: they are told what is noted"},
             }),
         ));
-        tools.push(tool(
-            "forget",
-            "Finish as done does, and forget what the person told you before, when they ask for that or take it back.",
-            json!({
-                "numbers": {"type": "array", "items": {"type": "integer"}, "description": "Which, as listed. None when none of those is meant"},
-                "message": {"type": "string", "description": "As in remember"},
-            }),
-        ));
     }
+    tools.push(tool(
+        "recall",
+        "Look in the diary of what you and the person did on other days, when they ask about that or go back to it (“what did we do last week?”, “did we order that \
+present?”, “where we left off on Friday”): use this and not hand_off. You get its lines by day, and go on. Not for what the screen or this conversation has.",
+        json!({
+            "words": {"type": "array", "items": text, "description": "Two to eight single words that may be in it, in English and in their language, and names. None for all that was done in those days"},
+            "from": {"type": "string", "description": "The first day, as 2027-01-31. Empty for any"},
+            "to": {"type": "string", "description": "The last day. Empty for any"},
+        }),
+    ));
+    tools.push(tool(
+        "forget",
+        "Finish as done does, and forget what the person told you before or what is in the diary, when they ask for that or take it back.",
+        json!({
+            "numbers": {"type": "array", "items": {"type": "integer"}, "description": "Which of what they told you, as listed. None when none of those is meant"},
+            "diary": {"type": "array", "items": {"type": "integer"}, "description": "Which lines of the diary, by the numbers that recall gave: recall them first. Else none"},
+            "message": {"type": "string", "description": "As in done, about what else you did. Else empty: they are told what is forgotten"},
+        }),
+    ));
     tools
 }
 
@@ -643,8 +675,9 @@ fn function_tools() -> Value {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Keep {
     Remember(crate::memo::Wants),
-    /// The numbers of what it was told ([`crate::memo::given`]).
-    Forget(Vec<usize>),
+    /// The numbers of what it was told ([`crate::memo::given`]), and of the
+    /// diary's lines it was given ([`crate::diary::Found::told`]).
+    Forget { told: Vec<usize>, diary: Vec<usize> },
 }
 
 /// What a tool call asks for. (Public, as [`FirstCall`] hands it out.)
@@ -655,6 +688,8 @@ pub enum ToolCall {
     Done(String),
     HandOff(HandOff),
     Steer(u64, String),
+    /// What to look for in the diary: the model hears what there is.
+    Recall(crate::diary::Wants),
     /// The end, and something to keep for other days, or to forget.
     Keep(Keep, String),
     /// Something shown to the person, with the model's words.
@@ -702,9 +737,10 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         }
         "remember" => return Ok(ToolCall::Keep(Keep::Remember(crate::memo::Wants::read(args)?), args["message"].as_str().unwrap_or("").trim().to_owned())),
         "forget" => {
-            let numbers = args["numbers"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|n| n as usize).collect();
-            return Ok(ToolCall::Keep(Keep::Forget(numbers), args["message"].as_str().unwrap_or("").trim().to_owned()));
+            let numbers = |of: &str| args[of].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|n| n as usize).collect();
+            return Ok(ToolCall::Keep(Keep::Forget { told: numbers("numbers"), diary: numbers("diary") }, args["message"].as_str().unwrap_or("").trim().to_owned()));
         }
+        "recall" => return Ok(ToolCall::Recall(crate::diary::Wants::read(args))),
         "point_at" => {
             let words = text("message")?.trim().to_owned();
             let given = args["command"].as_str().map(str::trim).filter(|c| !c.is_empty());
