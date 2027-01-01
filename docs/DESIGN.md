@@ -620,9 +620,9 @@ pointer movement of theirs pauses Mike.
 
 `~/.config/mike/settings.toml`; every setting has a default, and `mike
 settings` prints the ones in effect and where each came from. The window's
-Mike Settings has those a person is most likely to change, on six tabs
-(Listening, Speaking, Models, Permissions, Services, Budget), and writes each to
-its own line of the file.
+Mike Settings has those a person is most likely to change, on seven
+tabs (Listening, Words, Speaking, Models, Permissions, Services, Budget), and writes
+each to its own line of the file.
 
 Services adds and removes MCP servers, keeps notes about them and signs in to
 them, through `mike mcp json`, `check`, `add`, `remove`, `notes` and `sign-in`. `add` reads the server as JSON
