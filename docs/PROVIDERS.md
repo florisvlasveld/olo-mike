@@ -684,6 +684,45 @@ servers. Only stages 4, 7 and 9 ask a real model.
     what you had in hand a moment ago. An ordinary command gets no extra model call for it.
     [A plan of its own](MEMORY.md) too, added on 1 January 2027, when Floris asked for it.
 
+19. **Hearing through a service.** *Not begun; comes after stage 18, as Floris agreed.* Asked
+    for by Floris on 1 January 2027: what stage 16 did for Mike's voice, for what Mike hears. Until then all speech is written down
+    on this computer. That stays the default.
+    - **What for:** fewer misheard commands, above all in Dutch, in a noisy room and with
+      names. Whether a service does better there isn't known, so it is measured first. If
+      it hardly does, this stage ends there.
+    - **The model on this computer stays at work.** It hears Mike's name, “stop”, yes and no,
+      and when someone has finished. It also writes down every command as it does now, which
+      takes 49 to 89 ms, so its words are there when the service is slow or can't be reached.
+    - **What is sent:** only the sound of what is meant for Mike. That is what is said after
+      the key, or after this computer heard the name. What others say in the room never goes,
+      and with `anything` nothing does, as nobody can tell there who is meant. The names Mike
+      should know can go along, as most services take a list of words to expect. Beside the
+      choice it says that a recording of your voice leaves the computer, and to whom.
+    - **Quick all the same.** A command that needs no model is now [done 0.1 to 0.3 s after the last
+      word](MEASURED.md#from-the-end-of-speech-to-the-action-without-a-model). Waiting for a service
+      would add to that each time. So both
+      listen at once: when this computer's words are a command Mike knows, it does it, and the
+      service's words count for what goes to a model. To be measured: how often Mike would then do the
+      wrong thing at once, where the service had it right.
+    - **Which services,** as their pages had it on 1 January 2027:
+
+      | | A minute of speech | Words to expect | More than one language | What is kept |
+      | --- | --- | --- | --- | --- |
+      | [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe), OpenAI | $0.0045 | yes | told which to expect | [nothing](https://developers.openai.com/api/docs/guides/your-data), and no training |
+      | [GPT-Live-Transcribe](https://developers.openai.com/api/docs/models/gpt-live-transcribe), OpenAI, while you speak | $0.017 | yes | told which to expect | 30 days, to look for abuse |
+      | ElevenLabs Scribe v3, Mistral's Voxtral and others, through [OpenRouter](https://openrouter.ai/docs/guides/overview/multimodal/stt) | $0.0033, $0.004 | some of them | one, or it finds out | as the company says; Mike asks only those that don't keep it |
+
+      A command of four seconds costs about $0.0003 with the first. The keys are the ones Mike
+      has a place for already. The first is the likely one to begin with: it keeps nothing,
+      and takes both the names and the languages a person speaks.
+    - **As with the voices:** it is chosen in Mike Settings, its costs count in the budget,
+      and the person is told once when this computer's words were used because the service
+      couldn't be reached.
+    - **In order:** first measure, with the public recordings of people giving commands from
+      stage 11 and made-up speech with noise, in both languages, after a yes to what it may
+      cost. Floris's own recordings stay on this computer. Then pictures, the core with a
+      stand-in, the window, and a test with the real ones.
+
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
 app runs. It could be a way to talk something through, beside commands and not in their
