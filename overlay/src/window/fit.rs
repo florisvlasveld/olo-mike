@@ -126,10 +126,18 @@ fn change(screen: &Screen, to: Fit) -> Result<Screen, String> {
     };
     let Reply::Outputs { outputs } = ask(&Request::Outputs)? else { return Err("app_server names no display".into()) };
     let output = outputs.into_iter().next().ok_or("it has no display")?;
-    let set = |mode: Option<Mode>, scale: f64| ask(&Request::ConfigureOutput { name: output.name.clone(), config: OutputConfig { mode, scale: Some(scale), ..Default::default() } });
+    let set = |mode: Option<Mode>, scale: f64| ask(&configure(&output.name, OutputConfig { mode, scale: Some(scale), ..Default::default() })?);
     set(Some(to.mode()), to.scale)?;
     tell_olo_screen(screen, to).inspect_err(|_| drop(set(output.current_mode.clone(), output.scale)))?;
     Ok(Screen { width: to.width, height: to.height, scale: to.scale, ..screen.clone() })
+}
+
+/// The request that gives a display another mode and scale. It is read from
+/// what goes over the socket, as Olo 2027.01.01 has a field in it that
+/// 2026.12.29 doesn't know, and Mike is built for both. Left out, it says
+/// that this is a choice and no preview.
+fn configure(name: &str, config: OutputConfig) -> Result<Request, String> {
+    serde_json::from_value(serde_json::json!({ "type": "configure_output", "name": name, "config": config })).map_err(|e| e.to_string())
 }
 
 /// A window that was brought in: where it was, on which start of the screen
@@ -218,6 +226,18 @@ mod tests {
             let fit = Fit::filling(wide, tall, scale);
             assert_eq!((fit.scale as f32, fit.width as f32, fit.height as f32), (scale, wide, tall));
             assert_eq!((fit.mode().width, fit.mode().height), pixels);
+        }
+    }
+
+    /// Whatever fields Olo has added to it, the request is the one that is
+    /// meant, with all that was asked for.
+    #[test]
+    fn a_size_is_asked_for_in_olos_words() {
+        let fit = Fit::filling(1720.0, 1072.0, 1.75);
+        let asked = OutputConfig { mode: Some(fit.mode()), scale: Some(fit.scale), ..Default::default() };
+        match configure("HEADLESS-1", asked.clone()) {
+            Ok(Request::ConfigureOutput { name, config, .. }) => assert_eq!((name.as_str(), config), ("HEADLESS-1", asked)),
+            other => panic!("{other:?}"),
         }
     }
 

@@ -147,16 +147,22 @@ fn with(speaks: &[String], code: &str, on: bool) -> Vec<String> {
 
 /// The sound devices to choose from for one of Mike's settings: what the
 /// setting would say, and what the menu does. Olo's own choice is first,
-/// named; one that was chosen and isn't connected is last.
-fn devices(all: &[audio::Device], chosen: &str) -> Vec<(String, String)> {
-    let olo = all.iter().find(|d| d.is_default).map_or(tr!("Same as Olo").to_owned(), |d| tr!("Same as Olo ({})", d.description));
+/// named; one that was chosen and isn't connected is last. Of each device it
+/// gets the name, what to show, and whether Olo uses it.
+fn devices(all: &[(&str, &str, bool)], chosen: &str) -> Vec<(String, String)> {
+    let olo = all.iter().find(|(.., olos)| *olos).map_or(tr!("Same as Olo").to_owned(), |(_, shown, _)| tr!("Same as Olo ({})", shown));
     let mut choices = vec![(SAME.to_owned(), olo)];
-    choices.extend(all.iter().map(|d| (d.name.clone(), d.description.clone())));
+    choices.extend(all.iter().map(|(name, shown, _)| ((*name).to_owned(), (*shown).to_owned())));
     if !choices.iter().any(|(name, _)| name == chosen) {
         let what = if chosen.starts_with("bluez_") { tr!("Bluetooth device") } else { chosen };
         choices.push((chosen.to_owned(), tr!("{}, not connected", what)));
     }
     choices
+}
+
+/// What [`devices`] goes by.
+fn known(all: &[audio::Device]) -> Vec<(&str, &str, bool)> {
+    all.iter().map(|d| (d.name.as_str(), d.description.as_str(), d.is_default)).collect()
 }
 
 /// What the settings call the device Olo uses.
@@ -663,7 +669,7 @@ impl Dialog {
         } else {
             "Hold it while you speak, or tap it and speak. The microphone key (F5) turns the microphone off in Olo; Fn with it is F5, which Mike can have."
         };
-        let microphones = devices(&self.there.inputs, &self.microphone);
+        let microphones = devices(&known(&self.there.inputs), &self.microphone);
         let spoken = LANGUAGES.iter().map(|(code, itself)| {
             let on = self.speaks.iter().any(|s| s == code);
             let speaks = CheckBox::new(SharedString::from((*itself).to_owned()), on).id(format!("speaks-{code}"));
@@ -701,7 +707,7 @@ impl Dialog {
 
     /// What Mike says and shows.
     fn speaking(&mut self, cx: &mut Cx<Self>) -> Element {
-        let speakers = devices(&self.there.outputs, &self.speaker);
+        let speakers = devices(&known(&self.there.outputs), &self.speaker);
         let choices = |all: &[(&'static str, &'static str)]| all.iter().map(|(_, said)| SharedString::from(*said)).collect::<Vec<_>>();
         page()
             .child(MenuField::new("speech", choices(&SPEECH), self.speech).label("Says aloud:").divider(DIVIDER).on_change(cx.listener(|v: &mut Dialog, i: &usize, cx| {
@@ -902,8 +908,7 @@ mod tests {
     /// was chosen stays in the list while it isn't connected.
     #[test]
     fn a_chosen_device_stays_listed_when_it_is_away() {
-        let device = |name: &str, description: &str, is_default| audio::Device { name: name.into(), description: description.into(), volume: audio::Volume { level: 1.0, muted: false }, channels: 2, is_default, bluetooth: None, private: false };
-        let there = [device("alsa_output.built-in", "Speakers", true), device("bluez_output.AA", "Headphones", false)];
+        let there = [("alsa_output.built-in", "Speakers", true), ("bluez_output.AA", "Headphones", false)];
         let said = |chosen| devices(&there, chosen).into_iter().map(|(_, s)| s).collect::<Vec<_>>();
         assert_eq!(said(SAME), ["Same as Olo (Speakers)", "Speakers", "Headphones"]);
         assert_eq!(said("bluez_output.AA").len(), 3);
