@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 import traceback
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +114,67 @@ class Seen(pictures.Stage):
     def lisbon(self):
         self.open("olo-styled-edit", self.trip / pictures.PLAN_NAME, 40, 64, "640x420")
         self.mike()
+
+
+class Deskbar:
+    """A stand-in for Deskbar, on a bus of its own: which apps show it their
+    item, and it can leave and come back as at an upgrade of Olo."""
+    NAME = "org.kde.StatusNotifierWatcher"
+    TOLD = f'<node><interface name="{NAME}"><method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method></interface></node>'
+
+    def __init__(self, folder):
+        from gi.repository import Gio, GLib
+        warnings.filterwarnings("ignore", message=".*register_object", category=DeprecationWarning)
+        self.gio, self.address, self.items = Gio, f"unix:path={folder}/bus", []
+        self.bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--nopidfile", "--address", self.address], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 5
+        while not (folder / "bus").exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.loop = GLib.MainLoop()
+        threading.Thread(target=self.loop.run, daemon=True).start()
+        self.come()
+
+    def come(self):
+        flags = self.gio.DBusConnectionFlags
+        self.here = self.gio.DBusConnection.new_for_address_sync(self.address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+        self.here.register_object("/StatusNotifierWatcher", self.gio.DBusNodeInfo.new_for_xml(self.TOLD).interfaces[0], self.called, None, None)
+        self.gio.bus_own_name_on_connection(self.here, self.NAME, self.gio.BusNameOwnerFlags.NONE, None, None)
+
+    def called(self, _bus, sender, _path, _interface, _method, _given, answer):
+        self.items.append(sender)
+        answer.return_value(None)
+
+    def has(self, items, within=8):
+        end = time.monotonic() + within
+        while len(self.items) < items and time.monotonic() < end:
+            time.sleep(0.05)
+        return len(self.items) >= items
+
+    def leave(self):
+        self.here.close_sync(None)
+
+    def end(self):
+        self.loop.quit()
+        self.bus.kill()
+        self.bus.wait()
+
+
+def deskbar(s):
+    """Deskbar leaves and comes back, as when Olo is upgraded: Mike stays and
+    shows its item again. (A compiler's mistake ended Mike there on ARM,
+    see tools/build.)"""
+    stand_in = Deskbar(s.home)
+    s.more_env = {"DBUS_SESSION_BUS_ADDRESS": stand_in.address}
+    try:
+        s.lisbon()
+        s.check("Mike has an item in Deskbar", stand_in.has(1))
+        stand_in.leave()
+        time.sleep(1)
+        s.check("Mike stays when Deskbar leaves", s.running.poll() is None)
+        stand_in.come()
+        s.check("and its item is there when Deskbar comes back", stand_in.has(2))
+    finally:
+        stand_in.end()
 
 
 def first(s):
@@ -1214,6 +1276,7 @@ SCENES = {
     "corrected": (corrected, {"answers": [DONE, DONE, DONE]}),
     "fetched": (fetched, {}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
+    "deskbar": (deskbar, {}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),
     "choose": (choose, {"settings": '[providers.openai]\nurl = "STAND-IN"\n[providers.ollama]\nurl = "STAND-IN"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openai": KEY, "openrouter": "sk-or-v1-0123456789"}}),

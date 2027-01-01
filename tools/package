@@ -28,6 +28,7 @@ ID=io.github.florisvlasveld.Mike
 no() { echo "package: $*" >&2; exit 1; }
 # (An update refuses a program that says it is another version.)
 [ "$("$BIN/mike" --version)" = "mike ${REL#v}" ] || no "$BIN/mike says it is “$("$BIN/mike" --version)”, not ${REL#v} (MIKE_RELEASE=$REL tools/build)"
+"$REPO/tools/refused" "$BIN/mike" "$BIN/mike-core" "$BIN/mike-overlay" || no "not a program to give to anyone"
 STAGE=$(mktemp -d "${TMPDIR:-/var/tmp}/mike-package.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 P="$STAGE/mike"

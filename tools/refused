@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Whether a program has an instruction that Apple's processors refuse.
+#
+#   tools/refused PROGRAM...
+#
+# LLVM 23.1.5, in Olo's compiler, can merge two loads into the same register
+# as one instruction, `ldp x8, x8`. ARM leaves open what that does, and on
+# Apple's processors it ends the program. tools/build keeps the compiler from
+# it; this looks at what came out. It prints those it finds and fails then.
+# On another kind of processor there is nothing to look for.
+set -euo pipefail
+[ "$(uname -m)" = aarch64 ] || exit 0
+command -v objdump > /dev/null || { echo "refused: objdump is needed (binutils)" >&2; exit 2; }
+BAD=0
+for program in "$@"; do
+    found=$(objdump -d --no-show-raw-insn "$program" | awk '$2 == "ldp" && $3 == $4')
+    [ -z "$found" ] || { printf '%s\n' "$found" >&2; echo "refused: $program has what is above, which ends it on Apple's processors" >&2; BAD=1; }
+done
+exit $BAD

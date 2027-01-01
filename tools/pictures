@@ -141,6 +141,7 @@ class Stage:
         self.model.asked, self.model.pause, self.model.breaks, self.model.hand = [], 0.3, 0, hand
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         drop = ("MIKE_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_", "OLO_", "WAYLAND_", "CLAUDE", "DBUS_", "PULSE_", "PIPEWIRE_", "LANG", "LC_")
+        self.more_env = {}
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(drop)} | {
             "MIKE_PERSON": "Robin Vermeer",  # (Never the name of whoever runs this.)
             "HOME": str(self.home), "XDG_CONFIG_HOME": str(config), "XDG_DATA_HOME": str(data),
@@ -161,7 +162,7 @@ class Stage:
         env = self.env | {k: v.strip("'") for k, v in shown.items()} | {
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}",
             "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", "MIKE_UPDATES_FROM": "http://127.0.0.1:9",
-        } | ({"ANTHROPIC_API_KEY": "stand-in"} if self.claude else {})
+        } | ({"ANTHROPIC_API_KEY": "stand-in"} if self.claude else {}) | self.more_env
         log = open(self.home / "mike.log", "w")
         self.running = subprocess.Popen([str(self.program), "--screen", self.screen], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         self.sees("Listens to" if not self.language else "ComboBox", within=25)

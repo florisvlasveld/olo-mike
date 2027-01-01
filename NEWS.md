@@ -1,5 +1,12 @@
 # What changed
 
+## Mike stays when Olo is upgraded
+
+- **On computers with an ARM processor, such as Apple's, Mike could stop** when Deskbar started
+  again, as it does when Olo is upgraded. Olo's compiler had put an instruction in Mike's window
+  that those processors refuse. It is out, and a build that has it stops now. Mike for Olo
+  2027.01.01 had it in its first release.
+
 ## Mike remembers what you tell it
 
 Tell Mike something once, and it goes by that later. You see what it keeps when it keeps it,

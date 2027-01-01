@@ -29,7 +29,9 @@
 #   3. Runs `cargo build --release` for them and, unless --no-core, for
 #      mike-core here (Mike is built and measured in release only), then
 #      the tests with --test and clippy with --clippy.
-#   4. Links the window and the overlay beside mike-core, in target/release,
+#   4. On ARM, looks for an instruction that Apple's processors refuse
+#      (tools/refused), and stops when there is one.
+#   5. Links the window and the overlay beside mike-core, in target/release,
 #      where they look for each other.
 #
 # MIKE_RELEASE, when set, is the release that About and --version name
@@ -110,18 +112,26 @@ if [ "$CORE" = 1 ]; then
     [ "$TEST" = 0 ] || cargo test --release --workspace
     [ "$CLIPPY" = 0 ] || cargo clippy --release --workspace --all-targets -- -D warnings
 fi
+# (The compiler can merge two loads into one that Apple's processors refuse;
+# tools/refused has more. It did so where the window hears Deskbar leave, so
+# an upgrade of Olo ended Mike. That step is left out for Mike's own code.)
+FLAGS=()
+if [ "$(uname -m)" = aarch64 ]; then
+    FLAGS=(-Zprofile-rustflags --config 'profile.release.package.mike-overlay.rustflags=["-Cllvm-args=-aarch64-enable-ldst-opt=false"]')
+fi
 cd "$TREE"
 say "cargo build -p mike-overlay --release in $TREE"
-cargo build -p mike-overlay --release
+cargo build -p mike-overlay --release "${FLAGS[@]}"
 if [ "$TEST" = 1 ]; then
-    cargo test -p mike-overlay --release
+    cargo test -p mike-overlay --release "${FLAGS[@]}"
 fi
 if [ "$CLIPPY" = 1 ]; then
     # (--no-deps: Olo's own crates have warnings on this kind of computer
     # that aren't ours to mend.)
-    cargo clippy -p mike-overlay --release --no-deps --all-targets -- -D warnings
+    cargo clippy -p mike-overlay --release --no-deps --all-targets "${FLAGS[@]}" -- -D warnings
 fi
 OUT=${CARGO_TARGET_DIR:-$TREE/target}/release
+"$REPO/tools/refused" "$OUT/mike-overlay" "$OUT/mike"
 # (Hard links: no second copy on a tight disk. Built again, a program is
 # a new file, so the links are made again each time.)
 mkdir -p "$REPO/target/release"
