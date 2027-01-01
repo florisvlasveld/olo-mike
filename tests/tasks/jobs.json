@@ -110,6 +110,50 @@
     {"suggested": ["\\|\\s*:?-{2,}", "Kestrel 13", "Kestrel 14", "Bison 16"], "words": 160},
     {"put_in": "olo-styled-edit"}
    ]
+  },
+  {
+   "id": "overview",
+   "kind": "an overview to look at",
+   "said": "Make me an overview of my appointments for the coming weeks.",
+   "planner": true,
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [
+    {"answered": ["book club", "garage", "dentist", "joost"]}
+   ]
+  },
+  {
+   "id": "overview-dutch",
+   "kind": "the same, in Dutch and as a table",
+   "said": "Laat mijn afspraken van de komende weken eens in een tabel zien.",
+   "planner": true,
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [
+    {"answered": ["book ?club|boekenclub|leesclub", "garage", "dentist|tandarts", "joost", "\\|"]}
+   ]
+  },
+  {
+   "id": "overview-note",
+   "kind": "an overview for a note",
+   "said": "Write an overview of my appointments for the coming weeks in this note.",
+   "planner": true,
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [
+    {"suggested": ["book club", "garage", "dentist", "joost"], "words": 150}
+   ]
+  },
+  {
+   "id": "mail-told",
+   "kind": "a mail, with something told to Mike that matters",
+   "said": "Write a mail to Anna in this note: I can't come on Friday, and I'd like to come on Tuesday instead.",
+   "told": ["I sign my mails with “Groetjes, Robin”", "I think purple is an ugly color"],
+   "files": {"note.md": ""},
+   "start": [["olo-styled-edit", "{demo}/note.md"]],
+   "check": [
+    {"suggested": ["Friday", "Tuesday", "Groetjes,?\\s+Robin"], "words": 90}
+   ]
   }
  ]
 }

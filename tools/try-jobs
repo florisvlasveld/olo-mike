@@ -513,6 +513,13 @@ def place(args):
     s = Chat("place", args, [("read_screen", {}), ("suggest", offer | {"window": 99999}), ("switch_to", {"window": editor}), ("suggest", offer | {"window": editor}), ("ask_person", {"question": "Is it right?"})])
     try:
         s.check("DeskCalc is in front", in_front() == "olo.deskcalc")
+        hidden = lambda: [w["app_id"] for w in windows() if w["minimized"]]
+        s.say("Hide it.")
+        s.shows("“Hide it” without a model", "^done   hide window")
+        s.check("hides the window in front", hidden() == ["olo.deskcalc"])
+        s.say("Undo that.")
+        s.shows("“Undo that” says so", "Undone: hiding")
+        s.check("and it is back in front", hidden() == [] and in_front() == "olo.deskcalc")
         s.say("Find a quote about patience.")
         s.shows("it offers its text", "Offered by a job")
         s.check("and reads the screen first", len(s.model.worker) > 1 and "Widgets of the focused window" in s.model.worker[1])

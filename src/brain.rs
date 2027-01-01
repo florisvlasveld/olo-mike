@@ -567,6 +567,7 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
         tool("start_app", "Start an app, by its name under Apps.", json!({"name": text})),
         tool("switch_to", "Bring a window to the front and focus it, by its id.", json!({"window": {"type": "integer"}})),
         tool("close_window", "Close a window, by its id, or the focused one when null.", json!({"window": {"type": ["integer", "null"]}})),
+        tool("hide_window", "Hide (minimize) a window, by its id, or the focused one when null; switch_to shows it again.", json!({"window": {"type": ["integer", "null"]}})),
         tool(
             "arrange_windows",
             "Put windows on parts of the screen: two side by side (left and right), one over the whole screen (full), three in thirds. Give all of them in one call.",
@@ -745,6 +746,7 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         }
         "switch_to" => Action::Focus { window: args["window"].as_u64().ok_or("switch_to needs window.")? },
         "close_window" => Action::Close { window: args["window"].as_u64() },
+        "hide_window" => Action::Hide { window: args["window"].as_u64() },
         "arrange_windows" => {
             let mut places = Vec::new();
             for p in args["places"].as_array().into_iter().flatten() {

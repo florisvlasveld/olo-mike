@@ -1724,7 +1724,7 @@ fn command(
         ms.decide = decide.elapsed().as_millis() as u64;
         // In front of an app the person keeps Mike out of, whose window the
         // screen left unread, only going elsewhere is left.
-        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Arrange { .. })));
+        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Hide { .. } | Action::Arrange { .. })));
         if let Some(app) = ctx.kept_out().filter(|_| !leaves) {
             entry.path = "kept out".into();
             came = keeps_out(app);

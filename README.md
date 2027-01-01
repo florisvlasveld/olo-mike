@@ -223,7 +223,7 @@ where it is and puts a mark round it, which leads you through the menus and
 stays until you use it, say “got it”, or go on to something else. Windows work
 without a model as well: “put them side by side” takes the two in front,
 “zet Datebook links en Mailroom rechts” the ones it names, and “maximize”
-the one in use. “Undo that” puts them back.
+or “hide it” the one in use. “Undo that” puts them back.
 
 `mike listen --auto` needs no second Enter: it hears when you've finished
 speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`

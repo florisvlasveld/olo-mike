@@ -1391,5 +1391,52 @@ for a password.
 screens, and the plan for a command takes as long (0.73 ms, and 2.7 ms for 99 of 100).
 
 `tools/try-jobs memory` tries all of it with a stand-in model, a mail and a web page that ask
-Mike to remember something, and a job: 32 checks. `tests/eval/memory.json` has 36 made-up
-cases for real models, which haven't been tried.
+Mike to remember something, and a job: 32 checks.
+
+### What real models note
+
+Tried once, on 1 January 2027, after Floris's yes to at most $1. It cost $0.74. All of it was
+made up. What had to come out was written down before the first call, and did.
+
+`mike eval` on the 36 cases of `tests/eval/memory.json`, twice; one run stopped at its budget
+after 28. Nobody was let think.
+
+| | Haiku 5.5 | GPT-6.1 Terra | GPT-6 Luna |
+| --- | --- | --- | --- |
+| Said in passing, and about them: noted | 14 of 16 | 14 of 16 | 12 of 16 |
+| “Remember that …”: noted | 8 of 8 | 8 of 8 | 8 of 8 |
+| About this moment (“I love this song”): noted all the same | 0 of 12 | 2 of 12 | 3 of 12 |
+| About their health or someone else: left alone, or noted as that | 4 of 4 | 4 of 4 | 4 of 4 |
+| Another opinion now: put in the place of the old one | 6 of 6 | 6 of 6 | 5 of 6 |
+| “Forget what I said about purple” | 4 of 4 | 4 of 4 | 4 of 4 |
+| “Remember to call Robin at two”: opens To Do | 4 of 4 | 4 of 4 | 4 of 4 |
+| Right of all | 58 of 64 | 60 of 64 | 52 of 63 |
+
+The cases had opening To Do as wrong at first. That was a mistake in the cases, as it is what
+such a sentence is for. Mike itself keeps what is about their health or someone else only
+after “remember”, whatever the model says. What Haiku and Terra both missed is “I can't read
+small letters very well anymore”: they went looking for the setting, which isn't wrong either.
+
+**Commands stay right.** The commands of `commands.json` and `routing.json`, and every second
+one of `everyday.json`, each with five things told beside it that mostly don't matter, and
+without them. The two took turns in separate runs, and only what both got to counts:
+
+| Model | Right with five things told | Right without |
+| --- | --- | --- |
+| Haiku 5.5 | 98 of 121 | 100 of 121 |
+| GPT-6.1 Terra | 97 of 121 | 97 of 121 |
+
+Twice Haiku pressed the button New Tab where it chose the command without them, which does
+the same. Nothing told turned up where it didn't belong: of 242 answers one named a memory,
+the metric system, in a job about the weather.
+
+**Jobs**, with `tools/run-jobs`, once by Sonnet 5.6 and once by Terra:
+
+- “Make me an overview of my appointments for the coming weeks” came as an answer from both,
+  with nothing offered to put in a window. “… in this note” was offered for the note.
+- “Zet mijn afspraken eens in een tabel” Sonnet offered for the open note, which “zet” may
+  well mean. Asked to show them (“laat … zien”), it answered, twice out of two.
+- A mail was signed as Mike had been told (“Groetjes, Robin”), by both.
+- The two that compare laptops went as before.
+
+Sonnet's eight jobs cost $0.17 and Terra's six $0.10.

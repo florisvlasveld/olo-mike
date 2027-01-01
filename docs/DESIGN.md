@@ -796,6 +796,10 @@ keep it in Olo's secret store.
   before, and when that doesn't come it puts back what it undid and says so.
   A job that is still running is told. The log is in memory only, 60 actions
   long.
+- **Hiding isn't closing.** “Hide it”, “hide DeskCalc” and “minimaliseer dit
+  venster” do what Olo's Hide Window does, without a model. Before there was
+  a command for it, a model closed the window. In other languages than English
+  and Dutch a model hears of it, and has a tool of its own for it.
 - **Mishearing:** the speech model writes a name it doesn't know as the
   nearest thing it does, but keeps its capital. Before a job, when a name in
   the words is neither on the screen nor one Mike knows, Mike says it

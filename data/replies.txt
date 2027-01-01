@@ -2338,6 +2338,18 @@ zh-Hant: 關閉{}
 ja: {}を閉じる
 ko: {} 닫기
 
+- hiding {+}
+nl: {} verborgen
+de: {} ausgeblendet
+fr: masquage de {}
+es: ocultación de {}
+it: occultamento di {}
+pt-BR: ocultação de {}
+zh-Hans: 隐藏{}
+zh-Hant: 隱藏{}
+ja: {}を隠す
+ko: {} 숨기기
+
 - putting {+}
 nl: geplaatst: {}
 de: {} angeordnet

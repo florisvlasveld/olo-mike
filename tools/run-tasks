@@ -377,6 +377,13 @@ def app_env(run_dir, program):
 # ------------------------------------------------------------- setting up
 
 
+def own_data(run_dir):
+    """A data folder of the run's own, so that Mike neither goes by what the
+    person told it nor adds to that. Their apps are still found."""
+    theirs = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return {"XDG_DATA_HOME": str(run_dir / "data"), "XDG_DATA_DIRS": f"{theirs}:{os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share'}"}
+
+
 def set_up(task, screen, demo, run_dir, keep=False):
     """The screen as the task starts. Returns what it was like then (for the
     `unchanged` conditions), or Stop. Earlier runs' folders are removed,
@@ -655,6 +662,7 @@ def run_mike(mike, said, screen, model, run_dir, demo, timeout, extra=("--model-
     env["MIKE_CONFIG_HOME"] = os.environ.get("MIKE_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     env["XDG_CONFIG_HOME"] = str(run_dir / "config")
     env["XDG_CACHE_HOME"] = str(run_dir / "cache")
+    env |= own_data(run_dir)
     env["HISTFILE"] = str(run_dir / "shell_history")
     if model:
         # (With its provider, or the person's settings would choose one.)

@@ -141,6 +141,7 @@ enum Verb {
     Open,
     Switch,
     Close,
+    Hide,
     Type,
 }
 
@@ -194,6 +195,11 @@ const VERBS: &[(&str, Verb)] = &[
     ("toon", Verb::Switch),
     ("close", Verb::Close),
     ("sluit", Verb::Close),
+    ("hide", Verb::Hide),
+    ("minimize", Verb::Hide),
+    ("minimise", Verb::Hide),
+    ("verberg", Verb::Hide),
+    ("minimaliseer", Verb::Hide),
     ("type", Verb::Type),
     ("write", Verb::Type),
     ("typ", Verb::Type),
@@ -589,6 +595,18 @@ fn plan_in(said: &str, ctx: &Context, joined: Option<&str>, all_commands: &OnceC
                 }),
                 _ if x.is_empty() => close_focused(ctx, &mut cands),
                 _ => find(&readings(&x), &window_things(ctx, |w| Action::Close { window: Some(w.id) }), &mut cands),
+            }
+        }
+        // “Hide it” is the window in front, and “hide DeskCalc” that one. What
+        // has a name in the window itself (“hide the toolbar”) is a command.
+        Some(Verb::Hide) => {
+            let x: Vec<String> = rest.into_iter().filter(|w| !WINDOWISH.contains(&w.as_str())).collect();
+            match ctx.focused_window() {
+                Some(w) if x.is_empty() && !w.minimized => {
+                    cands.push(Cand { action: Action::Hide { window: Some(w.id) }, why: "the focused window, hidden".into(), enabled: true, score: 1.0, fuzzy: false, name: String::new(), behind: false });
+                }
+                _ if x.is_empty() => {}
+                _ => find(&readings(&x), &window_things(ctx, |w| Action::Hide { window: Some(w.id) }), &mut cands),
             }
         }
         _ if rest.is_empty() => {}
@@ -1296,6 +1314,7 @@ fn split_verb(u: &[String]) -> (Option<Verb>, Vec<String>) {
     let verb = match u.last().map(String::as_str) {
         Some("openen" | "starten" | "opstarten") => Verb::Open,
         Some("sluiten" | "afsluiten") => Verb::Close,
+        Some("verbergen" | "minimaliseren") => Verb::Hide,
         Some("klikken") => Verb::Click,
         Some("kiezen") => Verb::Choose,
         _ => return (None, u.to_vec()),
@@ -1808,6 +1827,10 @@ pub(crate) mod tests {
         OLO_APPS.iter().map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect()
     }
 
+    fn hide(window: u64) -> Option<Action> {
+        Some(Action::Hide { window: Some(window) })
+    }
+
     fn invoke(command: &str) -> Option<Action> {
         Some(Action::Invoke { command: command.into(), window: None })
     }
@@ -1861,6 +1884,19 @@ pub(crate) mod tests {
                 ("Switch to the calculator.", Some(Action::Focus { window: 3 })),
                 ("Ga naar Terminal.", Some(Action::Focus { window: 4 })),
                 ("Close DeskCalc.", Some(Action::Close { window: Some(3) })),
+                ("Hide DeskCalc.", hide(3)),
+                ("Hide it.", hide(1)),
+                ("Hide the window.", hide(1)),
+                ("Can you hide this window?", hide(1)),
+                ("Minimize.", hide(1)),
+                ("Minimise this window.", hide(1)),
+                ("Verberg het venster.", hide(1)),
+                ("Verberg dit.", hide(1)),
+                ("Minimaliseer DeskCalc.", hide(3)),
+                ("Kun je dit venster minimaliseren?", hide(1)),
+                ("Hide everything.", None),
+                ("Hide the second paragraph.", None),
+                ("Minimize the lights.", None),
                 ("Type hello world.", Some(Action::Type { text: "hello world".into() })),
                 ("Typ “Hallo, wereld!”", Some(Action::Type { text: "Hallo, wereld!".into() })),
                 // No tabs here, and New makes a document, not a tab.

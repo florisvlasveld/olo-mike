@@ -16,7 +16,8 @@ own `budget.job`), so a job starts only when what is spent, what is running and
 this one at its most stay within --budget.
 
 Nothing of the person's goes along: each run has settings of its own, with no
-services but the made-up one, a journal of its own and an empty conversation. The
+services but the made-up one, a journal of its own, nothing told to Mike and an empty
+conversation. The
 keys are linked from the person's folder and this program doesn't read them.
 
 A run answers yes when Mike asks before it does something, and “Use your own
@@ -230,6 +231,12 @@ def judge(job, ran, cx, rt, right):
     for c in job["check"]:
         if "told" in c:
             wrong += [f"didn't tell {name}" for name in c["told"] if not re.search(fill(name), told, re.I)]
+        elif "answered" in c:
+            # Something to look at: nothing is offered to put in a window.
+            if ran["suggestions"]:
+                wrong.append("offered a text where an answer was asked")
+            last = ran["answers"][-1] if ran["answers"] else ""
+            wrong += [f"the answer lacks {p}" for p in c["answered"] if not re.search(p, last, re.I)]
         elif "suggested" in c:
             text = ran["suggestions"][-1] if ran["suggestions"] else ""
             if not text:
@@ -283,7 +290,7 @@ def settings_for(args, run_dir, job, state):
     return mine.parent
 
 
-def run_job(args, job, model, screen, run_dir, demo):
+def run_job(args, rt, job, model, screen, run_dir, demo):
     """`mike job`, its questions answered. What it printed, and what of that
     were answers and suggestions."""
     provider, _, name = model.partition(":")
@@ -295,9 +302,12 @@ def run_job(args, job, model, screen, run_dir, demo):
         "MIKE_WORKER": name,
         "XDG_STATE_HOME": str(run_dir / "state"),
         "XDG_CONFIG_HOME": str(run_dir / "config"),
+        **rt.own_data(run_dir),
         "XDG_CACHE_HOME": str(run_dir / "cache"),
         "HISTFILE": str(run_dir / "shell_history"),
     }
+    for told in job.get("told", []):
+        subprocess.run([str(args.mike), "memory", "add", told], env=env, check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
     argv = [str(args.mike), "job", job["said"], "--accept", "--screen", screen] + (["--do"] if job.get("do") else [])
     p = subprocess.Popen(argv, cwd=demo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     args.running.add(p)
@@ -345,7 +355,7 @@ def one_run(args, rt, job, model, run, screen, right):
             rt.olo_screen("key", screen, chord)
     except rt.Stop as e:
         return {**r, "wrong": [f"setting up: {e}"], "cost": 0.0, "setup_failed": True}
-    ran = run_job(args, job, model, screen, run_dir, demo)
+    ran = run_job(args, rt, job, model, screen, run_dir, demo)
     rt.olo_screen("wait", screen, "--idle", "--timeout", "3000", check=False)
     try:
         wrong = judge(job, ran, {"demo": demo, "screen": screen, "start": start, "journal": None}, rt, right)

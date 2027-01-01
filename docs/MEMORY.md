@@ -235,10 +235,12 @@ Each ends in a commit.
    where we left off on Friday”, which opens the files and pages again.
 6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a
    model found the same way more than once.
-7. **The README,** DESIGN.md, MEASURED.md and NEWS.md.
+7. **The README,** DESIGN.md, MEASURED.md and NEWS.md. A release takes the first part of
+   NEWS.md alone, so all of this goes in one part, with “Hide it” and the tables.
 
-The tests use stand-in servers. Whether real models note the right things is tried once at the
-end of stage 3, with made-up sentences, and only after a yes to what it may cost.
+The tests use stand-in servers. Whether real models note the right things was tried once at the
+end of stage 3, with made-up sentences and after a yes to what it might cost
+([measured](MEASURED.md#what-real-models-note)).
 
 Not now: playing back a whole task that went well.
 [EchoPath](https://neurips.cc/virtual/2026/165722) reports over 90% fewer tokens with
@@ -249,7 +251,6 @@ goes wrong clicks the wrong things. The names come first.
 
 - Whether Mike can tell which file or page a window shows. It knows the title. Without more,
   “continue” can only open the app and look for the title.
-- Whether a small model notes the right remarks in passing, and leaves the others.
 - Whether the words for when something matters are enough, or embeddings are needed after all.
 - How “this song” and “this email” are best kept.
 

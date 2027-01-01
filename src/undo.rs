@@ -163,7 +163,7 @@ impl Desk for Watched<'_> {
         if let Some(ctx) = ctx {
             let (window, before) = Seen::of(&ctx).unzip();
             let named = match action {
-                Action::Invoke { window, .. } | Action::Close { window } => *window,
+                Action::Invoke { window, .. } | Action::Close { window } | Action::Hide { window } => *window,
                 Action::Click { target, .. } | Action::Set { target, .. } => target.window,
                 _ => None,
             };
@@ -210,6 +210,7 @@ pub fn doing(action: &Action, ctx: &Context) -> String {
         Action::Does { app, what, .. } => format!("choosing “{}” in {}", crate::screen::clean(what), crate::screen::clean(app)),
         Action::Focus { window } => format!("switching to {}", title(Some(*window))),
         Action::Close { window } => format!("closing {}", title(*window)),
+        Action::Hide { window } => format!("hiding {}", title(*window)),
         Action::Arrange { places } => format!("putting {}", crate::arrange::describe(places)),
         Action::Scroll { .. } => "scrolling".into(),
     }
@@ -302,6 +303,13 @@ fn take_back(did: &Did, desk: &dyn Desk) -> Went {
             return Went::No("those windows are closed".into());
         }
         return desk.act(&Action::Arrange { places }, Wait::Quick).map_or_else(Went::No, |_| Went::Back);
+    }
+    if matches!(did.action, Action::Hide { .. }) {
+        let open = desk.context().map(|c| c.windows).unwrap_or_default();
+        return match open.iter().find(|w| Some(w.id) == did.window) {
+            Some(w) => desk.act(&Action::Focus { window: w.id }, Wait::Quick).map_or_else(Went::No, |_| Went::Back),
+            None => Went::No(format!("“{}” is closed", did.app)),
+        };
     }
     if let Action::Does { app, what, .. } = &did.action {
         let apps = desk.context().map(|c| c.apps).unwrap_or_default();
@@ -436,6 +444,8 @@ mod tests {
         undone: Vec<(String, String)>,
         view: bool,
         undos: usize,
+        /// The windows brought to the front.
+        shown: Vec<u64>,
     }
 
     struct Pretend(RefCell<App>);
@@ -501,6 +511,7 @@ mod tests {
                     }
                     _ => {}
                 },
+                Action::Focus { window } => self.0.borrow_mut().shown.push(*window),
                 _ => {}
             }
             Ok(Acted { ms: 1, after: json!(null) })
@@ -543,6 +554,17 @@ mod tests {
     /// Where Undo would take back something else, it isn't chosen: after a
     /// change of view, after something was sent, and when the person went
     /// on in the window.
+    #[test]
+    fn a_hidden_window_comes_back() {
+        for window in [Some(7), None] {
+            let (app, log) = (Pretend(RefCell::default()), Log::default());
+            does(&app, &log, "Hide it", &[Action::Hide { window }]);
+            undo(&log, &app);
+            assert_eq!(app.0.borrow().shown, [7]);
+            assert_eq!(app.0.borrow().undos, 0);
+        }
+    }
+
     #[test]
     fn leaves_what_isnt_its_own() {
         let (app, log) = (Pretend(Default::default()), Log::default());

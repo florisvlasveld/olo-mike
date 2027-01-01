@@ -604,6 +604,10 @@ pub enum Action {
     Close {
         window: Option<u64>,
     },
+    /// Put a window out of sight, as it is: Olo's Hide Window.
+    Hide {
+        window: Option<u64>,
+    },
     /// Windows put on a part of the screen, or back.
     Arrange {
         places: Vec<Placed>,
@@ -633,6 +637,8 @@ impl Action {
             Action::Focus { window } => format!("switch to window {window}"),
             Action::Close { window: Some(w) } => format!("close window {w}"),
             Action::Close { window: None } => "close the window".into(),
+            Action::Hide { window: Some(w) } => format!("hide window {w}"),
+            Action::Hide { window: None } => "hide the window".into(),
             Action::Arrange { places } => format!("put {}", crate::arrange::describe(places)),
             Action::Scroll { dy } => format!("scroll {}", if *dy > 0 { "down" } else { "up" }),
         }
@@ -734,12 +740,12 @@ impl KeptOut {
 
 /// Why `action` can't be done with `windows` open, if it would act in a
 /// window Mike is kept out of or may only look in. Starting such an app and
-/// going to or from its window reads nothing in it and does nothing there;
+/// going to or from its window, or hiding it, reads nothing in it and does nothing there;
 /// one to look in can be scrolled as well.
 pub fn refuses(action: &Action, windows: &[Window]) -> Option<String> {
     let named = match action {
         // (What an app does at once is judged by the app: [`Screen::act`].)
-        Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
+        Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Hide { .. } | Action::Arrange { .. } => return None,
         Action::Invoke { window, .. } | Action::Close { window } => *window,
         Action::Click { target, .. } | Action::Set { target, .. } => target.window,
         Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
@@ -1060,8 +1066,9 @@ impl Desk for Screen {
             }
             Action::Does { .. } => unreachable!("done above"),
             Action::Focus { window } => runs.push((vec!["focus".into(), name, "--window".into(), window.to_string()], None)),
-            Action::Close { window } => {
-                let mut a = vec!["close".into(), name];
+            Action::Close { window } | Action::Hide { window } => {
+                let verb = if matches!(action, Action::Hide { .. }) { "minimize" } else { "close" };
+                let mut a = vec![verb.into(), name];
                 if let Some(w) = window {
                     a.extend(["--window".into(), w.to_string()]);
                 }
