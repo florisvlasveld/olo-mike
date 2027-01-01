@@ -171,7 +171,7 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                     return Ok(results);
                 }
                 let told: Vec<Memo> = case.told.iter().map(|t| Memo { said: t.clone(), ..Memo::default() }).collect();
-                let brain = c.brain(&[memo::given(&told).as_deref().unwrap_or(""), notes].join("\n\n"));
+                let brain = c.brain(&[memo::given(&told).as_deref().unwrap_or(""), notes, &crate::cost::for_a_model(crate::journal::now())].join("\n\n"));
                 let mut r = Result1 { contender: c.name.clone(), said: case.said.clone(), run, ..Result1::default() };
                 // Sent ahead and finished, as while the person still speaks.
                 if c.warm {

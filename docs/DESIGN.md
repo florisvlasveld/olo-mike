@@ -395,6 +395,34 @@ Also written on 1 January 2027, in `src/diary.rs`. Without a yes there is none.
   json`.
 - **On a terminal:** `mike memory diary`, and `mike memory diary on` or `off`.
 
+### Going back
+
+Also written on 1 January 2027, in `src/hand.rs`.
+
+- **At hand** are the last 20 things in front before and after a command: the window, the app, the
+  title, and the address or the file if Mike can tell. What the diary leaves out is left out here
+  too. Nothing is written down.
+- **Without a model:** “go back to” with an app, a kind of thing (“that email”, “the page”, “the
+  letter”) or words of the title goes to the newest that fits and isn't in front. In other
+  languages it is what they say for “switch to”. A menu command of that very name goes first. “The
+  previous page” with a browser in front stays the browser's own Back, and so with mail.
+- **To a model,** when nothing fits: the list goes along, only with a command that goes back.
+  `start_app` with “hand 12” brings one back. Each thing keeps its number, as the order may change
+  before the model answers.
+- **From the diary:** `start_app` with “diary 3” opens what line 3 of the last `recall` was with,
+  three things at most. So “let's continue where we left off on Friday” needs no tool of its own.
+  The model then says where they were and asks what is next.
+- **Opening again:** a window that shows it already, else the address in the browser, else the file
+  with its app. A file that was opened in an app that ran already is looked for by its name, in
+  the person's folders on this computer: for 400 ms at most, six folders deep, and never on a
+  network drive. With more than one of that name the model is told to ask.
+- **Addresses** are kept without what comes after `#`, and without the questions after `?` if one
+  of those looks like a key, a code or a token.
+- **Two apps for one word:** the one used last is meant (“turn off the light”).
+
+A tab behind another in a browser window can't be seen from outside. When another window is in
+front, going back to such a page opens it once more.
+
 ### When Mike listens
 
 `listen.to` says what begins a command (`mode` only says how one ends);

@@ -1512,9 +1512,64 @@ comes back from the diary is 8,000 characters at most, only when it is asked for
 **Nothing else changed.** The 34,354 sentences of the comparison under [A second
 try](#a-second-try) get the same plans as before.
 
-**Not measured yet:** whether real models look in the diary when they should, and only then, and
-whether they answer with “I have nothing about that” and not with “no”. All of this ran with
-stand-in models.
+**Do real models look in it when they should?** `mike eval tests/eval/diary.json` has 24 made-up
+questions in two languages: 14 that are for the diary, and 10 that the screen, the calendar or the
+model itself answers. Each was asked once. Then the description of `recall` got sharper (“use this
+first and not hand_off”), and they were asked again. The second run was stopped at its limit of
+$0.10, after 40 answers of each model:
+
+| | Looked when it should, before | After | Looked when it shouldn't, before | After | Middle time, after |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | 14 of 14 | 28 of 28 | 0 of 10 | 1 of 12 | 1481 ms |
+| GPT-6.1 Terra | 12 of 14 | 28 of 28 | 0 of 10 | 0 of 12 | 824 ms |
+| GPT-6 Luna | 13 of 14 | 24 of 28 | 0 of 10 | 1 of 12 | 425 ms |
+
+What Luna misses it gives to a job, which looks in the mail instead. It did so each time with
+“When did I send Noor that sheet?”.
+
+**And what do they answer?** Ten more questions to each, about a made-up diary, with nothing
+carried out (`--dry-run`). When the diary had nothing, no model said that something hadn't
+happened. They said that they had nothing about it, and offered to look in the mail or the
+calendar. Asked to forget something, all three found the line, and Mike asked first.
+
+All the real models together, with those under [Going back](#going-back), cost about $0.26.
+
+## Going back
+
+On 1 January 2027, on this computer.
+
+**Without a model.** `tools/try-jobs back` opens two files in StyledEdit on an Agent Screen, and
+goes back and forth. “Go back to the harbour” took 81 to 86 ms from the end of the words to the
+window in front, in three commands. Of that, 2 to 5 ms went to finding what was meant.
+
+**Looking for a file by its name,** when it was closed and Mike doesn't know where it is:
+`cargo test --release -p mike --lib a_quick_look -- --ignored --nocapture`. In a home folder with
+about 5,000 folders it takes 35 ms, the middle of 9 runs. Before it left out network drives, it got
+through 53 folders in the 400 ms it may take, as each look into one of those is a trip over the
+network.
+
+**Nothing else changed.** With nothing at hand, the 34,354 sentences of the comparison under [A
+second try](#a-second-try) get the same plans as before.
+
+**Going on with real models.** Three made-up requests to each of the three models above, with a
+made-up diary and nothing carried out: “Let's continue where we left off on Friday”, the same in
+Dutch for Wednesday, and “Open the letter we worked on last week”.
+
+| | At first | After two changes |
+| --- | --- | --- |
+| Opened the right file or page | 8 of 9 | 9 of 9 |
+| Looked in the diary twice | 3 of 9 | 2 of 9 |
+| Went on with the work without being asked | 1 of 9 | 0 of 9 |
+| Haiku 5.5, middle time of the whole answer | 6.1 s | 5.2 s |
+| GPT-6.1 Terra | 2.6 s | 2.8 s |
+| GPT-6 Luna | 2.2 s | 1.9 s |
+
+The changes: when no line has the words, the model gets the lines of the day that was asked for at
+once, and it is told to say where they were and ask what is next. Each of these cost $0.0004 to
+$0.0034 after that. Nine is a small number, so the times say little.
+
+**Not measured:** real models that open the thing for real. In a dry run nothing opens, and Haiku
+said so: “the window shows it empty”.
 
 ## Letting go of the microphone
 

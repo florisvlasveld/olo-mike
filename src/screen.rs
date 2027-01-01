@@ -33,6 +33,9 @@ pub struct Window {
     /// All of it, with its tab and border.
     #[serde(default)]
     pub frame: Option<Rect>,
+    /// The program it is of.
+    #[serde(default)]
+    pub pid: Option<u32>,
     #[serde(default)]
     pub workspace: u32,
     /// How many windows lie over it.
@@ -466,6 +469,8 @@ pub struct Context {
     /// Find, where Mike's last keys put it ([`crate::guard::follow`]).
     /// `olo-screen` still says that the page's field has it.
     pub own_field: bool,
+    /// What the person had in front of them before, newest first.
+    pub hand: Vec<crate::hand::Held>,
 }
 
 impl Context {
@@ -546,7 +551,7 @@ impl Context {
                 w.focused = w.id == t.window;
             }
         }
-        Ok(Context { windows, focused, menus, apps, own_field: false })
+        Ok(Context { windows, focused, menus, apps, ..Context::default() })
     }
 }
 
@@ -945,7 +950,7 @@ impl Desk for Screen {
     fn context(&self) -> Result<Context, String> {
         let mut windows = self.windows()?;
         let Some((id, kept_out)) = Context::spoken_to(&windows).map(|w| (w.id, w.kept_out.is_some())) else {
-            return Ok(Context { windows, apps: self.apps(), ..Context::default() });
+            return Ok(Context { windows, apps: self.apps(), hand: crate::hand::now(), ..Context::default() });
         };
         // The window with an open menu has the keyboard: for Mike, the
         // focus.
@@ -953,7 +958,7 @@ impl Desk for Screen {
             w.focused = w.id == id;
         }
         if kept_out {
-            return Ok(Context { windows, apps: self.apps(), ..Context::default() });
+            return Ok(Context { windows, apps: self.apps(), hand: crate::hand::now(), ..Context::default() });
         }
         let window = id.to_string();
         // The whole tree, not only what shows: `olo-screen` counts every
@@ -968,7 +973,7 @@ impl Desk for Screen {
         let trees: Vec<WindowTree> = serde_json::from_str(&tree?).map_err(|e| format!("tree: {e}"))?;
         // An app with no menu bar has none: not an error.
         let menus = menus.ok().and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default();
-        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps(), own_field: false })
+        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps(), hand: crate::hand::now(), ..Context::default() })
     }
 
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {

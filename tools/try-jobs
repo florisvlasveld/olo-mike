@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# `undo`, `line`, `place` and `stopped` need the same screen: one at a time.
+# These need the same screen, or go by what is in front on it: one at a time.
 SCREEN = threading.Lock()
 
 
@@ -310,7 +310,7 @@ def progress(n):
 
 
 class Chat:
-    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True, files=None, flags=()):
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True, files=None, flags=(), home=False):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
@@ -349,6 +349,8 @@ class Chat:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text.replace("HERE", str(self.dir)))
             file.chmod(0o755)
+        if home:
+            env["HOME"] = f"{self.dir}/home"
         self.env, self.lines, self.came = env, [], threading.Condition()
         self.mike = subprocess.Popen([str(args.mike), "chat", *flags, "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -1138,6 +1140,91 @@ def diary(args):
     return s
 
 
+def back(args):
+    """Going back to what was in front before, what was closed since, and what the diary has."""
+    done = lambda message: ("done", {"message": message}, 10)
+    start = lambda name: ("start_app", {"name": name}, 10)
+    recall = ("recall", {"words": [], "from": "", "to": ""}, 10)
+
+    def windows():
+        out = subprocess.run(["olo-screen", "windows", args.screen], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+        return json.loads(out)
+
+    def olo(*what):
+        subprocess.run(["olo-screen", what[0], args.screen, *what[1:]], capture_output=True, stdin=subprocess.DEVNULL)
+
+    def until(ok, within=6):
+        end = time.monotonic() + within
+        while time.monotonic() < end and not ok():
+            time.sleep(0.1)
+        return ok()
+
+    in_front = lambda: next((w["title"] for w in windows() if w["focused"]), "")
+    of = lambda title: [w["id"] for w in windows() if w["title"] == title]
+    yesterday = int(time.time() * 1000) - 86_400_000
+    had = lambda n, said, *titles: json.dumps({"id": yesterday + n, "talk": yesterday // 1000, "said": said, "came": "Done.", "things": [{"app": "StyledEdit", "title": t} for t in titles]}) + "\n"
+    files = {
+        "home/Documents/Boats/mike-harbour.txt": "Boats in the harbour.\n", "home/Documents/mike-recipe.txt": "Flour and eggs.\n",
+        "data/mike/memory/diary.jsonl": had(0, "Write a letter about the harbour.", "mike-harbour.txt") + had(1, "Write down the plan.", "mike-plan.txt"),
+    }
+    answers = [start("hand 2"), done("There it is."), recall, start("diary 1"), done("Your letter."), start("diary 2"), done("I can't find it."), recall, start("diary 2"), done("It isn't there any more."), done("Back to what?")]
+    s = Chat("back", args, [], "[memory]\ndiary = \"on\"\n", answers=answers, files=files, home=True)
+    letter, recipe = s.dir / "home/Documents/Boats/mike-harbour.txt", s.dir / "home/Documents/mike-recipe.txt"
+    editor = next(w["id"] for w in windows() if w["app_id"] == "olo.styled-edit")
+    heard = lambda n=-1: json.dumps(s.model.asked[n]["input"], ensure_ascii=False)
+
+    def shuts(title):
+        for w in of(title):
+            olo("close", "--window", str(w))
+        return until(lambda: not of(title))
+
+    try:
+        for file in (letter, recipe):
+            olo("run", "olo-styled-edit", str(file))
+            until(lambda: in_front() == file.name)
+            s.say("Scroll down.")
+            s.wait("^done   scroll down")
+            s.wait("^time ")
+        s.say("Go back to the harbour.")
+        s.shows("“Go back to the harbour”", "^done   switch to window")
+        s.check("brings that window to the front", until(lambda: in_front() == letter.name))
+        s.say("Now let's go back to that recipe.")
+        s.check("“Now let's go back to that recipe” too", until(lambda: in_front() == recipe.name))
+        s.say("Ga terug naar het vorige venster.")
+        s.check("and “het vorige venster”", until(lambda: in_front() == letter.name))
+        s.check("(it is closed)", shuts(letter.name))
+        s.say("Go back to the harbour.")
+        s.shows("what was closed since", "^done   start olo-styled-edit .*mike-harbour.txt")
+        s.check("is opened again, from where it is", until(lambda: in_front() == letter.name))
+        s.check("all without a model", s.model.asked == [])
+        s.say("Go back to what I was cooking.")
+        s.wait("There it is")
+        s.check("what isn't clear goes to the model, with what was in front", re.search(r"hand 2: StyledEdit “mike-recipe.txt”", heard(0)) and "mike-harbour" not in heard(0).split("had in front of them")[1])
+        s.check("and it brings one back by its number", in_front() == recipe.name)
+        s.check("(it is closed)", shuts(letter.name))
+        s.say("Let's continue where we left off yesterday.")
+        s.wait("Your letter")
+        s.check("the diary says how to open it again", re.search("start_app with the line's number as the name, like “diary [0-9]", heard(3)))
+        s.check("and its letter is in front again", until(lambda: in_front() == letter.name))
+        s.say("And the plan?")
+        s.wait("can't find it")
+        s.check("without the diary read, it is to read that first", "recall the diary first" in heard())
+        s.say("The plan of yesterday.")
+        s.wait("any more")
+        s.check("a file that is gone is told as such", "The file “mike-plan.txt” isn't found in a quick look" in heard())
+        s.say("Don't remember this.")
+        s.wait("I keep nothing of this conversation")
+        s.say("Go back to that recipe.")
+        s.wait("Back to what")
+        s.check("“Don't remember this” goes for what was in front too", "hand 1" not in heard() and in_front() == letter.name)
+    finally:
+        s.end()
+        for file in (letter, recipe):
+            shuts(file.name)
+        olo("focus", "--window", str(editor))
+    return s
+
+
 def again(args):
     """A command that Mike hears wrong, said again: it asks once, and a yes puts it right from then on."""
     done = lambda message: ("done", {"message": message}, 10)
@@ -1181,11 +1268,11 @@ def again(args):
     return s
 
 
-SCENARIOS = {"memory": memory, "diary": diary, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
+SCENARIOS = {"memory": memory, "diary": diary, "back": back, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):
-    with SCREEN if name in ("line", "place", "stopped", "undo") else contextlib.nullcontext():
+    with SCREEN if name in ("diary", "back", "line", "place", "stopped", "undo") else contextlib.nullcontext():
         return SCENARIOS[name](argparse.Namespace(**vars(args) | {"whose": whose}))
 
 
@@ -1200,7 +1287,7 @@ def main():
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
         both = [args.whose] if args.whose else ["claude", "openai"]
-        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "diary", "again", "names", "providers") else both)}
+        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "diary", "back", "again", "names", "providers") else both)}
     for (name, whose), run in runs.items():
         print(f"\n{name}, with {'OpenAI' if whose == 'openai' else 'Claude'}: {SCENARIOS[name].__doc__}")
         if run.exception():

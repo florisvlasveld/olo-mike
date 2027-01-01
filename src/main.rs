@@ -1667,6 +1667,9 @@ fn command(
     // What a dry run does isn't done, so there is nothing to take back.
     let of = live.next_command();
     live.did.saw(&ctx);
+    if !live.conversation.lock().unwrap().is_private() {
+        mike::hand::saw(&ctx);
+    }
     let watched = Watched::new(plain, &if o.dry_run { Default::default() } else { live.did.clone() }, &of, Some(ctx.clone()));
     let shown = Shown { desk: &watched, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
     let desk: &dyn Desk = &shown;
@@ -1756,6 +1759,7 @@ fn command(
         entry.path = "told".into();
         let jobs = live.jobs.list().into_iter().map(|(id, ..)| id);
         let since = live.conversation.lock().unwrap().keep_private(jobs);
+        mike::hand::clear();
         let undone = if noted.is_empty() || o.dry_run { Ok(String::new()) } else { mike::told::undo(&noted) };
         let undone = undone.and_then(|u| if o.dry_run { Ok(u) } else { live.diary.lock().unwrap().private(since).map(|()| u).map_err(|e| format!("the diary still has it: {e}")) });
         let struck = if o.dry_run { Ok(0) } else { journal::strike(|e| e.at >= since).map_err(|e| format!("the journal still has it: {e}")) };
@@ -1920,6 +1924,9 @@ fn command(
                         if let Action::Set { target, .. } | Action::Click { target, .. } = action {
                             at = std::borrow::Cow::Owned(at.focusing(target));
                         }
+                        if let Action::Does { app, .. } = action {
+                            mike::hand::used(app);
+                        }
                         done.push(mike::undo::doing(action, &ctx));
                     }
                     Err(e) => {
@@ -1973,7 +1980,7 @@ fn command(
             let told = mike::told::now();
             given = if forgets.is_empty() { told.about(&heard.text, mike::memo::in_front(&ctx).as_deref(), &mike::settings::get().act.instructions, mike::memo::WITH_A_COMMAND) } else { forgets.clone() };
             brain.notes = [mike::memo::given(&given), Some(live.notes(&heard.text)).filter(|n| !n.is_empty())].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-            for more in [mike::told::hints(&heard.text, &ctx, &told), mike::person::note(&heard.text, &ctx, &told)].into_iter().flatten() {
+            for more in [mike::told::hints(&heard.text, &ctx, &told), mike::person::note(&heard.text, &ctx, &told), mike::hand::told(&heard.text, &ctx)].into_iter().flatten() {
                 brain.notes = format!("{}\n\n{more}", brain.notes).trim_start().to_owned();
             }
             if by == Some(By::Anything) {
@@ -2161,6 +2168,9 @@ fn command(
     let private = quiet || live.conversation.lock().unwrap().is_private();
     if !overheard && !quiet {
         live.conversation.lock().unwrap().add(&heard.text, &came);
+    }
+    if let Some(after) = shown.last.lock().unwrap().as_ref().filter(|_| !live.conversation.lock().unwrap().is_private()) {
+        mike::hand::saw(after);
     }
     if !overheard && !private && !failed && !o.dry_run {
         let (talk, after) = (live.conversation.lock().unwrap().since(), shown.last.lock().unwrap().clone());
@@ -3291,10 +3301,14 @@ impl Live {
     /// for “undo that”. The next command reads it too, if it comes sooner.
     fn look_after(&self, screen: &str) {
         let (did, screen) = (self.did.clone(), Screen::new(screen));
+        let open = !self.conversation.lock().unwrap().is_private();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(700));
             if let Ok(ctx) = screen.context() {
                 did.saw(&ctx);
+                if open {
+                    mike::hand::saw(&ctx);
+                }
             }
         });
     }

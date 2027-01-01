@@ -29,6 +29,7 @@ use crate::arrange::{Part, Placed};
 use crate::cost::Usage;
 use crate::diary;
 use crate::guard;
+use crate::hand;
 use crate::journal::ModelCall;
 use crate::point::Mark;
 use crate::providers::Server;
@@ -445,6 +446,21 @@ impl<'a> Acting<'a> {
     /// the model. Returns None for `done`, after putting its words in
     /// `out.said`.
     pub(crate) fn call(&mut self, name: &str, args: &Value, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Option<String> {
+        if name == "start_app"
+            && let Some(what) = args["name"].as_str()
+        {
+            if let Some(n) = what.trim().strip_prefix("diary ").and_then(|n| n.trim().parse::<usize>().ok()) {
+                return Some(self.open_line(n, confirm, events));
+            }
+            match hand::named(what, &self.ctx) {
+                Some(Ok(action)) => return Some(self.act(action, confirm, events)),
+                Some(Err(why)) => {
+                    events(&format!("✗ {why}"));
+                    return Some(why);
+                }
+                None => {}
+            }
+        }
         let action = match action_for(name, args, &self.ctx) {
             Ok(ToolCall::Act(action)) => action,
             Ok(ToolCall::Done(words)) => {
@@ -498,18 +514,48 @@ impl<'a> Acting<'a> {
                 return Some(why);
             }
         };
+        Some(self.act(action, confirm, events))
+    }
+
+    /// Opens again what line `n` of the diary, as the model was given it, was
+    /// with, and says what came of each.
+    fn open_line(&mut self, n: usize, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> String {
+        /// A line may have been with more.
+        const MOST: usize = 3;
+        let line = self.out.recalled.as_ref().and_then(|found| found.lines.get(n.checked_sub(1)?)).cloned();
+        let Some(line) = line else {
+            let why = format!("There is no line {n}: recall the diary first.");
+            events(&format!("✗ {why}"));
+            return why;
+        };
+        let mut told = Vec::new();
+        for thing in line.things.iter().filter(|t| t.opens()).take(MOST) {
+            told.push(match hand::open(thing, &self.ctx) {
+                Ok(action) => self.act(action, confirm, events),
+                Err(why) => {
+                    events(&format!("✗ {why}"));
+                    why
+                }
+            });
+        }
+        if told.is_empty() { format!("Line {n} was with nothing that can be opened again.") } else { told.join("\n\n") }
+    }
+
+    /// Does `action` if the guard and the person allow it, and says what to
+    /// tell the model.
+    fn act(&mut self, action: Action, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> String {
         // What can't be done isn't asked about first.
         if let Some(why) = refuses(&action, &self.ctx.windows) {
             events(&format!("✗ {why}"));
             self.out.steps.push((action, Err(why.clone())));
-            return Some(why);
+            return why;
         }
         if let Some(reason) = guard::risky(&action, &self.ctx)
             && !confirm(&action, &reason)
         {
             events("✗ the person said no");
             self.out.steps.push((action, Err("the person said no".into())));
-            return Some("The person said no.".into());
+            return "The person said no.".into();
         }
         events(&format!("→ {}", action.describe()));
         let acted = match self.desk.act(&action, Wait::Settled) {
@@ -518,9 +564,12 @@ impl<'a> Acting<'a> {
                 events(&format!("✗ {e}"));
                 let told = format!("That failed: {e}");
                 self.out.steps.push((action, Err(e)));
-                return Some(told);
+                return told;
             }
         };
+        if let Action::Does { app, .. } = &action {
+            hand::used(app);
+        }
         self.out.steps.push((action, Ok(acted.ms)));
         // The screen read again: the model is told it as the first screen
         // was, its next call is found on it, and the guard judges what is
@@ -539,7 +588,7 @@ impl<'a> Acting<'a> {
             }
             self.ctx = ctx;
         }
-        Some(told)
+        told
     }
 }
 
@@ -646,7 +695,7 @@ call Robin at two”): that goes in their to-do app. Do what else they want firs
     tools.push(tool(
         "recall",
         "Look in the diary of what you and the person did on other days, when they ask about that or go back to it (“what did we do last week?”, “did we order that \
-present?”, “where we left off on Friday”): use this and not hand_off. You get its lines by day, and go on. Not for what the screen or this conversation has.",
+present?”, “when did I send that?”, “what was that hotel called?”, “where we left off on Friday”): use this first and not hand_off. You get its lines by day, and go on. Not for what the screen or this conversation has.",
         json!({
             "words": {"type": "array", "items": text, "description": "Two to eight single words that may be in it, in English and in their language, and names. None for all that was done in those days"},
             "from": {"type": "string", "description": "The first day, as 2027-01-31. Empty for any"},

@@ -32,6 +32,7 @@ pub mod fast;
 pub mod fetched;
 pub mod figures;
 pub mod guard;
+pub mod hand;
 pub mod jobs;
 pub mod journal;
 pub mod keys;

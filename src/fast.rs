@@ -534,6 +534,19 @@ fn plan_in(said: &str, ctx: &Context, joined: Option<&str>, all_commands: &OnceC
     if let Some(end) = sayings::end(&u) {
         return to_end(end, ctx);
     }
+    // “Go back to that email”: what was in front before. A menu command of
+    // that very name goes first (“Go back to Documents”).
+    let going_back = if ctx.hand.is_empty() { None } else { crate::hand::back(&u) };
+    if let Some(what) = &going_back {
+        let mut named = Vec::new();
+        find(&readings(&u), commands(), &mut named);
+        if !named.iter().any(|c| c.enabled && c.score >= SURE)
+            && let Some((held, action)) = crate::hand::find(what, ctx)
+        {
+            let what = if held.thing.title.is_empty() { &held.thing.app } else { &held.thing.title };
+            return Some(Plan { action, then: Vec::new(), score: 0.95, why: format!("back to “{what}”") });
+        }
+    }
     let (verb, rest) = split_verb(&u);
     if verb == Some(Verb::Type) {
         // Only where the letters go into text: on a page or a list with
@@ -686,6 +699,13 @@ fn plan_in(said: &str, ctx: &Context, joined: Option<&str>, all_commands: &OnceC
             if cands.len() == before {
                 find_part(&read, &widget_things(ctx, Pick::Tabs, Double::No, &[]), &mut cands);
             }
+            // (Other languages say “switch to” for going back as well.)
+            if cands.is_empty()
+                && going_back.is_none()
+                && let Some((held, action)) = crate::hand::find(&rest, ctx)
+            {
+                cands.push(Cand { action, why: format!("back to “{}”", held.thing.title), enabled: true, score: 0.95, fuzzy: false, name: key(&held.thing.title), behind: false });
+            }
         }
         _ => {}
     }
@@ -732,7 +752,14 @@ fn at_once(u: &[String], ctx: &Context) -> Vec<Cand> {
     if let Some((on, what)) = sayings::put_on_or_off(u) {
         let turns = |d: &&Does| (if on { TURN_ON } else { TURN_OFF }).contains(&key(&d.name).as_str());
         let what = what.join(" ");
-        let found: Vec<Cand> = meant_by(&what, &ctx.apps, |a| a.does.iter().any(|d| turns(&d))).into_iter().filter_map(|a| Some(cand(a, a.does.iter().find(turns)?))).collect();
+        let mut apps = meant_by(&what, &ctx.apps, |a| a.does.iter().any(|d| turns(&d)));
+        // Of two that say they are for it, the one used last.
+        if apps.len() > 1
+            && let Some(last) = ctx.hand.iter().find_map(|h| apps.iter().find(|a| a.name == h.thing.app).copied())
+        {
+            apps = vec![last];
+        }
+        let found: Vec<Cand> = apps.into_iter().filter_map(|a| Some(cand(a, a.does.iter().find(turns)?))).collect();
         if !found.is_empty() {
             return found;
         }
@@ -795,6 +822,22 @@ fn meant_by<'a>(what: &str, apps: &'a [App], can: impl Fn(&App) -> bool) -> Vec<
     apps.iter().filter(|a| can(a) && is_for(a, what)).collect()
 }
 
+/// The apps that go by `what`, or say they are for it.
+pub(crate) fn called<'a>(what: &str, apps: &'a [App]) -> Vec<&'a App> {
+    meant_by(what, apps, |_| true)
+}
+
+/// Whether `app` shows web pages.
+pub(crate) fn browses(app: &App) -> bool {
+    ["olo-chrome", "olo-browser"].contains(&app.bin()) || BROWSER.iter().any(|b| is_for(app, b))
+}
+
+/// A click on the tab of the window in front with this very title.
+pub(crate) fn tab_called(title: &str, ctx: &Context) -> Option<Action> {
+    let title = key(title);
+    widget_things(ctx, Pick::Tabs, Double::No, &[]).into_iter().find(|t| t.enabled && !title.is_empty() && t.names.iter().any(|(n, _)| *n == title)).map(|t| t.action)
+}
+
 /// Whether `app` says that it is for `what`, one or more of it: a lamp,
 /// lamps.
 pub(crate) fn is_for(app: &App, what: &str) -> bool {
@@ -824,7 +867,6 @@ fn regular(u: &[String], ctx: &Context) -> Option<Cand> {
 /// that is open, the one in front first, else Olo's Chrome.
 pub(crate) fn regular_browser(ctx: &Context) -> Option<&App> {
     let given = || ctx.apps.iter().find(|a| BROWSER.iter().any(|b| a.also.iter().any(|n| n == b)));
-    let browses = |a: &App| ["olo-chrome", "olo-browser"].contains(&a.bin()) || BROWSER.iter().any(|b| is_for(a, b));
     let open = || {
         let front = ctx.focused_window().into_iter();
         front.chain(&ctx.windows).find_map(|w| ctx.apps.iter().find(|a| browses(a) && same_app(w, a, &ctx.apps)))
@@ -1712,7 +1754,7 @@ fn app_names(a: &App, apps: &[App]) -> Vec<(String, f32)> {
 /// by `org.gnome.Calculator`, Olo's Chrome's by `google-chrome`). Where
 /// several of `apps` start that program, it is the one that it says most
 /// surely.
-fn same_app(w: &Window, a: &App, apps: &[App]) -> bool {
+pub(crate) fn same_app(w: &Window, a: &App, apps: &[App]) -> bool {
     same_program(w, a) && !apps.iter().any(|b| b.program != a.program && says(w, b) > says(w, a) && same_program(w, b))
 }
 
@@ -1790,7 +1832,7 @@ pub(crate) fn key(name: &str) -> String {
 
 /// A file name without its extension: "Quarterly report" for "Quarterly
 /// report.txt".
-fn stem(name: &str) -> Option<&str> {
+pub(crate) fn stem(name: &str) -> Option<&str> {
     let (stem, ext) = name.trim().rsplit_once('.')?;
     (!stem.trim().is_empty() && (1..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric())).then_some(stem)
 }

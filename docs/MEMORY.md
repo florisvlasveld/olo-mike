@@ -44,7 +44,7 @@ journal, which Mike never looks anything up in.
   “door”, and “open the image” is no wish for an image viewer. They count only for turning
   something on or off, and for the other things an app can do at once.
 - Of two apps that answer to a word, the one you named wins. If you named neither, the
-  model decides. (The one you used last needs a record of use, and waits for stage 5.)
+  model decides. (The one you used last counts since stage 5.)
 - “My regular browser” is the one you call so, else the browser open on Mike's screen,
   else Olo's Chrome.
 - An action goes past the guard by its name, as a button does. “Undo that” after Turn Off
@@ -121,9 +121,12 @@ Added on 1 January 2027, when Floris asked whether Mike knew theirs. It didn't.
 
 - The last 20 things you had in front of you with Mike: the window, its title, and the
   page or file if Mike can tell.
-- “Back to that email” goes to the last window of the mail app. If only one fits, no model is
-  asked.
-- If the window is gone, Mike opens the thing again, where it knows how.
+- “Back to that email” goes to the last mail you had in front, and so for a page, a file, an app
+  or a word of the title. The newest that fits is meant, and no model is asked. If nothing fits,
+  the model gets the list, and picks.
+- If the window is gone, Mike opens the thing again, where it knows how: a page by its address,
+  a file by where it is. An address is kept without what signs somebody in.
+- It is only in memory, and gone when Mike quits. “Don't remember this” empties it too.
 
 ## Time, tokens and being right
 
@@ -260,9 +263,11 @@ Each ends in a commit.
    (`src/person.rs`, [measured](MEASURED.md#your-name)) came after it, on the same day.
 4. **The diary:** writing it, asking about it, its switch, and forgetting there too. Done on
    1 January 2027 ([measured](MEASURED.md#the-diary)): in `src/diary.rs`, with the two tabs in
-   Mike's Memory. No real model has been asked about it yet.
+   Mike's Memory. Three real models were asked about a made-up one: they look in it when they
+   should, and none said that something didn't happen.
 5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
-   where we left off on Friday”, which opens the files and pages again.
+   where we left off on Friday”, which opens the files and pages again. Done on 1 January 2027
+   ([measured](MEASURED.md#going-back)), in `src/hand.rs`.
 6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a
    model found the same way more than once.
 7. **The README,** DESIGN.md, MEASURED.md and NEWS.md. A release takes the first part of
@@ -279,8 +284,9 @@ goes wrong clicks the wrong things. The names come first.
 
 ## Not known yet
 
-- Whether Mike can tell which file or page a window shows. It knows the title. Without more,
-  “continue” can only open the app and look for the title.
+- Which file a window shows. For a page Chrome gives the address, but Olo's apps tell only the
+  title. Mike looks for a file of that name, and when there are more it asks which one. It would
+  be surer if Olo told where a window's file is.
 - Whether the words for when something matters are enough, or embeddings are needed after all.
 - How “this song” and “this email” are best kept.
 

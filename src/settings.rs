@@ -41,7 +41,7 @@ pub fn file() -> PathBuf {
     dir().join("settings.toml")
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
