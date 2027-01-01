@@ -23,6 +23,7 @@
 //!                                            who Mike can ask, and a key for one (`keys.rs`); `add`
 //!                                            reads the key, or JSON, on its input
 //!   mike voices [fetch [NAME…]|try NAME]      the voices Mike can speak with; fetching or hearing them
+//!   mike hearing [fetch quick|accurate]       the speech models Mike can hear with; downloading one
 //!   mike cost [today|week|month|all] [--by model|path|day]
 //!                                            what the model calls cost, and the budgets
 //!
@@ -41,7 +42,8 @@
 //!
 //! The screen is an Agent Screen (`olo-screen start NAME`), `mike` unless
 //! `--screen`, `MIKE_SCREEN` or `act.screen` in the settings says. Mike never drives the person's own
-//! screen. The speech model is `MIKE_STT_MODEL`, else the first found of
+//! screen. The speech model is `MIKE_STT_MODEL`, else what
+//! `listen.hears_with` chooses, else the first found of
 //! the ones `ear.rs` lists (Carbon's folder included). The model path uses
 //! `MIKE_PROVIDER`, `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_MODEL_BASE` (see
 //! `providers.rs`).
@@ -202,6 +204,7 @@ fn main() -> ExitCode {
         "mcp" => mcp(&o),
         "providers" => providers(&o),
         "voices" => voices(&o),
+        "hearing" => hearing(&o),
         "words" => words(&o),
         "memory" => memory(&o),
         "settings" => show_settings(&o),
@@ -1104,13 +1107,28 @@ fn listen(o: &Options) -> Result<(), String> {
         println!("Each recording is kept in {}.", dir.display());
     }
     let mic = mic::Mic::open(Some(settings.listen.microphone.as_str()).filter(|m| *m != "default"))?;
-    let ear = ear.join().map_err(|_| "loading the speech model panicked".to_owned())??;
+    let out = live.out.clone();
+    let tell = move |said: &str| {
+        println!("mike   {said}");
+        out.notice(said);
+    };
+    let ear = match ear.join().map_err(|_| "loading the speech model panicked".to_owned())? {
+        // (Nothing can hear until what the person chose has come.)
+        Err(e) if mike::hearing::missing().is_some() => mike::hearing::come(&tell).ok_or(e)?,
+        ear => ear?,
+    };
+    let (better, comes) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Some(ear) = mike::hearing::come(&tell) {
+            let _ = better.send(ear);
+        }
+    });
     if !ear.takes_words && !settings.listen.vocabulary.is_empty() {
         eprintln!("mike: this speech model takes no words to listen for, so listen.vocabulary only helps to check the names it writes down");
     }
     *live.out.to.lock().unwrap() = Some(to);
     Keys::read_terminal(typing, o.window);
-    let mut l = Listener { o, screen, brain, live, mic, hold: None, ear, keys, keep, way, by_itself, models: None, n: 0 };
+    let mut l = Listener { o, screen, brain, live, mic, hold: None, ear, comes, keys, keep, way, by_itself, models: None, n: 0 };
     let mut was = None;
     while let Some(to) = l.live.out.to() {
         // Telling by itself when a command ends takes models of its own.
@@ -1203,6 +1221,8 @@ struct Listener<'o> {
     /// It is held on to until then.
     hold: Option<Instant>,
     ear: Ear,
+    /// The one the person chose, once it has been downloaded.
+    comes: std::sync::mpsc::Receiver<Ear>,
     keys: Keys,
     keep: Option<PathBuf>,
     /// How a command ends by itself, and whether one begun with the key does.
@@ -1246,6 +1266,15 @@ fn name_alone(ear: &mut Ear, open: &mut open::Open, sound: &[f32], text: &str, n
 }
 
 impl Listener<'_> {
+    /// Hears with the model the person chose from when it has come; whether that
+    /// is now.
+    fn hear_better(&mut self) -> bool {
+        let Ok(ear) = self.comes.try_recv() else { return false };
+        self.ear = ear;
+        println!("hears with {} from now on", self.ear.model.file_name().unwrap_or_default().to_string_lossy());
+        true
+    }
+
     /// The model to send the screen ahead to; none once a budget is spent.
     fn warm(&self) -> Option<&Brain> {
         self.brain.as_ref().filter(|_| !matches!(self.live.budget(), mike::cost::Check::Refuse(_)))
@@ -1331,6 +1360,7 @@ impl Listener<'_> {
             if let Some(ahead) = ahead.take() {
                 match ahead.done() {
                     Ok((ctx, read, warms)) => {
+                        self.hear_better();
                         self.ear.vocabulary(words_on(&ctx));
                         (screen, warming) = (Some((ctx, read)), warms);
                     }
@@ -1577,6 +1607,9 @@ impl Listener<'_> {
             }
             if out.to() != Some(to) {
                 break true;
+            }
+            if !open.speaking() && self.hear_better() {
+                self.ear.vocabulary(vec![name.clone()]);
             }
             if std::mem::take(&mut tone_due) && !open.speaking() {
                 out.tone(Tone::Listening);
@@ -3158,6 +3191,45 @@ fn voices(o: &Options) -> Result<(), String> {
             Ok(())
         }
         Some(other) => Err(format!("mike voices {other}? It takes list, json, services, of SERVICE, fetch [NAME…] or try NAME [SPEED [SPEAKER]]")),
+    }
+}
+
+/// `mike hearing`: the speech models to choose from, and which hears (`json` for
+/// Mike's window); `mike hearing fetch quick|accurate` downloads one.
+fn hearing(o: &Options) -> Result<(), String> {
+    match o.words.first().map(String::as_str) {
+        None | Some("list") => {
+            let about = mike::hearing::about();
+            for m in about["models"].as_array().into_iter().flatten() {
+                let now = if m["name"] == about["now"] { ", hears now" } else { "" };
+                println!("  {} {:<9} {} s a command, {} GB of memory{now}", if m["here"] == true { "✓" } else { " " }, m["name"].as_str().unwrap_or_default(), m["takes"], m["memory"]);
+            }
+            if let Some(own) = about["own"].as_str() {
+                println!("  ✓ {own}, hears now");
+            }
+            Ok(())
+        }
+        Some("json") => {
+            println!("{}", mike::hearing::about());
+            Ok(())
+        }
+        Some("fetch") => {
+            let name = o.words.get(1).map(String::as_str).unwrap_or_default();
+            let model = mike::settings::Named::named(name).and_then(mike::hearing::Model::of).ok_or("mike hearing fetch quick, or accurate")?;
+            let mut shown = 0;
+            let path = model
+                .fetch(|done, total| {
+                    while shown < done * 50 / total.max(1) {
+                        print!(".");
+                        let _ = std::io::stdout().flush();
+                        shown += 1;
+                    }
+                })
+                .map_err(|t| t.to_string())?;
+            println!(" {}", path.display());
+            Ok(())
+        }
+        Some(other) => Err(format!("mike hearing {other}? It takes list, json, or fetch quick|accurate")),
     }
 }
 

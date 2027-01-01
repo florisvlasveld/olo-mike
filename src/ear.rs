@@ -9,7 +9,7 @@ use std::time::Instant;
 use transcribe_cpp::{Error, Feature, Model, RunOptions, Session, SessionOptions};
 
 /// The models Mike looks for, fastest first: its own folder, then Carbon's.
-const MODELS: &[&str] = &["cohere-transcribe-2.0-nano-Q8_0.gguf", "parakeet-ultra-Q8_0.gguf", "cohere-transcribe-2.0-Q8_0.gguf"];
+const MODELS: &[&str] = &["cohere-transcribe-2.0-nano-Q8_0.gguf", "parakeet-ultra-Q8_0.gguf", "cohere-transcribe-2.0-Q8_0.gguf", "cohere-transcribe-2.0-Q4_K_M.gguf"];
 
 pub struct Ear {
     session: Session,
@@ -54,10 +54,14 @@ fn able() -> bool {
 
 impl Ear {
     /// The model the settings name (`listen.speech_model`, or
-    /// `MIKE_STT_MODEL`), else the first of [`MODELS`] found.
+    /// `MIKE_STT_MODEL`), else the one they choose (`listen.hears_with`), else
+    /// the first of [`MODELS`] found.
     pub fn find_model() -> Result<PathBuf, String> {
         if let Some(p) = &crate::settings::get().listen.speech_model {
             return Ok(p.clone());
+        }
+        if let Some(p) = crate::hearing::chosen() {
+            return Ok(p);
         }
         let dirs = model_folders();
         MODELS

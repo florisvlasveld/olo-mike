@@ -823,6 +823,138 @@ zh-Hant: 指令可用這些語言說。一個都不選時，全部可用。
 ja: これらの言語で指示できます。何も選ばないと、すべてで使えます。
 ko: 이 언어로 명령할 수 있습니다. 아무것도 고르지 않으면 모두 됩니다.
 
+Hears with:
+nl: Hoort met:
+de: Hört mit:
+fr: Écoute avec :
+es: Oye con:
+it: Ascolta con:
+pt-BR: Ouve com:
+zh-Hans: 识别方式：
+zh-Hant: 辨識方式：
+ja: 聞き取り:
+ko: 듣는 방식:
+
+Quick
+nl: Snel
+de: Schnell
+fr: Rapide
+es: Rápido
+it: Veloce
+pt-BR: Rápido
+zh-Hans: 快速
+zh-Hant: 快速
+ja: 高速
+ko: 빠름
+
+Accurate
+nl: Nauwkeurig
+de: Genau
+fr: Précis
+es: Preciso
+it: Preciso
+pt-BR: Preciso
+zh-Hans: 精准
+zh-Hant: 精準
+ja: 高精度
+ko: 정확함
+
+{} s a command, {} GB of memory
+nl: {} s per opdracht, {} GB geheugen
+de: {} s je Befehl, {} GB Arbeitsspeicher
+fr: {} s par commande, {} Go de mémoire
+es: {} s por orden, {} GB de memoria
+it: {} s a comando, {} GB di memoria
+pt-BR: {} s por comando, {} GB de memória
+zh-Hans: 每条命令 {} 秒，{} GB 内存
+zh-Hant: 每個指令 {} 秒，{} GB 記憶體
+ja: 1 回 {} 秒、メモリ {} GB
+ko: 명령당 {}초, 메모리 {} GB
+
+Quick takes {} seconds a command and {} GB of memory.
+nl: Snel kost {} seconden per opdracht en {} GB geheugen.
+de: Schnell braucht {} Sekunden je Befehl und {} GB Arbeitsspeicher.
+fr: Rapide prend {} seconde par commande et {} Go de mémoire.
+es: Rápido tarda {} segundos por orden y ocupa {} GB de memoria.
+it: Veloce richiede {} secondi a comando e {} GB di memoria.
+pt-BR: Rápido leva {} segundo por comando e ocupa {} GB de memória.
+zh-Hans: “快速”每条命令需要 {} 秒，占用 {} GB 内存。
+zh-Hant: 「快速」每個指令需要 {} 秒，占用 {} GB 記憶體。
+ja: 「高速」は 1 回の指示に {} 秒かかり、メモリを {} GB 使います。
+ko: “빠름”은 명령당 {}초가 걸리고 메모리 {} GB를 씁니다.
+
+Accurate misheard about a quarter fewer commands in a test in Dutch and English. It takes {} seconds a command and {} GB of memory.
+nl: Nauwkeurig verstond in een test in het Nederlands en Engels ongeveer een kwart minder opdrachten verkeerd. Het kost {} seconden per opdracht en {} GB geheugen.
+de: Genau hat in einem Test auf Niederländisch und Englisch etwa ein Viertel weniger Befehle falsch verstanden. Es braucht {} Sekunden je Befehl und {} GB Arbeitsspeicher.
+fr: Lors d’un test en néerlandais et en anglais, Précis a mal compris environ un quart de commandes en moins. Il prend {} seconde par commande et {} Go de mémoire.
+es: En una prueba en neerlandés e inglés, Preciso entendió mal cerca de una cuarta parte menos de órdenes. Tarda {} segundos por orden y ocupa {} GB de memoria.
+it: In una prova in olandese e inglese, Preciso ha frainteso circa un quarto di comandi in meno. Richiede {} secondi a comando e {} GB di memoria.
+pt-BR: Em um teste em holandês e inglês, Preciso entendeu errado cerca de um quarto a menos de comandos. Leva {} segundo por comando e ocupa {} GB de memória.
+zh-Hans: 在荷兰语和英语的测试中，“精准”听错的命令少了约四分之一。每条命令需要 {} 秒，占用 {} GB 内存。
+zh-Hant: 在荷蘭語和英語的測試中，「精準」聽錯的指令少了約四分之一。每個指令需要 {} 秒，占用 {} GB 記憶體。
+ja: オランダ語と英語のテストでは、「高精度」の聞き間違いは約 4 分の 1 少なくなりました。1 回の指示に {} 秒かかり、メモリを {} GB 使います。
+ko: 네덜란드어와 영어 시험에서 “정확함”은 잘못 들은 명령이 약 4분의 1 적었습니다. 명령당 {}초가 걸리고 메모리 {} GB를 씁니다.
+
+{} is downloaded when you save ({} GB).
+nl: {} wordt opgehaald als je opslaat ({} GB).
+de: {} wird geladen, wenn Sie sichern ({} GB).
+fr: {} est téléchargé quand vous enregistrez ({} Go).
+es: {} se descarga al guardar ({} GB).
+it: {} viene scaricato quando salvi ({} GB).
+pt-BR: {} é baixado quando você salva ({} GB).
+zh-Hans: 保存时会下载“{}”（{} GB）。
+zh-Hant: 儲存時會下載「{}」（{} GB）。
+ja: 保存すると「{}」をダウンロードします ({} GB)。
+ko: 저장하면 “{}”을(를) 내려받습니다({} GB).
+
+Until it is here, Mike hears with {}.
+nl: Tot het er is, hoort Mike met {}.
+de: Bis es da ist, hört Mike mit {}.
+fr: En attendant, Mike écoute avec {}.
+es: Hasta que llegue, Mike oye con {}.
+it: Finché non arriva, Mike ascolta con {}.
+pt-BR: Até chegar, Mike ouve com {}.
+zh-Hans: 在此之前，Mike 使用“{}”。
+zh-Hant: 在此之前，Mike 使用「{}」。
+ja: それまで Mike は「{}」で聞き取ります。
+ko: 그때까지 Mike는 “{}”(으)로 듣습니다.
+
+Downloading {}: {} of {} GB.
+nl: {} wordt opgehaald: {} van {} GB.
+de: {} wird geladen: {} von {} GB.
+fr: Téléchargement de {} : {} sur {} Go.
+es: Descargando {}: {} de {} GB.
+it: Scaricamento di {}: {} di {} GB.
+pt-BR: Baixando {}: {} de {} GB.
+zh-Hans: 正在下载“{}”：{} / {} GB。
+zh-Hant: 正在下載「{}」：{} / {} GB。
+ja: 「{}」をダウンロード中: {} / {} GB。
+ko: “{}” 내려받는 중: {} / {} GB.
+
+{} isn’t here yet ({} GB).
+nl: {} is er nog niet ({} GB).
+de: {} ist noch nicht da ({} GB).
+fr: {} n’est pas encore là ({} Go).
+es: {} aún no está aquí ({} GB).
+it: {} non è ancora qui ({} GB).
+pt-BR: {} ainda não está aqui ({} GB).
+zh-Hans: “{}”还没有下载（{} GB）。
+zh-Hant: 「{}」還沒有下載（{} GB）。
+ja: 「{}」はまだありません ({} GB)。
+ko: “{}”이(가) 아직 없습니다({} GB).
+
+This is a file of your own, which the settings file names.
+nl: Dit is een eigen bestand, dat in het instellingenbestand staat.
+de: Das ist eine eigene Datei, die in der Einstellungsdatei steht.
+fr: C’est un fichier à vous, indiqué dans le fichier de réglages.
+es: Es un archivo suyo, indicado en el archivo de ajustes.
+it: È un file tuo, indicato nel file delle impostazioni.
+pt-BR: É um arquivo seu, indicado no arquivo de ajustes.
+zh-Hans: 这是你自己的文件，在设置文件中指定。
+zh-Hant: 這是你自己的檔案，在設定檔中指定。
+ja: 設定ファイルで指定した、自分のファイルです。
+ko: 설정 파일에 적힌 사용자의 파일입니다.
+
 Keep recordings of commands
 nl: Opnamen van opdrachten bewaren
 de: Aufnahmen von Befehlen behalten

@@ -166,6 +166,54 @@ zh-Hant: 我不再聽了：兩分鐘內沒有人結束。
 ja: 2 分間終了されなかったので、聞くのをやめました。
 ko: 2분 동안 끝나지 않아 듣기를 멈췄습니다.
 
+> The speech model you chose is here. I hear with it from now on.
+nl: Het spraakmodel dat je koos is er. Ik hoor er voortaan mee.
+de: Das gewählte Sprachmodell ist da. Ab jetzt höre ich damit.
+fr: Le modèle de reconnaissance choisi est là. J’écoute avec lui désormais.
+es: El modelo de voz elegido ya está aquí. Desde ahora oigo con él.
+it: Il modello vocale scelto è arrivato. D’ora in poi ascolto con quello.
+pt-BR: O modelo de fala escolhido chegou. A partir de agora ouço com ele.
+zh-Hans: 你选的语音模型已经就绪。从现在起我用它来听。
+zh-Hant: 你選的語音模型已經就緒。從現在起我用它來聽。
+ja: 選んだ音声モデルが届きました。これからはそれで聞き取ります。
+ko: 선택한 음성 모델이 준비됐습니다. 이제부터 그것으로 듣습니다.
+
+> The speech model you chose can't be downloaded now. I go on trying, and hear with the one that is here.
+nl: Het spraakmodel dat je koos kan nu niet worden opgehaald. Ik blijf het proberen, en hoor met het model dat er is.
+de: Das gewählte Sprachmodell kann gerade nicht geladen werden. Ich versuche es weiter und höre mit dem vorhandenen.
+fr: Le modèle de reconnaissance choisi ne peut pas être téléchargé maintenant. Je continue d’essayer, et j’écoute avec celui qui est là.
+es: El modelo de voz elegido no se puede descargar ahora. Sigo intentándolo y oigo con el que hay.
+it: Il modello vocale scelto non si può scaricare ora. Continuo a provare e ascolto con quello che c’è.
+pt-BR: O modelo de fala escolhido não pode ser baixado agora. Continuo tentando e ouço com o que está aqui.
+zh-Hans: 你选的语音模型现在无法下载。我会继续尝试，先用已有的模型来听。
+zh-Hant: 你選的語音模型現在無法下載。我會繼續嘗試，先用已有的模型來聽。
+ja: 選んだ音声モデルを今はダウンロードできません。試し続け、それまでは今あるもので聞き取ります。
+ko: 선택한 음성 모델을 지금은 내려받을 수 없습니다. 계속 시도하면서 지금 있는 모델로 듣겠습니다.
+
+> There is no room for the speech model you chose. It takes {} GB.
+nl: Er is geen ruimte voor het spraakmodel dat je koos. Het is {} GB.
+de: Für das gewählte Sprachmodell ist kein Platz. Es braucht {} GB.
+fr: Il n’y a pas de place pour le modèle de reconnaissance choisi. Il prend {} Go.
+es: No hay espacio para el modelo de voz elegido. Ocupa {} GB.
+it: Non c’è spazio per il modello vocale scelto. Occupa {} GB.
+pt-BR: Não há espaço para o modelo de fala escolhido. Ele ocupa {} GB.
+zh-Hans: 空间不足，放不下你选的语音模型。它需要 {} GB。
+zh-Hant: 空間不足，放不下你選的語音模型。它需要 {} GB。
+ja: 選んだ音声モデルを置く空きがありません。{} GB 必要です。
+ko: 선택한 음성 모델을 둘 공간이 없습니다. {} GB가 필요합니다.
+
+> The speech model you chose can't be used: what was downloaded isn't the right file.
+nl: Het spraakmodel dat je koos werkt niet: wat is opgehaald, is niet het goede bestand.
+de: Das gewählte Sprachmodell ist nicht zu gebrauchen: Geladen wurde nicht die richtige Datei.
+fr: Le modèle de reconnaissance choisi est inutilisable : le fichier téléchargé n’est pas le bon.
+es: El modelo de voz elegido no se puede usar: lo descargado no es el archivo correcto.
+it: Il modello vocale scelto non si può usare: il file scaricato non è quello giusto.
+pt-BR: O modelo de fala escolhido não pode ser usado: o arquivo baixado não é o certo.
+zh-Hans: 你选的语音模型无法使用：下载到的不是正确的文件。
+zh-Hant: 你選的語音模型無法使用：下載到的不是正確的檔案。
+ja: 選んだ音声モデルは使えません。ダウンロードしたものが正しいファイルではありません。
+ko: 선택한 음성 모델을 쓸 수 없습니다. 내려받은 것이 올바른 파일이 아닙니다.
+
 > I can't listen that way.
 nl: Zo kan ik niet luisteren.
 de: So kann ich nicht zuhören.

@@ -1,6 +1,30 @@
 # What changed
 
-## Take over by voice
+## Mike hears you better
+
+It waits until you have finished, can hear with a larger speech model, and gives you control
+of its screen when you ask.
+
+### Mike lets you finish
+
+- **Mike took you for finished too soon,** mostly when you said more than a few words. Now it
+  waits longer the more you say. “Save” is as quick as it was.
+- **Words that can't be all,** such as “Open the…”, get time for the rest to come.
+- **Go on before Mike has done anything,** and it takes all of it as one command. The small
+  microphone beside your words shows that it still listens, for 4 seconds at most.
+- **You can talk for two minutes.** It was 15 seconds, also in the middle of a word.
+
+### A speech model to choose
+
+- **Hears with: Quick or Accurate,** in Mike Settings ▸ Listening. Quick is the one you have.
+  Accurate is larger. In a test with 300 commands in Dutch and English it misheard about a
+  quarter fewer, and it was ahead most in Dutch.
+- **It takes more of your computer:** 1.5 GB of memory where Quick takes 0.6, and about 0.3 s
+  more for each command. What you say stays on this computer with both.
+- **Mike downloads it when you save** (1.4 GB), unless it is here already. Until then it hears
+  with Quick. Mike Settings shows how far it is, with a button to stop.
+
+### Take over by voice
 
 - **“Give me control”** lets you use Mike's screen yourself, as Take Control does, and opens
   Mike's window if it is closed. “Your turn again” or “you can go on” gives it back. Both work
@@ -11,16 +35,7 @@
 - **A command that can't be done meanwhile** says so in your language, with what to say to give
   control back.
 
-## Mike lets you finish
-
-- **Mike took you for finished too soon,** mostly when you said more than a few words. Now it
-  waits longer the more you say. “Save” is as quick as it was.
-- **Words that can't be all,** such as “Open the…”, get time for the rest to come.
-- **Go on before Mike has done anything,** and it takes all of it as one command. The small
-  microphone beside your words shows that it still listens, for 4 seconds at most.
-- **You can talk for two minutes.** It was 15 seconds, also in the middle of a word.
-
-## Mike stays when Olo is upgraded
+### Mike stays when Olo is upgraded
 
 - **On computers with an ARM processor, such as Apple's, Mike could stop** when Deskbar started
   again, as it does when Olo is upgraded. Olo's compiler had put an instruction in Mike's window

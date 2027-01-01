@@ -26,6 +26,7 @@ pub mod corrections;
 pub mod cost;
 pub mod diary;
 pub mod ear;
+pub mod hearing;
 pub mod endpoint;
 pub mod eval;
 pub mod fast;

@@ -51,8 +51,11 @@ pipewire = { version = "0.10", features = ["v0_3_49"] }
 hound = "3.5"
 # The settings file, read with the line of every setting (settings.rs).
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
-# The local day and month that budgets count in (cost.rs).
+# The local day and month that budgets count in (cost.rs), and the room there is
+# for a speech model (hearing.rs).
 libc = "0.2"
+# Whether a speech model came as it should (hearing.rs).
+sha2 = "0.11"
 
 [dev-dependencies]
 # Measuring whether a voice can be known (examples/whose.rs), with the ONNX

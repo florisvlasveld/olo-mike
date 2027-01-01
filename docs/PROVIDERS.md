@@ -795,14 +795,17 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **Left as it is:** control in another program of Olo's, such as Agent Screens, can only
       be given back there. Mike says so.
 
-23. **Choosing who hears.** *Drawn on 1 January 2027; not built.* From stage 19: the larger model on
-    this computer hears better than the small one, and now only the setting `listen.speech_model` or
-    `MIKE_STT_MODEL` chooses it. Floris asked whether a person can choose, and then for pictures first.
-    - **In Mike Settings ▸ Listening,** under “I speak”: Quick, the small model, which stays the
-      default, and Accurate, the larger one, with the time and the memory each takes.
-    - **Where the larger model isn't,** saving downloads it, with how far it is and a Stop.
-      Until it is there, Mike hears with Quick. The file to download is the 1.4 GB one
-      ([MEASURED.md](MEASURED.md#hearing-people)); where another app already keeps the larger
+23. **Choosing who hears.** *Done on 1 January 2027.* From stage 19: the larger model on this computer
+    hears better than the small one, and only a setting in the file chose it. Floris asked whether a
+    person can choose, and took the menu of two drawings.
+    - **In Mike Settings ▸ Listening,** under “I speak”: Hears with Quick, the small model, or
+      Accurate, the larger one. The menu has the time and the memory each takes. The setting is
+      `listen.hears_with`. Until someone chooses, it is `any`, the first model found, as before.
+    - **Where the larger model isn't,** Mike downloads it after Save (`src/hearing.rs`), in pieces
+      of 16 MB. A download that is cut off goes on where it was, also when Mike started again in between,
+      and the file is checked before it is used. Mike hears with the other meanwhile, and takes
+      the new one without starting again. The settings show how far it is, with Stop.
+    - **The file to download is the 1.4 GB one.** Where another app already keeps the larger
       file, Mike reads that.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the

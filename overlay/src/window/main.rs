@@ -15,6 +15,7 @@ mod corrections;
 mod diary;
 mod feed;
 mod fit;
+mod hearing;
 mod hub;
 mod kept;
 mod keys;

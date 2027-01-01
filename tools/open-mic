@@ -347,11 +347,12 @@ SCENES = []
 class Scene:
     """One Mike with its own sound, model and journal."""
 
-    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False, model=None, voice=None):
+    def __init__(self, name, clips, args, *mike, mic="mic", screen=None, dry=True, listen="", headset=False, model=None, voice=None, without=None, env=None):
         self.name, self.clips, self.verbose = name, clips, args.verbose
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.procs, self.lines, self.checks, self.at, self.model = [], [], [], 0, None
         self.headset, self.worn, self.operator, self.voice, self.speaks = headset, [], model, voice, None
+        self.without, self.more_env = without, env or {}
         self.came = threading.Condition()
         self.began = time.monotonic()
         SCENES.append(self)
@@ -403,6 +404,12 @@ class Scene:
         for folder in ("mike/models", "mike/voices", "carbon/models"):
             if (theirs / folder).is_dir():
                 (self.dir / "data" / folder).parent.mkdir(parents=True, exist_ok=True)
+                if self.without and folder.endswith("models"):
+                    (self.dir / "data" / folder).mkdir()
+                    for file in (theirs / folder).iterdir():
+                        if file.name != self.without:
+                            (self.dir / "data" / folder / file.name).symlink_to(file)
+                    continue
                 (self.dir / "data" / folder).symlink_to(theirs / folder)
         env |= {
             "XDG_DATA_HOME": d + "/data", "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_PERSON": "Robin Vermeer", "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
@@ -410,6 +417,7 @@ class Scene:
         }
         if self.operator:
             env["MIKE_MODEL"] = self.operator
+        env |= self.more_env
         self.env = env
         self.mike = self.start([args.mike, "listen", *(["--dry-run"] if dry else []), "--screen", screen, *mike], env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -931,6 +939,49 @@ def hush_anything(clips, args):
     return hush(clips, args, "anything")
 
 
+class Model(http.server.BaseHTTPRequestHandler):
+    """Where a speech model is downloaded from, in pieces, once it may come."""
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        self.server.may.wait()
+        first, last = map(int, self.headers["range"].removeprefix("bytes=").split("-"))
+        self.send_response(206)
+        self.send_header("content-length", str(last - first + 1))
+        self.end_headers()
+        with open(self.server.file, "rb") as f:
+            f.seek(first)
+            self.wfile.write(f.read(last - first + 1))
+
+
+def better(clips, args):
+    """The speech model the person chose comes while Mike listens (this needs the small and the larger one here)."""
+    small = "cohere-transcribe-2.0-nano-Q8_0.gguf"
+    theirs = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    served.daemon_threads, served.may = True, threading.Event()
+    served.file = next(theirs.glob(f"*/models/{small}"))
+    threading.Thread(target=served.serve_forever, daemon=True).start()
+    s = Scene("better", clips, args, "--to", "name", "--fast-only", listen='hears_with = "quick"\n', without=small, env={"MIKE_MODELS_FROM": f"http://127.0.0.1:{served.server_port}"})
+    try:
+        s.wait("The microphone is open")
+        s.takes("the one that is here hears until then", "mike-scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        served.may.set()
+        s.check("Mike says that it has come", s.wait("The speech model you chose is here", 30))
+        s.check("and hears with it, without starting again", s.wait(f"^hears with {re.escape(small)} from now on"))
+        s.takes("its name too", "mike-scroll", "^done .*[Ss]croll")
+        s.wait("^time")
+        s.check("and it is kept where Mike looks", (s.dir / "data/mike/models" / small).is_file() and not list((s.dir / "data/mike/models").glob("*.part")))
+        s.quit()
+    finally:
+        s.end()
+        served.shutdown()
+    return s
+
+
 def names(clips, args):
     """A name it doesn't know is said back before a job starts."""
     s = Scene("names", clips, args, "--to", "name", dry=False)
@@ -1357,7 +1408,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead, "rest": rest, "patience": patience, "patience-open": patience_open}
+SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "better": better, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead, "rest": rest, "patience": patience, "patience-open": patience_open}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost, "start": start}

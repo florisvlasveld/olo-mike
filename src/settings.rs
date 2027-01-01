@@ -115,7 +115,11 @@ pub struct Listen {
     pub languages: Vec<String>,
     /// Names and words to hear right, besides those on the screen.
     pub vocabulary: Vec<String>,
-    /// A speech model file; none: the first of Mike's and Carbon's found.
+    /// The speech model that hears: the small one (`quick`), the larger one
+    /// (`accurate`), downloaded when it isn't here ([`crate::hearing`]), or the first
+    /// of Mike's and Carbon's found.
+    pub hears_with: HearsWith,
+    /// A speech model file of the person's own, in place of those.
     pub speech_model: Option<PathBuf>,
     /// Threads for speech to text; 0: the fast cores.
     pub threads: u32,
@@ -293,6 +297,7 @@ macro_rules! named {
 
 named!(ListenTo { "key" => Key, "name" => Name, "anything" => Anything });
 named!(ListenMode { "enter" => Enter, "auto" => Auto });
+named!(HearsWith { "any" => Any, "quick" => Quick, "accurate" => Accurate });
 named!(Effort { "low" => Low, "medium" => Medium, "high" => High, "xhigh" => XHigh, "max" => Max });
 named!(ActOn { "agent-screen" => AgentScreen, "take-and-give" => TakeAndGive });
 named!(Guarded { "send" => Send, "delete" => Delete, "pay" => Pay, "sign-out" => SignOut, "mcp-write" => McpWrite, "shell" => Shell, "name" => Name });
@@ -324,6 +329,7 @@ impl Default for Settings {
                 microphone: "default".into(),
                 languages: usual_languages(),
                 vocabulary: Vec::new(),
+                hears_with: HearsWith::Any,
                 speech_model: None,
                 threads: 0,
             },
@@ -858,6 +864,7 @@ impl Settings {
             ("listen.microphone", None, Slot::Text(&mut l.microphone, not_empty)),
             ("listen.languages", Some("MIKE_LANGUAGE"), Slot::Words(&mut l.languages, language)),
             ("listen.vocabulary", None, Slot::Words(&mut l.vocabulary, any)),
+            ("listen.hears_with", None, Slot::One(&mut l.hears_with)),
             ("listen.speech_model", Some("MIKE_STT_MODEL"), Slot::Path(&mut l.speech_model)),
             ("listen.threads", Some("MIKE_THREADS"), Slot::Count(&mut l.threads, 0, 64)),
             ("models.provider", Some("MIKE_PROVIDER"), Slot::Text(&mut m.provider, provider)),
@@ -1237,7 +1244,8 @@ impl Settings {
             }
             let text = slot.text();
             let note = match (name, text.as_str()) {
-                ("listen.speech_model", "\"\"") => ": the first speech model found",
+                ("listen.hears_with", "\"any\"") => ": the first speech model found",
+                ("listen.speech_model", "\"\"") => ": none of your own",
                 ("listen.threads", "0") => ": the fast cores",
                 ("models.provider", "\"\"") => ": none chosen, so Claude where there is a key for it",
                 ("models.worker_provider", "\"\"") => ": the same",

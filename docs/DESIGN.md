@@ -445,6 +445,9 @@ front, going back to such a page opens it once more.
 | `name` | Open all the time | What starts with Mike's name |
 | `anything` | Open all the time | Everything that is said |
 
+- **One speech model hears all of it,** the small one or the larger one the person chose
+  (`listen.hears_with`, `src/hearing.rs`): the name, “stop” and the commands. One that is still
+  being downloaded takes over between two things that are said.
 - **No wake-word model.** Silero VAD hears that someone speaks, the
   end-of-turn model hears when they have finished, and the speech model
   writes it down on this computer, as it does after the key. In `name`,
@@ -815,7 +818,7 @@ tools are only in the file.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (`patient`, or an end-of-turn rule of the person's own such as `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names Mike should know; the tab Words has these and [what is heard instead](CORRECTIONS.md)), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (`patient`, or an end-of-turn rule of the person's own such as `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names Mike should know; the tab Words has these and [what is heard instead](CORRECTIONS.md)), `hears_with` (any, quick, accurate), `speech_model` (a file of the person's own, in place of those), `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `provider` (claude, openai, openrouter, olo, ollama or one under `providers`; empty: Claude where there is a key or sign-in for it, else no one), `worker_provider` (who does jobs, when that is another), `operator` and `worker` (the models; empty: the provider's usual ones), `operator_effort`, `operator_thinking`, `worker_effort`, `responses_url` (the address asked when a model is named and no provider) |
 | `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |

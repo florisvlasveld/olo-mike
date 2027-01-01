@@ -15,7 +15,8 @@ added in Mike's settings.
 
 - **Everyday commands without a model**, in ten languages: menus, windows, typing,
   “where is Export?”, “undo that”.
-- **Speech stays on this computer:** both writing down what you say and Mike's own voice.
+- **Speech stays on this computer:** both writing down what you say, with a quick or a more
+  accurate [speech model](#the-speech-models), and Mike's own voice.
 - **[Names it gets wrong](#names-and-words-mike-gets-wrong)** you put right once, from the
   conversation or with a list you have already.
 - **[It remembers what you tell it](#what-mike-remembers),** and goes back to what you
@@ -329,10 +330,30 @@ added to `~/.local/state/mike/commands.jsonl`.
 
 ## The speech models
 
-Mike looks for Cohere Transcribe 2 Nano (528 MB) in
-`~/.local/share/mike/models`, then for the models Carbon keeps in
-`~/.local/share/carbon/models`. `MIKE_STT_MODEL` names another GGUF file
-that transcribe.cpp reads. `MIKE_LANGUAGE=nl` tells it you speak Dutch.
+There are two to choose from, in Mike Settings ▸ Listening ▸ Hears with. Both run on this
+computer, and what you say stays there.
+
+| | Quick | Accurate |
+| --- | --- | --- |
+| Model | Cohere Transcribe 2 Nano | Cohere Transcribe 2 |
+| To download | 0.5 GB | 1.4 GB |
+| Memory | 0.6 GB | 1.5 GB |
+| A command takes | about 0.1 s | about 0.4 s |
+| Right of 150 commands in Dutch | 116 | 130 |
+| Right of 150 commands in English | 90 | 104 |
+
+Those were commands for a smart speaker, by many people
+([how they were measured](docs/MEASURED.md#hearing-people)). When you choose one that isn't here,
+Mike downloads it from Hugging Face and hears with the other until it has come. Without a
+window, `mike hearing` shows both and `mike hearing fetch quick` gets one:
+
+```sh
+mike hearing fetch quick
+```
+
+Mike looks for them in `~/.local/share/mike/models`, then among the models Carbon keeps in
+`~/.local/share/carbon/models`. `MIKE_STT_MODEL`, or `listen.speech_model` in the settings,
+names another GGUF file that transcribe.cpp reads. `MIKE_LANGUAGE=nl` tells it you speak Dutch.
 
 Commands work in the languages chosen under “I speak” in Mike Settings (the
 setting `listen.languages`; `MIKE_LANGUAGE=en,de` for one run): English, Dutch
@@ -344,16 +365,11 @@ in [data/speech](data/speech) (what you say),
 [data/replies.txt](data/replies.txt) (what Mike says) or
 [overlay/src/words.txt](overlay/src/words.txt) (its window).
 
-```sh
-mkdir -p ~/.local/share/mike/models
-curl -L -o ~/.local/share/mike/models/cohere-transcribe-2.0-nano-Q8_0.gguf \
-  https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf
-```
-
 Two small ones tell it when someone speaks and when a command has ended (30
 MB together). The window and `mike listen --auto` need them:
 
 ```sh
+mkdir -p ~/.local/share/mike/models
 curl -L -o ~/.local/share/mike/models/silero-vad-v6.2-F32.gguf \
   https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf
 curl -L -o ~/.local/share/mike/models/sava-Q8_0.gguf \

@@ -359,6 +359,89 @@ def speaking(s):
     s.shot("Mike")
 
 
+class Models(http.server.BaseHTTPRequestHandler):
+    """Where speech models come from, in pieces as Mike asks for them: the real
+    file as fast as it goes, or nothing but zeros, slowly."""
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        first, last = map(int, re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers["range"]).groups())
+        self.server.asked.append((self.path, first))
+        self.send_response(206)
+        self.send_header("content-length", str(last - first + 1))
+        self.end_headers()
+        with contextlib.suppress(OSError):
+            if self.server.file:
+                with open(self.server.file, "rb") as f:
+                    f.seek(first)
+                    self.wfile.write(f.read(last - first + 1))
+                return
+            for _ in range(16):
+                self.wfile.write(bytes((last - first + 1) // 16))
+                time.sleep(0.08)
+
+
+def hearing(s):
+    """The speech model that hears: one that isn't here is downloaded, goes on where it was, and can be stopped."""
+    for file in (s.home / ".local/share").glob("*/models/cohere-transcribe-2.0-Q*"):
+        file.unlink()  # (The stage's own link to it.)
+    served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Models)
+    served.daemon_threads, served.asked, served.file = True, [], None
+    threading.Thread(target=served.serve_forever, daemon=True).start()
+    s.more_env = {"MIKE_MODELS_FROM": f"http://127.0.0.1:{served.server_port}"}
+    part = s.home / ".local/share/mike/models/cohere-transcribe-2.0-Q4_K_M.gguf.part"
+
+    def until(true, within=10):
+        end = time.monotonic() + within
+        while not true() and time.monotonic() < end:
+            time.sleep(0.1)
+        return true()
+
+    def settings():
+        s.olo("key", s.window, "Cmd+,")
+        s.shows("the settings open", 'ComboBox "Hears with"')
+
+    s.lisbon()
+    settings()
+    s.shows("the small one hears, and it says what it takes", "Quick takes 0.1 seconds a command and 0.6 GB of memory")
+    s.choose("Hears with", "Accurate")
+    s.shows("the larger one isn't here, which it says before Save", r"Accurate is downloaded when you save \(1\.4 GB\)\. Until it is here, Mike hears with Quick")
+    s.check("and nothing is downloaded yet", not served.asked)
+    s.shot()
+    s.saved('hears_with = "accurate"')
+    s.check("then it comes", until(lambda: served.asked))
+    s.shows("while Mike hears", 'TextInput "Command"', 15)
+    settings()
+    s.shows("the settings say how far it is", r"Downloading Accurate: \d\.\d of 1\.4 GB\. Until it is here, Mike hears with Quick")
+    s.shows("with a button to stop it", 'Button "Stop"')
+    s.check("it goes on", until(lambda: len(served.asked) > 2))
+    s.shot()
+    s.press("Play sounds" if "Play sounds" in s.tree() else "Keep recordings of commands", "CheckBox")
+    before = len(served.asked)
+    s.press("Save")
+    s.check("Mike started again goes on where it was", until(lambda: len(served.asked) > before + 1) and all(first > 0 for _, first in served.asked[before:]))
+    settings()
+    s.press("Stop")
+    s.shows("stopped, the small one is chosen again", 'ComboBox "Hears with" value="Quick"')
+    s.check("the settings have it", until(lambda: 'hears_with = "any"' in s.settings()))
+    s.check("and what had come is gone", until(lambda: not part.exists()))
+    asked = len(served.asked)
+    time.sleep(2)
+    s.check("nothing more is asked for", len(served.asked) == asked)
+    if not s.args.accurate:
+        return
+    served.file = s.args.accurate
+    s.choose("Hears with", "Accurate")
+    s.saved('hears_with = "accurate"')
+    s.shows("the real one comes, and Mike says so", "The speech model you chose is here", 60)
+    s.shot("Mike")
+    settings()
+    s.shows("from then on it hears", "Accurate misheard about a quarter fewer commands in a test in Dutch and English. It takes 0.4 seconds a command and 1.5 GB")
+    s.shot()
+
+
 def gone(s):
     """A voice that the service has no more gives way to its usual one."""
     s.lisbon()
@@ -968,6 +1051,12 @@ def look(s):
     dialog = s.tree().rsplit("\nwindow ", 1)[1]
     tabs = re.findall(r'Tab "([^"]+)"', dialog)
     settings = last()
+    s.press(re.search(r'ComboBox "([^"]+)" value="' + re.escape(said["Quick"]) + '"', s.tree())[1], "ComboBox")
+    time.sleep(0.5)
+    s.shot(settings)
+    s.press(said["Accurate"], "MenuItem")
+    s.shows("the larger speech model", "0[.]3.* 2[.]4")
+    s.shot(settings)
     s.press(tabs[1], "Tab")
     s.shows("its words", "Wierenga")
     s.olo("click", s.window, "--role", "Row", "--name", next(r for r in re.findall(r'Row "([^"]+)"', s.tree()) if r.startswith("Shaw")))
@@ -1426,6 +1515,7 @@ SCENES = {
     "reply": (reply, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": WALKS}, 1000)], "keys": {"openai": KEY}}),
     "full": (full, {"answers": [DONE]}),
     "speaking": (speaking, {"claude": False, "settings": '[providers.openrouter]\nurl = "STAND-IN"\n'}),
+    "hearing": (hearing, {}),
     "gone": (gone, {"settings": 'voice_from = "gemini"\nvoice_gemini = "Oldie"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openrouter": "sk-or-v1-0123456789"}}),
     "corrected": (corrected, {"answers": [DONE, DONE, DONE]}),
     "fetched": (fetched, {}),
@@ -1457,6 +1547,7 @@ def main():
     p.add_argument("--shots", type=lambda f: Path(f).resolve())
     p.add_argument("--languages", nargs="+", default=[])
     p.add_argument("--mike", type=lambda f: Path(f).resolve(), default=ROOT / "target/release/mike")
+    p.add_argument("--accurate", type=lambda f: Path(f).resolve(), help="the larger speech model's file (1.4 GB), for `hearing` to download from this computer too")
     p.add_argument("--keep", action="store_true", help="leave the home folders, to look into")
     args = p.parse_args()
     if args.shots:

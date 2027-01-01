@@ -10,7 +10,9 @@ use olo_kit::{
     ClickEvent, Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled as _, View, WindowOptions, div, metrics as m,
     px,
     menu::DetailText,
-    widgets::{Button, CheckBox, LinkButton, MenuField, RadioButton, Slider, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, inline_error, inline_warning, text_field},
+    widgets::{
+        Button, CheckBox, LinkButton, MenuField, RadioButton, Slider, StatusBar, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, inline_error, inline_warning, text_field,
+    },
 };
 
 use olo_system::audio;
@@ -18,6 +20,7 @@ use olo_system::audio;
 use crate::memory;
 use crate::{
     core, corrections,
+    hearing::{self, Hearing},
     hub::hub,
     keys, models, services,
     voices::{self, SPEEDS, Service, Trial, Voice},
@@ -126,6 +129,9 @@ const MODELS: usize = 3;
 const SERVICES: usize = 5;
 const BUDGET: usize = 6;
 
+/// How often to look how far a speech model is.
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// The names in a field, with commas between them, each once.
 fn names(text: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -172,6 +178,14 @@ const SAME: &str = "default";
 pub enum Msg {
     /// The sound devices there are now; none when Olo's sound can't be asked.
     Devices(Option<audio::Devices>),
+    /// The speech models there are, and how far one is that is downloaded; to
+    /// be asked again, and no longer downloaded.
+    Hearing(Hearing),
+    LookAtHearing,
+    StopHearing,
+    StoppedHearing(Result<(), String>),
+    /// Mike, started again, goes on downloading it.
+    FetchHearing,
     /// The voices there are.
     Voices(Vec<Voice>),
     /// Who else can speak for Mike; to be asked again, as a key came or went.
@@ -212,6 +226,9 @@ pub struct Dialog {
     name: Child<TextField>,
     /// The languages the person speaks; with none, any of them.
     speaks: Vec<String>,
+    /// The speech models, and the one chosen here.
+    hearing: Hearing,
+    hears: Option<String>,
     /// Names to hear right, and apps to stay out of, with commas between.
     never_in: Child<TextField>,
     /// Apps it only looks in, and what it should always keep to.
@@ -285,6 +302,7 @@ impl Dialog {
         let save = cx.messenger();
         let models = cx.new_view(|cx| models::Models::new(&was, save, cx));
         cx.work(|| audio::devices().ok(), Msg::Devices);
+        cx.work(hearing::read, Msg::Hearing);
         cx.work(voices::read, Msg::Voices);
         cx.work(voices::services, Msg::Services);
         let from = Some(was.text("feedback.voice_from")).filter(|f| !f.is_empty()).unwrap_or_else(|| HERE.into());
@@ -311,6 +329,8 @@ impl Dialog {
             tab: LISTENING,
             name,
             speaks: was.words("listen.languages"),
+            hearing: Hearing::default(),
+            hears: None,
             never_in,
             look_only,
             models,
@@ -350,6 +370,10 @@ impl Dialog {
             ("privacy.keep_audio", self.keep.to_string()),
         ];
         changes.retain(|(name, value)| self.was.text(name) != *value);
+        if let Some(name) = self.hears.as_ref().filter(|n| *n != self.hears_saved()) {
+            // (A file of their own goes before these two.)
+            changes.extend([("listen.hears_with", name.clone()), ("listen.speech_model", String::new())].into_iter().filter(|(s, v)| self.was.text(s) != *v));
+        }
         for (lang, setting) in VOICES {
             if let Some(name) = self.chosen.get(lang).filter(|n| **n != self.was.text(setting)) {
                 changes.push((setting, name.clone()));
@@ -398,6 +422,13 @@ impl Dialog {
     /// Mike has voices for.
     fn voiced(&self) -> Vec<&'static str> {
         VOICES.iter().map(|(lang, _)| *lang).filter(|l| self.speaks.is_empty() || self.speaks.iter().any(|s| s == l)).collect()
+    }
+
+    /// The speech model as the settings have it: the one that hears when they
+    /// name none.
+    fn hears_saved(&self) -> &str {
+        let saved = self.was.0.get("listen.hears_with").and_then(serde_json::Value::as_str).unwrap_or_default();
+        if self.was.text("listen.speech_model").is_empty() && self.hearing.of(saved).is_some() { saved } else { self.hearing.now() }
     }
 
     /// The language whose voice is shown.
@@ -464,6 +495,34 @@ impl View for Dialog {
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
             Msg::Devices(there) => self.there = there.unwrap_or_default(),
+            Msg::Hearing(now) => {
+                let same = self.hearing == now;
+                self.hearing = now;
+                // (Mike may still be starting again, to begin with it.)
+                if self.hearing.of(self.hears_saved()).is_some_and(|m| !m.here) {
+                    cx.after(LOOK_AGAIN, Msg::LookAtHearing);
+                }
+                if same {
+                    return;
+                }
+            }
+            Msg::LookAtHearing => {
+                cx.work(hearing::read, Msg::Hearing);
+                return;
+            }
+            Msg::StopHearing => {
+                cx.work(|| hub().set(&[("listen.hears_with", "any".into())]), Msg::StoppedHearing);
+                return;
+            }
+            Msg::StoppedHearing(how) => {
+                self.error = how.err();
+                self.hears = None;
+                self.was.0.extend(hub().values().0.into_iter().filter(|(name, _)| name == "listen.hears_with"));
+            }
+            Msg::FetchHearing => {
+                hub().again();
+                return;
+            }
             Msg::Voices(voices) => self.voices = voices,
             Msg::Services(who) => self.who = who,
             Msg::Keys => {
@@ -698,11 +757,43 @@ impl Dialog {
             .children((self.microphone != SAME).then(|| about("Olo takes noise and echo out of its own input only, not out of this one.")))
             .child(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("I speak:"))).child(spoken))
             .child(about("Commands work in these. With none chosen, in all of them."))
+            .children(self.hears_with(cx))
             .child(under().child(CheckBox::new("Keep recordings of commands", self.keep).id("keep").on_toggle(cx.listener(|v: &mut Dialog, on: &bool, cx| {
                 v.keep = *on;
                 cx.invalidate();
             }))))
             .into_element()
+    }
+
+    /// Which speech model hears, and how far it is when it is downloaded.
+    fn hears_with(&self, cx: &mut Cx<Self>) -> Vec<Element> {
+        let choices = self.hearing.choices();
+        if choices.is_empty() {
+            return Vec::new();
+        }
+        let saved = self.hears_saved();
+        let chosen = self.hears.as_deref().unwrap_or(saved);
+        let (names, details) = choices.iter().map(|(_, shown, detail)| (shown.clone(), detail.clone())).unzip();
+        let at = choices.iter().position(|(name, ..)| name == chosen).unwrap_or(0);
+        let menu = MenuField::new("hears", names, at).label("Hears with:").divider(DIVIDER).details(details).on_change(cx.listener(move |v: &mut Dialog, i: &usize, cx| {
+            v.hears = Some(choices[*i].0.clone());
+            cx.invalidate();
+        }));
+        let mut rows = vec![menu.into_element()];
+        let model = self.hearing.of(chosen);
+        let bar = model.and_then(hearing::Model::done);
+        if let Some(done) = bar {
+            let stop = Button::new("Stop").id("stop-hearing").on_click(cx.msg(Msg::StopHearing));
+            rows.push(under().child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(StatusBar::new(done))).child(stop)).into_element());
+        }
+        let words = StringView::new(self.hearing.about(chosen, saved)).dim(true).wrap(true);
+        rows.push(if bar.is_none() && chosen == saved && model.is_some_and(|m| !m.here) {
+            let fetch = Button::new("Download").id("fetch-hearing").on_click(cx.msg(Msg::FetchHearing));
+            under().child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(words)).child(fetch)).into_element()
+        } else {
+            under().child(words).into_element()
+        });
+        rows
     }
 
     /// What Mike says and shows.

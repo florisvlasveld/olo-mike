@@ -85,6 +85,10 @@ The services cost about $0.37 together for the 600 recordings.
 - **A smaller file of the larger model does as well:** `Q4_K_M` got 351 of the 600 without a fault,
   and `Q8_0`, the one in the table, 355. It is 1.4 GB to download instead of 2.4, and took 1.5 GB of
   memory at most. But it is slower here: 0.48 s for the middle one of 20 recordings, against 0.37 s.
+- **Its name is heard as well by both files** of the larger model: `tools/open-mic name names anything
+  vocabulary patience` has no failures with either. “Scroll down” after the name, a command that
+  needs no model, took 0.40 s from the last word to the action with the larger one and 0.10 s with Nano
+  (`tools/open-mic better`, once each).
 - **No service does better than the larger model.** In a quiet room GPT-Transcribe is as good: in
   Dutch it alone had 12 commands right, and the larger model alone 14. With others talking the
   larger model is ahead of all three, 30 against 8 with GPT-Transcribe in Dutch.
