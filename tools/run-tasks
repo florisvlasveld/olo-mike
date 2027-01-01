@@ -659,6 +659,7 @@ def run_mike(mike, said, screen, model, run_dir, demo, timeout, extra=("--model-
     env["XDG_STATE_HOME"] = str(run_dir / "state")
     # Apps Mike starts itself get the run's settings, not the person's;
     # Mike finds its key in the person's folder through MIKE_CONFIG_HOME.
+    env["MIKE_PERSON"] = "Robin Vermeer"  # Never the name of whoever runs this.
     env["MIKE_CONFIG_HOME"] = os.environ.get("MIKE_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     env["XDG_CONFIG_HOME"] = str(run_dir / "config")
     env["XDG_CACHE_HOME"] = str(run_dir / "cache")

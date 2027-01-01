@@ -26,6 +26,17 @@ pub struct Told {
     memos: Vec<Memo>,
     /// Lines of the settings file (`act.instructions`).
     standing: Vec<String>,
+    name: Person,
+}
+
+/// The person's name for mails, letters and forms (`memory.name`).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+struct Person {
+    /// None when they want none used.
+    is: Option<String>,
+    /// The one in their account.
+    account: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -174,12 +185,15 @@ pub enum Msg {
     Undo,
     Undone(Result<(), String>),
     Remember(bool),
+    /// Use their name, or don't.
+    Name(bool),
 }
 
 pub struct Memory {
     /// None until it is read.
     all: Option<Vec<One>>,
     on: bool,
+    name: Person,
     find: Child<TextField>,
     scroll: ScrollHandle,
     chosen: Option<String>,
@@ -200,7 +214,7 @@ impl Memory {
         let find = text_field(cx, |f| f.name("Find").max_len(80).no_controls().hint("Find"));
         cx.subscribe(&find, |_, _: &TextFieldEvent, cx| cx.send(Msg::Typed));
         cx.send(Msg::Look);
-        Memory { all: None, on: true, find, scroll: ScrollHandle::new(), chosen: None, open: false, gone: Vec::new(), error: None, focus: FocusHandle::new() }
+        Memory { all: None, on: true, name: Person::default(), find, scroll: ScrollHandle::new(), chosen: None, open: false, gone: Vec::new(), error: None, focus: FocusHandle::new() }
     }
 
     fn one(&self) -> Option<&One> {
@@ -257,6 +271,7 @@ impl View for Memory {
             Msg::Look => return cx.work(read, Msg::Read),
             Msg::Read(Ok(told)) => {
                 self.on = told.on;
+                self.name = told.name.clone();
                 self.all = Some(told.all());
             }
             Msg::Read(Err(why)) | Msg::Forgotten(Err(why)) | Msg::Undone(Err(why)) => self.error = Some(why),
@@ -293,6 +308,7 @@ impl View for Memory {
                 self.on = on;
                 cx.work(move || hub().set(&[("memory.told", on.to_string())]), Msg::Undone);
             }
+            Msg::Name(on) => return cx.work(move || hub().set(&[("memory.name", if on { "account" } else { "" }.into())]), Msg::Undone),
             Msg::Add | Msg::Edit | Msg::Forget => return,
         }
         cx.invalidate();
@@ -302,6 +318,7 @@ impl View for Memory {
         self.focus.focus_if_none(cx);
         let p = theme::palette();
         let page = self.page(cx);
+        let name = self.name.is.as_ref().or(self.name.account.as_ref());
         let said = self.gone.iter().map(|g| g.said.as_str()).collect::<Vec<_>>().join("”, “");
         let undo = (!self.gone.is_empty()).then(|| line(tr!("Forgotten: “{}”.", said), "Undo", "undo", cx.msg(Msg::Undo)));
         div()
@@ -321,7 +338,14 @@ impl View for Memory {
             .child(div().flex_1().min_h_0().flex().flex_col().child(ScrollView::new(&self.scroll).background(p.document_background).child(page)))
             .children(undo)
             .children(self.error.clone().map(inline_error))
-            .child(CheckBox::new("Remember what I tell Mike", self.on).id("remember").on_toggle(cx.msg_with(|on: &bool| Msg::Remember(*on))))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(m::TIGHT))
+                    .child(CheckBox::new("Remember what I tell Mike", self.on).id("remember").on_toggle(cx.msg_with(|on: &bool| Msg::Remember(*on))))
+                    .children(name.map(|n| CheckBox::new(SharedString::from(tr!("Use my name, {}, in mails, letters and forms", n)), self.name.is.is_some()).id("name").on_toggle(cx.msg_with(|on: &bool| Msg::Name(*on))))),
+            )
             .into_element()
     }
 }

@@ -84,6 +84,17 @@ once, like “Remember to send the presentation at one”. Those go to To-Do, an
 “Don't forget …” is the same. Of the 9 that are to last, most say “this song” or “this
 email”: then Mike shows what it takes “this” to be, and asks before it keeps it.
 
+### Your name
+
+Added on 1 January 2027, when Floris asked whether Mike knew theirs. It didn't.
+
+- Mike takes the full name from your account on this computer. Another name, or none, is a
+  setting (`memory.name`), and Mike's Memory has a checkbox for it that shows the name.
+- A model hears of it only when what you say or what is in front is about a mail, a letter or
+  a form, as it goes to whoever runs that model. It is for signing and filling in, not for
+  calling you by it.
+- What you tell Mike yourself, such as “remember that my name is Robin”, comes first.
+
 ### The diary
 
 - One entry for each conversation, which ends ten minutes after its last command: the date,
@@ -235,8 +246,8 @@ Each ends in a commit.
    1 January 2027 ([measured](MEASURED.md#what-you-told-mike)): in `src/memo.rs`, with a
    test in which a mail and a web page try to get something remembered. The window has one
    page until the diary comes, and then the two tabs. Learning from a second try
-   (`src/again.rs`, [measured](MEASURED.md#a-second-try)) and “Hide it” came after it, on the
-   same day.
+   (`src/again.rs`, [measured](MEASURED.md#a-second-try)), “Hide it” and your name
+   (`src/person.rs`, [measured](MEASURED.md#your-name)) came after it, on the same day.
 4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
 5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
    where we left off on Friday”, which opens the files and pages again.

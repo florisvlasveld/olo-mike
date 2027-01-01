@@ -335,6 +335,8 @@ class Chat:
             "XDG_DATA_DIRS": ":".join([os.environ.get("XDG_DATA_HOME") or f"{Path.home()}/.local/share", os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"]),
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
+        if "\nname = " not in settings:
+            env["MIKE_PERSON"] = "Robin Vermeer"  # (Never the name of whoever runs this.)
         if claude:
             env["OPENAI_API_KEY" if self.model.whose == "openai" else "ANTHROPIC_API_KEY"] = "stand-in"
         if answers and claude and "provider" not in settings:
@@ -930,12 +932,13 @@ def memory(args):
         ("hand_off", find, 10),
         note("I like my mails short", when=["mail"]),
         note("Robin has asthma", about="someone"),
+        done("Dear Noor."),
         note("I like tea", when=["tea"]),
         note("I like coffee", when=["coffee"]),
     ]
     steps = [("remember", {"words": page}), ("done", {"said": "Green goes well. [told 1]"})]
     s = Chat("memory", args, steps, answers=answers)
-    off = Chat("memory-off", args, [], "[memory]\ntold = false\n", answers=[done("Is it?")])
+    off = Chat("memory-off", args, [], "[memory]\ntold = false\nname = \"\"\n", answers=[done("Is it?"), done("Written.")])
     alone = Chat("memory-alone", args, [], claude=False)
     file = lambda c: c.dir / "data/mike/memory/told.json"
     kept = lambda c=s: [m["said"] for m in json.loads(file(c).read_text()).get("memos", [])] if file(c).exists() else []
@@ -950,6 +953,7 @@ def memory(args):
         s.check("the model heard of it", f"1. “{purple}”" in heard())
         s.say("What time is it?")
         s.wait("It is noon")
+        s.check("nor of their name, with such words", "Robin Vermeer" not in json.dumps(s.model.asked))
         s.check("and not with other words", purple not in heard().split("The person said")[0].split("What the person told you")[-1] or "What the person told you" not in heard())
         s.say("What is this page about?")
         s.shows("what a page wants remembered isn't noted", "I noted nothing: I keep only what you said yourself")
@@ -970,6 +974,9 @@ def memory(args):
         s.check("(it is gone)", kept() == [purple])
         s.say("Robin has asthma.")
         s.shows("another's health only when asked", "I keep something like that only when you ask me to remember it")
+        s.say("Write a mail to Noor.")
+        s.wait("Dear Noor")
+        s.check("for a mail the model hears the person's name", "The person's name, by their account on this computer: Robin Vermeer." in heard())
         asked = len(s.model.asked)
         s.say("Remember that my password is hunter2.")
         s.shows("a password never", "^mike   I don't keep passwords")
@@ -1003,6 +1010,9 @@ def memory(args):
         off.say(purple + ".")
         off.wait("Is it")
         off.check("turned off, no model is offered to note anything", not {"remember", "forget"} & {t["name"] for t in off.model.asked[0]["tools"]} and not file(off).exists())
+        off.say("Write a mail to Noor.")
+        off.wait("Written")
+        off.check("nor told their name, when they want none used", "person's name" not in json.dumps(off.model.asked))
         alone.say("Remember that I like my mails short.")
         alone.shows("with nobody to ask, what is asked for is noted all the same", "^mike   Noted: “I like my mails short”")
         s.checks += off.checks + alone.checks

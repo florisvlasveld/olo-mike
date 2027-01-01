@@ -984,6 +984,8 @@ def remembered(s):
     s.shot(title)
     s.press("Undo", title=title)
     until("Undo puts it back", lambda: "I think purple is an ugly color" in memos())
+    s.press("Use my name, Robin Vermeer, in mails, letters and forms", "CheckBox", title=title)
+    until("and so can their name", lambda: 'name = ""' in s.settings())
     s.press("Remember what I tell Mike", "CheckBox", title=title)
     until("it can be turned off", lambda: "told = false" in s.settings())
     s.olo("key", s.window, "Cmd+w")

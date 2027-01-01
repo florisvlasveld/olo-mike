@@ -142,6 +142,7 @@ class Stage:
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         drop = ("MIKE_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_", "OLO_", "WAYLAND_", "CLAUDE", "DBUS_", "PULSE_", "PIPEWIRE_", "LANG", "LC_")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(drop)} | {
+            "MIKE_PERSON": "Robin Vermeer",  # (Never the name of whoever runs this.)
             "HOME": str(self.home), "XDG_CONFIG_HOME": str(config), "XDG_DATA_HOME": str(data),
             "XDG_STATE_HOME": str(self.home / ".local/state"), "XDG_CACHE_HOME": str(self.home / ".cache"),
             "XDG_RUNTIME_DIR": str(run), "LANG": "en_US.UTF-8",

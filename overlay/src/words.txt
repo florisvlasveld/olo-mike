@@ -5323,6 +5323,18 @@ zh-Hant: 以後「{}」會當作「{}」。
 ja: これからは「{}」を「{}」と受け取ります。
 ko: 앞으로 “{}”를 “{}”로 알아듣습니다.
 
+Use my name, {}, in mails, letters and forms
+nl: Mijn naam, {}, gebruiken in mails, brieven en formulieren
+de: Meinen Namen, {}, in E-Mails, Briefen und Formularen verwenden
+fr: Utiliser mon nom, {}, dans les e-mails, lettres et formulaires
+es: Usar mi nombre, {}, en correos, cartas y formularios
+it: Usa il mio nome, {}, in email, lettere e moduli
+pt-BR: Usar meu nome, {}, em e-mails, cartas e formulários
+zh-Hans: 在邮件、信件和表单中使用我的名字（{}）
+zh-Hant: 在郵件、信件和表單中使用我的名字（{}）
+ja: メール、手紙、フォームで自分の名前（{}）を使う
+ko: 메일, 편지, 양식에 내 이름({}) 사용
+
 Went by “{}”.
 nl: Lette op “{}”.
 de: Hielt sich an „{}“.

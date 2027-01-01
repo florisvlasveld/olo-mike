@@ -297,6 +297,7 @@ def run_job(args, rt, job, model, screen, run_dir, demo):
     state = run_dir / "planner.json"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_", "OPENAI_"))}
     env |= {
+        "MIKE_PERSON": "Robin Vermeer",  # (Never the name of whoever runs this.)
         "MIKE_CONFIG_HOME": str(settings_for(args, run_dir, job, state)),
         "MIKE_PROVIDER": provider,
         "MIKE_WORKER": name,

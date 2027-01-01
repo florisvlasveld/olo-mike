@@ -762,7 +762,8 @@ pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<Strin
         ["json"] => {
             let names: Vec<_> = told.names.iter().map(|n| json!({"name": n.name, "is": n.is, "said": n.said, "on": n.on, "here": stands_for(&n.is, apps).is_some()})).collect();
             let standing: Vec<&str> = standing.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-            Ok(json!({"on": crate::settings::get().memory.told, "names": names, "memos": told.memos, "standing": standing}).to_string())
+            let name = json!({"is": crate::person::name(), "account": crate::person::account()});
+            Ok(json!({"on": crate::settings::get().memory.told, "names": names, "memos": told.memos, "standing": standing, "name": name}).to_string())
         }
         ["add", ..] if said.len() > 1 => Ok(put(&file, Put { said: said[1..].join(" "), ..Put::default() }, apps)? + "\n"),
         ["put"] => Ok(put(&file, json(given())?, apps)? + "\n"),

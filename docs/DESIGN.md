@@ -355,6 +355,9 @@ Written on 1 January 2027 too; the diary and going back are a [plan](MEMORY.md) 
   person wants with everything (“With everything I ask”, and `act.instructions`) always goes
   along.
 - **A memory is never a yes.** The model is told so, and the guard doesn't read them.
+- **Their name** (`src/person.rs`) comes from the account on this computer, or from
+  `memory.name`. It goes along only when a word of the command, the app in front or a field
+  there is about a mail, a letter or a form.
 - **Forgetting** strikes the words from the journal too. “Forget that I don't like purple”
   takes no model when it is clear which is meant; else the model picks from those it was given,
   or Mike asks.
@@ -707,7 +710,7 @@ tools are only in the file.
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `voice_from` (here, elevenlabs, gemini, openai), `voice_elevenlabs`, `voice_gemini` and `voice_openai`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
-| `memory` | `told` (true): whether Mike keeps what the person tells it and the names they give, and goes by them |
+| `memory` | `told` (true): whether Mike keeps what the person tells it and the names they give, and goes by them; `name` (`account`): the person's name for mails, letters and forms, from their account, or another, or none when empty |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |

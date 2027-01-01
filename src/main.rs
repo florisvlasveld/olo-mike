@@ -1847,8 +1847,8 @@ fn command(
             let told = mike::told::now();
             given = if forgets.is_empty() { told.about(&heard.text, mike::memo::in_front(&ctx).as_deref(), &mike::settings::get().act.instructions, mike::memo::WITH_A_COMMAND) } else { forgets.clone() };
             brain.notes = [mike::memo::given(&given), Some(live.notes(&heard.text)).filter(|n| !n.is_empty())].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-            if let Some(hints) = mike::told::hints(&heard.text, &ctx, &mike::told::now()) {
-                brain.notes = format!("{}\n\n{hints}", brain.notes).trim_start().to_owned();
+            for more in [mike::told::hints(&heard.text, &ctx, &told), mike::person::note(&heard.text, &ctx, &told)].into_iter().flatten() {
+                brain.notes = format!("{}\n\n{more}", brain.notes).trim_start().to_owned();
             }
             if by == Some(By::Anything) {
                 brain.notes = format!("{}\n\n{}", brain.notes, mike::brain::OVERHEARD);
@@ -3013,6 +3013,7 @@ impl Live {
             searches: if s.web.search { i64::from(s.web.searches_per_job) } else { 0 },
         };
         let set = mike::limits::within(said).map(|l| l.apply(limits));
+        let (told, about) = (mike::told::now(), format!("{said} {}", h.task));
         let spec = mike::worker::Spec {
             said: said.to_owned(),
             task: h.task.clone(),
@@ -3021,7 +3022,8 @@ impl Live {
             screen: o.screen.clone(),
             place,
             conversation: self.conversation.lock().unwrap().text(),
-            given: mike::told::now().for_a_job(&format!("{said} {}", h.task), mike::memo::in_front(ctx).as_deref(), &s.act.instructions),
+            given: told.for_a_job(&about, mike::memo::in_front(ctx).as_deref(), &s.act.instructions),
+            name: mike::person::note(&about, ctx, &told),
             provider,
             model,
             effort: s.models.worker_effort.name().to_owned(),

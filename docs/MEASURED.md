@@ -1475,3 +1475,14 @@ tab.” scores 0.38. Asking about all such would also ask about hundreds of othe
 **No command changed.** The 34,354 sentences do the same as before on all four screens.
 `tools/try-jobs again` tries a conversation with it, and `tools/try-window twice` the question
 and its Yes and Undo in the window, with words that are spoken.
+
+## Your name
+
+On 1 January 2027, with `examples/memos.rs`: how often the person's name would go along with
+what they say, with nothing in front. Of the 16,521 public English requests it did with 1,154.
+All but 10 of those are about mail, which these requests are full of. It also goes along when
+someone only wants to hear whether there is new mail. Of the 10, three were about a form, and the
+others were mistakes such as “a ticket form Jaipur to Mumbai”. Of the same requests in Dutch it
+was 1,091, all but 6 about mail. Of the 1,312 sentences of Mike's own tests it was 25.
+
+No real model was asked whether it signs with the name.

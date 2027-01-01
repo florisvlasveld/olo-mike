@@ -208,6 +208,9 @@ pub struct Web {
 pub struct Memory {
     /// Whether Mike keeps what the person tells it to, and goes by it.
     pub told: bool,
+    /// The person's name for mails, letters and forms: `account` for the one
+    /// in their account, another, or nothing ([`crate::person`]).
+    pub name: String,
 }
 
 #[derive(Debug, Clone)]
@@ -335,7 +338,7 @@ impl Default for Settings {
             mcp: BTreeMap::new(),
             providers: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
-            memory: Memory { told: true },
+            memory: Memory { told: true, name: crate::person::ACCOUNT.into() },
             privacy: Privacy { keep_days: 30, log_contents: false, keep_audio: false },
             budget: Budget { day: 2.0, month: 20.0, job: 0.5 },
             prices: Prices::default(),
@@ -606,6 +609,10 @@ fn standing(s: &str) -> Result<(), String> {
 
 fn not_empty(s: &str) -> Result<(), String> {
     if s.trim().is_empty() { Err("it can't be empty".into()) } else { Ok(()) }
+}
+
+fn a_name(s: &str) -> Result<(), String> {
+    if s.chars().count() > 100 || s.chars().any(char::is_control) { Err("it is a name on one line, of at most 100 characters".into()) } else { Ok(()) }
 }
 
 fn a_voice_from(s: &str) -> Result<(), String> {
@@ -884,6 +891,7 @@ impl Settings {
             ("web.search", None, Slot::Flag(&mut w.search)),
             ("web.searches_per_job", None, Slot::Count(&mut w.searches_per_job, 0, 100)),
             ("memory.told", None, Slot::Flag(&mut memory.told)),
+            ("memory.name", Some("MIKE_PERSON"), Slot::Text(&mut memory.name, a_name)),
             ("privacy.keep_days", None, Slot::Count(&mut p.keep_days, 1, 3650)),
             ("privacy.log_contents", None, Slot::Flag(&mut p.log_contents)),
             ("privacy.keep_audio", None, Slot::Flag(&mut p.keep_audio)),

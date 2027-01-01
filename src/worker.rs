@@ -40,6 +40,8 @@ pub struct Spec {
     pub conversation: String,
     /// What the person told Mike before ([`crate::memo`]).
     pub given: Vec<Memo>,
+    /// The person's name, when the job calls for it ([`crate::person::note`]).
+    pub name: Option<String>,
     /// Who does it, and with which model.
     pub provider: Provider,
     pub model: String,
@@ -587,6 +589,10 @@ impl Job {
         };
         if let Some(given) = crate::memo::given(&self.spec.given) {
             first.push_str(&given);
+            first.push_str("\n\n");
+        }
+        if let Some(name) = &self.spec.name {
+            first.push_str(name);
             first.push_str("\n\n");
         }
         let l = self.spec.limits;
@@ -1195,6 +1201,7 @@ mod tests {
             place: None,
             conversation: String::new(),
             given: vec![Memo { id: 7, said: "I like short quotes".into(), ..Memo::default() }],
+            name: None,
             provider: Provider::Claude,
             model: "claude-sonnet-5-6".into(),
             effort: "medium".into(),

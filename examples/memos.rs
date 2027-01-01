@@ -5,7 +5,8 @@
 //!     memos [FILE…]       tests/eval/told.json, and then how many of the
 //!                         lines of each file get something along, with its
 //!                         ten and with 300 others beside them; and which
-//!                         lines are kept or a secret, without a model
+//!                         lines are kept or a secret, without a model; and
+//!                         which the person's name goes along with
 //!
 //! No model is asked. Set `MIKE_LANGUAGES` for a person who isn't there.
 
@@ -58,6 +59,9 @@ fn main() -> Result<(), String> {
     }
     for file in std::env::args().skip(1) {
         let text = std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}"))?;
+        let named: Vec<&str> = text.lines().filter(|l| mike::person::note(l, &Default::default(), &Told::default()).is_some()).collect();
+        println!("{file}: the person's name goes along with {} of {}", named.len(), text.lines().count());
+        named.iter().for_each(|l| eprintln!("  name: {l}"));
         for (what, told) in [("10", &few), ("310", &many)] {
             let (mut some, mut all, mut chars, mut took) = (0, 0, 0, Vec::new());
             let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();

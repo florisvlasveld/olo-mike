@@ -361,7 +361,7 @@ class Scene:
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
         env |= {
-            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
+            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_PERSON": "Robin Vermeer", "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
             "ANTHROPIC_API_KEY": "stand-in", "OPENROUTER_API_KEY": "stand-in", "OPENAI_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
         if self.operator:
