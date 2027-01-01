@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{corrections, fast, open, told::Change, window::Memory};
+use crate::{corrections, fast, open, told::Change, ways::Way, window::Memory};
 
 /// How long after a try that came to nothing another one may be the same
 /// wish.
@@ -41,7 +41,51 @@ pub struct Tries {
     /// What Mike asked about already, whatever came of it, in small letters.
     asked: HashSet<(String, String)>,
     /// What it asks about now.
-    asks: Option<(Pair, Instant)>,
+    asks: Option<(Asks, Instant)>,
+}
+
+/// What Mike asks of its own accord, with a yes or a no for an answer.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asks {
+    /// To take what was heard for what was meant.
+    Heard(Pair),
+    /// To keep a name that a model found out.
+    Name(Way),
+}
+
+impl Asks {
+    /// Mike asks it in the window too, with a button.
+    pub fn offer(&self) -> Memory {
+        match self {
+            Asks::Heard(pair) => pair.asked(),
+            Asks::Name(way) => way.offer(),
+        }
+    }
+
+    /// The question in a sentence.
+    pub fn told(&self) -> String {
+        match self {
+            Asks::Heard(Pair { heard, meant }) => format!("Say yes to take “{heard}” as “{meant}” from now on."),
+            Asks::Name(Way { name, is, .. }) => format!("Say yes to use {is} for “{name}” from now on."),
+        }
+    }
+
+    /// The person said yes. What Mike says of it, and what changed.
+    pub fn take(&self) -> Result<(String, Vec<Change>), String> {
+        match self {
+            Asks::Heard(pair) => take(pair),
+            Asks::Name(way) => way.take(),
+        }
+    }
+
+    /// The person said no.
+    pub fn decline(&self) -> Result<(), String> {
+        match self {
+            // (Mike asks about a pair once for as long as it runs.)
+            Asks::Heard(_) => Ok(()),
+            Asks::Name(way) => way.decline(),
+        }
+    }
 }
 
 impl Tries {
@@ -62,7 +106,7 @@ impl Tries {
         // (The last try is the nearest to what was meant.)
         let pair = missed.into_iter().rev().filter(|(_, was)| at.saturating_duration_since(*was) < WITHIN).map(|(heard, _)| Pair { heard: plain(&heard, name), meant: meant.clone() });
         let pair = pair.filter(|p| corrections::may_be_whole(&p.heard, &p.meant, name) && sounds_like(&p.heard, &p.meant)).find(|p| self.asked.insert((p.heard.to_lowercase(), p.meant.to_lowercase())))?;
-        self.asks = Some((pair.clone(), Instant::now()));
+        self.asks = Some((Asks::Heard(pair.clone()), Instant::now()));
         Some(pair)
     }
 
@@ -75,8 +119,15 @@ impl Tries {
 
     /// What Mike asked about just now, which the next words may answer. It
     /// asks no longer.
-    pub fn asks(&mut self) -> Option<Pair> {
+    pub fn asks(&mut self) -> Option<Asks> {
         self.asks.take().filter(|(_, since)| since.elapsed() < ANSWER).map(|(p, _)| p)
+    }
+
+    /// Mike asks about `way` now.
+    pub fn suggests(&mut self, way: Way) -> Asks {
+        let asks = Asks::Name(way);
+        self.asks = Some((asks.clone(), Instant::now()));
+        asks
     }
 
     /// Nothing that was said is kept in mind, for a conversation that is
@@ -107,7 +158,7 @@ pub fn take(pair: &Pair) -> Result<(String, Vec<Change>), String> {
 }
 
 /// `said` without Mike's name before it and without the full stop after it.
-fn plain(said: &str, name: &str) -> String {
+pub fn plain(said: &str, name: &str) -> String {
     let said = open::called(said, name).filter(|rest| !rest.is_empty()).unwrap_or(said);
     said.trim().trim_end_matches(['.', '!', '。', '！']).split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -218,7 +269,7 @@ mod tests {
         let asked = t.worked("Close the tab.", Some("Close the tab."), now + 9 * S, "Mike");
         assert_eq!(asked, pair("clothes the tap", "Close the tab"));
         // The next words answer it, or end it.
-        assert_eq!((t.asks(), t.asks()), (asked, None));
+        assert_eq!((t.asks(), t.asks()), (asked.map(Asks::Heard), None));
         t.missed("Clothes the tap.", now + 20 * S);
         t.missed("clothes the tap", now + 22 * S);
         assert_eq!(t.worked("Close the tab", None, now + 25 * S, "Mike"), None);

@@ -1729,8 +1729,8 @@ fn command(
     // “Open Mailroom”, while a job waits for an answer, is said to Mike: the
     // person may need it to give the answer. The job goes on waiting.
     let opens = !o.model_only && matches!(live.jobs.waiting(), Some((_, Waiting::Answer))) && control::control(&heard.text).is_none() && fast::opens(&heard.text, &ctx);
-    // Yes or no to what Mike asked after a second try. Any other words end
-    // that, and a job that waits for an answer goes first.
+    // Yes or no to what Mike asked after a second try, or about a name that
+    // a model found out. Any other words end that, and a job that waits for an answer goes first.
     let again = live.tries.lock().unwrap().asks().filter(|_| by != Some(By::Anything) && live.jobs.waiting().is_none());
     let again = match control::control(&heard.text) {
         Some(Control::Yes) => again.map(|p| (p, true)),
@@ -1752,6 +1752,8 @@ fn command(
     let mut quiet = false;
     // What the diary says came of it, when it is worth its words.
     let mut worth: Option<String> = None;
+    // The only thing a model did for it.
+    let mut only: Option<Action> = None;
     let mut title = String::new();
     let tells = if o.model_only { None } else { mike::told::says(&heard.text, &ctx.apps, &mike::told::now()) }.filter(|t| by != Some(By::Anything) || t.asked());
     if control::control(&heard.text) == Some(Control::Private) {
@@ -1774,9 +1776,10 @@ fn command(
         println!("mike   {came}");
         live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
-    } else if let Some((pair, yes)) = again {
+    } else if let Some((asks, yes)) = again {
         entry.path = "told".into();
-        came = if yes { live.note(o, true, || mike::again::take(&pair), &mut memory) } else { Ok("Then I note nothing.".into()) }.unwrap_or_else(|e| {
+        let declined = || if o.dry_run { Ok(()) } else { asks.decline() };
+        came = if yes { live.note(o, true, || asks.take(), &mut memory) } else { declined().map(|()| "Then I note nothing.".into()) }.unwrap_or_else(|e| {
             entry.error = Some(e.clone());
             e
         });
@@ -1995,6 +1998,11 @@ fn command(
             let decide = Instant::now();
             let before = decide.duration_since(start).as_millis() as u64;
             let mut out = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
+            // (Nothing more than that, and nothing to ask.)
+            only = match &out.steps[..] {
+                [(action, Ok(_))] if out.error.is_none() && out.hand_off.is_none() && out.steer.is_none() && out.keep.is_none() && out.recalled.is_none() && out.point.is_none() => Some(action.clone()),
+                _ => None,
+            };
             if let Some(words) = out.said.take() {
                 let (words, went) = mike::memo::went_by(&words, &given);
                 out.said = Some(words).filter(|w| !w.is_empty());
@@ -2150,10 +2158,14 @@ fn command(
     // (The window has a line of its own for what was noted beside it.)
     let mut also: String = memory.iter().filter(|m| m.what == "noted" && !came.contains(&m.said)).map(|m| format!(" Noted: “{}”.", m.said)).collect();
     // The same wish as a moment ago, which Mike heard wrong then.
-    if let Some(pair) = live.tried(as_heard, heard, &entry, &came, failed || !points && memory.is_empty(), start, by).filter(|_| !o.dry_run) {
-        println!("asks   take “{}” as “{}” from now on?", pair.heard, pair.meant);
-        also += &format!(" Say yes to take “{}” as “{}” from now on.", pair.heard, pair.meant);
-        memory.push(pair.asked());
+    let asks = live.tried(as_heard, heard, &entry, &came, failed || !points && memory.is_empty(), start, by).map(mike::again::Asks::Heard);
+    // Or what a model found out before as well, which could have a name.
+    let found = only.filter(|_| !failed && !o.model_only && !o.dry_run && by != Some(By::Anything) && !came.trim_end().ends_with(['?', '？']));
+    let asks = asks.or_else(|| live.found(&heard.text, &found?, &ctx, &mut entry));
+    if let Some(asks) = asks.filter(|_| !o.dry_run) {
+        println!("asks   {}", asks.told());
+        also += &format!(" {}", asks.told());
+        memory.push(asks.offer());
     }
     live.out.show(match failed {
         true => Update::Failed { said: came.clone() },
@@ -3043,6 +3055,21 @@ impl Live {
             _ => {}
         }
         None
+    }
+
+    /// What a model did for `said`, and nothing else: the journal gets what the
+    /// person called it, and Mike asks whether that is a name when it was the
+    /// same before.
+    fn found(&self, said: &str, did: &Action, ctx: &Context, entry: &mut Entry) -> Option<mike::again::Asks> {
+        if !mike::settings::get().memory.told || self.conversation.lock().unwrap().is_private() {
+            return None;
+        }
+        let said = mike::again::plain(said, &mike::settings::get().listen.name);
+        let mut way = mike::ways::Way::of(&said, did, ctx, &mike::told::now())?;
+        if way.counts(did, &journal::path(), journal::now()) {
+            entry.way = Some(way.clone());
+        }
+        way.asked.then(|| self.tries.lock().unwrap().suggests(way))
     }
 
     /// Whether there is no model to ask now: nobody is chosen, or the budget

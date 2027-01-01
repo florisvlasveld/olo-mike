@@ -63,6 +63,10 @@ journal, which Mike never looks anything up in.
   take the first for the second from now on. Only a yes keeps it, as a
   [correction](CORRECTIONS.md#a-whole-command) that counts when it is all you say. Floris
   asked for it after a conversation in which the same command was misheard twice.
+- **Mike suggests a name itself.** A model works out that “the music thing” is your music app.
+  The second time it does, Mike asks: “For “music thing”, always use Cassette?” After a yes it
+  takes no model any more. A phrase can be a name too: “good night” for the lamp's Turn Off.
+  It asks once, and a no holds.
 
 ### What you told Mike
 
@@ -269,7 +273,8 @@ Each ends in a commit.
    where we left off on Friday”, which opens the files and pages again. Done on 1 January 2027
    ([measured](MEASURED.md#going-back)), in `src/hand.rs`.
 6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a
-   model found the same way more than once.
+   model found the same way more than once. Done on 1 January 2027
+   ([measured](MEASURED.md#names-mike-suggests)), in `src/ways.rs`.
 7. **The README,** DESIGN.md, MEASURED.md and NEWS.md. A release takes the first part of
    NEWS.md alone, so all of this goes in one part, with “Hide it” and the tables.
 

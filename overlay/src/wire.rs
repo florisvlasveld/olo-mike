@@ -166,6 +166,13 @@ impl Memory {
         Some((c.get("heard")?.as_str()?, c.get("meant")?.as_str()?))
     }
 
+    /// For a name: how the person calls it, and what it is, or was until now.
+    pub fn name(&self) -> Option<(&str, &str)> {
+        let c = self.change.as_ref()?.get("name")?;
+        let name = ["now", "was"].iter().find_map(|k| c.get(k).filter(|n| !n.is_null()))?;
+        Some((name.get("name")?.as_str()?, name.get("is")?.as_str()?))
+    }
+
     /// For lines taken out of the diary: how many. (How a job ended goes with
     /// the line it began with.)
     pub fn lines(&self) -> usize {

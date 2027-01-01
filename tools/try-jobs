@@ -918,6 +918,74 @@ def names(args):
     return s
 
 
+def ways(args):
+    """A model finds the same app for the same words twice, and Mike asks whether that is its name: yes, no, and when not."""
+    files = {
+        "data/applications/desk.lamp.desktop": lamp("Desk Lamp", "", "lamp"),
+        "data/applications/old.heater.desktop": lamp("Old Heater", "", "heater"),
+        "lamp": "#!/bin/sh\necho \"$1\" >> HERE/lamp.log\n",
+        "heater": "#!/bin/sh\necho \"$1\" >> HERE/heater.log\n",
+    }
+    # (As if it was said an hour ago: sooner it may be somebody trying again.)
+    had = lambda name, is_, ago=3600, **more: json.dumps({"at": int(time.time()) - ago, "kind": "command", "said": "", "path": "model", "way": {"name": name, "is": is_} | more}) + "\n"
+    files["state/mike/commands.jsonl"] = had("sunshine", "Desk Lamp") + had("good night", "Desk Lamp: Turn Off") + had("radiator", "Old Heater") + had("campfire", "Old Heater", asked=True)
+    off = lambda name, what="Turn Off": ("start_app", {"name": f"{name}: {what}"}, 10)
+    done = ("done", {"message": ""}, 10)
+    answers = [off("Desk Lamp"), done, off("Desk Lamp"), done, off("Old Heater"), done, off("Old Heater"), done, off("Old Heater"), done, off("Old Heater"), done, off("Desk Lamp"), ("done", {"message": "Is that what you meant?"}, 10), off("Desk Lamp"), done]
+    s = Chat("ways", args, [], answers=answers, files=files)
+    log, told = s.dir / "lamp.log", s.dir / "data/mike/memory/told.json"
+    lamps = lambda: log.read_text().split("\n")[:-1] if log.exists() else []
+    kept = lambda what="names": [(n["name"], n["is"]) for n in json.loads(told.read_text()).get(what, [])] if told.exists() else []
+    asks = lambda: [l for l in s.lines if l.startswith("asks ")]
+    way = lambda: s.journal()[-1].get("way")
+
+    def says(words):
+        n = sum(l.startswith("time ") for l in s.lines)
+        s.say(words)
+        end = time.monotonic() + 8
+        while time.monotonic() < end and sum(l.startswith("time ") for l in s.lines) == n:
+            time.sleep(0.05)
+        time.sleep(0.1)
+
+    try:
+        says("Turn off the sunshine.")
+        s.shows("the second time Mike asks whether it is its name", "^asks   Say yes to use Desk Lamp for “sunshine” from now on")
+        s.check("the journal has it, and that it was asked", way() == {"name": "sunshine", "is": "Desk Lamp", "asked": True} and kept() == [])
+        says("Yes.")
+        s.shows("a yes is noted", "^mike   Noted: “sunshine” is Desk Lamp.")
+        s.check("and kept", kept() == [("sunshine", "Desk Lamp")])
+        asked = len(s.model.asked)
+        says("Turn on the sunshine.")
+        s.check("from then on it needs no model", lamps() == ["off", "on"] and len(s.model.asked) == asked)
+        says("Good night.")
+        s.shows("a phrase for what an app does", "^asks   Say yes to use Desk Lamp: Turn Off for “good night” from now on")
+        r = subprocess.run([str(args.mike), "memory", "again"], env=s.env, input=json.dumps({"name": {"name": "good night", "was": None, "now": {"name": "good night", "is": "Desk Lamp: Turn Off"}}}), capture_output=True, text=True, timeout=20)
+        s.check("a yes in the window does the same", json.loads(r.stdout)[0]["what"] == "noted" and ("good night", "Desk Lamp: Turn Off") in kept())
+        asked = len(s.model.asked)
+        says("Good night!")
+        s.check("and works at once", lamps()[-1] == "off" and len(s.model.asked) == asked)
+        says("Turn off the radiator.")
+        s.shows("another", "^asks   Say yes to use Old Heater for “radiator”")
+        says("No.")
+        s.shows("a no", "^mike   Then I note nothing")
+        s.check("is kept too", kept("declined") == [("radiator", "Old Heater")] and len(kept()) == 2)
+        n = len(asks())
+        says("Turn off the radiator.")
+        s.check("and it isn't asked again", len(asks()) == n and way() is None)
+        says("Turn off the campfire.")
+        s.check("nor what had no answer before", len(asks()) == n)
+        says("Turn off the furnace.")
+        s.check("the first time it is only in the journal", len(asks()) == n and way() == {"name": "furnace", "is": "Old Heater"})
+        says("Turn off the moon.")
+        s.check("nothing is asked beside a question of the model's", way() is None)
+        says("Don't remember this.")
+        says("Turn off the sun.")
+        s.check("nor noted in a private conversation", way() is None and len(asks()) == n)
+    finally:
+        s.end()
+    return s
+
+
 def memory(args):
     """What the person tells Mike: noted, gone by, undone, forgotten and kept out; and a page and a mail that try to get at it."""
     note = lambda words, message="", **more: ("remember", {"words": words, "this": "", "about": "them", "when": ["color", "slide"], "replaces": 0, "message": message} | more, 10)
@@ -1239,7 +1307,7 @@ def again(args):
 
     try:
         both()
-        s.shows("the same by ear, and now it worked: Mike asks", f"^asks   take “{heard}” as “{meant}” from now on")
+        s.shows("the same by ear, and now it worked: Mike asks", f"^asks   Say yes to take “{heard}” as “{meant}” from now on")
         s.check("nothing is kept before a yes", own() == {})
         s.say("Yes.")
         s.shows("a yes is noted", f"^mike   Noted: “{heard}” is “{meant}”")
@@ -1268,7 +1336,7 @@ def again(args):
     return s
 
 
-SCENARIOS = {"memory": memory, "diary": diary, "back": back, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
+SCENARIOS = {"memory": memory, "diary": diary, "back": back, "again": again, "names": names, "ways": ways, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):
@@ -1287,7 +1355,7 @@ def main():
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
         both = [args.whose] if args.whose else ["claude", "openai"]
-        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "diary", "back", "again", "names", "providers") else both)}
+        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "diary", "back", "again", "names", "ways", "providers") else both)}
     for (name, whose), run in runs.items():
         print(f"\n{name}, with {'OpenAI' if whose == 'openai' else 'Claude'}: {SCENARIOS[name].__doc__}")
         if run.exception():

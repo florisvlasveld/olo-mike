@@ -1151,7 +1151,43 @@ def twice(s):
         s.shot()
 
 
+
+def named(s):
+    """A model finds the same app for the same words again: the line that asks whether that is its name, its Yes and its Undo."""
+    told = s.home / ".local/share/mike/memory/told.json"
+    names = lambda: [(n["name"], n["is"]) for n in json.loads(told.read_text())["names"]] if told.exists() else []
+    journal = s.home / ".local/state/mike/commands.jsonl"
+
+    def until(what, holds):
+        end = time.monotonic() + 6
+        while not holds() and time.monotonic() < end:
+            time.sleep(0.1)
+        s.check(what, holds())
+
+    def link(name):
+        x, y = re.findall(rf'Button "{name}".* at (\d+),(\d+) ', s.tree())[-1]
+        s.olo("click", s.window, int(x) + 6, int(y) + 6)
+
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with journal.open("a") as f:
+        f.write(json.dumps({"at": int(time.time()) - 86_400, "kind": "command", "said": "Open the sums.", "path": "model", "way": {"name": "sums", "is": "DeskCalc"}}) + "\n")
+    s.lisbon()
+    s.say("Open the sums.")
+    s.shows("the second time Mike asks", r"For “sums”, always use DeskCalc\?")
+    s.check("nothing is kept yet", names() == [])
+    time.sleep(0.4)
+    s.shot("Mike")
+    link("Yes")
+    until("Yes keeps it", lambda: names() == [("sums", "DeskCalc")])
+    s.shows("and says so", "From now on “sums” is DeskCalc")
+    s.shot("Mike")
+    link("Undo")
+    until("Undo takes it back", lambda: names() == [])
+    s.shows("and says that", "Undone")
+
+
 SCENES = {
+    "named": (named, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [("start_app", {"name": "DeskCalc"}, 1000), ("done", {"message": ""}, 1000)]}),
     "twice": (twice, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [("done", {"message": "Nobody walks here."}, 1000)]}),
     "remembered": (remembered, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [
         ("remember", {"words": "I think purple is an ugly color", "this": "", "about": "them", "when": ["color"], "replaces": 0, "message": ""}, 1000),

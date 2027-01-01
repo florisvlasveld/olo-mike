@@ -5299,6 +5299,18 @@ zh-Hant: 已忘記：「{}」。
 ja: 忘れました: 「{}」。
 ko: 잊었습니다: “{}”.
 
+For “{}”, always use {}?
+nl: Voor “{}” altijd {} gebruiken?
+de: Für „{}“ immer {} verwenden?
+fr: Pour « {} », toujours utiliser {} ?
+es: ¿Usar siempre para «{}» {}?
+it: Per “{}” usare sempre {}?
+pt-BR: Para “{}”, usar sempre {}?
+zh-Hans: “{}”以后都用 {} 吗？
+zh-Hant: 「{}」以後都用 {} 嗎？
+ja: 「{}」には、いつも {} を使いますか?
+ko: “{}”에는 항상 {}을(를) 사용할까요?
+
 Take “{}” as “{}” from now on?
 nl: “{}” voortaan als “{}” opvatten?
 de: „{}“ ab jetzt als „{}“ verstehen?

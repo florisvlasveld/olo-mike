@@ -1571,6 +1571,22 @@ $0.0034 after that. Nine is a small number, so the times say little.
 **Not measured:** real models that open the thing for real. In a dry run nothing opens, and Haiku
 said so: “the window shows it empty”.
 
+## Names Mike suggests
+
+On 1 January 2027, on this computer. Asking takes no call to a model.
+
+- **Looking in the journal** for the same words: `cargo test --release -p mike --lib
+  a_months_journal -- --ignored --nocapture`. With 6,000 made-up commands, 2.7 MB, it takes
+  4.2 ms, the middle of 21 runs. It happens only after a command that a model did with one step,
+  once that is done.
+- **After a yes** the same words took 2 ms to understand in `tools/try-jobs ways`, where they
+  took a call to a model before. Such a call takes 425 to 1,481 ms with the three real models
+  above, by their middle times.
+- **Nothing else changed:** the 34,354 sentences of the comparison under [A second
+  try](#a-second-try) get the same plans as before.
+
+**Not measured:** how often Mike asks in real use, and how often the answer is yes.
+
 ## Letting go of the microphone
 
 On 1 January 2027, `tools/open-mic start`: a microphone in a PipeWire of the test's own, with

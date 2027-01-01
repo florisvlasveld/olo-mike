@@ -64,6 +64,7 @@ pub mod tongue;
 pub mod trouble;
 pub mod undo;
 pub mod voices;
+pub mod ways;
 pub mod window;
 pub mod words;
 pub mod worker;

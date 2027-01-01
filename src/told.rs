@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// The most words a name may have.
-const WORDS: usize = 4;
+pub(crate) const WORDS: usize = 4;
 /// The most of an app's actions, and the most apps, that the model hears of
 /// with a command.
 const ACTIONS: usize = 6;
@@ -57,6 +57,10 @@ pub struct Told {
     /// Oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub memos: Vec<Memo>,
+    /// Names that Mike suggested itself, and the person didn't want
+    /// ([`crate::ways`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub declined: Vec<Name>,
 }
 
 /// What a name stands for, among the apps there are.
@@ -167,6 +171,9 @@ impl Told {
     fn set(&mut self, name: &str, now: Option<Name>) -> Change {
         let was = self.get(name).cloned();
         self.names.retain(|n| key(&n.name) != key(name));
+        if now.is_some() {
+            self.declined.retain(|n| key(&n.name) != key(name));
+        }
         self.names.extend(now.clone());
         Change::Name { name: name.to_owned(), was, now }
     }
@@ -826,11 +833,15 @@ pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<Strin
         ["add", ..] if said.len() > 1 => Ok(put(&file, Put { said: said[1..].join(" "), ..Put::default() }, apps)? + "\n"),
         ["put"] => Ok(put(&file, json(given())?, apps)? + "\n"),
         ["undo"] => Ok(undo(&[json(given())?])? + "\n"),
-        // (For the window: yes to what Mike asked after a second try.)
-        ["again"] => match json(given())? {
-            Change::Heard { heard, meant, on: true } => Ok(serde_json::to_string(&for_window(&crate::again::take(&crate::again::Pair { heard, meant })?.1)).unwrap_or_default() + "\n"),
-            _ => Err("again takes what Mike asked about".into()),
-        },
+        // (For the window: yes to what Mike asked of its own accord.)
+        ["again"] => {
+            let changes = match json(given())? {
+                Change::Heard { heard, meant, on: true } => crate::again::take(&crate::again::Pair { heard, meant })?.1,
+                Change::Name { now: Some(Name { name, is, .. }), .. } if stands_for(&is, apps).is_some() => crate::ways::Way { name, is, asked: true }.take()?.1,
+                _ => return Err("again takes what Mike asked about".into()),
+            };
+            Ok(serde_json::to_string(&for_window(&changes)).unwrap_or_default() + "\n")
+        }
         ["name", called, is] => Ok(name(&file, called, is, apps)? + "\n"),
         // (For the window: what can be taken back, as it is told of a command.)
         ["forget"] => {

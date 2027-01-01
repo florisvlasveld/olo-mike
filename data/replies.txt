@@ -682,6 +682,18 @@ zh-Hant: Mike 只查看 {}，不在其中做任何事（設定：act.look_only�
 ja: Mike は {} を見るだけで、何もしません（設定: act.look_only）。
 ko: Mike는 {}을(를) 보기만 하고 아무것도 하지 않습니다(설정: act.look_only).
 
+> Say yes to use {} for “{}” from now on.
+nl: Zeg ja om voortaan {} te gebruiken voor “{}”.
+de: Sagen Sie Ja, um ab jetzt {} für „{}“ zu verwenden.
+fr: Dites oui pour utiliser désormais {} pour « {} ».
+es: Diga sí para usar {} para «{}» a partir de ahora.
+it: Dica sì per usare d’ora in poi {} per «{}».
+pt-BR: Diga sim para usar {} para “{}” de agora em diante.
+zh-Hans: 说“是”，以后“{2}”就用 {1}。
+zh-Hant: 說“是”，以後“{2}”就用 {1}。
+ja: 「はい」と言うと、これからは「{2}」に {1} を使います。
+ko: “네”라고 말하면 앞으로 “{2}”에 {1}을(를) 사용합니다.
+
 > Say yes to take “{}” as “{}” from now on.
 nl: Zeg ja als “{}” voortaan “{}” betekent.
 de: Sagen Sie Ja, damit „{}“ ab jetzt „{}“ bedeutet.

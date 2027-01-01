@@ -345,7 +345,7 @@ fn forgotten(gone: &[Kept]) -> String {
     if lines > 1 {
         return tr!("Forgotten: {} lines of the diary.", lines).to_string();
     }
-    tr!("Forgotten: “{}”.", gone.iter().map(|g| g.said.as_str()).collect::<Vec<_>>().join("”, “")).to_string()
+    tr!("Forgotten: “{}”.", gone.iter().map(|g| g.name().map_or(g.said.as_str(), |(name, _)| name)).collect::<Vec<_>>().join("”, “")).to_string()
 }
 
 impl View for Memory {
@@ -609,7 +609,11 @@ pub fn under(e: &Entry, cx: &Cx<view::Mike>) -> Vec<Element> {
             };
         }
         match k.what.as_str() {
-            "noted" => Some(line(if said { String::new() } else { tr!("Noted: “{}”.", k.said) }, "Undo", id, does(true))),
+            "offer" => k.name().map(|(name, is)| line(tr!("For “{}”, always use {}?", name, is), "Yes", id, does(false))),
+            "noted" => {
+                let noted = || k.name().map_or_else(|| tr!("Noted: “{}”.", k.said), |(name, is)| tr!("From now on “{}” is {}.", name, is));
+                Some(line(if said { String::new() } else { noted().to_string() }, "Undo", id, does(true)))
+            }
             "forgotten" => Some(line(if said { String::new() } else { forgotten(std::slice::from_ref(k)) }, "Undo", id, does(true))),
             "went" => Some(line(tr!("Went by “{}”.", k.said), "Forget", id, does(false))),
             "diary" => Some(line(diary::looked(k.change.as_ref().unwrap_or(&serde_json::Value::Null)), "Mike’s Memory…", id, cx.msg(view::Msg::Past))),

@@ -334,13 +334,22 @@ Written on 1 January 2027, as the first part of Mike's [memory](MEMORY.md).
   Mike offers to take the first for the second. Whether two sound alike is how near they are
   by letters and by rough sounds, only in the words in which they differ, and takes no model.
   A yes goes into the corrections (`whole` in `own.json`).
+- **A name Mike suggests** (`src/ways.rs`): a model did one thing for “open the music thing”, it
+  started an app or had one do something at once, and it was the same the last time. Then Mike
+  asks whether to use that app for “music thing” from now on. It only asks when that would help:
+  it gives the name to a copy of the apps first, and the words must then do the same without a
+  model. The journal counts (`way` in a line of it), so a time after which the person undid it
+  isn't one, nor is one of the last two minutes, when they may be trying again. Words that mean
+  something else each time (“it”, “the last one”) are no names. Mike asks once in the days the
+  journal keeps, and after a no never again for that app (`declined` in `told.json`). Going to an
+  open window counts only after the app was started for the same words before.
 - **The model** hears of a name or an action only with words that have to do with it,
   after the screen, so what it reads from its cache stays the same. `start_app` takes “Key
   Light: Turn Off” too.
 
 ### What you told Mike
 
-Written on 1 January 2027 too; going back is a [plan](MEMORY.md) still.
+Written on 1 January 2027 too, after the [plan](MEMORY.md).
 
 - **Noting** is a way for the operator to end, beside `done`: `remember` has the words, what
   they are about, and a few words for when they matter. No call is made for it alone.

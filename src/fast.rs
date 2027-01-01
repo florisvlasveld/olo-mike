@@ -455,6 +455,34 @@ struct Cand {
     behind: bool,
 }
 
+/// The words of a command that may be a name for something, as they are
+/// compared: “turn off the music thing”.
+pub(crate) struct Nameable {
+    /// What it asks to open or go to.
+    pub(crate) opens: Option<String>,
+    /// What it asks to put on or off.
+    pub(crate) turns: Option<String>,
+    /// All of it.
+    pub(crate) all: String,
+}
+
+/// The [`Nameable`] words of `said`, in English or Dutch.
+pub(crate) fn nameable(said: &str) -> Nameable {
+    let mut all = words(said);
+    while all.len() > 1 && OPENERS.contains(&all[0].as_str()) {
+        all.remove(0);
+    }
+    if let Some(first) = all.first_mut() {
+        *first = sayings::imperative(first).to_owned();
+    }
+    let u = strip(&all, true);
+    let opens = match split_verb(&u) {
+        (Some(Verb::Open | Verb::Switch), rest) if !rest.is_empty() => Some(rest.join(" ")),
+        _ => None,
+    };
+    Nameable { opens, turns: sayings::put_on_or_off(&u).map(|(_, what)| what.join(" ")), all: u.join(" ") }
+}
+
 /// Whether `said` asks, with a verb for it, to open an app or go to a window,
 /// and nothing more. A name alone may be an answer to a job's question.
 pub fn opens(said: &str, ctx: &Context) -> bool {

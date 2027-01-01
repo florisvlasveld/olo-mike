@@ -98,6 +98,10 @@ pub struct Entry {
     /// its answer may quote them, and goes when one of them is forgotten.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recalled: Vec<u64>,
+    /// What the person called an app that a model found, which may become a
+    /// name ([`crate::ways`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub way: Option<crate::ways::Way>,
     /// Stops, pauses and words added while it ran.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub steering: Vec<Steer>,
