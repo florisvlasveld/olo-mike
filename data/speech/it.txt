@@ -29,6 +29,7 @@ into = in, nel, nella, nello, dentro
 composed = paragrafo, frase, mail, email, e-mail, messaggio, risposta, lettera, nota, riassunto, storia, poesia, lista, elenco, bozza, introduzione, conclusione, discorso, invito
 greetings = hey, ehi, ciao, ei, ok, senti
 common = il, gli, e, è, io, non, un, una, di, che, per, con, sono, del, della, nel, nella, si, ma, come, qui, sì, no, grazie, domani, oggi, mio, mia, tuo, ho, ha, più, anche, questo, questa, al, alla, dei, delle, può, sarà, da, a, abbiamo, ad, agli, ai, alle, altra, altre, altri, altro, ancora, bene, c, chi, ci, cinque, col, costa, dai, dal, dalla, degli, destra, deve, devo, dopo, dove, due, ed, era, essere, euro, fare, fatto, fra, già, hai, hanno, i, in, la, le, lei, lo, loro, lui, mai, mi, negli, nei, niente, noi, nulla, nuova, nuovo, o, ogni, ora, perché, posso, possono, prima, primo, prossimo, puoi, qualcosa, quale, quando, quanti, quanto, quattro, quella, quelli, quello, se, sempre, senza, sinistra, solo, sopra, sotto, stata, stato, sua, sui, sul, sulla, suo, ti, tra, tre, tua, tutta, tutte, tutti, tutto, ultimo, vi, voglio, voi, vuole
+unfinished = il, lo, gli, un, uno, una, di, del, dello, della, dei, degli, delle, e, o, ma, a, al, alla, allo, alle, con, per, in, nel, nella, sul, sulla, che, mio, mia, miei, tuo, tua, ehm
 
 [words]
 button = pulsante, bottone, tasto

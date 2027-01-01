@@ -12,7 +12,8 @@
 //! - `[sets]`: words that do the same, by a name the ways use (`$file`).
 //! - `[lists]`: words left out (`polite` and `articles`; `fillers` where a
 //!   way fits without them), pronouns that a verb ends in (`endings`:
-//!   “imprímelo”), and what starts a question, a wish, a second command.
+//!   “imprímelo”), what starts a question, a wish, a second command, and
+//!   words that no command ends in (`unfinished`).
 //! - `[forms]`: other forms of a word that the ways use.
 //! - `[words]`: names of keys, apps and kinds of things, and numbers.
 //! - `[steer]`: what steers Mike itself ([`crate::control`]).
@@ -161,6 +162,14 @@ pub fn language_of(text: &str) -> Option<&'static str> {
     if has('\u{4e00}'..='\u{9fff}') {
         return Some("zh");
     }
+    let counts = common_words(text);
+    // The same number of two languages' words says nothing.
+    (counts[0].1 > counts[1].1).then_some(counts[0].0)
+}
+
+/// How many of each language's short words `text` has, the most first. (Not
+/// of those whose script tells them.)
+fn common_words(text: &str) -> Vec<(&'static str, usize)> {
     let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
     let mut counts = vec![("en", 0), ("nl", 0)];
     counts.extend(all().iter().filter(|t| !t.solid).map(|t| (t.code, 0)));
@@ -176,8 +185,7 @@ pub fn language_of(text: &str) -> Option<&'static str> {
         of.iter_mut().for_each(|(_, n)| *n += says);
     }
     counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    // The same number of two languages' words says nothing.
-    (counts[0].1 > counts[1].1).then_some(counts[0].0)
+    counts
 }
 
 /// The language the person goes on in after saying `said`. None leaves it as
@@ -192,6 +200,50 @@ pub fn goes_on_in(said: &str) -> Option<&'static str> {
     let words = said.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty() && !w.eq_ignore_ascii_case("mike")).count();
     let alone = words == 1 && matches!(crate::control::control(said), Some(Control::Yes | Control::No));
     (!alone).then_some(language)
+}
+
+/// Whether what was said so far can't be all: it ends in a word that hardly
+/// any command ends in (“open the”), or in dots or a comma, as the speech
+/// model writes down who breaks off. Words that often end one aren't in the
+/// lists: “doe dat”, “turn it on”, “schalte das Licht ein”.
+pub fn leaves_open(said: &str) -> bool {
+    const OPEN_NL: &[&str] = &["de", "een", "en", "of", "maar", "want", "met", "naar", "van", "te", "tot", "als", "ik", "je", "mijn", "jouw", "onze", "eh", "uh", "uhm", "ehm"];
+    const OPEN_EN: &[&str] = &["the", "a", "an", "and", "or", "but", "to", "of", "with", "from", "for", "at", "into", "because", "if", "i", "my", "your", "our", "their", "uh", "um", "uhm"];
+    /// In [`EN`] only as other languages' words.
+    const NOT_EN: &[&str] = &["con", "den", "met", "par", "pour", "van"];
+    let said = said.trim_end();
+    if said.ends_with(['…', ',', '、', '，']) || said.ends_with("...") {
+        return true;
+    }
+    // (“What is this for?” is whole, and so is the “para” that is “stop”.)
+    if said.ends_with(['?', '？']) || crate::control::control(said).is_some() {
+        return false;
+    }
+    let text = said.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let last = text.rsplit(|c: char| c.is_whitespace() || matches!(c, '\'' | '’')).next().unwrap_or_default();
+    // (“Press Control A.”)
+    if last.len() == 1 && last != "I" && last.chars().all(char::is_uppercase) {
+        return false;
+    }
+    let last = last.to_lowercase();
+    let open = |code: &str| match code {
+        "en" => OPEN_EN.contains(&last.as_str()),
+        "nl" => OPEN_NL.contains(&last.as_str()),
+        _ => all().iter().filter(|t| t.code == code).any(|t| t.list("unfinished").iter().any(|w| if t.solid { text.ends_with(&w.concat()) } else { w.concat() == last })),
+    };
+    if let Some(code @ ("zh" | "ja" | "ko")) = language_of(said) {
+        return open(code);
+    }
+    // A few words may be as much of one language as of another: then none of
+    // those that have the word may end in it (“zoom in” isn't Italian).
+    let counts: Vec<_> = common_words(said).into_iter().filter(|(code, n)| *n > 0 && speaks(code)).collect();
+    let has = |code: &str| match code {
+        "en" => EN.contains(&last.as_str()) && !NOT_EN.contains(&last.as_str()),
+        "nl" => NL.contains(&last.as_str()),
+        _ => all().iter().any(|t| t.code == code && t.list("common").iter().any(|c| c[0] == last)),
+    };
+    let mut like = counts.iter().take_while(|(_, n)| *n == counts[0].1).map(|(code, _)| *code).filter(|code| has(code) || open(code)).peekable();
+    like.peek().is_some() && like.all(open)
 }
 
 // (A word that is English too is in both: “another ten minutes” isn't Dutch.)
@@ -882,6 +934,77 @@ fn add(to: &mut Vec<String>, all: Option<&Vec<String>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_a_sentence_is_told_from_a_whole_one() {
+        let half = [
+            "Open the",
+            "Open the.",
+            "Write an email to",
+            "I would like you to...",
+            "Make a list with,",
+            "Put in my calendar that I",
+            "Find a, uh",
+            "Open de",
+            "Schrijf een mail naar",
+            "Ik wil graag dat je",
+            "Zet in mijn agenda dat ik…",
+            "Maak een lijstje met",
+            "Zoek het op en",
+            "Öffne den",
+            "Schreib eine Mail an meinen",
+            "Ouvre la fenêtre et le",
+            "Écris un mail à",
+            "Abre el",
+            "Busca un hotel en",
+            "Apri il",
+            "Scrivi una mail a",
+            "Abre o",
+            "Escreve um e-mail para",
+            "打开文件和",
+            "ファイルを",
+            "파일을",
+        ];
+        let whole = [
+            "Open the settings.",
+            "Turn it on.",
+            "Zoom in.",
+            "Log in.",
+            "Undo that.",
+            "Do that.",
+            "What can you do",
+            "What is this for?",
+            "Press Control A.",
+            "Stop.",
+            "Yes.",
+            "Scroll down",
+            "DeskCalc",
+            "Doe dat.",
+            "Verwijder het.",
+            "Zet het licht aan.",
+            "Werk het bij.",
+            "Lees de mail voor.",
+            "Sluit deze.",
+            "Zet het geluid uit.",
+            "Log in.",
+            "Ga door.",
+            "Lösche das.",
+            "Schalte das Licht ein.",
+            "Mach das Fenster zu.",
+            "Coupe le son.",
+            "Ferme-la.",
+            "Ouvre-le.",
+            "Para.",
+            "Ciérralo.",
+            "Scorri in su.",
+            "Apaga isso.",
+            "删除这个",
+            "保存して",
+            "저장해",
+        ];
+        let wrong: Vec<_> = half.iter().filter(|s| !leaves_open(s)).chain(whole.iter().filter(|s| leaves_open(s))).collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
 
     /// Every file says the same commands, each in English that the fast path
     /// or the limits know (`fast::tests` tries them).

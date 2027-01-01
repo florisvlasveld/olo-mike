@@ -30,8 +30,8 @@ and for many commands needs no model at all.
    headset can leave its call mode. With `listen --auto`, `endpoint.rs`
    hears when the person has finished instead: Silero VAD tells speech
    from silence, and SAVA, an end-of-turn model, says every 40 ms whether
-   the words so far sound finished. On synthetic commands it ended about
-   90 ms after the last word and waited through pauses of up to 1.2 s.
+   the words so far sound finished. A short command ends at once; who says
+   more gets more time ([When a command ends](#when-a-command-ends)).
 2. **Speech to text, on this computer.** `ear.rs` runs transcribe.cpp
    (the C++ library Carbon uses) with Cohere Transcribe 2 Nano, 528 MB,
    14 languages, loaded once and warmed up. A command of one to two
@@ -534,6 +534,31 @@ front, going back to such a page opens it once more.
   while others talked without a break
   ([MEASURED.md](MEASURED.md#with-the-microphone-open)).
 
+### When a command ends
+
+With the key held, when it comes up. Otherwise Mike tells it from what it hears,
+since 1 January 2027 by four rules (`src/patience.rs`, `listen.end = "patient"`;
+[how they were measured](MEASURED.md#patience)):
+
+- **A short command ends at once,** as soon as SAVA finds that it sounds finished. Who has said more
+  than 1.5 s of speech gets half a second of silence first, and who has said more than 3 s
+  gets 0.9 s. A longer silence (1.2, 1.5 and 2 s) ends a command in any case.
+- **Words that can't be all** (“Open the”, “Schrijf een mail aan”, “and”) get at least 1.5 s for the rest to come.
+  `tongue::leaves_open` has the words that leave a sentence open: English and Dutch in the code, the
+  other languages under `unfinished` in `data/speech`. A word that often ends a command too
+  isn't in it, such as Dutch “dat” or German “ein”.
+- **Who goes on is heard.** The microphone stays open until Mike does something, for at most 4 s,
+  and its mark with it. When the person goes on first, nothing of the first half is done:
+  what the model made of it is thrown away, and the whole command is asked again. Only its cost is
+  in the journal. Whoever is first wins (`Gate`), so nothing is done twice. A cough
+  is too short to count, and a voice further away isn't loud enough. What Mike hears then is
+  listened to on this computer and dropped, unless the person went on.
+- **Two minutes at most,** where it was 15 s. Talk that may not be for Mike, with the
+  microphone open, still ends after 15 s until its name is heard.
+
+The second and third rule count only when a command ended by itself. Someone who ends it with the
+key has finished, and a rule of the person's own in `listen.end` is kept to as it stands.
+
 ### Telling the person
 
 - **The overlay**, an Olo window on a layer of its own (the kit's
@@ -573,7 +598,8 @@ front, going back to such a page opens it once more.
   empty headset jack, and Mike twice wrote down “So, this is the first time
   that we have.” Without the detector (commands ended with Enter) only a
   recording that is all but silent is left out.
-- **The microphone mark shows whenever the microphone is open,** and
+- **The microphone mark shows whenever the microphone is open,** also
+  while Mike works out what to do and the person may still go on, and
   nowhere else does Mike listen. When commands end by themselves
   (`--auto`), it also opens by itself for a yes or a no, after the
   question, for at most 8 s. It stays open only when the person chooses
@@ -784,7 +810,7 @@ tools are only in the file.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names Mike should know; the tab Words has these and [what is heard instead](CORRECTIONS.md)), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (`patient`, or an end-of-turn rule of the person's own such as `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names Mike should know; the tab Words has these and [what is heard instead](CORRECTIONS.md)), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `provider` (claude, openai, openrouter, olo, ollama or one under `providers`; empty: Claude where there is a key or sign-in for it, else no one), `worker_provider` (who does jobs, when that is another), `operator` and `worker` (the models; empty: the provider's usual ones), `operator_effort`, `operator_thinking`, `worker_effort`, `responses_url` (the address asked when a model is named and no provider) |
 | `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
@@ -1062,9 +1088,9 @@ one in use. Undo puts each back where it was.
 - Whether the bar of the overlay should also show on the person's own
   screen while Mike's window is closed: now only the sounds tell that it
   heard the shortcut.
-- Whether SAVA tells the end of a real person's command as well as it
-  does flite's. Its threshold, and the silence that ends a command anyway
-  (1.2 s), want tuning on recordings of a person.
+- How long people pause while they talk to Mike. The waits in
+  `patience.rs` come from voices and from people who read commands out,
+  with pauses that the test put in.
 - How well real Dutch is understood. The synthetic Dutch voice
   (espeak-ng) was misheard, with or without `MIKE_LANGUAGE=nl`, but it is
   hard to understand for people too. Recordings of a person are needed.

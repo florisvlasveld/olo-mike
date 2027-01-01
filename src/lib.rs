@@ -46,6 +46,7 @@ pub mod mic;
 pub mod names;
 pub mod open;
 pub mod overlay;
+pub mod patience;
 pub mod person;
 pub mod point;
 pub mod providers;

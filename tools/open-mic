@@ -123,6 +123,17 @@ CLIPS = {
     "mike-twenty": ("piper", "Mike, take twenty minutes for this."),
     # The speech model gives no text at all for this one.
     "uh": ("kal16", "Uh."),
+    # Who talks longer, with pauses in it (ms of silence between the parts).
+    "a-list": ("piper", ["Make a list with,", 1300, "milk, bread and a pack of coffee."]),
+    "a-short-one": ("piper", ["Find a quote about patience for the letter to the school,", 1300, "and make it a short one."]),
+    "far-off": ("piper", ["Find a quote about patience for the letter to the school.", 1300, (0.06, "We had lunch behind the house and it was lovely.")]),
+    "long-talk": (
+        "piper",
+        ["I have been thinking about the trip to Lisbon,", 700, "and I would like to stay close to the river,", 700, "because last time we had to walk a long way every evening,", 700, "and the children were tired before we were there.", 700, "So look for something with a small kitchen,", 700, "and with a place for the bikes,", 700, "and tell me what it costs for four nights in the last week of May."],
+    ),
+    **{f"undo-{ms}": ("piper", ["Undo that.", ms, "And then open the folder with the letters."]) for ms in (100, 200, 300, 450)},
+    "mike-a-list": ("piper", ["Mike, make a list with,", 1300, "milk, bread and a pack of coffee."]),
+    "mike-a-short-one": ("piper", ["Mike, find a quote about patience for the letter to the school,", 1300, "and make it a short one."]),
 }
 # Longer than Mike says aloud: it stops after the second.
 WALKS = "\n".join(
@@ -139,10 +150,35 @@ PLAIN = "The map is on the walkers' site, as walks.pdf."
 LONG_ANSWER = "Twelve times eight is ninety-six. You get there by taking ten times eight, which is eighty, and adding two times eight, which is sixteen, and together they make ninety-six."
 
 
+def with_pauses(out, parts, say):
+    """Writes the parts one after another, each as spoken by itself without
+    the quiet round it, with so many ms of silence between them. One that is
+    a pair is so much less loud."""
+    sound, rate = array.array("h"), 0
+    for i, part in enumerate(parts):
+        if isinstance(part, int):
+            sound.extend([0] * (rate * part // 1000))
+            continue
+        loud, text = part if isinstance(part, tuple) else (1, part)
+        piece = out.with_suffix(f".{i}.wav")
+        say(piece, text)
+        with wave.open(str(piece)) as w:
+            rate, one = w.getframerate(), array.array("h", w.readframes(w.getnframes()))
+        piece.unlink()
+        heard = [n for n, s in enumerate(one) if abs(s) > 500]
+        sound.extend(int(s * loud) for s in one[heard[0] : heard[-1]])
+    with wave.open(str(out), "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes(sound.tobytes())
+
+
 def make_clips(folder):
     def make(item):
         name, (voice, text) = item
         out = folder / f"{name}.wav"
+        if isinstance(text, list):
+            with_pauses(out, text, lambda piece, words: subprocess.run([str(c) for c in (SAY, "--lang", "en", "--out", piece, words)], check=True, capture_output=True))
+            return
         cmd = [SAY, "--lang", "en", "--out", out, text] if voice == "piper" else ["flite", "-voice", voice, "-t", text, "-o", out]
         subprocess.run([str(c) for c in cmd], check=True, capture_output=True)
 
@@ -195,6 +231,7 @@ class Claude(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         text = json.dumps(body["messages"], ensure_ascii=False)
         self.server.asked.append(json.dumps(body, ensure_ascii=False))
+        time.sleep(self.server.slow)
         # Only the words now said, not the conversation before them.
         said = text.rsplit("The person said: “", 1)[-1]
         wrote = re.search(r"what (.+?) wrote", said)
@@ -340,7 +377,7 @@ class Scene:
         self.start(["wireplumber", "-p", REMOTE], self.sound)
         self.until(lambda: "talk:playback_MONO" in self.link("-i") and f"{mic}:" in self.link("-o"), "the microphone")
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Claude)
-        self.model.daemon_threads, self.model.asked = True, []
+        self.model.daemon_threads, self.model.asked, self.model.slow = True, [], 0
         threading.Thread(target=self.model.serve_forever, daemon=True).start()
         speaker = "default"
         if self.headset:
@@ -360,8 +397,15 @@ class Scene:
             f'[listen]\nmicrophone = "{mic}"\n{listen}[feedback]\noverlay = "{overlay}"\nspeech = "answers"\nspeaker = "{speaker}"\n{voice}[privacy]\nkeep_audio = true\n{served}'
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIKE_", "ANTHROPIC_"))}
+        # (The speech models and the voices are the person's, and nothing else
+        # of theirs is: not the lists of corrections Mike fetches for them.)
+        theirs = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        for folder in ("mike/models", "mike/voices", "carbon/models"):
+            if (theirs / folder).is_dir():
+                (self.dir / "data" / folder).parent.mkdir(parents=True, exist_ok=True)
+                (self.dir / "data" / folder).symlink_to(theirs / folder)
         env |= {
-            "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_PERSON": "Robin Vermeer", "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
+            "XDG_DATA_HOME": d + "/data", "PIPEWIRE_RUNTIME_DIR": d, "PIPEWIRE_REMOTE": REMOTE, "MIKE_PERSON": "Robin Vermeer", "MIKE_CONFIG_HOME": d + "/config", "XDG_STATE_HOME": d + "/state", "XDG_CACHE_HOME": d + "/cache",
             "ANTHROPIC_API_KEY": "stand-in", "OPENROUTER_API_KEY": "stand-in", "OPENAI_API_KEY": "stand-in", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.model.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
         }
         if self.operator:
@@ -452,6 +496,16 @@ class Scene:
 
     def link(self, *args):
         return subprocess.run(["pw-link", *args], env=self.sound, capture_output=True, text=True).stdout
+
+    def links(self, to):
+        """What is linked to node `to`."""
+        found, inside = [], False
+        for line in self.link("-l").splitlines():
+            if not line.startswith(" "):
+                inside = line.startswith(to + ":")
+            elif inside and "|<-" in line:
+                found.append(line.split("|<-")[1].strip().split(":")[0])
+        return found
 
     def until(self, there, what, within=10):
         end = time.monotonic() + within
@@ -1071,20 +1125,81 @@ def headset(clips, args):
     return s
 
 
+def patience(clips, args, to="key"):
+    """Someone who pauses in a sentence, or goes on before Mike has done anything, is heard out."""
+    s = Scene(f"patience-{to}", clips, args, "--to", to, *(["--auto"] if to == "key" else []))
+    named = "mike-" if to == "name" else ""
+
+    def says(clip, pattern, within=12):
+        s.settle()
+        if to == "key":
+            s.mike.stdin.write("\n")
+            s.mike.stdin.flush()
+            time.sleep(0.6)
+            s.check("the key opens the microphone", s.links("mike"))
+        said = s.play(clip)
+        got = s.wait(pattern, within)
+        return got and got[0] - said
+
+    def told():
+        """What the model was last asked."""
+        return s.model.asked[-1].rsplit("The person said: “", 1)[-1].split("”")[0].lower() if s.model.asked else ""
+
+    def commands():
+        return [j.get("said", "") for j in s.journal() if j.get("kind") == "command"]
+
+    try:
+        s.wait("Press Enter|The microphone is open", 20)
+        time.sleep(1)
+        s.check("words that can't be all are waited for", says(named + "a-list", "^waits ") is not None)
+        s.check("and the rest is one command with them", s.wait("^time ") and "list with" in told() and "coffee" in told())
+        s.check(f"asked about once ({len(s.model.asked)})", len(s.model.asked) == 1)
+        s.model.slow = 1.5
+        s.check("who goes on while Mike thinks is heard", says(named + "a-short-one", "^goes on after") is not None)
+        s.check("the whole of it is asked", s.wait("^(job|said|time) ") and "patience" in told() and "short one" in told())
+        s.wait("^time ")
+        s.settle()
+        s.check(f"and only that is in the journal with its words ({len(commands())} lines)", [("patience" in c, "short one" in c) for c in commands() if c][1:] == [(True, True)])
+        s.check("the half that was dropped counts for the costs", len([c for c in commands() if not c]) == 1)
+        sounds = list((s.dir / "state/mike").rglob("*.wav"))
+        s.check(f"with one recording for each command ({len(sounds)})", len(sounds) == 2)
+        if to == "key":
+            before = len(s.model.asked)
+            s.check("a voice further away isn't the person going on", says("far-off", "^(goes on|job|said|time) ") is not None and not s.lines[s.at - 1][1].startswith("goes on"))
+            s.wait("^time ")
+            s.check("and is asked nobody", len(s.model.asked) == before + 1 and "lunch" not in told())
+            # (About what a quick model takes.)
+            s.model.slow = 1
+            s.check("twenty seconds of talk are one command", says("long-talk", "^time ", 20) is not None and "lisbon" in told() and "last week of may" in told())
+            s.check(f"and one line in the journal with its words, for {len(s.model.asked) - before - 1} questions", len([c for c in commands() if "lisbon" in c.lower()]) == 1)
+            took = says("scroll", "^done .*[Ss]croll")
+            s.check(f"a short command is as quick as it was ({took or 0:.2f} s)", took is not None and took < 1.5)
+            s.wait("^time ")
+            # Whoever goes on at about the moment that Mike begins: one of the
+            # two counts, and the microphone is shut after either. (This voice's
+            # “Undo” is sometimes heard as “And do”, “Do” or “I knew”.)
+            for ms in (100, 200, 300, 450):
+                before, seen = len(commands()), len(s.lines)
+                took = says(f"undo-{ms}", "^time ")
+                s.settle(0.8)
+                did = [c for c in commands()[before:] if c]
+                s.check(f"going on after {ms} ms leaves one command ({did})", took is not None and len(did) == 1 and re.search("(do|knew) that", did[0].lower()))
+                s.check("and the microphone is let go of", not s.links("mike"))
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
+def patience_open(clips, args):
+    """The same with the microphone open, by Mike's name."""
+    return patience(clips, args, "name")
+
+
 def rest(clips, args):
     """Waiting for the key, Mike lets go of the microphone; a headset in music mode gets the time to wake up."""
     s = Scene("rest", clips, args, mic="bluez_input.AA")
     talks = "bluez_capture_internal.AA"
-
-    def links(to):
-        """What is linked to node `to`."""
-        found, inside = [], False
-        for line in s.link("-l").splitlines():
-            if not line.startswith(" "):
-                inside = line.startswith(to + ":")
-            elif inside and "|<-" in line:
-                found.append(line.split("|<-")[1].strip().split(":")[0])
-        return found
 
     def until(there, within=4):
         end = time.monotonic() + within
@@ -1099,16 +1214,16 @@ def rest(clips, args):
     try:
         s.wait("Mike listens|^›|key|Enter")
         s.settle(1.0)
-        s.check("at the start it is linked to nothing", not links("mike"))
+        s.check("at the start it is linked to nothing", not s.links("mike"))
 
         def command(what):
             enter()
-            s.check(f"{what}, the key links it", until(lambda: links("mike") == ["bluez_input.AA"]))
+            s.check(f"{what}, the key links it", until(lambda: s.links("mike") == ["bluez_input.AA"]))
             time.sleep(0.3)
             s.play("scroll")
             enter()
             s.check("the words are heard", s.wait("^done .*[Ss]croll", 6))
-            s.check("and after it Mike lets go", until(lambda: not links("mike")))
+            s.check("and after it Mike lets go", until(lambda: not s.links("mike")))
 
         command("as an ordinary microphone")
         command("once more")
@@ -1119,7 +1234,7 @@ def rest(clips, args):
         call = [next(l for l in s.link("-o").splitlines() if l.startswith("bluez_input.AA:")), next(l for l in s.link("-i").splitlines() if l.startswith(talks))]
         time.sleep(0.3)
         enter()
-        s.check("a headset in music mode: the key links it", until(lambda: links("mike") == ["bluez_input.AA"]))
+        s.check("a headset in music mode: the key links it", until(lambda: s.links("mike") == ["bluez_input.AA"]))
         time.sleep(1.2)
         s.check("but Mike waits", not any("the headset took" in l for _, l in s.lines))
         s.link(*call)
@@ -1129,7 +1244,7 @@ def rest(clips, args):
         s.play("scroll")
         enter()
         s.check("and then the words are heard", s.wait("^done .*[Ss]croll", 6))
-        s.check("and after it Mike lets go", until(lambda: not links("mike")))
+        s.check("and after it Mike lets go", until(lambda: not s.links("mike")))
         before = len(s.lines)
         command("still in call mode")
         s.check("without waiting", not any("the headset took" in l for _, l in s.lines[before:]))
@@ -1140,8 +1255,8 @@ def rest(clips, args):
         enter()
         s.check("ended before the headset hears, Mike says so", s.wait("the headset wasn't listening yet", 3))
         time.sleep(1.0)
-        s.check("and holds on for the next try", links("mike"))
-        s.check("which ends too", until(lambda: not links("mike"), 6))
+        s.check("and holds on for the next try", s.links("mike"))
+        s.check("which ends too", until(lambda: not s.links("mike"), 6))
         s.quit()
     finally:
         s.end()
@@ -1242,7 +1357,7 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead, "rest": rest}
+SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead, "rest": rest, "patience": patience, "patience-open": patience_open}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
 MEASURES = {"cost": cost, "start": start}

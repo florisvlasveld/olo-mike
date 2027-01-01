@@ -257,7 +257,7 @@ this.
 
 ### Patience
 
-It did: Floris found that Mike takes a turn for finished too soon, mostly
+It did: Floris found that Mike took a turn for finished too soon, mostly
 when they talk a bit longer, in Dutch. Measured on 1 January 2027 with 507
 Dutch recordings, each followed by 3 s of near silence:
 
@@ -273,7 +273,7 @@ Dutch recordings, each followed by 3 s of near silence:
 
 `examples/patience.rs` writes down SAVA's answer every 20 ms, so that each
 rule could be tried on the same sound afterwards. The share of pauses that
-Mike took for the end, as it is now (SAVA at 0.5, or 1.2 s of silence):
+Mike took for the end as it was (SAVA at 0.5, or 1.2 s of silence):
 
 | Pause | Within 200 ms, as the first words | The same, after more talk |
 | --- | --- | --- |
@@ -296,29 +296,69 @@ and 83% of those end in a word like “de” or “dat ik”, or in dots, and of
 211 finished commands by people and voices one did. After a clause it is
 12% to 17%, and between sentences none, as what was said so far is whole.
 
-Rules tried on the same sound. “Grows” asks for no silence before SAVA may
-end it when there was less than 1.5 s of speech, 500 ms up to 3 s and 900 ms
-after that, and waits at most 1.2, 1.5 and 2 s. “And the words” waits 1.5 s
-when the words so far can't be all.
+Mike now goes by four rules (`src/patience.rs`, `listen.end = "patient"`):
 
-| Rule | Half a phrase | Clause | Sentence | Real people |
+1. **More time for who says more.** Below 1.5 s of speech nothing changed: SAVA
+   may end a command at once, and 1.2 s of silence ends it anyway. Up to 3 s of
+   speech SAVA waits for 0.5 s of silence and the limit is 1.5 s, and after that
+   0.9 s and 2 s.
+2. **The words.** After “Open de…” Mike waits at least 1.5 s for the rest,
+   whatever SAVA says. The lists of such words (`tongue::leaves_open`) are strict, as a wrong
+   one makes a finished command wait: they notice 32 of the 48 half phrases and
+   none of the 211 finished commands.
+3. **Who goes on is heard.** Until Mike has begun to do something, for at most
+   4 s, 160 ms of speech that is at least a third as loud as the command (10 dB less)
+   makes the command go on.
+4. **No end after 15 s** of talk to Mike, but after two minutes. Two minutes of
+   speech become text in 3.9 s, with nothing lost.
+
+The share of pauses that split a command in two, before and now, for what is
+done without a model and for what goes to one:
+
+| Pause | Length | Before | Now, done at once | Now, a model answers in 0.8 s |
 | --- | --- | --- | --- | --- |
-| now | 77% | 75% | 95% | 64% |
-| 500 ms always | 77% | 75% | 95% | 60% |
-| grows | 33% | 38% | 59% | 24% |
-| grows, and the words | 8% | 31% | 59% | 24% |
+| in half a phrase | 0.5 s | 58% | 25% | 0% |
+| | 0.8 s | 67% | 29% | 25% |
+| | 1.2 s | 96% | 29% | 25% |
+| after a clause | 0.5 s | 75% | 25% | 0% |
+| | 0.8 s | 75% | 71% | 25% |
+| | 1.2 s | 88% | 71% | 25% |
+| between two sentences | 0.5 s | 96% | 29% | 0% |
+| | 0.8 s | 96% | 96% | 29% |
+| | 1.2 s | 100% | 96% | 29% |
+| real people, a gap in the middle | 0.5 s | 58% | 17% | 0% |
+| | 0.8 s | 58% | 45% | 15% |
+| | 1.2 s | 95% | 53% | 17% |
+| voices, after three sentences | 0.8 s | 100% | 0% | 0% |
+| | 1.2 s | 100% | 60% | 0% |
 
-That is the share taken for the end in a pause of 800 ms, as the first words
-and after more talk together. The wait after a
-finished command stays 20 ms in the middle below 1.5 s of speech, and
-becomes 500 ms up to 3 s and 920 ms after that, where it was 20 ms.
+Rule 1 was measured on the same sound with Mike's own code (`mike endpoint --ways
+patient`). Rules 2 and 3 were added by arithmetic: the longer wait where the words so far leave a
+sentence open, and then 100 ms to write the words down and the model's answer, minus the 160 ms of speech. “Before” counts a command that had ended in an earlier
+pause as split. “Now” leaves those out, as the sound that came after isn't what
+Mike would have heard then: 32% of the voices after three sentences. Of the
+commands by people after three others 70% ended in an earlier pause, too many to
+say something about the rest, so they aren't in the table.
+
+Most commands that are done at once are short, and those end as they did, so the
+middle column is where a split is left. That is the price of a quick “Save”.
+
+What it costs: the wait after a finished command stays 20 ms in the middle
+for the eight short ones. For the 115 by people, most of them 2 to 4.5 s long, it goes from 20 to
+500 ms in the middle and from 0.26 to 1.5 s for the slowest tenth. Seven of those were ended
+before their last word, and now four.
+Someone who goes on while a model thinks pays for that model call as well as
+for the next: with Haiku about $0.0002.
+
+`tools/open-mic patience patience-open` tries the rules with a microphone of its
+own and made-up voices: a pause of 1.3 s after “Make a list with” and after a
+whole sentence, a talk of 17 s with six pauses of 0.7 s, a voice 24 dB quieter that isn't the
+person going on, and “Undo that” with more words 0.1 to 0.45 s later, which leaves
+one command and a microphone that is shut.
 
 How long people really pause while they talk to Mike isn't known from this:
 the cuts are where the test put them, and both the voices and the people
-read their sentences out.
-
-Apart from this, Mike ends any command after 15 s, also in the middle of a
-word (`record` in `src/main.rs`, `MOST` in `src/open.rs`).
+read their sentences out. Floris has yet to try it.
 
 ## Hearing a name
 

@@ -446,6 +446,9 @@ impl<'a> Acting<'a> {
     /// the model. Returns None for `done`, after putting its words in
     /// `out.said`.
     pub(crate) fn call(&mut self, name: &str, args: &Value, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Option<String> {
+        if self.desk.went_on() {
+            return None;
+        }
         if name == "start_app"
             && let Some(what) = args["name"].as_str()
         {

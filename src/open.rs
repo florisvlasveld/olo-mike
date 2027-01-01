@@ -30,8 +30,11 @@ const BEFORE: usize = RATE * 3 / 10;
 /// begins with the name. The name was there as often as in the whole
 /// utterance (docs/MEASURED.md, "The name, early").
 const EARLY: usize = RATE * 12 / 10;
-/// An utterance longer than this is ended anyway, as after the key.
+/// An utterance longer than this is ended anyway, unless it is known to be
+/// for Mike ([`Open::takes_time`]).
 const MOST: usize = RATE * 15;
+/// What is for Mike may be as long as after the key.
+const LONGEST: usize = RATE * crate::patience::LONGEST.as_secs() as usize;
 /// Speech that the end-of-turn models don't hear as speech by now was a
 /// click or a cough.
 const FALSE_START: usize = RATE / 2;
@@ -71,6 +74,8 @@ pub struct Open<'m> {
     /// The last of the quiet.
     before: Vec<f32>,
     now: Hearing,
+    /// The utterance that ended last, until the next one: it may go on.
+    last: Option<(Box<Ender>, usize)>,
 }
 
 enum Hearing {
@@ -80,6 +85,8 @@ enum Hearing {
         /// Samples since the speech began.
         fed: usize,
         looked: bool,
+        /// How many there may be.
+        most: usize,
     },
     /// Speech that isn't for Mike, until this much quiet has passed.
     Dropped {
@@ -93,7 +100,7 @@ impl<'m> Open<'m> {
         let frame = models.vad.vad_info().map_err(|e| e.to_string())?.frame_samples as usize;
         // A turn model that isn't there says so now, not at the first word.
         Ender::new(models, way)?;
-        Ok(Open { models, way, vad, frame, waiting: VecDeque::new(), before: Vec::new(), now: Hearing::Quiet })
+        Ok(Open { models, way, vad, frame, waiting: VecDeque::new(), before: Vec::new(), now: Hearing::Quiet, last: None })
     }
 
     /// Takes sound as it came from the microphone.
@@ -110,6 +117,37 @@ impl<'m> Open<'m> {
     /// Whether someone is speaking who may be speaking to Mike.
     pub fn speaking(&self) -> bool {
         matches!(self.now, Hearing::Speech { .. })
+    }
+
+    /// The utterance is for Mike: it may take its time.
+    pub fn takes_time(&mut self) {
+        if let Hearing::Speech { most, .. } = &mut self.now {
+            *most = LONGEST;
+        }
+    }
+
+    /// The utterance that just ended wasn't whole: what comes next belongs to
+    /// it. With `spoke` the person speaks again already; otherwise Mike waits
+    /// a while for that.
+    pub fn goes_on(&mut self, spoke: bool) {
+        if let Some((mut ender, fed)) = self.last.take() {
+            if spoke {
+                ender.go_on();
+            } else {
+                ender.wait_for_the_rest();
+            }
+            self.now = Hearing::Speech { ender, fed, looked: true, most: LONGEST };
+        }
+    }
+
+    /// How much of it was speech, and how loud that was.
+    pub fn spoken(&self) -> (usize, f32) {
+        self.last.as_ref().map_or((0, 0.0), |(ender, _)| (ender.spoken(), ender.level()))
+    }
+
+    /// The sound that came after it, as far as it was pushed.
+    pub fn after(&self) -> Vec<f32> {
+        self.waiting.iter().copied().collect()
     }
 
     /// The utterance so far.
@@ -147,6 +185,7 @@ impl<'m> Open<'m> {
         self.waiting.clear();
         self.before.clear();
         self.now = Hearing::Quiet;
+        self.last = None;
     }
 
     /// Goes on through the sound until something comes of it.
@@ -162,17 +201,19 @@ impl<'m> Open<'m> {
                         let mut ender = Box::new(Ender::new(self.models, self.way)?);
                         ender.feed(&std::mem::take(&mut self.before))?;
                         self.vad.stream_reset();
-                        self.now = Hearing::Speech { ender, fed: 0, looked: false };
+                        self.last = None;
+                        self.now = Hearing::Speech { ender, fed: 0, looked: false, most: MOST };
                         return Ok(Step::Began);
                     }
                 }
-                Hearing::Speech { ender, fed, looked } => {
+                Hearing::Speech { ender, fed, looked, most } => {
                     *fed += STEP;
                     let ended = ender.feed(&chunk)?;
-                    if ended || *fed >= MOST {
-                        let spoken = ender.spoken();
-                        let sound = ender.take_sound();
-                        self.now = Hearing::Quiet;
+                    if ended || *fed >= *most {
+                        let (spoken, sound) = (ender.spoken(), ender.sound().to_vec());
+                        if let Hearing::Speech { ender, fed, .. } = std::mem::replace(&mut self.now, Hearing::Quiet) {
+                            self.last = Some((ender, fed));
+                        }
                         return Ok(if spoken >= LEAST_SPEECH { Step::Ended(sound) } else { Step::Nothing });
                     }
                     if *fed >= FALSE_START && !ender.began() {

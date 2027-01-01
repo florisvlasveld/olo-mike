@@ -1,6 +1,8 @@
 //! Telling from the sound alone that the person has finished speaking, so a
-//! command needs no key to end it. Three ways, fed the sound as it comes:
+//! command needs no key to end it. Four ways, fed the sound as it comes:
 //!
+//! - [`Way::Patient`]: as SAVA below, but it waits longer the more has been
+//!   said ([`crate::patience`]).
 //! - [`Way::Silence`]: Silero VAD hears speech, then a set time of silence.
 //! - [`Way::SmartTurn`]: after a short silence, Smart Turn v3.2 hears the
 //!   last 8 s and says whether that sounded finished; a longer silence ends
@@ -26,6 +28,8 @@ pub(crate) const QUIET: f32 = 0.35;
 pub(crate) const THREADS: i32 = 2;
 /// Smart Turn hears at most the last 8 seconds.
 const SMART_TURN_HEARS: usize = 8 * RATE;
+/// How likely SAVA must find it that the turn is over, for [`Way::Patient`].
+const PATIENT: f32 = 0.5;
 
 pub const VAD: &str = "silero-vad-v6.2-F32.gguf";
 pub const SMART_TURN: &str = "smart-turn-v3.2-Q8_0.gguf";
@@ -34,6 +38,9 @@ pub const SAVA: &str = "sava-Q8_0.gguf";
 /// How the end of a command is told.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Way {
+    /// SAVA's turn probability at [`PATIENT`] or above after a silence that
+    /// depends on how much was said, and a longer one ends it anyway.
+    Patient,
     /// This many ms of silence after speech.
     Silence(u32),
     /// Smart Turn asked after `gap` ms of silence; `most` ms ends it anyway.
@@ -44,20 +51,22 @@ pub enum Way {
 }
 
 impl Way {
-    /// `silence:300`, `smart:160:1500`, `sava:0.9:1500`.
+    /// `patient`, `silence:300`, `smart:160:1500`, `sava:0.9:1500`.
     pub fn parse(s: &str) -> Result<Way, String> {
         let parts: Vec<&str> = s.split(':').collect();
         let n = |i: usize| parts.get(i).and_then(|p| p.parse::<u32>().ok()).ok_or_else(|| format!("“{s}”: a number is missing"));
         match parts[0] {
+            "patient" if parts.len() == 1 => Ok(Way::Patient),
             "silence" => Ok(Way::Silence(n(1)?)),
             "smart" => Ok(Way::SmartTurn { gap: n(1)?, most: n(2)? }),
             "sava" => Ok(Way::Sava { at: parts.get(1).and_then(|p| p.parse().ok()).ok_or_else(|| format!("“{s}”: a probability is missing"))?, most: n(2)? }),
-            _ => Err(format!("“{s}”: silence:MS, smart:GAP:MOST or sava:P:MOST")),
+            _ => Err(format!("“{s}”: patient, silence:MS, smart:GAP:MOST or sava:P:MOST")),
         }
     }
 
     pub fn label(&self) -> String {
         match self {
+            Way::Patient => "longer pauses for who says more".into(),
             Way::Silence(ms) => format!("silence {ms} ms"),
             Way::SmartTurn { gap, most } => format!("Smart Turn at {gap} ms, at most {most}"),
             Way::Sava { at, most } => format!("SAVA at {at}, at most {most} ms"),
@@ -98,8 +107,12 @@ pub struct Ender {
     speech: bool,
     /// Samples of speech in all.
     spoken: usize,
+    /// How loud that was: the sum of its samples' squares.
+    loud: f64,
     /// Samples of silence since the last speech.
     quiet: usize,
+    /// This silence lasts at least so many ms ([`Ender::wait`]).
+    least: u32,
     /// Smart Turn was asked in this silence.
     asked: bool,
     /// SAVA's last turn probability.
@@ -116,9 +129,9 @@ impl Ender {
         let turn = match way {
             Way::Silence(_) => None,
             Way::SmartTurn { .. } => Some(models.smart_turn.as_ref().ok_or(format!("{SMART_TURN} is in neither model folder"))?.turn_session_with(&turn_options).map_err(|e| e.to_string())?),
-            Way::Sava { .. } => Some(models.sava.as_ref().ok_or(format!("{SAVA} is in neither model folder"))?.turn_session_with(&turn_options).map_err(|e| e.to_string())?),
+            Way::Patient | Way::Sava { .. } => Some(models.sava.as_ref().ok_or(format!("{SAVA} is in neither model folder"))?.turn_session_with(&turn_options).map_err(|e| e.to_string())?),
         };
-        Ok(Ender { way, vad, turn, frame, heard: Vec::new(), speech: false, spoken: 0, quiet: 0, asked: false, turn_p: 0.0, compute: Duration::ZERO })
+        Ok(Ender { way, vad, turn, frame, heard: Vec::new(), speech: false, spoken: 0, loud: 0.0, quiet: 0, least: 0, asked: false, turn_p: 0.0, compute: Duration::ZERO })
     }
 
     /// Whether any speech has been heard.
@@ -131,14 +144,34 @@ impl Ender {
         self.spoken
     }
 
+    /// The same in ms.
+    fn spoken_ms(&self) -> u32 {
+        (self.spoken * 1000 / RATE) as u32
+    }
+
+    /// How loud the speech in it was.
+    pub fn level(&self) -> f32 {
+        (self.loud / self.spoken.max(1) as f64).sqrt() as f32
+    }
+
+    /// The words so far can't be all: this silence gets longer before it
+    /// ends the command.
+    pub fn wait_for_the_rest(&mut self) {
+        self.least = crate::patience::waits_for_the_rest(self.spoken_ms());
+    }
+
+    /// The person goes on: what comes until they speak again isn't the end.
+    pub fn go_on(&mut self) {
+        self.least = self.quiet_ms() + crate::patience::GOES_ON.as_millis() as u32;
+    }
+
+    fn quiet_ms(&self) -> u32 {
+        (self.quiet * 1000 / RATE) as u32
+    }
+
     /// All the sound it was fed.
     pub fn sound(&self) -> &[f32] {
         &self.heard
-    }
-
-    /// The same, taken out of it.
-    pub fn take_sound(&mut self) -> Vec<f32> {
-        std::mem::take(&mut self.heard)
     }
 
     /// Takes the next sound (16 kHz mono); true once the command has ended.
@@ -147,13 +180,15 @@ impl Ender {
         self.heard.extend_from_slice(pcm);
         for p in self.vad.stream_feed(pcm).map_err(|e| e.to_string())?.probs {
             if p >= SPEECH {
-                (self.speech, self.quiet, self.asked) = (true, 0, false);
+                (self.speech, self.quiet, self.asked, self.least) = (true, 0, false, 0);
                 self.spoken += self.frame;
+                // (The last sound fed stands for its frame.)
+                self.loud += f64::from(crate::patience::loudness(pcm)).powi(2) * self.frame as f64;
             } else if p < QUIET && self.speech {
                 self.quiet += self.frame;
             }
         }
-        let quiet_ms = (self.quiet * 1000 / RATE) as u32;
+        let quiet_ms = self.quiet_ms();
         let ended = match self.way {
             Way::Silence(ms) => self.speech && quiet_ms >= ms,
             Way::SmartTurn { gap, most } => {
@@ -170,12 +205,20 @@ impl Ender {
                     false
                 }
             }
-            Way::Sava { at, most } => {
+            Way::Patient | Way::Sava { .. } => {
                 let turn = self.turn.as_mut().expect("SAVA's session");
                 if let Some(p) = turn.stream_feed(pcm).map_err(|e| e.to_string())?.probs.last() {
                     self.turn_p = *p;
                 }
-                self.speech && (quiet_ms >= most || (quiet_ms > 0 && self.turn_p >= at))
+                let (at, least, most) = match self.way {
+                    Way::Sava { at, most } => (at, 0, most),
+                    _ => {
+                        let (least, most) = crate::patience::waits(self.spoken_ms());
+                        (PATIENT, least, most)
+                    }
+                };
+                let (least, most) = (least.max(self.least), most.max(self.least));
+                self.speech && (quiet_ms >= most || (quiet_ms > 0 && quiet_ms >= least && self.turn_p >= at))
             }
         };
         self.compute += t.elapsed();

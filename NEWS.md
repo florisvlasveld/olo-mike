@@ -1,5 +1,14 @@
 # What changed
 
+## Mike lets you finish
+
+- **Mike took you for finished too soon,** mostly when you said more than a few words. Now it
+  waits longer the more you say. “Save” is as quick as it was.
+- **Words that can't be all,** such as “Open the…”, get time for the rest to come.
+- **Go on before Mike has done anything,** and it takes all of it as one command. The small
+  microphone beside your words shows that it still listens, for 4 seconds at most.
+- **You can talk for two minutes.** It was 15 seconds, also in the middle of a word.
+
 ## Mike stays when Olo is upgraded
 
 - **On computers with an ARM processor, such as Apple's, Mike could stop** when Deskbar started

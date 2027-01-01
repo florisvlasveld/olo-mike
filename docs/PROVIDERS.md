@@ -724,22 +724,21 @@ servers. Only stages 4, 7 and 9 ask a real model.
       cost. Floris's own recordings stay on this computer. Then pictures, the core with a
       stand-in, the window, and a test with the real ones.
 
-20. **Patience with someone who talks longer.** *Measured, not built.* Floris told on 1 January 2027 that
-    Mike sometimes takes a turn for finished too soon, mostly when they talk a bit longer, in Dutch.
-    - **How it is now:** the turn model ends a command when it finds it at least 0.5 likely
-      that someone has finished, or 1.2 s of silence does. How long they have been talking
-      plays no part. It was [tried with ten made-up English
-      commands](MEASURED.md#telling-that-the-person-has-finished) only.
-    - **What can be done meanwhile:** hold the key while talking, as a pause never ends it
-      then, or set `listen.end` to `sava:0.9:2500` in the settings file.
-    - **Measured** on 1 January 2027 ([Patience](MEASURED.md#patience)): the turn model ends
-      more than half of the pauses within a sentence, within 0.2 s, and more of them after
-      someone has talked for a while. English is no better. Besides, any command ends after
-      15 s, also in the middle of a word.
-    - **Then, to choose from:** more patience the longer someone talks, as a short command
-      should stay quick; joining what they say when they go on right after Mike took them for
-      finished, before anything was done; and a choice in Mike Settings ▸ Listening for how
-      long Mike waits.
+20. **Patience with someone who talks longer.** *Done on 1 January 2027; the setting waits.* Floris told
+    that Mike sometimes took a turn for finished too soon, mostly when they talked a bit longer, in
+    Dutch.
+    - **How it was:** the turn model ended a command when it found it at least 0.5 likely
+      that someone had finished, or 1.2 s of silence did. How long they had been talking
+      played no part, and any command ended after 15 s, also in the middle of a word. It
+      ended [more than half of the pauses within a sentence](MEASURED.md#patience), and more
+      of them after someone had talked for a while. English was no better.
+    - **What was built:** more time for who says more, while a short command is as quick as
+      it was; a longer wait after words that can't be all (“Open the…”); what someone adds
+      before Mike has done anything belongs to the command; and two minutes instead of 15 s
+      ([DESIGN.md](DESIGN.md#when-a-command-ends)).
+    - **Later, once Floris has tried it:** a choice in Mike Settings ▸ Listening for how long
+      Mike waits, if it is still needed. Until then `listen.end = "sava:0.5:1200"` in the
+      settings file is how it was.
 
 21. **A headset's button.** *Its first part is done.* Floris asked on 1 January 2027 whether the button of a
     Bluetooth headset could have Mike listen, beside the shortcut and the name. Their headset's

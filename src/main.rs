@@ -66,6 +66,7 @@ use mike::mcp::Servers;
 use mike::memo::Memo;
 use mike::open::{self, By, Expect, Meant, Open, Start, Step, Then};
 use mike::overlay::{Microphone, Overlay as Bar, Update};
+use mike::patience::{Gate, Watch};
 use mike::point::Mark;
 use mike::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out, refuses};
 use mike::settings::{ListenMode, ListenTo, Named, Speech};
@@ -385,7 +386,7 @@ fn ping() -> Result<(), String> {
 fn endpoint(o: &Options) -> Result<(), String> {
     use mike::endpoint::{self, Way};
     let dir = PathBuf::from(o.words.first().map_or("tests/speech/pauses", String::as_str));
-    let ways = o.ways.clone().unwrap_or_else(|| "silence:200,silence:300,silence:500,silence:800,smart:160:1500,sava:0.5:1500,sava:0.9:1500".into());
+    let ways = o.ways.clone().unwrap_or_else(|| "silence:200,silence:300,silence:500,silence:800,smart:160:1500,sava:0.5:1500,sava:0.9:1500,patient".into());
     let ways: Vec<Way> = ways.split(',').map(Way::parse).collect::<Result<_, _>>()?;
     let truth = std::fs::read_to_string(dir.join("truth.tsv")).map_err(|e| format!("{}: {e}", dir.join("truth.tsv").display()))?;
     let rows: Vec<(String, usize, usize)> = truth
@@ -472,7 +473,7 @@ fn say(o: &Options) -> Result<(), String> {
     let read = start.elapsed().as_millis() as u64;
     let heard = Heard { text: said, language: None, ms: 0 };
     let (live, rx) = Live::new(true);
-    command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut on_terminal, None, None);
+    command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut on_terminal, None, None, &Gate::closed());
     follow(&live, &rx, o.accept);
     Ok(())
 }
@@ -507,7 +508,7 @@ fn chat(o: &Options) -> Result<(), String> {
                 lines.next().transpose().map_err(|e| e.to_string())
             })
         };
-        command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut yes, None, None);
+        command(o, &live, &screen, &heard, ctx, Timings { read, ..Default::default() }, start, None, &mut yes, None, None, &Gate::closed());
     }
     // Jobs still running are stopped, and what they say on the way out
     // shown: the presenter ends when the last job lets go of its events.
@@ -552,7 +553,7 @@ fn hear(o: &Options) -> Result<(), String> {
             })
         };
         let yes: &mut dyn FnMut(&str) -> Answer = if o.answer.is_some() { &mut spoken } else { &mut on_terminal };
-        command(o, &live, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None, yes, None, None);
+        command(o, &live, &screen, &heard, ctx, Timings { hear: heard.ms, read, ..Default::default() }, start, None, yes, None, None, &Gate::closed());
         follow(&live, &rx, o.accept);
     }
     Ok(())
@@ -590,8 +591,6 @@ type Typing = std::sync::mpsc::Sender<(Instant, Typed)>;
 
 /// The key held for this long is held to talk; shorter is a tap.
 const HELD: Duration = Duration::from_millis(350);
-/// Nobody ended a command begun in the window: the microphone shuts.
-const FORGOTTEN: Duration = Duration::from_secs(120);
 
 impl Keys {
     fn new() -> (Keys, Typing) {
@@ -691,6 +690,9 @@ impl Keys {
 struct Taken {
     sound: Vec<f32>,
     how: How,
+    /// It ended by itself and the microphone is still open: the person may go
+    /// on with it ([`mike::patience`]).
+    open: Option<Recording>,
     /// How long the stream took to bring its first sound.
     first: Option<u64>,
     /// When the person had finished.
@@ -766,17 +768,28 @@ fn woken(mic: &mut mic::Mic, out: &Out, keys: &Keys, by_key: bool) -> Option<How
 /// itself (`auto`), but not while the key is held. With `begin`, it opens
 /// without the key and ends when nobody has begun to speak by then.
 /// `meanwhile` is started once the microphone is open.
-fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoint::Way, &mike::endpoint::Models)>, begin: Option<Duration>, meanwhile: impl FnOnce()) -> Result<Taken, String> {
+///
+/// With `patient`, a recording that ended by itself leaves the microphone
+/// open ([`Taken::open`]).
+fn record(
+    mic: &mut mic::Mic,
+    out: &Out,
+    keys: &Keys,
+    auto: Option<(mike::endpoint::Way, &mike::endpoint::Models)>,
+    begin: Option<Duration>,
+    patient: bool,
+    meanwhile: impl FnOnce(),
+) -> Result<Taken, String> {
     if mic.is_away() {
         meanwhile();
-        return Ok(Taken { sound: Vec::new(), how: How::Nobody, first: None, ended: Instant::now() });
+        return Ok(Taken { sound: Vec::new(), how: How::Nobody, open: None, first: None, ended: Instant::now() });
     }
     // Mike stops speaking when the person is about to. The microphone
     // hears the tone that says so (90 ms, and the output's delay), so
     // the start of the recording is left out when one played.
     out.quiet();
     // Made before the microphone opens, so a model that fails leaves it shut.
-    let mut ender = auto.map(|(way, models)| mike::endpoint::Ender::new(models, way)).transpose()?;
+    let ender = auto.map(|(way, models)| mike::endpoint::Ender::new(models, way)).transpose()?;
     let listening = || {
         let tone = out.tone(Tone::Listening);
         out.show(Update::Listening { words: String::new() });
@@ -791,94 +804,152 @@ fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoi
     if asleep {
         out.show(Update::Acting { doing: "Waiting for your headset".into() });
         if let Some(how) = woken(mic, out, keys, begin.is_none()) {
-            return Ok(Taken { sound: Vec::new(), how, first: mic.stop().1, ended: Instant::now() });
+            return Ok(Taken { sound: Vec::new(), how, open: None, first: mic.stop().1, ended: Instant::now() });
         }
         tone = listening();
     }
     print!("{}", if ender.is_some() { "● listening " } else { "● listening, Enter to stop " });
     let _ = std::io::stdout().flush();
-    let began = Instant::now();
     // The key begins it, or takes it over when it opened by itself.
-    let mut by_key = begin.is_none() || keys.is_down();
-    let (mut skip, mut fed, mut done, mut failed) = (None, 0, false, None);
-    let (mut how, ended) = loop {
-        let watching = ender.is_some() && !done;
-        let typed = match watching {
-            true => keys.typed(),
-            false => keys.within(Duration::from_millis(500)),
-        };
-        match typed {
-            Some(Typed::Down) if by_key => break (How::Said, Instant::now()),
-            Some(Typed::Down) => by_key = true,
-            Some(Typed::Up { held }) if held || done => {
-                let ended = Instant::now();
-                // The key often comes up on the last sound of a word.
-                std::thread::sleep(Duration::from_millis(100));
-                break (How::Said, ended);
+    let by_key = begin.is_none() || keys.is_down();
+    Recording { ender, began: Instant::now(), by_key, tone, asleep, skip: None, fed: 0, done: false }.taken(mic, out, keys, begin, patient)
+}
+
+/// A recording as it goes.
+struct Recording {
+    /// What tells that the person has finished, where the key needn't.
+    ender: Option<mike::endpoint::Ender>,
+    began: Instant,
+    by_key: bool,
+    /// A tone began it, and the headset had to be woken ([`rings`]).
+    tone: bool,
+    asleep: bool,
+    /// How much of its start has that tone, once known.
+    skip: Option<usize>,
+    /// How much of it `ender` has heard.
+    fed: usize,
+    /// The command sounded finished while the key was held.
+    done: bool,
+}
+
+impl Recording {
+    /// Goes on with one that ended by itself: the person spoke again
+    /// already, or else the words so far can't be all.
+    fn goes_on(mut self, mic: &mut mic::Mic, out: &Out, keys: &Keys, spoke: bool, words: &str) -> Result<Taken, String> {
+        if let Some(ender) = &mut self.ender {
+            if spoke {
+                ender.go_on();
+            } else {
+                ender.wait_for_the_rest();
             }
-            Some(Typed::Up { .. } | Typed::Switched) | None => {}
-            Some(Typed::Words(w)) => break (How::Typed(w), Instant::now()),
-            Some(Typed::Cancel) => break (How::Dropped, Instant::now()),
-            Some(Typed::Quit) => break (How::Quit, Instant::now()),
         }
-        let held = keys.is_down();
-        if out.windows.is_some() && began.elapsed() >= FORGOTTEN {
-            out.notice("I stopped listening: nobody ended it in two minutes.");
-            break (How::Dropped, Instant::now());
-        }
-        let Some(ender) = ender.as_mut().filter(|_| watching) else { continue };
-        // Longer than this is ended anyway.
-        if !held && began.elapsed() >= Duration::from_secs(15) {
-            break (How::Said, Instant::now());
-        }
-        if skip.is_none() {
-            skip = rings(mic, tone, asleep);
-            fed = skip.unwrap_or(0);
-        }
-        let more = mic.next(fed, Duration::from_millis(100));
-        if skip.is_none() {
-            // (The first of it: how much of that is the tone is known now.)
-            continue;
-        }
-        fed += more.len();
-        match ender.feed(&more) {
-            Ok(false) => {}
-            // A pause while the key is held isn't the end.
-            Ok(true) if held => done = true,
-            Ok(true) => break (How::Said, Instant::now()),
+        out.show(Update::Listening { words: words.to_owned() });
+        self.taken(mic, out, keys, None, true)
+    }
+
+    /// Hears the person out.
+    fn taken(mut self, mic: &mut mic::Mic, out: &Out, keys: &Keys, begin: Option<Duration>, patient: bool) -> Result<Taken, String> {
+        let (mut how, ended, by_itself) = match self.until_said(mic, out, keys, begin) {
+            Ok(said) => said,
             Err(e) => {
-                failed = Some(e);
-                break (How::Said, Instant::now());
+                mic.stop();
+                return Err(e);
             }
-        }
-        if !held && began.elapsed() >= begin.unwrap_or(open::EXPECTS) && !ender.began() {
-            break (How::Nobody, Instant::now());
-        }
-    };
-    let skip = skip.or_else(|| rings(mic, tone, asleep)).unwrap_or(0);
-    fed = fed.max(skip);
-    let (mut sound, first) = mic.stop();
-    if let Some(e) = failed {
-        return Err(e);
-    }
-    // Asked for words, the speech model can find some where there are none.
-    if how == How::Said {
-        let nobody = match ender.as_mut().filter(|e| !e.began()) {
-            // (The last of it hasn't been fed yet.)
-            Some(e) => {
-                e.feed(sound.get(fed..).unwrap_or_default())?;
-                !e.began()
-            }
-            None => ender.is_none() && sound.iter().all(|s| s.abs() < 0.001),
         };
-        if nobody {
-            how = How::Nobody;
+        if by_itself && patient {
+            let first = mic.began().map(|d| d.as_millis() as u64);
+            println!("(ended)");
+            let skip = self.skip.unwrap_or(0);
+            let mut sound = mic.next(skip, Duration::ZERO);
+            sound.truncate(self.fed - skip);
+            return Ok(Taken { sound, how, open: Some(self), first, ended });
+        }
+        let skip = self.skip.or_else(|| rings(mic, self.tone, self.asleep)).unwrap_or(0);
+        let (mut sound, first) = mic.stop();
+        // Asked for words, the speech model can find some where there are none.
+        if how == How::Said {
+            let nobody = match self.ender.as_mut().filter(|e| !e.began()) {
+                // (The last of it hasn't been fed yet.)
+                Some(e) => {
+                    e.feed(sound.get(self.fed.max(skip)..).unwrap_or_default())?;
+                    !e.began()
+                }
+                None => self.ender.is_none() && sound.iter().all(|s| s.abs() < 0.001),
+            };
+            if nobody {
+                how = How::Nobody;
+            }
+        }
+        println!("(ended)");
+        sound.drain(..skip.min(sound.len()));
+        out.tone(Tone::Stopped);
+        Ok(Taken { sound, how, open: None, first, ended })
+    }
+
+    /// Listens until the person has finished: how that was told, when, and
+    /// whether it was from the sound alone.
+    fn until_said(&mut self, mic: &mic::Mic, out: &Out, keys: &Keys, begin: Option<Duration>) -> Result<(How, Instant, bool), String> {
+        loop {
+            let watching = self.ender.is_some() && !self.done;
+            let typed = match watching {
+                true => keys.typed(),
+                false => keys.within(Duration::from_millis(500)),
+            };
+            match typed {
+                Some(Typed::Down) if self.by_key => return Ok((How::Said, Instant::now(), false)),
+                Some(Typed::Down) => self.by_key = true,
+                Some(Typed::Up { held }) if held || self.done => {
+                    let ended = Instant::now();
+                    // The key often comes up on the last sound of a word.
+                    std::thread::sleep(Duration::from_millis(100));
+                    return Ok((How::Said, ended, false));
+                }
+                Some(Typed::Up { .. } | Typed::Switched) | None => {}
+                Some(Typed::Words(w)) => return Ok((How::Typed(w), Instant::now(), false)),
+                Some(Typed::Cancel) => return Ok((How::Dropped, Instant::now(), false)),
+                Some(Typed::Quit) => return Ok((How::Quit, Instant::now(), false)),
+            }
+            let held = keys.is_down();
+            // Longer than this is ended anyway: what was said counts where Mike
+            // tells the end itself.
+            if self.began.elapsed() >= mike::patience::LONGEST {
+                if watching && !held && self.ender.as_ref().is_some_and(mike::endpoint::Ender::began) {
+                    return Ok((How::Said, Instant::now(), false));
+                }
+                if out.windows.is_some() {
+                    out.notice("I stopped listening: nobody ended it in two minutes.");
+                    return Ok((How::Dropped, Instant::now(), false));
+                }
+            }
+            let Some(ender) = self.ender.as_mut().filter(|_| watching) else { continue };
+            if self.skip.is_none() {
+                self.skip = rings(mic, self.tone, self.asleep);
+                self.fed = self.skip.unwrap_or(0);
+            }
+            let more = mic.next(self.fed, Duration::from_millis(100));
+            if self.skip.is_none() {
+                // (The first of it: how much of that is the tone is known now.)
+                continue;
+            }
+            // (A little at a time, as it comes: after a wait there may be more,
+            // with the end of it somewhere in the middle.)
+            for some in more.chunks(sound::RATE as usize / 50) {
+                self.fed += some.len();
+                if !ender.feed(some)? {
+                    continue;
+                }
+                // A pause while the key is held isn't the end.
+                if held {
+                    self.done = true;
+                    break;
+                }
+                return Ok((How::Said, Instant::now(), true));
+            }
+            if !held && self.began.elapsed() >= begin.unwrap_or(open::EXPECTS) && !ender.began() {
+                return Ok((How::Nobody, Instant::now(), false));
+            }
         }
     }
-    println!("(ended)");
-    sound.drain(..skip.min(sound.len()));
-    out.tone(Tone::Stopped);
-    Ok(Taken { sound, how, first, ended })
 }
 
 /// Shorter than this is a slip of the key, not a word.
@@ -935,7 +1006,7 @@ fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, keys:
                     Some(Typed::Up { .. } | Typed::Switched) => continue,
                 }
             }
-            let taken = record(mic, out, keys, auto, by_itself.then_some(open::EXPECTS), || {})?;
+            let taken = record(mic, out, keys, auto, by_itself.then_some(open::EXPECTS), false, || {})?;
             match taken.how {
                 How::Typed(w) => return Ok(Some(typed(w))),
                 How::Dropped => return no(),
@@ -1151,6 +1222,12 @@ struct Utterance {
     next: Option<String>,
     /// The overlay shows that Mike listens to it.
     shown: bool,
+    /// The screen as it was read, for who goes on after a pause: nothing has
+    /// been done on it.
+    screen: Option<(Context, u64)>,
+    /// What was heard up to a pause in which words that can't be all were
+    /// left, with how much of it was speech.
+    before: Option<(usize, Heard)>,
 }
 
 /// Whether `sound`, written down as `text`, is the name said alone after
@@ -1217,41 +1294,118 @@ impl Listener<'_> {
         let models = self.by_itself.then(|| self.models()).transpose()?;
         let auto = models.as_deref().map(|m| (self.way, m));
         let warm = self.warm().cloned();
-        let taken = record(&mut self.mic, &self.live.out, &self.keys, auto, None, || ahead = Some(Ahead::start(&self.o.screen, warm.as_ref())))?;
-        let sound = match taken.how {
-            How::Said if taken.sound.len() >= LEAST => taken.sound,
-            How::Quit => return Ok(false),
-            how => {
-                match how {
-                    How::Said => println!("(too short to hear)"),
-                    How::Typed(w) => self.typed(w),
-                    // (The next try finds it awake.)
-                    How::Early => {
-                        self.hold = Some(Instant::now() + Duration::from_secs(5));
-                        return Ok(true);
+        let mut taken = record(&mut self.mic, &self.live.out, &self.keys, auto, None, self.way == mike::endpoint::Way::Patient, || ahead = Some(Ahead::start(&self.o.screen, warm.as_ref())))?;
+        // The screen as it was read, for who goes on after a pause: nothing
+        // has been done on it. And what was heard up to that pause, with how
+        // much of it was speech.
+        let mut screen: Option<(Context, u64)> = None;
+        let mut before: Option<(usize, Heard)> = None;
+        loop {
+            let sound = match taken.how {
+                How::Said if taken.sound.len() >= LEAST => taken.sound,
+                How::Quit => return Ok(false),
+                how => {
+                    match how {
+                        How::Said => {
+                            // (One that ended by itself left it open.)
+                            self.mic.stop();
+                            println!("(too short to hear)");
+                        }
+                        How::Typed(w) => self.typed(w),
+                        // (The next try finds it awake.)
+                        How::Early => {
+                            self.hold = Some(Instant::now() + Duration::from_secs(5));
+                            return Ok(true);
+                        }
+                        How::Nobody => {
+                            self.nobody(&taken.sound);
+                            return Ok(true);
+                        }
+                        _ => println!("(cancelled)"),
                     }
-                    How::Nobody => {
-                        self.nobody(&taken.sound);
-                        return Ok(true);
-                    }
-                    _ => println!("(cancelled)"),
+                    self.live.out.show(Update::Idle);
+                    return Ok(true);
                 }
-                self.live.out.show(Update::Idle);
+            };
+            let mut warming = None;
+            if let Some(ahead) = ahead.take() {
+                match ahead.done() {
+                    Ok((ctx, read, warms)) => {
+                        self.ear.vocabulary(words_on(&ctx));
+                        (screen, warming) = (Some((ctx, read)), warms);
+                    }
+                    Err(e) => {
+                        self.mic.stop();
+                        self.unread("", &e);
+                        return Ok(true);
+                    }
+                }
+            }
+            let (ctx, read) = screen.clone().expect("read while the person spoke");
+            let spoken = taken.open.as_ref().and_then(|r| r.ender.as_ref()).map_or(0, mike::endpoint::Ender::spoken);
+            // (Nothing more was said after words that couldn't be all.)
+            let waited = before.take().filter(|(n, _)| taken.open.is_some() && *n == spoken);
+            let (heard, waited) = match waited {
+                Some((_, heard)) => (heard, true),
+                None => (self.ear.hear(&sound)?, false),
+            };
+            let timings = Timings { sound: taken.first.unwrap_or(0), hear: heard.ms, read, ..Default::default() };
+            let Some(goes) = taken.open.take() else {
+                self.act(&sound, &heard, ctx, timings, taken.ended, warming, None, &Gate::closed());
+                return Ok(true);
+            };
+            if !waited && mike::tongue::leaves_open(&heard.text) {
+                println!("waits  “{}” can't be all", heard.text);
+                taken = goes.goes_on(&mut self.mic, &self.live.out, &self.keys, false, &heard.text)?;
+                before = Some((spoken, heard));
+                continue;
+            }
+            // While Mike works out what to do, it listens whether the person
+            // goes on.
+            let level = goes.ender.as_ref().map_or(0.0, mike::endpoint::Ender::level);
+            let mut watch = Watch::new(&*self.models()?, level)?;
+            let (along, mut at) = (self.mic.along(), goes.fed);
+            let mut since = move || {
+                let more = along.since(at);
+                at += more.len();
+                more
+            };
+            let mut went_on = watch.hears(&since())?;
+            if !went_on {
+                if self.live.out.tone(Tone::Stopped) && self.hears_itself() {
+                    watch.without_tone();
+                }
+                // (The person sees that the microphone is open still.)
+                let (along, out) = (self.mic.along(), self.live.out.clone());
+                out.microphone(Some(Microphone::Open));
+                let gate = Gate::new(move || {
+                    along.stop();
+                    out.microphone(None);
+                });
+                let shows = self.live.out.clone();
+                went_on = std::thread::scope(|s| {
+                    s.spawn(|| {
+                        // (Seen at once, and not when the model has answered.)
+                        if watch.along(&gate, since) {
+                            shows.show(Update::Listening { words: heard.text.clone() });
+                        }
+                    });
+                    let went_on = self.act(&sound, &heard, ctx, timings, taken.ended, warming, None, &gate);
+                    gate.begins();
+                    went_on
+                });
+            }
+            self.live.out.microphone(None);
+            if !went_on {
+                // (Shut already, unless both came at the same moment.)
+                if self.mic.is_recording() {
+                    self.mic.stop();
+                }
                 return Ok(true);
             }
-        };
-        let (ctx, read, warming) = match ahead.expect("started by record").done() {
-            Ok(read) => read,
-            Err(e) => {
-                self.unread("", &e);
-                return Ok(true);
-            }
-        };
-        self.ear.vocabulary(words_on(&ctx));
-        let heard = self.ear.hear(&sound)?;
-        let timings = Timings { sound: taken.first.unwrap_or(0), hear: heard.ms, read, ..Default::default() };
-        self.act(&sound, &heard, ctx, timings, taken.ended, warming, None);
-        Ok(true)
+            println!("goes on after “{}”", heard.text);
+            taken = goes.goes_on(&mut self.mic, &self.live.out, &self.keys, true, &heard.text)?;
+        }
     }
 
     /// What the person does next. Mike lets go of the microphone meanwhile,
@@ -1323,16 +1477,19 @@ impl Listener<'_> {
         self.live.out.quiet();
         let start = Instant::now();
         match Ahead::start(&self.o.screen, self.warm()).done() {
-            Ok((ctx, read, warming)) => self.act(&[], &Heard { text: words, language: None, ms: 0 }, ctx, Timings { read, ..Default::default() }, start, warming, None),
+            Ok((ctx, read, warming)) => {
+                self.act(&[], &Heard { text: words, language: None, ms: 0 }, ctx, Timings { read, ..Default::default() }, start, warming, None, &Gate::closed());
+            }
             Err(e) => self.unread(&words, &e),
         }
     }
 
     /// Does what was heard, keeping its recording if the person wants that.
     /// Typed, it has no sound, and a question about it opens the microphone
-    /// only at the key.
+    /// only at the key. True when nothing was done, as the person went on
+    /// ([`command`]).
     #[allow(clippy::too_many_arguments)]
-    fn act(&mut self, sound: &[f32], heard: &Heard, ctx: Context, timings: Timings, ended: Instant, warming: Option<std::thread::JoinHandle<()>>, by: Option<By>) {
+    fn act(&mut self, sound: &[f32], heard: &Heard, ctx: Context, timings: Timings, ended: Instant, warming: Option<std::thread::JoinHandle<()>>, by: Option<By>, gate: &Gate) -> bool {
         self.n += 1;
         let kept = self.keep.as_ref().filter(|_| !sound.is_empty()).and_then(|dir| {
             let name = journal::recording_name(journal::now(), self.n);
@@ -1341,10 +1498,19 @@ impl Listener<'_> {
         let auto = self.models.as_deref().filter(|_| !sound.is_empty() && (self.by_itself || by.is_some())).map(|m| (self.way, m));
         let (mic, ear, out, keys) = (&mut self.mic, &mut self.ear, &self.live.out, &self.keys);
         let mut yes = |q: &str| yes_aloud(q, mic, ear, out, keys, auto);
-        command(self.o, &self.live, &self.screen, heard, ctx, timings, ended, warming, &mut yes, kept, by);
+        let went_on = command(self.o, &self.live, &self.screen, heard, ctx, timings, ended, warming, &mut yes, kept.clone(), by, gate);
+        if went_on {
+            // (The whole of it gets a recording of its own.)
+            self.n -= 1;
+            if let (Some(dir), Some(name)) = (&self.keep, &kept) {
+                journal::drop_recording(dir, name);
+            }
+            return true;
+        }
         if self.o.window {
             self.keys.forget_taps();
         }
+        false
     }
 
     /// The microphone, after a command: a question shut it, and what it
@@ -1450,9 +1616,10 @@ impl Listener<'_> {
                         };
                         let shown = expected.is_some() || (to == ListenTo::Anything && !then.over_mike);
                         if shown {
+                            open.takes_time();
                             out.show(Update::Listening { words: String::new() });
                         }
-                        now_said = Some(Utterance { then, next: None, ahead: None, shown });
+                        now_said = Some(Utterance { then, next: None, ahead: None, shown, screen: None, before: None });
                     }
                     Step::Early => {
                         let Some(u) = &mut now_said else { continue };
@@ -1464,6 +1631,7 @@ impl Listener<'_> {
                             match if start == Start::No && name_alone(&mut self.ear, &mut open, &sound, &text, name, 3)? { Start::Named } else { start } {
                                 Start::Named => {
                                     (u.then.named, u.shown, u.next) = (true, true, open::next_word(&text, name));
+                                    open.takes_time();
                                     out.quiet();
                                     out.show(Update::Listening { words: String::new() });
                                 }
@@ -1491,8 +1659,15 @@ impl Listener<'_> {
                     Step::Ended(sound) => {
                         let ended = came - open.behind();
                         let Some(mut u) = now_said.take() else { continue };
-                        let ahead = u.ahead.or_else(|| u.shown.then(|| Ahead::start(&self.o.screen, None)));
-                        let mut heard = self.ear.hear(&sound)?;
+                        if u.shown && u.ahead.is_none() && u.screen.is_none() {
+                            u.ahead = Some(Ahead::start(&self.o.screen, None));
+                        }
+                        let (spoken, level) = open.spoken();
+                        // (Nothing more was said after words that couldn't be all.)
+                        let before = u.before.take().filter(|(n, _)| *n == spoken);
+                        let waited = before.is_some();
+                        let mut heard = before.map_or_else(|| self.ear.hear(&sound), |(_, heard)| Ok(heard))?;
+                        let as_heard = heard.clone();
                         if to == ListenTo::Name && !u.then.named && open::called(&heard.text, name).is_none() {
                             // Words Mike waits for shouldn't wait long
                             // themselves, and an answer or “stop” not at all.
@@ -1533,20 +1708,74 @@ impl Listener<'_> {
                                 continue;
                             }
                         };
-                        mine += 1;
                         heard.text = words;
+                        let patient = self.way == mike::endpoint::Way::Patient;
+                        if patient && !waited && mike::tongue::leaves_open(&heard.text) {
+                            println!("waits  “{}” can't be all", heard.text);
+                            out.quiet();
+                            out.show(Update::Listening { words: heard.text });
+                            open.goes_on(false);
+                            (u.shown, u.before) = (true, Some((spoken, as_heard)));
+                            now_said = Some(u);
+                            continue;
+                        }
                         called = None;
                         out.answered();
                         out.quiet();
-                        out.tone(Tone::Stopped);
-                        match ahead.unwrap_or_else(|| Ahead::start(&self.o.screen, None)).done() {
-                            Ok((ctx, read, warming)) => {
-                                let timings = Timings { hear: heard.ms, read, ..Default::default() };
-                                self.act(&sound, &heard, ctx, timings, ended, warming, Some(by));
+                        let rang = out.tone(Tone::Stopped);
+                        let mut warming = None;
+                        if u.screen.is_none() {
+                            match u.ahead.take().unwrap_or_else(|| Ahead::start(&self.o.screen, None)).done() {
+                                Ok((ctx, read, warms)) => (u.screen, warming) = (Some((ctx, read)), warms),
+                                // The microphone stays open: the screen may come back.
+                                Err(e) => {
+                                    mine += 1;
+                                    self.unread(&heard.text, &e);
+                                    self.listen_again(&mut open);
+                                    continue;
+                                }
                             }
-                            // The microphone stays open: the screen may come back.
-                            Err(e) => self.unread(&heard.text, &e),
                         }
+                        let (ctx, read) = u.screen.clone().expect("just read");
+                        let timings = Timings { hear: heard.ms, read, ..Default::default() };
+                        let went_on = if patient {
+                            // While Mike works out what to do, it listens
+                            // whether the person goes on.
+                            let mut watch = Watch::new(&models, level)?;
+                            if rang && self.hears_itself() {
+                                watch.without_tone();
+                            }
+                            let (along, mut at, mut first) = (self.mic.along(), 0, open.after());
+                            let mut since = move || {
+                                let more = along.since(at);
+                                at += more.len();
+                                [std::mem::take(&mut first), more].concat()
+                            };
+                            let gate = Gate::new(|| {});
+                            watch.hears(&since())?
+                                || std::thread::scope(|s| {
+                                    s.spawn(|| {
+                                        // (Seen at once, and not when the model has answered.)
+                                        if watch.along(&gate, since) {
+                                            out.show(Update::Listening { words: heard.text.clone() });
+                                        }
+                                    });
+                                    let went_on = self.act(&sound, &heard, ctx, timings, ended, warming, Some(by), &gate);
+                                    gate.begins();
+                                    went_on
+                                })
+                        } else {
+                            self.act(&sound, &heard, ctx, timings, ended, warming, Some(by), &Gate::closed())
+                        };
+                        if went_on {
+                            println!("goes on after “{}”", heard.text);
+                            out.show(Update::Listening { words: heard.text });
+                            open.goes_on(true);
+                            u.shown = true;
+                            now_said = Some(u);
+                            continue;
+                        }
+                        mine += 1;
                         self.listen_again(&mut open);
                     }
                 }
@@ -1661,7 +1890,8 @@ fn command(
     yes: &mut dyn FnMut(&str) -> Answer,
     recording: Option<String>,
     by: Option<By>,
-) {
+    gate: &Gate,
+) -> bool {
     let dry = Dry(screen);
     let plain: &dyn Desk = if o.dry_run { &dry } else { screen };
     // What a dry run does isn't done, so there is nothing to take back.
@@ -1671,7 +1901,7 @@ fn command(
         mike::hand::saw(&ctx);
     }
     let watched = Watched::new(plain, &if o.dry_run { Default::default() } else { live.did.clone() }, &of, Some(ctx.clone()));
-    let shown = Shown { desk: &watched, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
+    let shown = Shown { desk: &watched, out: &live.out, last: Mutex::new(Some(ctx.clone())), gate };
     let desk: &dyn Desk = &shown;
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
     // What Mike is known to hear wrong is put right before anything reads
@@ -1686,7 +1916,10 @@ fn command(
     if heard.text.is_empty() {
         println!("  (nothing)");
         live.out.show(Update::Idle);
-        return;
+        return false;
+    }
+    if gate.went_on() {
+        return true;
     }
     live.out.heard(&heard.text);
     live.out.show(Update::Deciding { words: heard.text.clone() });
@@ -1702,6 +1935,9 @@ fn command(
     let mut asked = Vec::new();
     let said_no = std::cell::Cell::new(false);
     let mut ask = |question: &str, shown: &str, about: String| {
+        if !gate.begins() {
+            return false;
+        }
         live.out.show(Update::Ask { id: 0, question: format!("{shown} {}", live.out.yes_or_no()), yes_or_no: true });
         let answer = yes(question);
         live.out.show(Update::AskGone);
@@ -1756,6 +1992,16 @@ fn command(
     let mut only: Option<Action> = None;
     let mut title = String::new();
     let tells = if o.model_only { None } else { mike::told::says(&heard.text, &ctx.apps, &mike::told::now()) }.filter(|t| by != Some(By::Anything) || t.asked());
+    // What needs no model is done at once, unless the person went on already.
+    let at_once = control::control(&heard.text).is_some()
+        || live.jobs.waiting().is_some()
+        || tells.is_some()
+        || forgets.len() == 1
+        || (mike::memo::asks_to_remember(&heard.text) && mike::memo::is_secret(&heard.text));
+    if at_once && !gate.begins() {
+        *live.noted.lock().unwrap() = noted;
+        return true;
+    }
     if control::control(&heard.text) == Some(Control::Private) {
         // “Don't remember this”: neither what comes, nor what was said.
         entry.path = "told".into();
@@ -1872,6 +2118,10 @@ fn command(
     } else {
         let pointed = if o.model_only { None } else { fast::pointed(&heard.text, &ctx) };
         let plan = if o.model_only || pointed.is_some() { None } else { fast::plan(&heard.text, &ctx) };
+        if (pointed.is_some() || plan.is_some()) && !gate.begins() {
+            *live.noted.lock().unwrap() = noted;
+            return true;
+        }
         ms.decide = decide.elapsed().as_millis() as u64;
         // In front of an app the person keeps Mike out of, whose window the
         // screen left unread, only going elsewhere is left.
@@ -1998,6 +2248,16 @@ fn command(
             let decide = Instant::now();
             let before = decide.duration_since(start).as_millis() as u64;
             let mut out = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
+            // The person went on before anything was done: all of it is asked
+            // again. What this cost counts all the same.
+            if !gate.begins() {
+                entry.ran(&brain.model, &out);
+                entry.who = Some(mike::providers::called(&brain.provider).0);
+                entry.ms_total = start.elapsed().as_millis() as u64;
+                journal::add(entry.numbers_only());
+                *live.noted.lock().unwrap() = noted;
+                return true;
+            }
             // (Nothing more than that, and nothing to ask.)
             only = match &out.steps[..] {
                 [(action, Ok(_))] if out.error.is_none() && out.hand_off.is_none() && out.steer.is_none() && out.keep.is_none() && out.recalled.is_none() && out.point.is_none() => Some(action.clone()),
@@ -2217,6 +2477,7 @@ fn command(
     journal::add(entry);
     // (With this one, now that the journal has it.)
     live.show_budget();
+    false
 }
 
 /// `mike job WORDS… [--do] [--accept]`: hands the words to the worker, as
@@ -2680,6 +2941,7 @@ struct Shown<'a> {
     desk: &'a dyn Desk,
     out: &'a Out,
     last: Mutex<Option<Context>>,
+    gate: &'a Gate<'a>,
 }
 
 impl Desk for Shown<'_> {
@@ -2689,7 +2951,14 @@ impl Desk for Shown<'_> {
         Ok(ctx)
     }
 
+    fn went_on(&self) -> bool {
+        self.gate.went_on()
+    }
+
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {
+        if !self.gate.begins() {
+            return Err("the person goes on talking".into());
+        }
         if let Some(r) = self.last.lock().unwrap().as_ref().and_then(|c| outline(action, c)) {
             self.out.show(Update::Highlight(r));
         }

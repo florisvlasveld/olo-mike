@@ -671,6 +671,11 @@ pub struct Acted {
 pub trait Desk {
     fn context(&self) -> Result<Context, String>;
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String>;
+    /// The person went on talking before anything was done: what a model
+    /// makes of the first half isn't wanted any more.
+    fn went_on(&self) -> bool {
+        false
+    }
 }
 
 /// The apps the person keeps Mike out of (`act.never_in`) and those it may

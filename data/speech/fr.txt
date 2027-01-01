@@ -27,6 +27,7 @@ into = dans, sur
 composed = paragraphe, phrase, mail, e-mail, email, courriel, message, réponse, lettre, note, résumé, histoire, poème, liste, brouillon, introduction, conclusion, discours, invitation
 greetings = hey, salut, hé, eh, bonjour, ok, dis
 common = le, la, les, des, et, est, je, tu, pas, un, une, du, dans, pour, avec, sur, il, elle, nous, vous, au, aux, ce, cette, que, qui, mais, comme, ici, oui, non, merci, demain, mon, ma, mes, ai, sont, plus, ou, où, être, peut, sera, a, alors, après, aucun, aucune, aussi, autre, autres, avait, avant, avez, avons, bien, c, celui, ces, cet, chez, cinq, combien, comment, d, depuis, dernier, dernière, deux, dois, doit, donc, droite, déjà, en, encore, entre, es, euros, eux, faire, fait, faut, gauche, heures, j, jamais, jusqu, l, leur, leurs, lui, m, me, moi, n, ne, nos, notre, nouveau, nouvelle, ont, par, peux, pourquoi, pouvez, premier, première, qu, quand, quatre, quel, quelle, quels, rien, s, sa, sans, se, ses, si, son, sous, suis, t, ta, te, tes, toi, ton, toujours, tous, tout, toute, toutes, trois, très, vers, veut, vos, votre, y, à, était, été
+unfinished = le, les, un, une, des, du, de, d, l, et, ou, mais, à, au, aux, avec, pour, dans, en, sur, que, qui, je, il, mon, ma, mes, ta, tes, sa, ses, notre, votre, euh
 
 [words]
 button = bouton

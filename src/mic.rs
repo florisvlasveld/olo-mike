@@ -35,6 +35,28 @@ enum Msg {
     Quit,
 }
 
+/// The sound of a recording, for who listens along on another thread while
+/// Mike works out what to do ([`crate::patience`]).
+#[derive(Clone)]
+pub struct Along {
+    tx: pw::channel::Sender<Msg>,
+    recording: Arc<AtomicBool>,
+    heard: Arc<Mutex<Vec<f32>>>,
+}
+
+impl Along {
+    /// The sound after the first `from` samples of it.
+    pub fn since(&self, from: usize) -> Vec<f32> {
+        self.heard.lock().unwrap().get(from..).map(<[f32]>::to_vec).unwrap_or_default()
+    }
+
+    /// Ends the recording, as [`Mic::stop`] does.
+    pub fn stop(&self) {
+        self.recording.store(false, Ordering::Release);
+        let _ = self.tx.send(Msg::Stop);
+    }
+}
+
 pub struct Mic {
     tx: pw::channel::Sender<Msg>,
     recording: Arc<AtomicBool>,
@@ -133,6 +155,11 @@ impl Mic {
         let heard = self.heard.lock().unwrap();
         let (mut heard, _) = self.came.wait_timeout_while(heard, within, |h| h.len() < least).unwrap();
         std::mem::take(&mut *heard)
+    }
+
+    /// The sound as it comes, for another thread.
+    pub fn along(&self) -> Along {
+        Along { tx: self.tx.clone(), recording: self.recording.clone(), heard: self.heard.clone() }
     }
 
     pub fn is_recording(&self) -> bool {

@@ -283,8 +283,11 @@ without a model as well: “put them side by side” takes the two in front,
 or “hide it” the one in use. “Undo that” puts them back.
 
 `mike listen --auto` needs no second Enter: it hears when you've finished
-speaking (SAVA, an end-of-turn model, or 1.2 s of silence; `--end WAY`
-picks another way, see `mike endpoint`).
+speaking (`--end WAY` picks another way, see `mike endpoint`). A short command
+is done at once. When you say more, Mike gives you longer to think, and it waits
+when your words can't be all yet (“Open the…”). Go on before it has done
+anything, and it takes all of it as one command: the small microphone beside
+your words shows that it still listens.
 
 With `--to name` the microphone stays open and Mike takes what starts with
 its name: “Mike, open Mail”, or “Mike”, a tone, and then the command. Other

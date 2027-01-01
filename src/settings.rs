@@ -104,8 +104,9 @@ pub struct Listen {
     /// `enter`: Enter starts a command and Enter ends it. `auto`: Mike
     /// hears when it has ended, the way `end` says.
     pub mode: ListenMode,
-    /// How a command ends by itself (`sava:0.5:1200`; `mike endpoint`
-    /// compares the ways).
+    /// How a command ends by itself: `patient`, which waits longer the more
+    /// was said, or a rule of the person's own (`sava:0.5:1200`; `mike
+    /// endpoint` compares the ways).
     pub end: String,
     /// The PipeWire source to record from; `default` is the system's.
     pub microphone: String,
@@ -319,7 +320,7 @@ impl Default for Settings {
                 name: "Mike".into(),
                 key: "Alt+Space".into(),
                 mode: ListenMode::Enter,
-                end: "sava:0.5:1200".into(),
+                end: "patient".into(),
                 microphone: "default".into(),
                 languages: usual_languages(),
                 vocabulary: Vec::new(),
