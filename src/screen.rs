@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -857,6 +857,7 @@ impl Screen {
     }
 
     fn olo_screen(&self, args: &[String], stdin: Option<&str>, wait: Wait) -> Result<String, String> {
+        let _turn = TURNS.turn();
         let mut cmd = Command::new("olo-screen");
         cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         if wait == Wait::Quick {
@@ -875,6 +876,10 @@ impl Screen {
         } else {
             let err = String::from_utf8_lossy(&out.stderr);
             let msg = err.trim();
+            // (Its own sentence is for a program.)
+            if msg.contains("is controlling screen") {
+                return Err(CONTROLLED.into());
+            }
             Err(if msg.is_empty() { format!("olo-screen {} failed", args.first().map_or("", String::as_str)) } else { msg.to_owned() })
         }
     }
@@ -948,6 +953,79 @@ impl Screen {
         let mut all = vec![args[0].to_owned(), self.name.clone()];
         all.extend(args[1..].iter().map(|s| s.to_string()));
         self.olo_screen(&all, None, Wait::Quick)
+    }
+}
+
+/// What an action comes to while the person controls the screen: Olo does
+/// none of it. Nothing is wrong, and nothing was done.
+pub const CONTROLLED: &str = "You have control of my screen. Say “your turn again” when I may go on.";
+
+/// Mike's turns on the screen: how many run now, and whether the next ones
+/// wait. Olo gives the person control only between two commands of
+/// `olo-screen`, and shows a dialog when one is under way.
+struct Turns {
+    now: Mutex<(usize, bool)>,
+    changed: Condvar,
+}
+
+static TURNS: Turns = Turns::new();
+
+/// A command of `olo-screen` that runs.
+struct Turn<'a>(&'a Turns);
+
+/// While this is there, Mike leaves the screen alone.
+pub struct Still<'a>(&'a Turns);
+
+/// Waits until Mike does nothing on the screen, for `most`, and keeps it so.
+/// Whoever holds it can't use the screen either.
+pub fn still(most: Duration) -> Option<Still<'static>> {
+    TURNS.still(most)
+}
+
+impl Turns {
+    const fn new() -> Turns {
+        Turns { now: Mutex::new((0, false)), changed: Condvar::new() }
+    }
+
+    fn turn(&self) -> Turn<'_> {
+        let mut now = self.changed.wait_while(self.now.lock().unwrap(), |(_, still)| *still).unwrap();
+        now.0 += 1;
+        Turn(self)
+    }
+
+    fn still(&self, most: Duration) -> Option<Still<'_>> {
+        let until = Instant::now() + most;
+        let mut now = self.changed.wait_while(self.now.lock().unwrap(), |(_, still)| *still).unwrap();
+        now.1 = true;
+        // (Gone again when it isn't still in time.)
+        let held = Still(self);
+        let (now, _) = self.changed.wait_timeout_while(now, until.saturating_duration_since(Instant::now()), |(running, _)| *running > 0).unwrap();
+        let none = now.0 == 0;
+        drop(now);
+        none.then_some(held)
+    }
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.now.lock().unwrap().0 -= 1;
+        self.0.changed.notify_all();
+    }
+}
+
+impl Drop for Still<'_> {
+    fn drop(&mut self) {
+        self.0.now.lock().unwrap().1 = false;
+        self.0.changed.notify_all();
+    }
+}
+
+impl Screen {
+    /// Whether someone controls it in a program of Olo's own (Agent Screens,
+    /// Rex). Of Mike's window `olo-screen` doesn't know: that says it itself
+    /// (`Wish::Control`).
+    pub fn is_controlled(&self) -> bool {
+        self.read(&["wait", "--free", "--timeout", "0"]).is_err_and(|e| e.contains("still controlling"))
     }
 }
 
@@ -1141,6 +1219,33 @@ mod tests {
 
     fn window(id: u64, app_id: &str, title: &str, focused: bool) -> Window {
         serde_json::from_value(serde_json::json!({"id": id, "app_id": app_id, "title": title, "focused": focused})).unwrap()
+    }
+
+    /// Mike stands still once the step it is in has ended, the next one waits
+    /// until it may go on, and a step that takes too long isn't waited for.
+    #[test]
+    fn mike_stands_still_between_two_steps() {
+        static TURNS: Turns = Turns::new();
+        let short = Duration::from_millis(40);
+        let step = TURNS.turn();
+        assert!(TURNS.still(short).is_none(), "a step was under way");
+        drop(TURNS.turn());
+        let began = Instant::now();
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(short);
+            drop(step);
+        });
+        let still = TURNS.still(Duration::from_secs(5)).unwrap();
+        assert!(began.elapsed() >= short);
+        let next = std::thread::spawn(move || {
+            drop(TURNS.turn());
+            began.elapsed()
+        });
+        std::thread::sleep(short);
+        let gone_on = began.elapsed();
+        drop(still);
+        assert!(next.join().unwrap() >= gone_on);
+        ends.join().unwrap();
     }
 
     /// A window with a menu open is read, and the menu's items show where

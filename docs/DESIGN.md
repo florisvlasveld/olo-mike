@@ -721,10 +721,15 @@ it never outlives the window's program.
 - **A plan and checks:** the worker writes its plan first; the overlay
   ticks it off. After each action the screen as it is then goes back to
   the model, as now. When it is stuck it asks instead of guessing.
-- **Stopping:** “stop”, the overlay's Stop, or taking control of the
-  Agent Screen (`olo-screen` refuses every action then). “Wait” pauses a
-  job and “go on” resumes it. A stopped job keeps what it did; “undo that”
-  takes it back.
+- **Control of the screen:** while the person has it (“give me control”,
+  Take Control), `olo-screen` refuses every action. The job then waits,
+  with “Waiting while you have control” as its line: it asks no model, hears
+  “stop” and what the person adds, and the time doesn't count. Once it is
+  given back, the model gets the screen as it is then, and hears that its
+  step wasn't done and that the person may have changed things.
+- **Stopping:** “stop” or the overlay's Stop. “Wait” pauses a job and “go
+  on” resumes it; the time between doesn't count. A stopped job keeps what
+  it did; “undo that” takes it back.
 - **Steering:** words said while a job runs go to the fast path first
   (stop, wait, go on), then to the operator, which decides whether they
   are a new command or meant for a job. Meant for a job, they are added to
@@ -1050,6 +1055,7 @@ so both read the same). The first line a window gets says Mike is ready.
 {"ready": {"screen": "mike", "name": "Mike", "ends_by_itself": true}, "listens_to": "key", "spent": {"today": 0.4, "day": 2.0}, "diary": "ask"}
 {"did": {"said": "Scroll down.", "came": "Done: scroll down.", "path": "fast", "ms": 498}}
 {"reply": "These are the three walks people like best: …"}
+{"control": true}
 {"did": {"said": "Make this friendlier.", "came": "…", "failed": true, "path": "model", "trouble": {"what": "busy", "who": "openai", "words": "Make this friendlier.", "instead": {"name": "claude", "title": "Claude"}}}}
 {"notice": "…"}
 ```
@@ -1068,7 +1074,19 @@ A window writes what the person wants:
 {"reject": 7}
 {"stop": 3}
 {"diary": true}
+{"control": true}
 ```
+
+`control` goes both ways. Mike asks the window to take control of its screen
+(`true`) or to give it back, which the person said, and the window tells when it has
+control and when no longer, also after its own buttons. Mike needs to be told:
+`olo-screen wait NAME --free` knows only of control in Olo's own programs, though
+`olo-screen` refuses actions for both. A window that disconnects has it no longer.
+
+Olo gives control only between two commands of `olo-screen`: with one under way it
+refuses, and shows a dialog. So Mike first ends the step it is in and starts no other
+(`screen::still`) until the window has control. The window tries once, as soon as it shows
+the screen's picture. It may have to open for that, and gets 4.5 s.
 
 `mike press` sends a tap, for a shortcut kept elsewhere.
 

@@ -2939,3 +2939,99 @@ zh-Hans: 本月的预算已用完。
 zh-Hant: 本月的預算已用完。
 ja: 今月の予算を使い切りました。
 ko: 이번 달 예산을 다 썼습니다.
+
+> Waiting while you have control
+nl: Wacht zolang jij mijn scherm bedient
+de: Wartet, solange Sie die Steuerung haben
+fr: Attend pendant que vous avez le contrôle
+es: Espera mientras tienes el control
+it: In attesa mentre hai il controllo
+pt-BR: Aguardando enquanto você tem o controle
+zh-Hans: 您正在控制，我先等着
+zh-Hant: 您正在控制，我先等著
+ja: あなたが操作している間、待っています
+ko: 직접 조작하시는 동안 기다리는 중
+
+> You have control of my screen. Say “your turn again” when I may go on.
+nl: Jij bedient mijn scherm nu zelf. Zeg “jij weer” als ik verder mag.
+de: Sie haben die Steuerung über meinen Bildschirm. Sagen Sie „du bist wieder dran“, wenn ich weitermachen darf.
+fr: Vous avez le contrôle de mon écran. Dites « à toi » quand je peux continuer.
+es: Tienes el control de mi pantalla. Di «te toca» cuando pueda seguir.
+it: Hai il controllo del mio schermo. Di’ «tocca a te» quando posso continuare.
+pt-BR: Você está no controle da minha tela. Diga “sua vez” quando eu puder continuar.
+zh-Hans: 您正在控制我的屏幕。等我可以继续时，请说“你继续”。
+zh-Hant: 您正在控制我的螢幕。等我可以繼續時，請說「你繼續」。
+ja: 今はあなたが私の画面を操作しています。続けてよくなったら「続けていいよ」と言ってください。
+ko: 지금 제 화면을 직접 조작하고 계십니다. 제가 계속해도 되면 “계속해도 돼”라고 말씀하세요.
+
+> You have control now. Say “your turn again” when I may go on.
+nl: Je kunt mijn scherm nu zelf bedienen. Zeg “jij weer” als ik verder mag.
+de: Sie haben jetzt die Steuerung. Sagen Sie „du bist wieder dran“, wenn ich weitermachen darf.
+fr: Vous avez maintenant le contrôle. Dites « à toi » quand je peux continuer.
+es: Ahora tienes el control. Di «te toca» cuando pueda seguir.
+it: Ora hai il controllo. Di’ «tocca a te» quando posso continuare.
+pt-BR: Agora você está no controle. Diga “sua vez” quando eu puder continuar.
+zh-Hans: 现在由您控制。等我可以继续时，请说“你继续”。
+zh-Hant: 現在由您控制。等我可以繼續時，請說「你繼續」。
+ja: 今からあなたが操作できます。続けてよくなったら「続けていいよ」と言ってください。
+ko: 이제 직접 조작하실 수 있습니다. 제가 계속해도 되면 “계속해도 돼”라고 말씀하세요.
+
+> You have control already.
+nl: Je bedient mijn scherm al zelf.
+de: Sie haben die Steuerung schon.
+fr: Vous avez déjà le contrôle.
+es: Ya tienes el control.
+it: Hai già il controllo.
+pt-BR: Você já está no controle.
+zh-Hans: 已经由您控制了。
+zh-Hant: 已經由您控制了。
+ja: もうあなたが操作できます。
+ko: 이미 직접 조작하고 계십니다.
+
+> I have control again.
+nl: Ik bedien mijn scherm weer.
+de: Ich habe die Steuerung wieder.
+fr: J’ai repris le contrôle.
+es: Vuelvo a tener el control.
+it: Ho di nuovo il controllo.
+pt-BR: Estou no controle de novo.
+zh-Hans: 现在又由我控制了。
+zh-Hant: 現在又由我控制了。
+ja: 操作を引き継ぎました。
+ko: 제가 다시 조작합니다.
+
+> I couldn’t give you control. Try Take Control in my window.
+nl: Ik kon je mijn scherm niet laten bedienen. Probeer Bediening overnemen in mijn venster.
+de: Ich konnte Ihnen die Steuerung nicht geben. Versuchen Sie „Steuerung übernehmen“ in meinem Fenster.
+fr: Je n’ai pas pu vous donner le contrôle. Essayez « Prendre le contrôle » dans ma fenêtre.
+es: No he podido darte el control. Prueba «Tomar el control» en mi ventana.
+it: Non sono riuscito a darti il controllo. Prova «Assumi il controllo» nella mia finestra.
+pt-BR: Não consegui passar o controle para você. Tente “Assumir controle” na minha janela.
+zh-Hans: 没能把控制权交给您。请在我的窗口中试试“接管操作”。
+zh-Hant: 沒能把控制權交給您。請在我的視窗中試試「接管操作」。
+ja: 操作をお渡しできませんでした。私のウインドウで「操作を引き継ぐ」をお試しください。
+ko: 제어권을 넘겨드리지 못했습니다. 제 창에서 “제어권 가져오기”를 눌러 보세요.
+
+> I can give you control only in my window, and that isn’t open.
+nl: Ik kan je mijn scherm alleen laten bedienen in mijn venster, en dat is niet open.
+de: Ich kann Ihnen die Steuerung nur in meinem Fenster geben, und das ist nicht offen.
+fr: Je ne peux vous donner le contrôle que dans ma fenêtre, et elle n’est pas ouverte.
+es: Solo puedo darte el control en mi ventana, y no está abierta.
+it: Posso darti il controllo solo nella mia finestra, e non è aperta.
+pt-BR: Só posso passar o controle na minha janela, e ela não está aberta.
+zh-Hans: 我只能在我的窗口里把控制权交给您，而它没有打开。
+zh-Hant: 我只能在我的視窗裡把控制權交給您，而它沒有開啟。
+ja: 操作をお渡しできるのは私のウインドウだけですが、開いていません。
+ko: 제어권은 제 창에서만 넘겨드릴 수 있는데, 창이 열려 있지 않습니다.
+
+> You have control in another program. Give it back there.
+nl: Je bedient mijn scherm in een ander programma. Laat het daar los.
+de: Sie haben die Steuerung in einem anderen Programm. Geben Sie sie dort zurück.
+fr: Vous avez le contrôle dans un autre programme. Rendez-le là-bas.
+es: Tienes el control en otro programa. Devuélvelo allí.
+it: Hai il controllo in un altro programma. Restituiscilo lì.
+pt-BR: Você está no controle em outro programa. Devolva-o por lá.
+zh-Hans: 您在另一个程序中控制着屏幕。请在那里交还。
+zh-Hant: 您在另一個程式中控制著螢幕。請在那裡交還。
+ja: 別のプログラムで操作中です。そちらで操作を戻してください。
+ko: 다른 프로그램에서 제어권을 갖고 계십니다. 그곳에서 돌려주세요.

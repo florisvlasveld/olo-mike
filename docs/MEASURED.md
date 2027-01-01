@@ -1708,3 +1708,13 @@ the time to wake up. Its headset is made of nodes with the names that WirePlumbe
 
 **Not measured:** how long a real microphone takes to start, which the voice service kept open
 until now, and how long a real headset takes to wake up. Both need somebody's own microphone.
+
+## Handing over the screen
+
+On 1 January 2027, `tools/try-window control-busy`: “Give me control”, sent as typed words while a
+job types on Mike's screen, 12 steps a call, until Mike says that the person has control. Six
+times: 0.05 to 0.08 s. In that time Mike ends its step, and its window, which is open, takes
+control. Before Mike ended its step first, Olo refused and showed a dialog.
+
+**Not measured:** the time with the window closed. Spoken words take as long as any command to
+hear.

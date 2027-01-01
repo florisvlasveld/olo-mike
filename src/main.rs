@@ -68,7 +68,7 @@ use mike::open::{self, By, Expect, Meant, Open, Start, Step, Then};
 use mike::overlay::{Microphone, Overlay as Bar, Update};
 use mike::patience::{Gate, Watch};
 use mike::point::Mark;
-use mike::screen::{Acted, Action, Context, Desk, Screen, Wait, keeps_out, refuses};
+use mike::screen::{Acted, Action, CONTROLLED, Context, Desk, Screen, Wait, keeps_out, refuses};
 use mike::settings::{ListenMode, ListenTo, Named, Speech};
 use mike::trouble::Trouble;
 use mike::undo::Watched;
@@ -2048,7 +2048,15 @@ fn command(
         entry.path = "undo".into();
         let act = Instant::now();
         let (job, of) = (live.did.last_job(), live.did.last_of());
-        came = if o.dry_run { "A dry run undoes nothing.".into() } else { mike::undo::undo(&live.did, plain) };
+        came = match o.dry_run {
+            true => "A dry run undoes nothing.".into(),
+            // (It stays what “undo that” is about.)
+            false if live.out.controlled(&o.screen) => CONTROLLED.into(),
+            false => mike::undo::undo(&live.did, plain),
+        };
+        if came == CONTROLLED {
+            entry.path = "kept out".into();
+        }
         if let Some(of) = of.filter(|_| came.starts_with("Undone")) {
             live.writes(|diary| diary.undone(&of));
         }
@@ -2061,7 +2069,7 @@ fn command(
         live.out.tone(if came.starts_with("Undone") { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
         entry.actions.push(came.clone());
-    } else if let Some((what, path)) = if opens { None } else { live.on_reply(&heard.text).map(|w| (w, "reply")).or_else(|| Some((live.steer(&heard.text)?, "steer"))) } {
+    } else if let Some((what, path)) = if opens { None } else { live.on_reply(&heard.text).map(|w| (w, "reply")).or_else(|| Some((live.steer(&heard.text, &o.screen)?, "steer"))) } {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = path.into();
         println!("mike   {what}");
@@ -2189,11 +2197,18 @@ fn command(
                     }
                 }
             }
+            let controlled = entry.error.as_deref() == Some(CONTROLLED);
             live.out.tone(if entry.error.is_none() && entry.path == "fast" { Tone::Done } else { Tone::Failed });
             if !o.dry_run && !done.is_empty() {
                 live.look_after(&o.screen);
             }
             came = if done.is_empty() { "Nothing was done.".into() } else { format!("Done: {}.", done.join(", then ")) };
+            if controlled {
+                // (Mike heard it well, so it isn't asked about again.)
+                entry.path = "kept out".into();
+                came = if done.is_empty() { CONTROLLED.into() } else { format!("{came} {CONTROLLED}") };
+                live.out.say(CONTROLLED, true);
+            }
             // (Of the small ones only what an app does at once, and what was
             // asked about: a mail that was sent.)
             if !done.is_empty() && plan.actions().any(|a| matches!(a, Action::Does { .. }) || guard::risky(a, &ctx).is_some()) {
@@ -2279,6 +2294,15 @@ fn command(
             // it, and the next command's model hears of it.
             let did = if entry.actions.is_empty() { String::new() } else { format!("Did: {}. ", entry.actions.join(", ")) };
             match &out.error {
+                // (Mike heard it well, so it isn't asked about again.)
+                None if out.said.as_deref() == Some(CONTROLLED) => {
+                    println!("mike   {CONTROLLED}");
+                    entry.path = "kept out".into();
+                    live.out.tone(Tone::Failed);
+                    live.out.say(CONTROLLED, true);
+                    let before: Vec<String> = out.steps.iter().filter(|(_, r)| r.is_ok()).map(|(a, _)| a.describe()).collect();
+                    came = if before.is_empty() { CONTROLLED.into() } else { format!("Did: {}. {CONTROLLED}", before.join(", ")) };
+                }
                 None => {
                     let mut said = out.said.clone().unwrap_or_default();
                     if let Some(mark) = out.point.clone() {
@@ -2524,6 +2548,8 @@ struct Out {
     /// Whether it points at something, and how often it has: a thread that
     /// follows an older mark lets go of it.
     pointing: Arc<Mutex<(u64, bool)>>,
+    /// The person has control of Mike's screen in its window.
+    controls: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// An answer of which more can be said or shown than was.
@@ -2548,7 +2574,7 @@ struct Replied {
 
 impl Default for Out {
     fn default() -> Out {
-        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default(), long: Default::default(), pointing: Default::default() }
+        Out { voice: Default::default(), lang: Default::default(), bar: Bar::none(), windows: None, to: Default::default(), mark: Default::default(), saying: Default::default(), toned: Default::default(), reply: Default::default(), long: Default::default(), pointing: Default::default(), controls: Default::default() }
     }
 }
 
@@ -2829,6 +2855,47 @@ impl Out {
         }
         self.tell(Told { reply: Some(long.shown), ..Told::default() });
         Some("Here it is.".into())
+    }
+
+    /// Whether the person has control of `screen`, in Mike's window or in
+    /// another program.
+    fn controlled(&self, screen: &str) -> bool {
+        self.controls.load(std::sync::atomic::Ordering::Acquire) || Screen::new(screen).is_controlled()
+    }
+
+    /// Gives the person control of Mike's screen in its window, or takes it
+    /// back: how it stands then, for the person. None when there is nothing to
+    /// take back.
+    fn hand_over(&self, give: bool, screen: &str) -> Option<String> {
+        // (A step Mike is in goes before, and the window may have to open.)
+        const STEP: Duration = Duration::from_secs(6);
+        const COMES: Duration = Duration::from_secs(5);
+        const GOES: Duration = Duration::from_millis(1500);
+        if self.controlled(screen) == give {
+            return give.then(|| "You have control already.".into());
+        }
+        let window = self.windows.as_ref().is_some_and(Windows::anyone);
+        if give && !window {
+            return Some("I can give you control only in my window, and that isn’t open.".into());
+        }
+        let still = if give { mike::screen::still(STEP) } else { None };
+        if window && (still.is_some() || !give) {
+            self.tell(Told { control: Some(give), ..Told::default() });
+            let until = Instant::now() + if give { COMES } else { GOES };
+            while self.controls.load(std::sync::atomic::Ordering::Acquire) != give && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
+        drop(still);
+        Some(
+            match (give, self.controlled(screen)) {
+                (true, true) => "You have control now. Say “your turn again” when I may go on.",
+                (true, false) => "I couldn’t give you control. Try Take Control in my window.",
+                (false, false) => "I have control again.",
+                (false, true) => "You have control in another program. Give it back there.",
+            }
+            .into(),
+        )
     }
 
     /// Whether Mike is saying something now.
@@ -3480,6 +3547,7 @@ impl Live {
                     }
                     return;
                 }
+                Wish::Control(on) => return out.controls.store(on, std::sync::atomic::Ordering::Release),
                 Wish::Accept(id) => return pressed(Pressed::Accept(id), &jobs, &out),
                 Wish::Another(id) => return pressed(Pressed::Another(id), &jobs, &out),
                 Wish::Reject(id) => return pressed(Pressed::Reject(id), &jobs, &out),
@@ -3584,6 +3652,10 @@ impl Live {
                 spend.lock().unwrap().insert(job, dollars);
                 Some(checked(&ledger, &spend)).filter(|c| matches!(c, mike::cost::Check::Refuse(_))).map(|c| c.to_string())
             }),
+            controlled: {
+                let (out, screen) = (self.out.clone(), o.screen.clone());
+                Arc::new(move || out.controlled(&screen))
+            },
         };
         Ok((mike::worker::start(spec, &self.jobs, self.events.clone(), around)?, set))
     }
@@ -3644,7 +3716,7 @@ impl Live {
     /// When the whole of what was said steers Mike or a job (“stop”, “doe
     /// maar”, “another one”), or answers a job's question, it goes there:
     /// what came of it, for the person.
-    fn steer(&self, said: &str) -> Option<String> {
+    fn steer(&self, said: &str, screen: &str) -> Option<String> {
         let waiting = self.jobs.waiting();
         if let Some(c) = control::control(said) {
             let newest = self.jobs.newest();
@@ -3701,6 +3773,16 @@ impl Live {
                     if let Some((j, ..)) = self.jobs.list().into_iter().rev().find(|(_, _, _, paused)| *paused) {
                         self.out.show(Update::Job(mike::overlay::Job { id: j, state: Some(mike::overlay::JobState::Running), ..Default::default() }));
                         return to(j, Input::Resume, "Going on");
+                    }
+                    // (Said to a Mike that waits for its screen.)
+                    if let Some(now) = self.out.hand_over(false, screen) {
+                        return Some(now);
+                    }
+                }
+                (Control::GiveMe, _) => return self.out.hand_over(true, screen),
+                (Control::TakeBack, _) => {
+                    if let Some(now) = self.out.hand_over(false, screen) {
+                        return Some(now);
                     }
                 }
                 _ => {}

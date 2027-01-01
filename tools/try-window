@@ -712,6 +712,157 @@ def reply(s):
     s.shot()
 
 
+def control(s):
+    """Control of Mike's screen, asked for and given back by voice: what Mike does meanwhile, also in full screen and with the window closed."""
+    YOURS, AGAIN = "You have control of my screen", "I have control again"
+
+    def says(words):
+        with socket.socket(socket.AF_UNIX) as to:
+            to.connect(str(next((s.home / "run/mike").glob("listen-*.sock"))))
+            to.sendall((json.dumps({"say": words}) + "\n").encode())
+        time.sleep(1.2)
+
+    def refused():
+        """Whether Olo refuses an action on Mike's screen now."""
+        r = subprocess.run(["olo-screen", "key", s.screen, "Down"], env=s.env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        return "is controlling screen" in r.stderr
+
+    def commands():
+        """What the model of a command was asked (a job's is another one)."""
+        return len([a for a in s.model.asked if "input" in a])
+
+    s.lisbon()
+    s.say("Give me control.")
+    s.shows("the window takes control when asked", 'Button "Stop Controlling"')
+    s.shows("and Mike says so, and how to give it back", "You have control now")
+    s.check("Olo refuses what an agent does on it", refused())
+    s.shot("Mike")
+    s.say("Give me control.")
+    s.shows("asked again, they have it already", "You have control already")
+    s.say("Scroll down.")
+    s.shows("a command that needs no model says why not", YOURS)
+    s.check("no model was asked until here", not s.model.asked)
+    s.say("Make the heading bold.")
+    time.sleep(1)
+    s.check(f"one that needs a model asks it once ({commands()})", commands() == 1)
+    s.check("and says the same, not as Olo's own answer to a program", s.tree().count(YOURS) >= 2 and "olo-screen" not in s.tree())
+    s.say("Undo that.")
+    s.check("“Undo that” waits for it too", s.tree().count(YOURS) >= 3)
+    s.say("Find a quote about walking.")
+    s.shows("a job waits for the screen", "Waiting while you have control")
+    asked = len(s.model.worker)
+    s.shot("Mike")
+    time.sleep(2)
+    s.check(f"and asks its model nothing meanwhile ({asked} call)", len(s.model.worker) == asked == 1)
+    s.say("Your turn again.")
+    s.shows("given back by voice", AGAIN)
+    s.shows("the button is back too", 'Button "Take Control"')
+    s.shows("the job goes on and ends", "Walked enough")
+    told = s.model.worker[1] if len(s.model.worker) > 1 else ""
+    s.check("its model hears that the person had it, and sees the screen", "has given it back" in told and "The screen now" in told)
+    s.check("and that the step after it wasn't done", "Not done: the step on the screen before it" in told)
+    s.check("Olo refuses nothing now", not refused())
+    s.say("Your turn again.")
+    s.check("with nothing to give back it is a command like any other", commands() == 3)
+    s.press("Full Screen")
+    time.sleep(1)
+    says("Geef mij de bediening.")
+    s.check("in full screen too, in Dutch", refused())
+    s.shot()
+    says("Jij weer.")
+    s.check("and back", not refused())
+    s.olo("key", s.window, "Escape")
+    s.shows("back in the window", "MenuBarItem")
+    s.press("Take Control")
+    s.shows("taken with the button", 'Button "Stop Controlling"')
+    says("You can go on.")
+    s.check("it is given back by voice", not refused())
+    s.olo("invoke", s.window, "close")
+    time.sleep(1.5)
+    s.check("the window is closed", '"Mike"' not in s.olo("windows", s.window))
+    says("Give me control.")
+    s.shows("it opens for that", 'Button "Stop Controlling"')
+    s.check("and the person has it", refused())
+    s.olo("invoke", s.window, "close")
+    time.sleep(1.5)
+    s.check("closed, it lets go", not refused())
+    asked = commands()
+    says("Scroll down.")
+    last = json.loads((s.home / ".local/state/mike/commands.jsonl").read_text().splitlines()[-1])
+    s.check("and Mike does things again", last["path"] == "fast" and not last.get("error") and commands() == asked)
+
+
+def control_busy(s):
+    """Control asked for while a job is at work on the screen, one step after another."""
+    def says(words):
+        with socket.socket(socket.AF_UNIX) as to:
+            to.connect(str(next((s.home / "run/mike").glob("listen-*.sock"))))
+            to.sendall((json.dumps({"say": words}) + "\n").encode())
+        return time.monotonic()
+
+    def until(there):
+        """When a line like that comes from Mike: it tells every window what it does."""
+        for line in lines:
+            if there(json.loads(line)):
+                return time.monotonic()
+
+    s.lisbon()
+    follows = socket.socket(socket.AF_UNIX)
+    follows.settimeout(10)
+    follows.connect(str(next((s.home / "run/mike").glob("listen-*.sock"))))
+    lines = follows.makefile()
+    says("Put a line in the plan.")
+    took, steps = [], []
+    for n in range(6):
+        time.sleep(0.5 + 0.17 * n)
+        asked = says("Give me control.")
+        took.append(until(lambda told: "You have control now" in json.dumps(told.get("did") or {}, ensure_ascii=False)) - asked)
+        s.shows(f"{n + 1}: the person gets it between two steps", 'Button "Stop Controlling"')
+        s.shows("and the job waits", "Waiting while you have control")
+        s.check("without a dialog of Olo's", "take control:" not in s.tree() and not s.titled("Agent Screens"))
+        steps.append(len(s.model.worker))
+        says("Your turn again.")
+        s.shows("it goes on once they give it back", 'Button "Take Control"')
+    s.check(f"each time within a second ({', '.join(f'{t:.2f}' for t in took)} s)", max(took) < 1)
+    s.check(f"the job did more in between, and isn't at its end ({steps} calls)", steps == sorted(set(steps)) and "All steps done" not in s.tree())
+    follows.close()
+
+
+def control_tongues(s):
+    """Control asked for and given back in every language Mike knows, and answered in that language."""
+    def says(words, answer):
+        with socket.socket(socket.AF_UNIX) as to:
+            to.connect(str(next((s.home / "run/mike").glob("listen-*.sock"))))
+            to.sendall((json.dumps({"say": words}) + "\n").encode())
+        end = time.monotonic() + 4
+        while time.monotonic() < end and answer not in s.tree():
+            time.sleep(0.2)
+        r = subprocess.run(["olo-screen", "key", s.screen, "Down"], env=s.env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        return "is controlling screen" in r.stderr, answer in s.tree(), " | ".join(re.findall(r'Label "([^"]*)"', s.tree())[-9:])
+
+    replies = {b.splitlines()[0][2:]: dict(l.split(": ", 1) for l in b.splitlines()[1:]) for b in (ROOT / "data/replies.txt").read_text().split("\n\n") if b.startswith("> ")}
+    given, back = next(r for e, r in replies.items() if e.startswith("You have control now.")), replies["I have control again."]
+    s.more_env = {"MIKE_LANGUAGE": "en,nl,de,fr,es,it,pt,zh,ja,ko"}
+    s.lisbon()
+    for code, ask, over in [
+        ("nl", "Geef mij de bediening.", "Je mag weer verder."),
+        ("de", "Gib mir die Steuerung.", "Du bist wieder dran."),
+        ("fr", "Donne-moi le contrôle.", "Reprends le contrôle."),
+        ("es", "Dame el control.", "Ya he terminado."),
+        ("it", "Dammi il controllo.", "Puoi continuare."),
+        ("pt-BR", "Me dá o controle.", "É a sua vez."),
+        ("zh-Hans", "把控制权给我。", "你可以继续了。"),
+        ("zh-Hant", "把控制權給我。", "你可以繼續了。"),
+        ("ja", "操作を渡して。", "続けていいよ。"),
+        ("ko", "제어권을 넘겨줘.", "계속해도 됩니다."),
+    ]:
+        has, told, log = says(ask, given[code])
+        s.check(f"{code}: “{ask}” gives control, and says so in that language{'' if has and told else ': ' + log}", has and told)
+        has, told, log = says(over, back[code])
+        s.check(f"{code}: “{over}” gives it back{'' if told and not has else ': ' + log}", told and not has)
+    s.check("no model was asked", 'Label "Hm."' not in s.tree())
+
+
 def marked(s):
     """Markdown in a reply is drawn: a heading, a list, a table, a quote, code and a link."""
     s.lisbon()
@@ -1265,6 +1416,9 @@ SCENES = {
         ("recall", {"words": ["clock", "Alex", "present"], "from": "", "to": "2020-01-01"}, 1000),
         ("done", {"message": "I have nothing about a lamp for Alex. Shall I look in your mail?"}, 1000),
     ]}),
+    "control-busy": (control_busy, {"hand": {"task": "Put lines in the plan.", "title": "Lines", "kind": "do"}, "slow": 0.05, "steps": [[pictures.jobs.use("type_text", {"text": f"Line {n}. " + "The river is wide here. " * 12}) for n in range(12)] for _ in range(50)]}),
+    "control-tongues": (control_tongues, {}),
+    "control": (control, {"settings": '[models]\nprovider = "openai"\nworker_provider = "claude"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [BOLD, ("hand_off", {"task": "Find a quote.", "title": "A quote", "kind": "find"}, 1000), DONE, DONE], "steps": [[pictures.jobs.use("invoke", {"command": "bold"}), pictures.jobs.use("invoke", {"command": "italic"})], ("done", {"said": "Walked enough."})]}),
     "card": (card, {"hand": {"task": "Find the best laptop for them.", "title": "The best laptop", "kind": "find"}, "steps": [("answer", {"text": CARD, "sources": [{"title": "Laptops compared", "url": "https://example.org/laptops"}]}), ("ask_person", {"question": "Is that what you meant?"})]}),
     "offer": (offer, {"hand": {"task": "Write down their day.", "title": "Your day", "kind": "find"}, "steps": [("suggest", {"text": DAY, "as_is": True, "sources": [], "note": None, "window": None}), ("suggest", {"text": LETTER, "as_is": False, "sources": [], "note": None, "window": None})]}),
     "wide": (wide, {"theme": "dark", "settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": LAPTOPS}, 1000)], "keys": {"openai": KEY}}),

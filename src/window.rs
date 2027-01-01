@@ -123,12 +123,22 @@ fn connected(all: &Arc<Mutex<Inner>>, stream: UnixStream, wished: Arc<impl Fn(Wi
         let _ = writer.shutdown(std::net::Shutdown::Both);
     });
     let _ = thread::Builder::new().name("mike-window-wishes".into()).spawn(move || {
+        let mut controls = false;
         for line in BufReader::new(stream).lines() {
             let Ok(line) = line else { break };
             match serde_json::from_str(&line) {
-                Ok(wish) => wished(wish),
+                Ok(wish) => {
+                    if let Wish::Control(on) = wish {
+                        controls = on;
+                    }
+                    wished(wish);
+                }
                 Err(e) => eprintln!("mike: a window's line it can't read: {e}"),
             }
+        }
+        // (Gone, it controls nothing any more.)
+        if controls {
+            wished(Wish::Control(false));
         }
     });
 }
@@ -176,7 +186,16 @@ mod tests {
         window.write_all(b"{\"key\":true}\nnonsense\n\"cancel\"\n{\"say\":\"stop\"}\n").unwrap();
         let got: Vec<Wish> = (0..3).map(|_| wished.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
         assert_eq!(got, [Wish::Key(true), Wish::Cancel, Wish::Say("stop".into())]);
-        drop(window);
+        // One that goes while the person has control there has it no longer.
+        window.write_all(b"{\"control\":true}\n").unwrap();
+        assert_eq!(wished.recv_timeout(Duration::from_secs(5)).unwrap(), Wish::Control(true));
+        // (What was asked of one window isn't for the next.)
+        windows.tell(Told { control: Some(true), ..Told::default() });
+        assert_eq!(told.next().unwrap(), r#"{"control":true}"#);
+        window.shutdown(std::net::Shutdown::Both).unwrap();
+        assert_eq!(wished.recv_timeout(Duration::from_secs(5)).unwrap(), Wish::Control(false));
+        let first: Told = serde_json::from_str(&lines(&UnixStream::connect(&path).unwrap()).next().unwrap()).unwrap();
+        assert_eq!(first.control, None);
         windows.close();
         assert!(!path.exists());
         let _ = std::fs::remove_dir_all(&dir);

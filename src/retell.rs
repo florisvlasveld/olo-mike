@@ -288,6 +288,11 @@ mod tests {
     fn retells_what_mike_says() {
         let nl = |t: &str| into(t, "nl");
         assert_eq!(nl("I heard nobody speak."), "Ik hoorde niemand spreken.");
+        assert_eq!(nl("Waiting while you have control"), "Wacht zolang jij mijn scherm bedient");
+        assert_eq!(
+            nl("Done: scroll down. You have control of my screen. Say “your turn again” when I may go on."),
+            "Klaar: scrol omlaag. Jij bedient mijn scherm nu zelf. Zeg “jij weer” als ik verder mag."
+        );
         assert_eq!(nl("Here is Save."), "Hier is Save.");
         assert_eq!(nl("This chooses File ▸ Move to Trash. Go ahead?"), "Dit kiest File ▸ Move to Trash. Doorgaan?");
         assert_eq!(nl("This presses Return, which may send what is in “Message”. Say yes or no."), "Dit drukt op Return en verstuurt misschien wat er in “Message” staat. Zeg ja of nee.");

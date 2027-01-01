@@ -192,6 +192,9 @@ fn common_words(text: &str) -> Vec<(&'static str, usize)> {
 /// it was: when it can't be told, and for a yes or a no alone, since the
 /// speech model may write “Nee” as “No” and “Ja” as “Yeah”.
 pub fn goes_on_in(said: &str) -> Option<&'static str> {
+    if let Some(language) = steered_in(said) {
+        return Some(language);
+    }
     let language = language_of(said)?;
     // (Their script tells these, however short.)
     if matches!(language, "zh" | "ja" | "ko") {
@@ -200,6 +203,16 @@ pub fn goes_on_in(said: &str) -> Option<&'static str> {
     let words = said.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty() && !w.eq_ignore_ascii_case("mike")).count();
     let alone = words == 1 && matches!(crate::control::control(said), Some(Control::Yes | Control::No));
     (!alone).then_some(language)
+}
+
+/// The one language the person speaks in which `said` steers Mike. That says
+/// more than its short words: “Me dá o controle” has one of Spanish too.
+fn steered_in(said: &str) -> Option<&'static str> {
+    if crate::control::in_english_or_dutch(said).is_some() {
+        return None;
+    }
+    let mut of = spoken().filter(|t| t.steers(said).is_some_and(|c| !matches!(c, Control::Yes | Control::No))).map(|t| t.code);
+    of.next().filter(|_| of.next().is_none())
 }
 
 /// Whether what was said so far can't be all: it ends in a word that hardly
@@ -800,6 +813,8 @@ fn control(name: &str) -> Option<Control> {
         "read out" => Control::ReadOut,
         "read rest" => Control::ReadRest,
         "show rest" => Control::ShowRest,
+        "give control" => Control::GiveMe,
+        "take control back" => Control::TakeBack,
         "listen to name" => Control::Listen(ListenTo::Name),
         "listen to anything" => Control::Listen(ListenTo::Anything),
         "listen to key" => Control::Listen(ListenTo::Key),
@@ -1152,6 +1167,10 @@ mod tests {
     fn a_yes_or_a_no_alone_changes_no_language() {
         for said in ["No.", "Yes.", "Yeah.", "Nee.", "Ja!", "Mike, no.", "Nein.", "Oui.", "Sí."] {
             assert_eq!(goes_on_in(said), None, "{said}");
+        }
+        // (Told by what they say to Mike, unless that is so in two languages.)
+        for (said, code) in [("Dammi il controllo.", Some("it")), ("Me dá o controle.", Some("pt")), ("Stop.", None), ("Continua.", None)] {
+            assert_eq!(goes_on_in(said), code, "{said}");
         }
         for (said, code) in [("No, the other one.", "en"), ("Nee, die andere.", "nl"), ("Zoek het rapport.", "nl"), ("はい", "ja")] {
             assert_eq!(goes_on_in(said), Some(code), "{said}");

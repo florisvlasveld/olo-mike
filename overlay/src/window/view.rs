@@ -128,6 +128,8 @@ pub enum Msg {
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
     Control,
+    /// What the person asked Mike about its screen, once it can be done.
+    HandOver,
     /// The pointer came over the strip, or left it.
     OverStrip(bool),
     /// The strip may have had its time.
@@ -209,6 +211,7 @@ impl Mike {
             // (It comes a moment after the button; the strip says whose
             // pointer it is, and Escape is ours again once given back.)
             ScreenPaneEvent::Controlling(_, on) => {
+                hub().controls(*on);
                 if v.full {
                     v.keep_strip(STRIP_AFTER, cx);
                     if !on {
@@ -495,6 +498,29 @@ impl Mike {
     fn end_reply(&mut self, cx: &mut Cx<Self>) -> bool {
         self.replied = None;
         self.reply.take().filter(|r| r.is_open(cx)).map(|r| r.close(cx)).is_some()
+    }
+
+    /// Takes control of Mike's screen for the person, or gives it back, when
+    /// they asked Mike for that; in a moment, while the picture isn't there
+    /// yet.
+    fn hand_over(&mut self, cx: &mut Cx<Self>) {
+        const AGAIN: Duration = Duration::from_millis(150);
+        let Some(wanted) = hub().wants_control() else { return };
+        if wanted {
+            // (In a narrow window it may be out of sight.)
+            self.screen_shown = true;
+            let pane = self.pane.read(cx);
+            let ready = pane.menu_state(cx).can_control && (pane.tab() != Tab::Live || pane.live_has_shot(cx));
+            if !pane.controlling() && !ready {
+                cx.after(AGAIN, Msg::HandOver);
+                return;
+            }
+        }
+        hub().tried_control();
+        if self.pane.read(cx).controlling() != wanted {
+            self.pane.update(cx, |p, cx| if wanted { p.request_control_when_ready(cx) } else { p.stop_controlling(cx) });
+        }
+        hub().controls(self.pane.read(cx).controlling());
     }
 
     /// Shows `e` whole, in place of another that did.
@@ -896,6 +922,7 @@ fn placed(wide: f32, tall: f32, shape: Option<f32>) -> (f32, f32, f32, f32) {
 /// Closed in full screen, the window leaves the screen as it was.
 impl Drop for Mike {
     fn drop(&mut self) {
+        hub().controls(false);
         if fit::want(None) {
             std::thread::spawn(|| fit::settle(hub().core.screen()));
         }
@@ -926,6 +953,7 @@ impl View for Mike {
                 if self.replied.as_ref().is_some_and(|(_, last)| *last != latest()) {
                     self.end_reply(cx);
                 }
+                self.hand_over(cx);
                 if let Some(text) = hub().asked() {
                     let e = reply::saying(&hub().feed().entries, &text);
                     self.show_reply(e, cx);
@@ -958,6 +986,8 @@ impl View for Mike {
             }
             Msg::Screen(screen) => {
                 self.bind(screen.as_deref(), cx);
+                // (Should it ever have gone another way than by its event.)
+                hub().controls(self.pane.read(cx).controlling());
                 let fills = screen.as_deref().is_some_and(fit::fills);
                 if std::mem::replace(&mut self.fills, fills) == fills {
                     return;
@@ -1075,6 +1105,7 @@ impl View for Mike {
                     self.keep_strip(left, cx);
                 }
             }
+            Msg::HandOver => self.hand_over(cx),
             Msg::Control => self.pane.update(cx, |p, cx| if p.controlling() { p.stop_controlling(cx) } else { p.request_control_when_ready(cx) }),
             Msg::Reply => {
                 if !self.end_reply(cx)

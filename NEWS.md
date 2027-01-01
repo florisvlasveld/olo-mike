@@ -1,5 +1,16 @@
 # What changed
 
+## Take over by voice
+
+- **“Give me control”** lets you use Mike's screen yourself, as Take Control does, and opens
+  Mike's window if it is closed. “Your turn again” or “you can go on” gives it back. Both work
+  without a model, in each of Mike's ten languages that you chose under “I speak” in Mike Settings.
+- **A job waits while you have control.** Then it looks at the screen again before it goes on.
+  Before, it kept trying, and each try cost a model call.
+- **Waiting doesn't count for a job's time,** also when you paused it with “wait”.
+- **A command that can't be done meanwhile** says so in your language, with what to say to give
+  control back.
+
 ## Mike lets you finish
 
 - **Mike took you for finished too soon,** mostly when you said more than a few words. Now it

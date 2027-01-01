@@ -50,6 +50,8 @@ pub enum Wish {
     Stop(u64),
     /// Keep a diary of what they do together, or none.
     Diary(bool),
+    /// The person has control of Mike's screen in the window, or gave it back.
+    Control(bool),
 }
 
 /// What Mike tells a window besides the overlay's lines.
@@ -73,6 +75,10 @@ pub struct Told {
     /// The person asked to see this reply, whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<String>,
+    /// The person asked for control of Mike's screen, or for Mike to take it
+    /// back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<bool>,
     /// Whether Mike keeps a diary: `on`, `off`, or `ask` while the person has
     /// yet to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]

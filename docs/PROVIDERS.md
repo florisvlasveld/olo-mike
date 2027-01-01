@@ -761,17 +761,26 @@ servers. Only stages 4, 7 and 9 ask a real model.
       headset: Mike writes it in its output (“the headset took … ms”). WirePlumber's own half
       second of it is a setting (`bluetooth.autoswitch-switch-timeout`), which Olo could lower.
 
-22. **Control by voice.** *Not begun.* Floris asked on 1 January 2027 for “Give me control” and
-    “Take back control”. Now there are only the buttons, Take Control and Stop Controlling.
-    - **It can be done in Mike alone.** While someone controls Mike's screen, Olo refuses what
+22. **Control by voice.** *Done on 1 January 2027.* Floris asked that day for “Give me control”
+    and “Take back control”. There were only the buttons, Take Control and Stop Controlling.
+    - **It is done in Mike alone.** While someone controls Mike's screen, Olo refuses what
       Mike does there, but Mike still hears them and can read the screen. Mike tells its
       window, which has the picture, to take control or to give it back. A window that is
-      closed opens for it.
-    - **Without a model,** in all ten languages: “give me control”, “hand me control”, “let me
-      take over”, and “take back control”, “your turn again”, “you can go on”. The second kind
-      counts only while the person has control: at other times it is a command like any other.
-    - **A job** that is busy on the screen waits meanwhile, and goes on after it has read the
-      screen again. To find out first: what a job does now when it is refused.
+      closed opens for it. Mike says how it stands only after it has looked. Olo refuses
+      control while a step is under way, with a dialog, so Mike ends its step first and
+      starts no other.
+    - **Without a model,** in all ten languages, each counting for who chose it under “I
+      speak”, as with most words that steer Mike: “give me control”, “hand me control”, “let
+      me take over”, and “take back control”, “your turn again”, “you can go on”. The second
+      kind counts only while the person has control: at other times it is a command like any
+      other. “I'll do it myself” doesn't ask for control, as it is also a no to something Mike
+      offers.
+    - **A job** that was refused on the screen got Olo's answer to a program as the result of
+      its step, and went on spending model calls. Now it waits, without any, and the
+      wait doesn't count for its time. Then it gets the screen as it is, and hears that its step
+      wasn't done. A command says that the person has control, and how to give it back.
+    - **Left as it is:** control in another program of Olo's, such as Agent Screens, can only
+      be given back there. Mike says so.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the

@@ -1,6 +1,6 @@
 //! Words that steer Mike itself rather than the screen: stop, wait, go on,
 //! yes, no, put it in, another one, undo that, start over, read it out, show
-//! me the rest, and what it listens to. They count only as the
+//! me the rest, give me control, and what it listens to. They count only as the
 //! whole of what was said (“Stop.”, “Doe maar.”), so “stop the recording”
 //! stays a command for the screen. English and Dutch here; the other
 //! languages' are in `data/speech` ([`crate::tongue`]).
@@ -33,6 +33,12 @@ pub enum Control {
     ReadRest,
     /// Show that answer whole, in Mike's window. (The same goes for these.)
     ShowRest,
+    /// The person wants to use Mike's screen themselves. (Only what says so:
+    /// “I'll do it myself” is a no to something Mike offers.)
+    GiveMe,
+    /// And that Mike does again. (While they haven't got it, the words are a
+    /// command like any other: “I'm done” may be for a message.)
+    TakeBack,
     /// What Mike listens to from now on.
     Listen(ListenTo),
 }
@@ -187,6 +193,116 @@ const WORDS: &[(Control, &[&str])] = &[
         ],
     ),
     (
+        Control::GiveMe,
+        &[
+            "give me control",
+            "give me the control",
+            "give me the controls",
+            "give me control of the screen",
+            "give me control of your screen",
+            "give control to me",
+            "hand me control",
+            "hand me the controls",
+            "hand over control",
+            "hand over the controls",
+            "hand control to me",
+            "hand it over to me",
+            "let me take control",
+            "let me take over",
+            "let me do it",
+            "let me do it myself",
+            "i'll take over",
+            "i will take over",
+            "i want to take over",
+            "geef mij de controle",
+            "geef me de controle",
+            "geef mij controle",
+            "geef me controle",
+            "geef mij de besturing",
+            "geef me de besturing",
+            "geef mij de bediening",
+            "geef me de bediening",
+            "geef de controle aan mij",
+            "laat mij bedienen",
+            "laat mij het bedienen",
+            "laat mij het scherm bedienen",
+            "laat mij het overnemen",
+            "laat me het overnemen",
+            "laat mij overnemen",
+            "laat mij het doen",
+            "laat mij het zelf doen",
+            "laat mij maar",
+            "laat mij maar even",
+            "ik neem het over",
+            "ik neem het even over",
+        ],
+    ),
+    (
+        Control::TakeBack,
+        &[
+            "take back control",
+            "take control back",
+            "take back the controls",
+            "take control",
+            "take control again",
+            "take over",
+            "take over again",
+            "take it from here",
+            "you take over",
+            "you take it from here",
+            "you take over again",
+            "stop controlling",
+            "your turn",
+            "your turn again",
+            "it's your turn",
+            "it's your turn again",
+            "over to you",
+            "back to you",
+            "you can go on",
+            "you can go on now",
+            "you can continue",
+            "you can take over",
+            "you can take over again",
+            "you may go on",
+            "i'm done",
+            "i am done",
+            "i'm ready",
+            "i'm finished",
+            "neem de controle terug",
+            "neem de controle weer over",
+            "neem de controle over",
+            "neem de besturing terug",
+            "neem de besturing weer over",
+            "neem de bediening terug",
+            "neem de bediening over",
+            "neem de bediening weer over",
+            "neem het over",
+            "neem het weer over",
+            "neem het maar over",
+            "neem het maar weer over",
+            "neem jij het weer over",
+            "neem jij het maar weer over",
+            "jij weer",
+            "jij bent weer aan de beurt",
+            "jij bent aan de beurt",
+            "jouw beurt",
+            "jouw beurt weer",
+            "nu jij weer",
+            "nu jij",
+            "je kunt verder",
+            "je kunt weer verder",
+            "je kan verder",
+            "je kan weer verder",
+            "je mag verder",
+            "je mag weer verder",
+            "ga maar verder",
+            "ga maar weer verder",
+            "ga maar door",
+            "ik ben klaar",
+            "klaar",
+        ],
+    ),
+    (
         Control::Listen(ListenTo::Name),
         &[
             "listen to your name",
@@ -209,6 +325,10 @@ const POLITE: &[&str] = &["please", "mike", "thanks", "thank you", "alsjeblieft"
 
 /// What `said` means for Mike, when the whole of it is a control word.
 pub fn control(said: &str) -> Option<Control> {
+    in_english_or_dutch(said).or_else(|| crate::tongue::steer(said))
+}
+
+pub(crate) fn in_english_or_dutch(said: &str) -> Option<Control> {
     let mut s: String = said.to_lowercase().replace('’', "'").chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
     s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     loop {
@@ -233,7 +353,6 @@ pub fn control(said: &str) -> Option<Control> {
         let (first, rest) = s.split_once(' ')?;
         is(rest).filter(|c| matches!(c, Control::Listen(ListenTo::Name | ListenTo::Key)) && !["don't", "not", "never", "niet", "nooit"].contains(&first))
     })
-    .or_else(|| crate::tongue::steer(said))
 }
 
 /// Whether words begun like `said` may turn out to be a stop: its first
@@ -304,5 +423,56 @@ mod tests {
         for s in ["Zeig die Datei an.", "Affiche le menu.", "Muestra la barra lateral.", "Mostra i segnalibri.", "显示行号。"] {
             assert_eq!(control(s), None, "{s}");
         }
+    }
+
+    /// Control of the screen, asked for and given back; what an app or an
+    /// offer may be meant with is neither.
+    #[test]
+    fn control_is_asked_for_and_given_back_in_every_language() {
+        let mut wrong = Vec::new();
+        for s in [
+            "Give me control.",
+            "Hand me control, please.",
+            "Let me take over.",
+            "Geef mij de bediening.",
+            "Laat mij maar even.",
+            "Lass mich ran.",
+            "Gib mir die Steuerung.",
+            "Donne-moi le contrôle.",
+            "Laissez-moi faire.",
+            "Dame el control.",
+            "Déjame a mí.",
+            "Dammi il controllo.",
+            "Me dá o controle.",
+            "Deixa eu fazer.",
+            "让我来。",
+            "讓我來。",
+            "操作させて。",
+            "제어권 넘겨줘.",
+        ] {
+            wrong.extend((control(s) != Some(Control::GiveMe)).then_some(s));
+        }
+        for s in ["Take back control.", "Your turn again.", "You can go on.", "Jij weer.", "Neem het maar weer over.", "Ga maar verder.", "Übernimm wieder.", "Reprends le contrôle.", "Puedes seguir.", "Riprendi il controllo.", "É a sua vez.", "你繼續吧。", "続けていいよ。", "계속해도 됩니다."] {
+            wrong.extend((control(s) != Some(Control::TakeBack)).then_some(s));
+        }
+        // (These go on with a job that was paused, and else give control back.)
+        for s in ["Go on.", "Ga verder.", "Weiter.", "Pode continuar.", "続けてください。"] {
+            wrong.extend((control(s) != Some(Control::Resume)).then_some(s));
+        }
+        for s in ["I'll do it myself.", "Ik doe het zelf wel.", "Ich mache das selbst.", "Lo hago yo.", "Faccio io.", "Open Control Panel.", "Give me the control panel.", "Take control of the meeting.", "Take a screenshot."] {
+            wrong.extend(control(s).is_some().then_some(s));
+        }
+        // What Mike says to say, in each language it says it in.
+        let replies = include_str!("../data/replies.txt");
+        let mut told = 0;
+        for block in replies.split("\n\n").filter(|b| b.starts_with("> ") && b.contains("“your turn again”")) {
+            for line in block.lines() {
+                let said = line.split(['“', '”', '„', '«', '»', '「', '」']).nth(1).unwrap().trim();
+                wrong.extend((control(said) != Some(Control::TakeBack)).then_some(line));
+                told += 1;
+            }
+        }
+        assert_eq!(wrong, Vec::<&str>::new());
+        assert_eq!(told, 2 * 11);
     }
 }

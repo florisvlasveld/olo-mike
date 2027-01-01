@@ -34,7 +34,7 @@ use crate::journal::ModelCall;
 use crate::point::Mark;
 use crate::providers::Server;
 use crate::responses::{self, Count, Events, echo, tool_call, words_of};
-use crate::screen::{Acted, Action, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
+use crate::screen::{Acted, Action, CONTROLLED, Context, Desk, KeyCommand, Menus, Node, Target, Wait, Widget, WindowTree, clean, keeps_out, only_looks, refuses, window_line};
 use crate::trouble::Trouble;
 
 /// The model's instructions, the same in every request. With the tools,
@@ -449,6 +449,17 @@ impl<'a> Acting<'a> {
         if self.desk.went_on() {
             return None;
         }
+        let told = self.does(name, args, confirm, events)?;
+        // While the person has control nothing can be done, whatever the
+        // model thinks of next.
+        if matches!(self.out.steps.last(), Some((_, Err(why))) if why == CONTROLLED) {
+            self.out.said = Some(CONTROLLED.into());
+            return None;
+        }
+        Some(told)
+    }
+
+    fn does(&mut self, name: &str, args: &Value, confirm: &mut dyn FnMut(&Action, &str) -> bool, events: &mut dyn FnMut(&str)) -> Option<String> {
         if name == "start_app"
             && let Some(what) = args["name"].as_str()
         {
@@ -1418,6 +1429,8 @@ pub(crate) mod tests {
     struct Fake {
         ctx: RefCell<Context>,
         done: RefCell<Vec<Action>>,
+        /// From which action on the person has control of the screen.
+        controlled: usize,
     }
 
     impl Fake {
@@ -1425,7 +1438,7 @@ pub(crate) mod tests {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
             let apps = vec![App { name: "StyledEdit".into(), program: vec!["olo-styled-edit".into()], ..Default::default() }];
             let ctx = Context::from_files(&dir.join("windows-all.json"), &dir.join(format!("tree-{app}.json")), &dir.join(format!("menus-{app}.json")), apps).unwrap();
-            Fake { ctx: RefCell::new(ctx), done: RefCell::new(Vec::new()) }
+            Fake { ctx: RefCell::new(ctx), done: RefCell::new(Vec::new()), controlled: usize::MAX }
         }
     }
 
@@ -1435,6 +1448,9 @@ pub(crate) mod tests {
         }
 
         fn act(&self, action: &Action, _: Wait) -> Result<Acted, String> {
+            if self.done.borrow().len() >= self.controlled {
+                return Err(CONTROLLED.into());
+            }
             self.done.borrow_mut().push(action.clone());
             if let Action::Click { target, .. } = action
                 && target.role.as_deref() == Some("ListItem")
@@ -1613,6 +1629,18 @@ pub(crate) mod tests {
         assert_eq!((&told["type"], &told["call_id"]), (&json!("function_call_output"), &json!("call_1")));
         assert!(told["output"].as_str().is_some_and(|o| o.contains("said no")), "{told}");
         assert_eq!(out.said.as_deref(), Some("Left it."));
+    }
+
+    /// The person takes control halfway: no model is asked any more, and
+    /// they hear how to give it back.
+    #[test]
+    fn a_command_ends_when_the_person_has_control() {
+        let bold = |id: &str| call(id, "invoke", json!({"command": "bold"}));
+        let (base, requests) = server(vec![(200, streamed(&[bold("1")])), (200, streamed(&[bold("2"), bold("3")])), (200, streamed(&[call("4", "done", json!({"message": "Hm."}))]))]);
+        let desk = Fake { controlled: 1, ..Fake::new("styled-edit") };
+        let out = brain(base).run("Make this bold, twice.", &desk, &mut |_, _| true, &mut |_| {});
+        assert_eq!((out.error, out.said.as_deref()), (None, Some(CONTROLLED)));
+        assert_eq!((desk.done.borrow().len(), out.steps.len(), requests.lock().unwrap().len()), (1, 2, 2));
     }
 
     /// A command's second request, and the next command's first, go over the

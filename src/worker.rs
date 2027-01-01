@@ -18,7 +18,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use crate::brain::{self, Acting, Provider, Tokens};
 use crate::jobs::{End, Event, How, Input, Jobs, Kind, Place, Source, Suggestion, ToolUse, Waiting};
 use crate::memo::Memo;
-use crate::screen::{Action, Desk, Screen, Wait};
+use crate::screen::{Action, CONTROLLED, Desk, Screen, Wait};
 use crate::talk::{self, Ended, Heard, Opening, Outcome, Reply, Talk, Tool};
 use crate::trouble::Trouble;
 use crate::undo::{self, Watched};
@@ -108,6 +108,8 @@ pub struct Around {
     /// when the day's or the month's budget is spent; None while there is
     /// some left.
     pub over_budget: Arc<dyn Fn(u64, f64) -> Option<String> + Send + Sync>,
+    /// Whether the person has control of the screen now.
+    pub controlled: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// The person's MCP servers, as the worker uses them.
@@ -314,6 +316,8 @@ struct Job {
     /// words: a job that ends doesn't go on for these.)
     allowed: Option<String>,
     started: Instant,
+    /// For how long the person had it wait: paused, or while they had control.
+    waited: Duration,
     calls: u32,
     tokens: Tokens,
     searches: i64,
@@ -361,6 +365,7 @@ impl Job {
             words: Vec::new(),
             allowed: None,
             started: Instant::now(),
+            waited: Duration::ZERO,
             calls: 0,
             tokens: Tokens::default(),
             searches: 0,
@@ -542,7 +547,7 @@ impl Job {
         let l = self.spec.limits;
         if self.calls >= l.calls {
             Some(format!("I stopped after {} model calls, the limit for a job.", l.calls))
-        } else if self.started.elapsed() >= Duration::from_secs(l.seconds) {
+        } else if self.started.elapsed().saturating_sub(self.waited) >= Duration::from_secs(l.seconds) {
             Some(format!("I stopped after {} minutes, the limit for a job.", l.seconds / 60))
         } else if self.dollars >= l.dollars {
             Some(format!("I stopped at ${:.2}, the limit for a job.", l.dollars))
@@ -682,6 +687,7 @@ impl Job {
 
     /// Waits while paused; false when the person stops the job instead.
     async fn paused(&mut self) -> bool {
+        let began = Instant::now();
         self.jobs.set_paused(self.id, true);
         self.tell(Event::Progress { job: self.id, now: "Paused".into(), done: self.steps_done });
         let go_on = loop {
@@ -694,8 +700,48 @@ impl Job {
             }
         };
         self.jobs.set_paused(self.id, false);
+        self.waited += began.elapsed();
         if go_on {
             self.show_again();
+        }
+        go_on
+    }
+
+    /// Waits while the person has control of the screen; false when they
+    /// stop the job instead.
+    async fn until_free(&mut self) -> bool {
+        const LOOK_AGAIN: Duration = Duration::from_millis(250);
+        let began = Instant::now();
+        let mut in_pause = Duration::ZERO;
+        self.tell(Event::Progress { job: self.id, now: "Waiting while you have control".into(), done: self.steps_done });
+        let go_on = loop {
+            tokio::select! {
+                i = self.input.recv() => match i {
+                    None | Some(Input::Stop) => break false,
+                    Some(Input::Words(w)) => self.words.push(w),
+                    Some(Input::Limits(l)) => self.limit(l),
+                    Some(Input::Pause) => {
+                        let before = self.waited;
+                        if !self.paused().await {
+                            break false;
+                        }
+                        in_pause += self.waited - before;
+                    }
+                    Some(_) => {}
+                },
+                () = tokio::time::sleep(LOOK_AGAIN) => {
+                    let controlled = self.around.controlled.clone();
+                    if !tokio::task::spawn_blocking(move || controlled()).await.unwrap_or(false) {
+                        break true;
+                    }
+                }
+            }
+        };
+        self.waited += began.elapsed().saturating_sub(in_pause);
+        if go_on {
+            self.show_again();
+        } else {
+            self.stopped = true;
         }
         go_on
     }
@@ -860,7 +906,7 @@ impl Job {
         self.tell(Event::Suggest(Suggestion { id, job: self.id, text: text.clone(), sources, note, place: place.clone() }));
         match self.wait_for(Waiting::Verdict(id), Duration::from_secs(600)).await {
             Some(Input::Accept(_)) => match place {
-                Some(p) => match self.put_in(p.window, text).await {
+                Some(p) => match self.put_in_when_free(p.window, text).await {
                     Ok(()) => ("The person accepted it, and it is in their window now. Call done.".into(), true, Next::Go),
                     Err(e) => (format!("The person accepted it, but putting it in failed: {e}"), false, Next::Go),
                 },
@@ -873,6 +919,21 @@ impl Job {
         }
     }
 
+    /// Puts accepted text in `window`, once the person hasn't got control of
+    /// the screen.
+    async fn put_in_when_free(&mut self, window: u64, text: String) -> Result<(), String> {
+        loop {
+            match self.put_in(window, text.clone()).await {
+                Err(e) if e == CONTROLLED => {
+                    if !self.until_free().await {
+                        return Err("the person stopped it".into());
+                    }
+                }
+                done => return done,
+            }
+        }
+    }
+
     /// Puts accepted text in `window`: that window in front, then
     /// typed where its cursor is (the app's Undo takes it back).
     async fn put_in(&mut self, window: u64, text: String) -> Result<(), String> {
@@ -882,6 +943,8 @@ impl Job {
             let screen = Screen::new(&screen);
             let desk = Watched::new(&screen, &did, of, None).telling(tell);
             desk.act(&Action::Focus { window }, Wait::Quick)?;
+            // (Taken over from here on, some of it may be there already.)
+            let half = |e: String| if e == CONTROLLED { "the person took control of the screen before all of it was typed".into() } else { e };
             // What the field holds already decides what goes between it and
             // the suggestion.
             let ctx = desk.context().unwrap_or_default();
@@ -893,14 +956,14 @@ impl Job {
             if sends {
                 for (i, line) in text.lines().enumerate() {
                     if i > 0 {
-                        desk.act(&Action::Key { chords: vec!["Shift+Enter".into()] }, Wait::Quick)?;
+                        desk.act(&Action::Key { chords: vec!["Shift+Enter".into()] }, Wait::Quick).map_err(half)?;
                     }
                     if !line.is_empty() {
-                        desk.act(&Action::Type { text: line.to_owned() }, Wait::Settled)?;
+                        desk.act(&Action::Type { text: line.to_owned() }, Wait::Settled).map_err(half)?;
                     }
                 }
             } else {
-                desk.act(&Action::Type { text }, Wait::Settled)?;
+                desk.act(&Action::Type { text }, Wait::Settled).map_err(half)?;
             }
             let _ = desk.context();
             Ok::<_, String>(())
@@ -951,10 +1014,11 @@ impl Job {
                 let told = acting.call(&name2, &args2, &mut confirm, &mut |_| {});
                 let steps: Vec<String> = acting.out.steps.iter().filter(|(_, r)| r.is_ok()).map(|(a, _)| a.describe()).collect();
                 let went = acting.out.steps.last().is_some_and(|(_, r)| r.is_ok());
-                Ok::<_, String>((told, asked, steps, went, front(&acting.ctx), acting.ctx.own_field))
+                let held = matches!(acting.out.steps.last(), Some((_, Err(why))) if why == CONTROLLED);
+                Ok::<_, String>((told, asked, steps, went, held, front(&acting.ctx), acting.ctx.own_field))
             })
             .await;
-            let (told, asked, steps, went, front, own_field) = match ran {
+            let (told, asked, steps, went, held, front, own_field) = match ran {
                 Ok(Ok(r)) => r,
                 Ok(Err(e)) => return (e, false, Next::Go),
                 Err(e) => return (e.to_string(), false, Next::Go),
@@ -964,6 +1028,12 @@ impl Job {
             }
             self.actions.extend(steps);
             self.own_field = front.filter(|_| own_field);
+            if held {
+                if !self.until_free().await {
+                    return ("Not done: the person stopped the job.".into(), false, Next::Go);
+                }
+                return (self.after_control().await, false, Next::Go);
+            }
             match asked {
                 Some(what) if !approved => {
                     self.tell(Event::Confirm { job: self.id, what: what.clone() });
@@ -976,6 +1046,17 @@ impl Job {
                 _ => return (told.unwrap_or_else(|| "Done.".into()), went, Next::Go),
             }
         }
+    }
+
+    /// What the model is told when the person had control at its step: the
+    /// screen as they left it. (What came after that step in the same reply
+    /// was meant for the screen before.)
+    async fn after_control(&mut self) -> String {
+        self.slipped = true;
+        let screen = self.spec.screen.clone();
+        let now = tokio::task::spawn_blocking(move || Screen::new(&screen).context()).await;
+        let now = now.ok().and_then(Result::ok).map(|ctx| format!(" The screen now:\n{}", brain::screen_text(&ctx))).unwrap_or_default();
+        format!("Not done: the person had control of the screen and has given it back. They may have changed it, or done this themselves, so look before you go on.{now}")
     }
 
     /// A tool of the person's MCP servers: refused, asked about, or called.
@@ -1193,7 +1274,17 @@ mod tests {
     /// How a job with these replies ends, what it answered them with, and
     /// what it spent.
     fn job(limits: Limits, replies: Vec<(Reply, Vec<Input>)>) -> (Result<(How, String), Trouble>, Vec<Answer>, f64) {
-        let spec = Spec {
+        let around = Around { toolbox: None, did: Default::default(), over_budget: Arc::new(|_, _| None), controlled: Arc::new(|| false) };
+        let (events, _heard) = std::sync::mpsc::channel();
+        let (person, input) = unbounded_channel();
+        let mut job = Job::new(1, a_quote(limits), Jobs::default(), events, around, input);
+        let mut told = Told { replies: replies.into(), person: Some(person), answers: Vec::new() };
+        let ended = runtime().unwrap().block_on(job.go(&mut told));
+        (ended, told.answers, job.dollars)
+    }
+
+    fn a_quote(limits: Limits) -> Spec {
+        Spec {
             said: "Find a quote.".into(),
             task: "Find a quote.".into(),
             title: "A quote".into(),
@@ -1207,18 +1298,35 @@ mod tests {
             model: "claude-sonnet-5-6".into(),
             effort: "medium".into(),
             limits,
-        };
-        let around = Around { toolbox: None, did: Default::default(), over_budget: Arc::new(|_, _| None) };
-        let (events, _heard) = std::sync::mpsc::channel();
-        let (person, input) = unbounded_channel();
-        let mut job = Job::new(1, spec, Jobs::default(), events, around, input);
-        let mut told = Told { replies: replies.into(), person: Some(person), answers: Vec::new() };
-        let ended = runtime().unwrap().block_on(job.go(&mut told));
-        (ended, told.answers, job.dollars)
+        }
     }
 
     fn words(w: &str) -> Vec<Input> {
         vec![Input::Words(w.into())]
+    }
+
+    /// While the person has control a job waits, hears what they say, and the
+    /// time doesn't count; “stop” ends the wait, and the job.
+    #[test]
+    fn a_job_waits_while_the_person_has_control() {
+        let waits = |controlled: Arc<dyn Fn() -> bool + Send + Sync>, said: Vec<Input>| {
+            let around = Around { toolbox: None, did: Default::default(), over_budget: Arc::new(|_, _| None), controlled };
+            let (events, heard) = std::sync::mpsc::channel();
+            let (person, input) = unbounded_channel();
+            let mut job = Job::new(1, a_quote(Limits::default()), Jobs::default(), events, around, input);
+            said.into_iter().for_each(|i| person.send(i).unwrap());
+            let went_on = runtime().unwrap().block_on(job.until_free());
+            let lines: Vec<String> = heard.try_iter().filter_map(|e| if let Event::Progress { now, .. } = e { Some(now) } else { None }).collect();
+            (went_on, job.stopped, job.words, job.waited, job.started.elapsed(), lines)
+        };
+        let looks = std::sync::atomic::AtomicU64::new(0);
+        let twice = Arc::new(move || looks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 2);
+        let (went_on, stopped, words_kept, waited, all, lines) = waits(twice, words("The green one."));
+        assert_eq!((went_on, stopped, words_kept), (true, false, vec!["The green one.".to_owned()]));
+        assert!(waited >= Duration::from_millis(750) && waited <= all, "{waited:?} of {all:?}");
+        assert_eq!(lines, ["Waiting while you have control", ""]);
+        let (went_on, stopped, ..) = waits(Arc::new(|| true), vec![Input::Pause, Input::Resume, Input::Stop]);
+        assert_eq!((went_on, stopped), (false, true));
     }
 
     /// What the person says while a job works goes with the results of its

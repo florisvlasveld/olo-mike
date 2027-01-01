@@ -115,6 +115,11 @@ shortcut, its name, or anything.
   or Mike asks something. Escape goes back. Take Control sends your pointer
   and keys to Mike's screen, and then you get the strip by moving the
   pointer to the top edge.
+- **Taking over for a moment:** say “give me control” (or press Take Control), and
+  your pointer and keys go to Mike's screen. Mike still hears you but does nothing
+  there. A job that needs the screen waits, and the wait doesn't count for its time.
+  Say “your turn again” or “you can go on” to give it back, in any of the languages
+  you chose under “I speak”.
 - **Another microphone or speaker:** Mike uses the ones Olo uses. In
   File ▸ Mike Settings… you can choose others for Mike alone, such as a
   headset. While one you chose isn't connected Mike hears or says nothing,

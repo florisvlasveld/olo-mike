@@ -4,7 +4,10 @@
 //! when something changed.
 
 use std::{
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{
+        Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,6 +22,7 @@ use crate::{
     keys::{Pressed, Shortcut},
     settings::Values,
     view::Msg,
+    wire::Wish,
 };
 
 pub struct Hub {
@@ -33,6 +37,11 @@ pub struct Hub {
     typed: Mutex<Option<String>>,
     /// The reply the person asked to see, until the window shows it.
     asked: Mutex<Option<String>>,
+    /// Control of Mike's screen, which they asked for or gave back by voice:
+    /// until when the window may still do that.
+    wants_control: Mutex<Option<(bool, Instant)>>,
+    /// Whether they have it in the window now.
+    controls: AtomicBool,
 }
 
 /// What the program takes along when it goes on as another version.
@@ -49,6 +58,10 @@ static HUB: OnceLock<Hub> = OnceLock::new();
 pub fn hub() -> &'static Hub {
     HUB.get().expect("started before any window")
 }
+
+/// For how long the window may take to get ready when the person asks for
+/// control: it may have to open first. Less than Mike waits for it.
+const READY_IN: Duration = Duration::from_millis(4500);
 
 /// How soon Mike may be found free, when new settings wait for that.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
@@ -87,6 +100,8 @@ pub fn start(screen: Option<String>, args: Vec<String>) {
         icon,
         typed: Mutex::default(),
         asked: Mutex::default(),
+        wants_control: Mutex::default(),
+        controls: AtomicBool::new(false),
     };
     if HUB.set(hub).is_ok() {
         self::hub().shortcut.set(&key);
@@ -169,6 +184,25 @@ impl Hub {
         self.asked.lock().unwrap().take()
     }
 
+    /// What the person asked about control of Mike's screen, until the window
+    /// has tried it.
+    pub fn wants_control(&self) -> Option<bool> {
+        self.wants_control.lock().unwrap().filter(|(_, until)| Instant::now() < *until).map(|(on, _)| on)
+    }
+
+    /// It has: a second try would only show Olo's dialog again.
+    pub fn tried_control(&self) {
+        *self.wants_control.lock().unwrap() = None;
+    }
+
+    /// The person has control of Mike's screen in the window from now on, or
+    /// has it no longer. Mike is told, as Olo refuses what it does meanwhile.
+    pub fn controls(&self, on: bool) {
+        if self.controls.swap(on, Ordering::AcqRel) != on {
+            self.core.wish(Wish::Control(on));
+        }
+    }
+
     fn hear(&self, said: Said) {
         if let Said::Told(told) = &said
             && let Some(reply) = &told.reply
@@ -176,6 +210,19 @@ impl Hub {
             *self.asked.lock().unwrap() = Some(reply.clone());
             // (It may be closed, or behind another.)
             olo_kit::proxy().send(crate::Show);
+        }
+        if let Said::Told(told) = &said {
+            if let Some(on) = told.control {
+                *self.wants_control.lock().unwrap() = Some((on, Instant::now() + READY_IN));
+                // (Given back, a window that is closed needn't open.)
+                if on {
+                    olo_kit::proxy().send(crate::Show);
+                }
+            }
+            // (Mike was started again meanwhile.)
+            if told.ready.is_some() && self.controls.load(Ordering::Acquire) {
+                self.core.wish(Wish::Control(true));
+            }
         }
         let diary = matches!(&said, Said::Told(told) if told.diary.is_some());
         let free = {
