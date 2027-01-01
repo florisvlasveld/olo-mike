@@ -25,8 +25,9 @@ and for many commands needs no model at all.
    person holds the key, or from a tap until they have finished (in a terminal,
    between two presses of Enter).
    When Olo's voice service runs, that source is already echo-cancelled,
-   denoised and levelled. The stream is inactive between recordings, so
-   a waiting Mike wakes for nothing. With `listen --auto`, `endpoint.rs`
+   denoised and levelled. Between recordings the stream is inactive and
+   linked to nothing, so a waiting Mike wakes for nothing and a Bluetooth
+   headset can leave its call mode. With `listen --auto`, `endpoint.rs`
    hears when the person has finished instead: Silero VAD tells speech
    from silence, and SAVA, an end-of-turn model, says every 40 ms whether
    the words so far sound finished. On synthetic commands it ended about
@@ -306,8 +307,8 @@ suggestion; the worker is told so since 1 January 2027, when one came with “Pu
 Mike keeps the last exchanges of a session in memory: what was said, what
 was done, what was found, for ten minutes after the last command or until
 “start over”. The operator and the worker both get it, so “a shorter one”,
-“no, by someone else” and “put that in the other mail” work. It isn't
-written anywhere but the journal.
+“no, by someone else” and “put that in the other mail” work. It is written
+only in the journal and, if the person wants one, in [the diary](#the-diary).
 
 ### Names, and what an app does at once
 
@@ -743,6 +744,9 @@ pointer movement of theirs pauses Mike.
   screen text, MCP results and web pages, unless `log_contents` is on;
   anything a server marks sensitive. Lines older than `keep_days` (30) are
   dropped when Mike starts.
+- **What Mike remembers** is kept apart from the journal, in
+  `~/.local/share/mike/memory`: what the person told it until they remove it,
+  and the diary for a year. What they have Mike forget goes from the journal too.
 - **Costs** come from the tokens and a price table in the settings (per
   model: input, output, cache read, cache write; per web search). `mike
   cost` adds them up for today, the week or the month, by model, by path or

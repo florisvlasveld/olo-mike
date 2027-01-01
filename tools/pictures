@@ -319,7 +319,7 @@ def job(args):
 
 def settings(args):
     """What Mike may do, and how it speaks."""
-    s = Stage("settings", args, "1080x720", settings='[act]\nlook_only = ["Mailroom"]\ninstructions = "Keep what you write short."\n')
+    s = Stage("settings", args, "1080x720", settings='[act]\nlook_only = ["Thunderbird"]\ninstructions = "Keep what you write short."\n')
     try:
         s.mike()
         s.olo("key", s.window, "Cmd+,")
@@ -412,7 +412,48 @@ oauth = true
         s.end()
 
 
-SCENES = {"window": window, "reply": reply, "where": where, "asks": asks, "job": job, "settings": settings, "words": corrections, "models": models, "services": services}
+# (Days ago, when, what was said, the job's title, what came of it, with what.)
+DIARY = [
+    (8, "11:30", "Look for a castle to visit from Lisbon.", "A castle near Lisbon", "The castle is an hour by train. It opens at nine.", {"app": "StyledEdit", "title": PLAN_NAME}),
+    (1, "9:40", "Give the title slide a darker color.", "", "It is dark green, with the date under the title.", {"app": "Presenter", "title": "Spring Meeting.odp"}),
+    (1, "16:05", "Compare lamps for Robin's bicycle.", "A present for Robin", "Compared three lamps. The red one costs 24 euros.", {"app": "Chrome", "title": "Bicycle lamps", "url": "https://www.example.com/lamps"}),
+]
+
+
+def memory(args):
+    """What Mike remembers: what it was told, and the diary."""
+    s = Stage("memory", args, "860x480", diary="on")
+    kept = s.home / ".local/share/mike/memory"
+    kept.mkdir(parents=True)
+    day = lambda days: time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))
+    names = [{"name": name, "is": what, "on": day(days)} for name, what, days in (("travel plan", "StyledEdit", 9), ("sums", "DeskCalc", 2))]
+    memos = [{"id": n, "said": said, "when": when, "on": day(days)} for n, (said, when, days) in enumerate((
+        ("I think purple is an ugly color", ["colors", "slides", "design"], 6), ("I like my mails short", ["reply", "letter"], 2), ("I always travel by train", ["trip", "route"], 1)), 1)]
+    (kept / "told.json").write_text(json.dumps({"names": names, "memos": memos}))
+    lines = []
+    for days, clock, said, job, came, thing in DIARY:
+        then = time.localtime(time.time() - days * 86400)
+        at = int(time.mktime((then.tm_year, then.tm_mon, then.tm_mday, *map(int, clock.split(":")), 0, 0, 0, -1)) * 1000)
+        lines.append({"id": at, "talk": at // 1000, "said": said, **({"job": job} if job else {"came": came}), "things": [thing]})
+        if job:
+            lines.append({"id": at + 90_000, "talk": at // 1000, "came": came, "of": at, "things": []})
+    (kept / "diary.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    try:
+        s.mike()
+        s.olo("invoke", s.window, "memory")
+        s.sees("purple")
+        dialog = next(w["id"] for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike")
+        time.sleep(0.8)
+        s.look(s.window, "--window", dialog, name="memory-told")
+        s.olo("click", s.window, "--role", "Tab", "--name", "What We Did")
+        s.sees("The red one costs")
+        time.sleep(0.8)
+        s.look(s.window, "--window", dialog, name="memory-diary")
+    finally:
+        s.end()
+
+
+SCENES = {"window": window, "reply": reply, "where": where, "asks": asks, "job": job, "settings": settings, "words": corrections, "models": models, "services": services, "memory": memory}
 
 
 def main():

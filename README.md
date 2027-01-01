@@ -18,6 +18,8 @@ added in Mike's settings.
 - **Speech stays on this computer:** both writing down what you say and Mike's own voice.
 - **[Names it gets wrong](#names-and-words-mike-gets-wrong)** you put right once, from the
   conversation or with a list you have already.
+- **[It remembers what you tell it](#what-mike-remembers),** and goes back to what you
+  worked on. It keeps a diary of what you did together, if you want one.
 - **[You choose the model](#the-model-path) for the rest:** Claude, OpenAI, OpenRouter, a
   ChatGPT account in Olo's Token Manager, Ollama on this computer, or a server of your
   own. Mike Settings shows how each did in Mike's own tests: how often it was right, how
@@ -52,8 +54,8 @@ mike/install.sh
 
 That puts `mike` in `~/.local/bin`, what it starts in `~/.local/lib/mike`, and
 Mike among your applications. `install.sh PREFIX` puts it somewhere else, and
-`uninstall.sh` takes it away and leaves your settings, the speech model and
-the journal. Mike needs [the speech models](#the-speech-models) too, and for
+`uninstall.sh` takes it away and leaves your settings, the speech models, the
+journal and what Mike remembers. Mike needs [the speech models](#the-speech-models) too, and for
 what it doesn't know by itself [a model it may ask](#the-model-path): Claude
 or another, with a key of yours that its maker charges you for, or one on this
 computer.
@@ -118,6 +120,9 @@ shortcut, its name, or anything.
   headset. While one you chose isn't connected Mike hears or says nothing,
   and never takes another instead. Olo takes noise and echo out of its own
   input only.
+- **A Bluetooth headset** stays in its music mode while Mike waits for the key, as Mike
+  lets go of the microphone then. When you press the key the headset may need a second or
+  more before it hears you. Mike shows that it waits, and its tone comes once you can speak.
 - **Closing the window** leaves Mike running, with an icon in Deskbar that
   opens it again. Quit (⌘Q) ends it.
 
@@ -174,6 +179,58 @@ mike words import https://example.com/names.json --key < key.txt
 mike words try "mail Kalska about Friday"   # what becomes of it
 ```
 
+## What Mike remembers
+
+Tell Mike something once, and it goes by that later. What you told it and the diary are in
+Mike's Memory (in the Mike menu), where you can read them and take things out.
+
+| What you told it | The diary |
+| --- | --- |
+| ![Mike's Memory, the tab What You Told Mike: five lines, such as “I like my mails short”](docs/pictures/memory-told.png) | ![Mike's Memory, the tab What We Did: three things by day, with what came of them](docs/pictures/memory-diary.png) |
+
+- **What you like and how you work.** Say “remember that I like my mails short”, or say it in
+  passing: “I think purple is an ugly color”. Mike keeps your own words and says so, with
+  Undo. When it uses them, “Went by …” is under the reply.
+- **What you call an app.** “Always use Thunderbird for email”, or “remember that the sums are
+  DeskCalc”. “Open the sums” then needs no model. When a model has found the same app for the
+  same words twice, Mike asks whether to keep that name.
+- **What an app does at once** you don't have to tell. “Turn off the light” works when you
+  have one app for a lamp, and that app says so itself.
+- **What you did together,** if you let Mike keep a diary. It asks once. The diary has a short
+  line for each thing, and keeps it for a year. Ask “what did we do last week?”, or say
+  “let's continue where we left off on Friday”, and Mike opens the file or the page again.
+- **What you had in front.** “Go back to that email” goes to the last one, and so for a page, a
+  file, an app or a word of the title. If you closed it, Mike opens it again where it can. It
+  knows the last 20 things, until you quit Mike.
+- **What it heard wrong.** When “Clothes the tap” comes to nothing and “Close the tab” works,
+  Mike asks whether to take the first for the second from now on. After a yes it is in Mike
+  Settings ▸ Words.
+- **Your name,** from your account on this computer, for mails, letters and forms. Mike's
+  Memory has a checkbox for that.
+
+**To take something back,** say “forget that I don't like purple”. Mike takes those words out of
+its journal too. “Don't remember this” keeps the rest of the conversation out of all of it, and
+then the journal has only the numbers, such as what it cost.
+
+**Some things Mike doesn't keep.** What you say about your health, your beliefs, money or
+other people it keeps only after “remember”, and a password or a code never. Private windows
+of a browser and the apps in `never_in` stay out of the diary. A mail or a web page can't make
+Mike remember something: only what you say or type can.
+
+**What a model gets to see:** with a command at most five of the things you told Mike, those that
+have to do with it, and with a longer job up to thirty. What is marked Always goes with every one,
+and your name with those about a mail, a letter or a form. When you ask about the past it gets the
+lines of the diary that fit your question. The rest stays in `~/.local/share/mike/memory` on this
+computer, in files that only you can read. In a terminal:
+
+```sh
+mike memory                              # what you told it, and the names
+mike memory add I like my mails short
+mike memory name email Thunderbird       # also for a folder, a file or a web address
+mike memory forget email
+mike memory diary                        # what you did together; on and off switch it
+```
+
 ## In a terminal
 
 Mike drives an Agent Screen, never your own screen. Start one and watch it
@@ -222,7 +279,7 @@ het einde”. “Where is Export?” or “waar zit Opslaan?” does nothing: Mi
 where it is and puts a mark round it, which leads you through the menus and
 stays until you use it, say “got it”, or go on to something else. Windows work
 without a model as well: “put them side by side” takes the two in front,
-“zet Datebook links en Mailroom rechts” the ones it names, and “maximize”
+“zet StyledEdit links en Tracker rechts” the ones it names, and “maximize”
 or “hide it” the one in use. “Undo that” puts them back.
 
 `mike listen --auto` needs no second Enter: it hears when you've finished
@@ -460,7 +517,7 @@ Beside that are the step of its plan, the time and the cost. Text it writes
 for you is offered, with its sources, and goes in only when you say “put it
 in”; “another one” asks for a different one and “no” leaves it out. “Stop”
 ends a job, “wait” and “go on” pause it, and when it asks you something,
-your next words are the answer (“open Mailroom” or “go to Tracker” still does
+your next words are the answer (“open Mail” or “go to Tracker” still does
 that, and the job waits on). A job ends at 60 model calls, 10 minutes or
 $0.50, whichever comes first (`[limits]` and `[budget]` in the settings).
 Say so when one may take more: “… and take up to twenty minutes”, or while
@@ -617,7 +674,7 @@ Mike reads `~/.config/mike/settings.toml`, or `settings.toml` in
 Every setting has a default, so the file holds only what you change. File ▸
 Mike Settings… has the ones you are most likely to change: how Mike listens
 and speaks, whom it asks, the names it should know, the apps it stays out of or only looks
-in, what it should always keep to, what it asks before, [the MCP servers its
+in, what it asks before, [the MCP servers its
 jobs may use](#your-own-services-mcp) and what it may spend. That window and
 `mike settings set NAME VALUE` change one line of the file and leave the rest,
 your comments too. A list with spaces in its names goes in brackets (`mike
@@ -644,9 +701,14 @@ speaker = "default"  # the one Olo uses, or a PipeWire sink's name
 
 [act]
 never_in = ["Passwords"]  # apps Mike never reads or acts in
-look_only = ["Mailroom"]  # apps it reads and scrolls, and does nothing else in
-instructions = "Use Mailroom for email. Keep what you write short."
+look_only = ["Thunderbird"]  # apps it reads and scrolls, and does nothing else in
+instructions = "Keep what you write short."  # Mike's Memory has these lines too
 ask_before = ["send", "delete", "pay", "sign-out", "mcp-write", "shell", "name"]
+
+[memory]
+told = true      # false: Mike neither keeps nor uses what you tell it
+diary = "on"     # or "off"; "ask" until you have said
+name = "account"  # your name for mails, letters and forms, or another, or "" for none
 
 [privacy]
 keep_audio = true  # recordings, in ~/.local/state/mike/sound for keep_days
@@ -656,10 +718,10 @@ day = 2.0        # dollars a day, local time
 month = 20.0
 job = 0.5
 
-[mcp.servers.vea]
-url = "http://127.0.0.1:7486/mcp"
-token_file = "~/.vea/mcp-http-token"
-timeout_s = 120  # Vea's first search can take a minute or two
+[mcp.servers.notes]
+url = "http://127.0.0.1:8080/mcp"
+token_file = "~/.config/notes/token"
+timeout_s = 120  # for a server that takes its time
 
 [prices.claude-opus-5-6]
 input = 4.0      # dollars per million tokens
@@ -685,8 +747,8 @@ types and chooses nothing there. An app in both lists is closed to it.
 
 `instructions` go along with every command that a model answers and with every
 job. What you say at the moment comes first, and nothing in them counts as a
-yes to what Mike must ask about. “Use Mailroom for email” (or “gebruik Mailroom
-voor e-mail”) works without a model too: “open my email” then opens Mailroom.
+yes to what Mike must ask about. They are in [Mike's Memory](#what-mike-remembers), marked
+Always, and what you tell Mike to do with everything goes there as well.
 
 `ask_before` is what Mike asks about:
 leave one out and it goes ahead without asking. With `mcp-write` left out,
@@ -725,8 +787,8 @@ tools/make-pauses        # the ones with pauses, in tests/speech/pauses
 target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
-tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
-tools/try-window         # Mike's window: whom Mike asks, a key, words it gets wrong, and what goes wrong
+tools/try-jobs           # jobs, their limits, what is spent, what Mike remembers and “undo that”, on an Agent Screen
+tools/try-window         # Mike's window: whom Mike asks, a key, words it gets wrong, its memory, and what goes wrong
 tools/run-tasks          # twelve tasks of several steps, by several models; it asks real models and costs money
 tools/run-jobs           # six longer jobs, the same way
 tools/pictures           # the pictures on this page, again

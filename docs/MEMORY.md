@@ -1,7 +1,7 @@
 # What Mike remembers: a plan
 
-Written on 1 January 2027, before anything was built; the [stages](#stages) say what is
-there now. Floris asked that day for a memory,
+Written on 1 January 2027, before anything was built. All of its [stages](#stages) are done
+since that day, and they say what came out otherwise. Floris asked that day for a memory,
 short and long, that costs next to no time or tokens. It is stage 18 of
 [the plan for providers](PROVIDERS.md#stages).
 
@@ -30,7 +30,8 @@ short and long, that costs next to no time or tokens. It is stage 18 of
 
 What Mike had before: the last 8 exchanges, until ten minutes after the last command;
 standing wishes, which the person typed in Mike Settings (`act.instructions`); and the
-journal, which Mike never looks anything up in.
+journal. Mike looks in that for one thing only: whether a model found the same app for the
+same words before.
 
 ### Names
 
@@ -134,17 +135,15 @@ Added on 1 January 2027, when Floris asked whether Mike knew theirs. It didn't.
 
 ## Time, tokens and being right
 
-What it may cost at most. These are limits to test against; nothing has been measured
-unless it says so. With names a command without a model takes 0.05 ms more
-([measured](MEASURED.md#names)).
+What it may cost at most, as set beforehand, and what came out:
 
-| | Limit |
-| --- | --- |
-| A command without a model | 1 ms more |
-| A command with a model | No extra call, and 300 tokens more at most |
-| A question about the past | One call more |
-| Noting something | No extra call: the model that does the command notes it along the way |
-| The [commands with known answers](MEASURED.md#the-model-path-which-claude) | As many right with 300 memories that don't matter as with none |
+| | Limit | Measured |
+| --- | --- | --- |
+| A command without a model | 1 ms more | [0.05 ms more](MEASURED.md#names) |
+| A command with a model | No extra call, and 300 tokens more at most | No extra call, and [about 100 tokens](MEASURED.md#what-you-told-mike) when something fits. The tools are about 800 more by estimate, mostly read from the provider's cache |
+| A question about the past | One call more | One more, and two in [2 of 9](MEASURED.md#going-back) tries to go on with something |
+| Noting something | No extra call: the model that does the command notes it along the way | No extra call |
+| The [commands with known answers](MEASURED.md#the-model-path-which-claude) | As many right with 300 memories that don't matter as with none | With [five beside them](MEASURED.md#what-real-models-note), which is the most a command gets: 98 of 121 and 100 without for Haiku, 97 and 97 for Terra |
 
 300 tokens more cost $0.00003 with Haiku 5.5. Being distracted is the greater danger. In
 [OP-Bench](https://arxiv.org/html/2601.13722v1) every setup with a memory did worse than the
@@ -276,7 +275,8 @@ Each ends in a commit.
    model found the same way more than once. Done on 1 January 2027
    ([measured](MEASURED.md#names-mike-suggests)), in `src/ways.rs`.
 7. **The README,** DESIGN.md, MEASURED.md and NEWS.md. A release takes the first part of
-   NEWS.md alone, so all of this goes in one part, with “Hide it” and the tables.
+   NEWS.md alone, so all of this goes in one part, with “Hide it” and the tables. Done on
+   1 January 2027, with two pictures of Mike's Memory (`tools/pictures memory`).
 
 The tests use stand-in servers. Whether real models note the right things was tried once at the
 end of stage 3, with made-up sentences and after a yes to what it might cost

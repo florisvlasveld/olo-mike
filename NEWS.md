@@ -1,5 +1,57 @@
 # What changed
 
+## Mike remembers what you tell it
+
+Tell Mike something once, and it goes by that later. You see what it keeps when it keeps it,
+and can take it back. All of it is in Mike's Memory, in the Mike menu.
+
+### What you tell it
+
+- **Say “remember that I like my mails short”,** or say it in passing: “I think purple is an
+  ugly color”. Mike keeps your own words, with Undo beside them. When it uses them, “Went by …”
+  is under the reply.
+- **“Forget that I don't like purple”** takes it out, also of the journal. “Don't remember
+  this” keeps the rest of the conversation out.
+- What you say about your health, your beliefs, money or other people is kept only after
+  “remember”, and a password never. A mail or a web page can't make Mike remember something.
+- **Apps go by the names you use.** After “always use Thunderbird for email” or “remember that
+  the sums are DeskCalc”, those words work without a model. When a model has found the same app
+  for the same words twice, Mike asks whether to keep that name.
+- **“Turn off the light”** works without a model when you have one app for a lamp and it can do
+  that. So does “new private window in Firefox”.
+- Mike uses the full name of your account on this computer in mails, letters and forms. Mike's
+  Memory has a checkbox for it.
+- The wishes you typed in Mike Settings ▸ Permissions are in Mike's Memory now, and work as
+  they did.
+
+### What you did together
+
+- **Mike can keep a diary,** and asks you once. It has a short line for each thing you did, for a
+  year, on this computer. Ask “what did we do last week?”, and Mike answers from the lines that
+  fit, with the dates. When it finds nothing it says so, as you may have done it without Mike.
+- **“Go back to that email”** goes to the last one you had in front, and so for a page, a file, an
+  app or a word of the title. Mike opens it again if you closed it and it knows where it is.
+- **“Let's continue where we left off on Friday”** opens the file or the page you worked on then,
+  and Mike asks what is next. This needs the diary.
+
+### What Mike hears
+
+- **When you say something again** because Mike heard it wrong, and then it works, Mike asks
+  whether to take the first for the second from now on.
+- **Mike lets go of the microphone when it isn't listening.** It used to hold it all day, which
+  kept a Bluetooth headset in call mode: music sounded as on a telephone, and the button on the
+  headset didn't play or pause. Such a headset may need a second or more before it hears you.
+  Mike shows that it waits, and its tone comes once you can speak.
+
+### In the window and on its screen
+
+- **“Hide it” hides a window,** and “undo that” brings it back. A model used to close it.
+- **A table in a suggestion is drawn as a table,** in the window and on Mike's screen. The window
+  shows a suggestion line for line, and says when it goes in as Markdown.
+- **Which models** in Mike Settings has only those of the provider you chose. Compare With
+  Others… has everyone's.
+- Mike Settings is as tall as the tab you look at.
+
 ## Names Mike gets wrong, you put right once
 
 - **Click a wrong word in the conversation** and say what you meant. From then on Mike

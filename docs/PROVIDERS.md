@@ -683,6 +683,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
 18. **A memory.** Which app you mean by a word, what you told Mike, what you did together, and
     what you had in hand a moment ago. An ordinary command gets no extra model call for it.
     [A plan of its own](MEMORY.md) too, added on 1 January 2027, when Floris asked for it.
+    **Done**, the same day.
 
 19. **Hearing through a service.** *Not begun; comes after stage 18, as Floris agreed.* Asked
     for by Floris on 1 January 2027: what stage 16 did for Mike's voice, for what Mike hears. Until then all speech is written down
