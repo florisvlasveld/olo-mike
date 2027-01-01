@@ -738,23 +738,26 @@ servers. Only stages 4, 7 and 9 ask a real model.
       finished, before anything was done; and a choice in Mike Settings ▸ Listening for how
       long Mike waits.
 
-21. **A headset's button.** *Not begun.* Floris asked on 1 January 2027 whether the button of a
+21. **A headset's button.** *Its first part is done.* Floris asked on 1 January 2027 whether the button of a
     Bluetooth headset could have Mike listen, beside the shortcut and the name. Their headset's
     button did nothing in Olo either.
-    - **First, let go of the microphone.** At rest Mike stays linked to Olo's microphone. Olo's
-      voice service keeps the real microphone open for as long as anything is linked to it
-      (`apps/voice/src/engine.rs`), and a headset whose microphone is open is in call mode:
-      music sounds as on a telephone, and its button is for calls. Seen that day with Mike
-      waiting for its key. Mike can unlink between commands, or Olo can count only links that
-      are active. Measure what unlinking adds to the start of a command.
+    - **First, let go of the microphone.** *Done on 1 January 2027.* At rest Mike stayed linked
+      to Olo's microphone. Olo's voice service keeps the real microphone open for as long as
+      anything is linked to it (`apps/voice/src/engine.rs`), and a headset whose microphone is
+      open is in call mode: music sounds as on a telephone, and its button is for calls. Floris
+      quit Mike, and the button played and paused again. Now Mike unlinks between commands, and
+      waits for a headset to wake up before it says that it listens
+      ([DESIGN.md](DESIGN.md#when-mike-listens)).
     - **Then see what the button sends** in music mode and in call mode, by hand. In music mode
       BlueZ gives a press to one program, and that is Olo.
     - **The idea:** a press has Mike listen when nothing plays, and plays or pauses when
       something does. Olo has to hand the press on for it, so it needs a change there. Holding
       the button, which on many headsets calls the assistant, would be nicer, but the PipeWire
       here (1.6.12) seems not to pass that on.
-    - **What may spoil it:** a headset takes a moment to go to call mode, in which the first
-      words could be lost.
+    - **What may spoil it:** a headset takes a moment to go to call mode. No words are lost in
+      it since the first part, but the person waits. How long is still to be seen with a real
+      headset: Mike writes it in its output (“the headset took … ms”). WirePlumber's own half
+      second of it is a setting (`bluetooth.autoswitch-switch-timeout`), which Olo could lower.
 
 22. **Control by voice.** *Not begun.* Floris asked on 1 January 2027 for “Give me control” and
     “Take back control”. Now there are only the buttons, Take Control and Stop Controlling.

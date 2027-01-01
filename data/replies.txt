@@ -70,6 +70,30 @@ zh-Hant: 什麼也沒做。
 ja: 何もしていません。
 ko: 아무것도 하지 않았습니다.
 
+> Your headset wasn't listening yet.
+nl: Je headset luisterde nog niet.
+de: Ihr Headset hat noch nicht zugehört.
+fr: Votre casque n’écoutait pas encore.
+es: Sus auriculares aún no escuchaban.
+it: Le cuffie non erano ancora in ascolto.
+pt-BR: Seu fone ainda não estava ouvindo.
+zh-Hans: 您的耳机还没有开始聆听。
+zh-Hant: 您的耳機還沒有開始聆聽。
+ja: ヘッドセットの準備がまだできていませんでした。
+ko: 헤드셋이 아직 듣고 있지 않았습니다.
+
+> Your headset wasn't listening yet. Speak once Mike shows that it listens.
+nl: Je headset luisterde nog niet. Praat zodra je ziet dat Mike luistert.
+de: Ihr Headset hat noch nicht zugehört. Sprechen Sie, sobald zu sehen ist, dass Mike zuhört.
+fr: Votre casque n’écoutait pas encore. Parlez dès que vous voyez que Mike écoute.
+es: Sus auriculares aún no escuchaban. Hable cuando vea que Mike escucha.
+it: Le cuffie non erano ancora in ascolto. Parli quando vede che Mike ascolta.
+pt-BR: Seu fone ainda não estava ouvindo. Fale quando vir que o Mike está ouvindo.
+zh-Hans: 您的耳机还没有开始聆听。请在 Mike 显示正在聆听后再说话。
+zh-Hant: 您的耳機還沒有開始聆聽。請在 Mike 顯示正在聆聽後再說話。
+ja: ヘッドセットの準備がまだできていませんでした。Mike が聞いている表示になってから話してください。
+ko: 헤드셋이 아직 듣고 있지 않았습니다. Mike가 듣고 있다고 표시되면 말씀하세요.
+
 > I heard nobody speak.
 nl: Ik hoorde niemand spreken.
 de: Ich habe niemanden sprechen hören.
@@ -1341,6 +1365,18 @@ zh-Hans: 请先停止一个。
 zh-Hant: 請先停止一個。
 ja: 先にどれかを止めてください。
 ko: 먼저 하나를 멈추세요.
+
+> Waiting for your headset
+nl: Wacht op je headset
+de: Wartet auf Ihr Headset
+fr: En attente de votre casque
+es: Esperando a sus auriculares
+it: In attesa delle cuffie
+pt-BR: Aguardando seu fone
+zh-Hans: 正在等待您的耳机
+zh-Hant: 正在等待您的耳機
+ja: ヘッドセットを待っています
+ko: 헤드셋을 기다리는 중
 
 > Searching the web
 nl: Zoekt op het web

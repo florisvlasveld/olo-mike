@@ -1515,3 +1515,20 @@ try](#a-second-try) get the same plans as before.
 **Not measured yet:** whether real models look in the diary when they should, and only then, and
 whether they answer with “I have nothing about that” and not with “no”. All of this ran with
 stand-in models.
+
+## Letting go of the microphone
+
+On 1 January 2027, `tools/open-mic start`: a microphone in a PipeWire of the test's own, with
+WirePlumber linking what asks for it. The time from the start of a recording until its first
+100 ms of sound are in, 30 times each:
+
+| | Middle | Least | Most |
+| --- | --- | --- | --- |
+| Linked all the time, as before | 97 ms | 96 ms | 97 ms |
+| Linked when the recording starts | 101 ms | 99 ms | 109 ms |
+
+`tools/open-mic rest` checks that nothing is linked at rest, and that a headset in music mode gets
+the time to wake up. Its headset is made of nodes with the names that WirePlumber gives them.
+
+**Not measured:** how long a real microphone takes to start, which the voice service kept open
+until now, and how long a real headset takes to wake up. Both need somebody's own microphone.

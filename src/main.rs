@@ -706,9 +706,59 @@ enum How {
     Nobody,
     /// The person typed this instead, or pressed a button that says it.
     Typed(String),
+    /// The key came up before the headset was listening.
+    Early,
     /// The person cancelled it, or never ended it.
     Dropped,
     Quit,
+}
+
+/// How much of the recording has the tone that began it, as [`record`]
+/// leaves it out: known once the first sound is in.
+fn rings(mic: &mic::Mic, tone: bool, asleep: bool) -> Option<usize> {
+    /// The tone, the output's delay, and the 30 ms that sound is late.
+    const RINGS: Duration = Duration::from_millis(180);
+    let began = mic.began()?;
+    let left = if asleep { RINGS } else { RINGS.saturating_sub(began) };
+    Some(if tone { (left.as_secs_f32() * sound::RATE as f32) as usize } else { 0 })
+}
+
+/// Waits until a headset that was in music mode hears something, and leaves
+/// out the silence until then. Or says how it ended before that.
+fn woken(mic: &mut mic::Mic, out: &Out, keys: &Keys, by_key: bool) -> Option<How> {
+    /// It is taken to hear by then, whatever it gives.
+    const LONGEST: Duration = Duration::from_secs(5);
+    /// Once in call mode it gives sound soon, were it only noise; but a
+    /// microphone that is muted gives silence.
+    const SILENT: Duration = Duration::from_millis(700);
+    let began = Instant::now();
+    let mut awake = None;
+    while began.elapsed() < LONGEST && awake.is_none_or(|t: Instant| t.elapsed() < SILENT) {
+        match keys.within(Duration::from_millis(20)) {
+            Some(typed @ (Typed::Up { held: true } | Typed::Down)) if by_key || typed != Typed::Down => {
+                println!("(the headset wasn't listening yet)");
+                out.tone(Tone::Failed);
+                out.show(Update::Failed { said: "Your headset wasn't listening yet.".into() });
+                out.notice("Your headset wasn't listening yet. Speak once Mike shows that it listens.");
+                return Some(How::Early);
+            }
+            Some(Typed::Words(w)) => return Some(How::Typed(w)),
+            Some(Typed::Cancel) => return Some(How::Dropped),
+            Some(Typed::Quit) => return Some(How::Quit),
+            Some(_) | None => {}
+        }
+        let sound = mic.take(0, Duration::ZERO);
+        if mic.is_asleep() {
+            continue;
+        }
+        awake.get_or_insert_with(Instant::now);
+        if sound.iter().any(|s| s.abs() > 1e-6) {
+            break;
+        }
+    }
+    mic.take(0, Duration::ZERO);
+    println!("(the headset took {} ms)", began.elapsed().as_millis());
+    None
 }
 
 /// Opens the microphone, with a tone and the overlay's mark, until the
@@ -727,16 +777,30 @@ fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoi
     out.quiet();
     // Made before the microphone opens, so a model that fails leaves it shut.
     let mut ender = auto.map(|(way, models)| mike::endpoint::Ender::new(models, way)).transpose()?;
-    let skip = if out.tone(Tone::Listening) { sound::RATE as usize * 15 / 100 } else { 0 };
-    out.show(Update::Listening { words: String::new() });
+    let listening = || {
+        let tone = out.tone(Tone::Listening);
+        out.show(Update::Listening { words: String::new() });
+        tone
+    };
+    // (A headset in music mode hears nothing yet: the person is told to
+    // speak once it does.)
+    let asleep = mic.is_asleep();
+    let mut tone = !asleep && listening();
     mic.start();
     meanwhile();
+    if asleep {
+        out.show(Update::Acting { doing: "Waiting for your headset".into() });
+        if let Some(how) = woken(mic, out, keys, begin.is_none()) {
+            return Ok(Taken { sound: Vec::new(), how, first: mic.stop().1, ended: Instant::now() });
+        }
+        tone = listening();
+    }
     print!("{}", if ender.is_some() { "● listening " } else { "● listening, Enter to stop " });
     let _ = std::io::stdout().flush();
     let began = Instant::now();
     // The key begins it, or takes it over when it opened by itself.
     let mut by_key = begin.is_none() || keys.is_down();
-    let (mut fed, mut done, mut failed) = (skip, false, None);
+    let (mut skip, mut fed, mut done, mut failed) = (None, 0, false, None);
     let (mut how, ended) = loop {
         let watching = ender.is_some() && !done;
         let typed = match watching {
@@ -767,7 +831,15 @@ fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoi
         if !held && began.elapsed() >= Duration::from_secs(15) {
             break (How::Said, Instant::now());
         }
+        if skip.is_none() {
+            skip = rings(mic, tone, asleep);
+            fed = skip.unwrap_or(0);
+        }
         let more = mic.next(fed, Duration::from_millis(100));
+        if skip.is_none() {
+            // (The first of it: how much of that is the tone is known now.)
+            continue;
+        }
         fed += more.len();
         match ender.feed(&more) {
             Ok(false) => {}
@@ -783,6 +855,8 @@ fn record(mic: &mut mic::Mic, out: &Out, keys: &Keys, auto: Option<(mike::endpoi
             break (How::Nobody, Instant::now());
         }
     };
+    let skip = skip.or_else(|| rings(mic, tone, asleep)).unwrap_or(0);
+    fed = fed.max(skip);
     let (mut sound, first) = mic.stop();
     if let Some(e) = failed {
         return Err(e);
@@ -865,6 +939,10 @@ fn yes_aloud(question: &str, mic: &mut mic::Mic, ear: &mut Ear, out: &Out, keys:
             match taken.how {
                 How::Typed(w) => return Ok(Some(typed(w))),
                 How::Dropped => return no(),
+                How::Early => {
+                    by_itself = false;
+                    continue;
+                }
                 How::Quit => return Ok(None),
                 // The buttons are there a while longer.
                 How::Nobody if out.windows.is_some() => {
@@ -961,7 +1039,7 @@ fn listen(o: &Options) -> Result<(), String> {
     }
     *live.out.to.lock().unwrap() = Some(to);
     Keys::read_terminal(typing, o.window);
-    let mut l = Listener { o, screen, brain, live, mic, ear, keys, keep, way, by_itself, models: None, n: 0 };
+    let mut l = Listener { o, screen, brain, live, mic, hold: None, ear, keys, keep, way, by_itself, models: None, n: 0 };
     let mut was = None;
     while let Some(to) = l.live.out.to() {
         // Telling by itself when a command ends takes models of its own.
@@ -1051,6 +1129,8 @@ struct Listener<'o> {
     brain: Option<Brain>,
     live: Live,
     mic: mic::Mic,
+    /// It is held on to until then.
+    hold: Option<Instant>,
     ear: Ear,
     keys: Keys,
     keep: Option<PathBuf>,
@@ -1120,7 +1200,7 @@ impl Listener<'_> {
         print!("› ");
         let _ = std::io::stdout().flush();
         loop {
-            match self.keys.next() {
+            match self.waited() {
                 Typed::Down => break,
                 Typed::Words(w) => {
                     self.typed(w);
@@ -1145,6 +1225,11 @@ impl Listener<'_> {
                 match how {
                     How::Said => println!("(too short to hear)"),
                     How::Typed(w) => self.typed(w),
+                    // (The next try finds it awake.)
+                    How::Early => {
+                        self.hold = Some(Instant::now() + Duration::from_secs(5));
+                        return Ok(true);
+                    }
                     How::Nobody => {
                         self.nobody(&taken.sound);
                         return Ok(true);
@@ -1167,6 +1252,22 @@ impl Listener<'_> {
         let timings = Timings { sound: taken.first.unwrap_or(0), hear: heard.ms, read, ..Default::default() };
         self.act(&sound, &heard, ctx, timings, taken.ended, warming, None);
         Ok(true)
+    }
+
+    /// What the person does next. Mike lets go of the microphone meanwhile,
+    /// once it has said what it was saying: a headset goes back to music
+    /// mode, which cuts off what it plays for a moment.
+    fn waited(&mut self) -> Typed {
+        while self.mic.is_held() {
+            if let Some(typed) = self.keys.within(Duration::from_millis(100)) {
+                return typed;
+            }
+            if !self.live.out.is_speaking() && self.hold.is_none_or(|until| until <= Instant::now()) {
+                self.mic.let_go();
+                self.hold = None;
+            }
+        }
+        self.keys.next()
     }
 
     /// The key was used and nobody spoke, or the microphone didn't hear it:

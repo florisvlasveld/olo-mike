@@ -1071,6 +1071,98 @@ def headset(clips, args):
     return s
 
 
+def rest(clips, args):
+    """Waiting for the key, Mike lets go of the microphone; a headset in music mode gets the time to wake up."""
+    s = Scene("rest", clips, args, mic="bluez_input.AA")
+    talks = "bluez_capture_internal.AA"
+
+    def links(to):
+        """What is linked to node `to`."""
+        found, inside = [], False
+        for line in s.link("-l").splitlines():
+            if not line.startswith(" "):
+                inside = line.startswith(to + ":")
+            elif inside and "|<-" in line:
+                found.append(line.split("|<-")[1].strip().split(":")[0])
+        return found
+
+    def until(there, within=4):
+        end = time.monotonic() + within
+        while not there() and time.monotonic() < end:
+            time.sleep(0.03)
+        return there()
+
+    def enter():
+        s.mike.stdin.write("\n")
+        s.mike.stdin.flush()
+
+    try:
+        s.wait("Mike listens|^›|key|Enter")
+        s.settle(1.0)
+        s.check("at the start it is linked to nothing", not links("mike"))
+
+        def command(what):
+            enter()
+            s.check(f"{what}, the key links it", until(lambda: links("mike") == ["bluez_input.AA"]))
+            time.sleep(0.3)
+            s.play("scroll")
+            enter()
+            s.check("the words are heard", s.wait("^done .*[Ss]croll", 6))
+            s.check("and after it Mike lets go", until(lambda: not links("mike")))
+
+        command("as an ordinary microphone")
+        command("once more")
+        # From now on it is a headset's: without anything that feeds it, in
+        # music mode.
+        feeds = s.start(["pw-loopback", "-c", "1", "-m", "[ MONO ]", "-i", f"node.name={talks} media.class=Stream/Input/Audio/Internal node.autoconnect=false node.dont-fallback=true node.linger=true", "-o", "node.name=nowhere media.class=Audio/Source node.autoconnect=false"], s.sound)
+        s.until(lambda: f"{talks}:" in s.link("-i"), "the headset")
+        call = [next(l for l in s.link("-o").splitlines() if l.startswith("bluez_input.AA:")), next(l for l in s.link("-i").splitlines() if l.startswith(talks))]
+        time.sleep(0.3)
+        enter()
+        s.check("a headset in music mode: the key links it", until(lambda: links("mike") == ["bluez_input.AA"]))
+        time.sleep(1.2)
+        s.check("but Mike waits", not any("the headset took" in l for _, l in s.lines))
+        s.link(*call)
+        woke = s.wait(r"the headset took (\d+) ms", 3)
+        s.check(f"until it is in call mode ({woke and woke[1]})", woke)
+        time.sleep(0.3)
+        s.play("scroll")
+        enter()
+        s.check("and then the words are heard", s.wait("^done .*[Ss]croll", 6))
+        s.check("and after it Mike lets go", until(lambda: not links("mike")))
+        before = len(s.lines)
+        command("still in call mode")
+        s.check("without waiting", not any("the headset took" in l for _, l in s.lines[before:]))
+        s.link("-d", *call)
+        time.sleep(0.3)
+        enter()
+        time.sleep(0.5)
+        enter()
+        s.check("ended before the headset hears, Mike says so", s.wait("the headset wasn't listening yet", 3))
+        time.sleep(1.0)
+        s.check("and holds on for the next try", links("mike"))
+        s.check("which ends too", until(lambda: not links("mike"), 6))
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
+def start(clips, args):
+    """How long the first 100 ms of sound take, with the microphone let go of in between and held on to."""
+    s = Scene("start", clips, args)
+    try:
+        r = subprocess.run([str(ROOT / "target/release/examples/first-sound"), "mic", "30"], env=s.sound, capture_output=True, text=True, timeout=60)
+        for line in r.stdout.splitlines():
+            how, median, least, most = line.rsplit(" ", 3)
+            s.check(f"{how}: {median} ms (median of 30; {least} to {most})", True)
+        s.check("it ran" + r.stderr[-300:], r.returncode == 0)
+        s.quit()
+    finally:
+        s.end()
+    return s
+
+
 def ahead(clips, args):
     """The screen sent ahead to Opus counts, also when no model is needed
     after all, and none is sent once the budget is spent."""
@@ -1150,10 +1242,10 @@ def cost(clips, args):
 
 # The longest first. Each has a speech model of its own that takes most of the
 # cores for a moment: with seven at once Mike misses words, so three.
-SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead}
+SCENARIOS = {"elsewhere": elsewhere, "elsewhere-openai": elsewhere_openai, "replies": replies, "aloud": aloud, "marks": marks, "name": by_name, "service": service, "names": names, "switch": switching, "anything": anything, "vocabulary": vocabulary, "window": window, "headset": headset, "hush": hush, "hush-anything": hush_anything, "ahead": ahead, "rest": rest}
 AT_ONCE = 3
 # Asked for by name: a figure rather than a check, and best run alone.
-MEASURES = {"cost": cost}
+MEASURES = {"cost": cost, "start": start}
 
 
 def main():

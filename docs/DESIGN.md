@@ -466,6 +466,20 @@ Also written on 1 January 2027, in `src/diary.rs`. Without a yes there is none.
   stays text, and nothing a reply points to is fetched.
 - **The microphone mark stays on while the microphone is open,** smaller
   while Mike waits than while it takes a command.
+- **At rest Mike lets go of the microphone.** Waiting for the key, it is linked to none: it
+  links when a recording starts, and unlinks once the command is over and Mike has said what it
+  had to say. Until 1 January 2027 it stayed linked, and Olo's voice service keeps the real
+  microphone open for anything that is. A Bluetooth headset was then in call mode all day: music
+  sounded as on a telephone, and its button didn't play or pause. What linking adds to a command
+  is in [MEASURED.md](MEASURED.md#letting-go-of-the-microphone). Listening to its name or to
+  anything keeps the microphone open, and such a headset in call mode.
+- **A headset gets the time to wake up.** In music mode it hears nothing. WirePlumber puts it in
+  call mode half a second after something records, and the switch comes on top of that. Mike sees
+  in PipeWire whether the microphone it will use is a headset's in music mode. Then it shows
+  “Waiting for your headset”, and its tone and its mark come once the headset gives sound. A key
+  that comes up before that gets “Your headset wasn't listening yet”, and the headset is kept
+  awake for 5 s for the next try. WirePlumber goes back to music mode 4 s after Mike lets go, so
+  a yes or a next command soon after finds it awake.
 - **Mike's own voice is no command.** Olo's voice service removes it from
   the microphone, and while Mike speaks only its name or “stop” counts.
   When the service isn't removing it, Mike doesn't listen while it speaks.
