@@ -36,7 +36,8 @@ and `examples/ears.rs`: 150 commands in Dutch
 ([Speech-MASSIVE](https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE)) and 150 in English
 ([SLURP](https://zenodo.org/records/4274930)), said by people. The English ones are 59 different
 sentences, most of them said more than once. Each was heard as it is, and with three others
-talking 5 dB below. All of it on this computer; no service has been asked yet.
+talking 5 dB below. Nano and Cohere Transcribe 2 ran on this computer. The services were GPT-Transcribe, told to expect
+Dutch and English, and two through OpenRouter that found the language out themselves.
 “Once more” was worked out afterwards, from a run with each language named.
 
 | | Letters wrong | Commands without a fault | Nothing heard |
@@ -45,30 +46,48 @@ talking 5 dB below. All of it on this computer; no service has been asked yet.
 | Nano, as Mike uses it | 6.4% | 116 of 150 | 9 |
 | Nano, and once more with the language it seems to be | 3.9% | 121 of 150 | 4 |
 | Nano, told that it is Dutch | 3.7% | 124 of 150 | 5 |
-| Cohere Transcribe 2, the larger one | **1.2%** | **131 of 150** | 1 |
+| Cohere Transcribe 2, the larger one | 1.2% | 131 of 150 | 1 |
+| GPT-Transcribe, a service | 1.0% | 129 of 150 | 0 |
+| ElevenLabs Scribe v3, a service | 1.8% | 125 of 150 | 0 |
+| Voxtral Small Transcribe 3.1, a service | 1.8% | 122 of 150 | 0 |
 | **Dutch, others talking** | | | |
 | Nano, as Mike uses it | 29.5% | 45 of 150 | 4 |
 | Nano, and once more | 29.2% | 45 of 150 | 3 |
-| Cohere Transcribe 2 | **19.2%** | **70 of 150** | 3 |
+| Cohere Transcribe 2 | 19.2% | 70 of 150 | 3 |
+| GPT-Transcribe, a service | 27.8% | 48 of 150 | 0 |
+| ElevenLabs Scribe v3, a service | 27.6% | 53 of 150 | 0 |
+| Voxtral Small Transcribe 3.1, a service | 35.6% | 39 of 150 | 3 |
 | **English, quiet** | | | |
 | Nano, as Mike uses it | 7.6% | 90 of 150 | 0 |
 | Nano, and once more | 7.6% | 90 of 150 | 0 |
-| Cohere Transcribe 2 | **5.7%** | **103 of 150** | 0 |
+| Cohere Transcribe 2 | 5.7% | 103 of 150 | 0 |
+| GPT-Transcribe, a service | 5.5% | 104 of 150 | 0 |
+| ElevenLabs Scribe v3, a service | 8.0% | 89 of 150 | 0 |
+| Voxtral Small Transcribe 3.1, a service | 9.8% | 89 of 150 | 5 |
 | **English, others talking** | | | |
 | Nano, as Mike uses it | 41.5% | 28 of 150 | 5 |
 | Nano, and once more | 41.6% | 28 of 150 | 0 |
-| Cohere Transcribe 2 | **32.4%** | **51 of 150** | 6 |
+| Cohere Transcribe 2 | 32.4% | 51 of 150 | 6 |
+| GPT-Transcribe, a service | 38.7% | 37 of 150 | 15 |
+| ElevenLabs Scribe v3, a service | 41.3% | 33 of 150 | 1 |
+| Voxtral Small Transcribe 3.1, a service | 46.2% | 27 of 150 | 11 |
 
 Spaces, capitals, marks and digits don't count: “trein kaartje” is “treinkaartje”, and “2” is
-“twee”. Nano took 118 ms for the middle recording and the larger model 338 ms.
+“twee”. For the middle recording Nano took 118 ms, the larger model 338 ms, GPT-Transcribe 466 ms,
+Scribe about 600 ms and Voxtral about 520 ms. Nano took 627 MB of memory at most, the larger model 2.4 GB.
+The services cost about $0.37 together for the 600 recordings.
 
 - **Nano sometimes takes Dutch for English:** “maak nu koffie” became “Mark New Coffee”. Or it
   writes nothing at all. Told the language, it does that less. Hearing a command a second time,
   with the language that the first words are in, gets most of that back in a quiet room.
-- **The larger model is better at everything here,** most of all in Dutch and with others
+- **The larger model does better than Nano everywhere here,** most of all in Dutch and with others
   talking. It is 2.4 GB, and was there already for another app.
+- **No service does better than the larger model.** In a quiet room GPT-Transcribe is as good: in
+  Dutch it alone had 12 commands right, and the larger model alone 14. With others talking the
+  larger model is ahead of all three, 30 against 8 with GPT-Transcribe in Dutch.
 - **The commands aren't Mike's.** They are for a smart speaker, with names and stations in them. So
-  the differences say more than the numbers.
+  the differences say more than the numbers. The recordings are public, so any of these models may
+  have learned from them. The others talking were mixed in, not recorded in one room.
 
 ## Reading and acting on a screen
 
