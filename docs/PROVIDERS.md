@@ -724,7 +724,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
       cost. Floris's own recordings stay on this computer. Then pictures, the core with a
       stand-in, the window, and a test with the real ones.
 
-20. **Patience with someone who talks longer.** *Not begun.* Floris told on 1 January 2027 that
+20. **Patience with someone who talks longer.** *Measured, not built.* Floris told on 1 January 2027 that
     Mike sometimes takes a turn for finished too soon, mostly when they talk a bit longer, in Dutch.
     - **How it is now:** the turn model ends a command when it finds it at least 0.5 likely
       that someone has finished, or 1.2 s of silence does. How long they have been talking
@@ -732,8 +732,10 @@ servers. Only stages 4, 7 and 9 ask a real model.
       commands](MEASURED.md#telling-that-the-person-has-finished) only.
     - **What can be done meanwhile:** hold the key while talking, as a pause never ends it
       then, or set `listen.end` to `sava:0.9:2500` in the settings file.
-    - **First, measure:** the same test in Dutch and with longer sentences that have pauses in
-      them, to see which of the two ends them.
+    - **Measured** on 1 January 2027 ([Patience](MEASURED.md#patience)): the turn model ends
+      more than half of the pauses within a sentence, within 0.2 s, and more of them after
+      someone has talked for a while. English is no better. Besides, any command ends after
+      15 s, also in the middle of a word.
     - **Then, to choose from:** more patience the longer someone talks, as a short command
       should stay quick; joining what they say when they go on right after Mike took them for
       finished, before anything was done; and a choice in Mike Settings ▸ Listening for how

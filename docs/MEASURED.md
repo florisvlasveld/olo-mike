@@ -255,6 +255,71 @@ This is synthetic speech: flite's pauses and endings aren't a person's.
 silence, so it can be tried with a real voice; that will say more than
 this.
 
+### Patience
+
+It did: Floris found that Mike takes a turn for finished too soon, mostly
+when they talk a bit longer, in Dutch. Measured on 1 January 2027 with 507
+Dutch recordings, each followed by 3 s of near silence:
+
+- 32 made-up sentences by three Piper voices (ronnie, pim, alex): eight
+  short commands, and 24 that are cut in half a phrase (“Open de…”), after a
+  clause (“Open de map met facturen,…”) or between two sentences. The halves
+  were spoken apart, the first with the comma or the full stop it has.
+- 115 commands read by seven people (Speech-MASSIVE, nl-NL, `train_115`, CC
+  BY-NC-SA, used here only and not in this repository), 88 of them also cut
+  at a small gap in the middle.
+- The same cuts after three other sentences by the same voice, for someone
+  who has been talking for a while.
+
+`examples/patience.rs` writes down SAVA's answer every 20 ms, so that each
+rule could be tried on the same sound afterwards. The share of pauses that
+Mike took for the end, as it is now (SAVA at 0.5, or 1.2 s of silence):
+
+| Pause | Within 200 ms, as the first words | The same, after more talk |
+| --- | --- | --- |
+| in half a phrase | 58% | 83% |
+| after a clause | 75% | 75% |
+| between two sentences | 96% | 93% |
+| real people, a gap in the middle | 56% | 70% |
+
+It isn't the language: the same sentences in English by three other voices
+gave 67%, 62% and 75%, and 83%, 75% and 100% after more talk. And it is the
+model that ends them, not the 1.2 s of silence.
+
+What doesn't help enough: with SAVA at 0.9 half of the pauses within a
+sentence still end it, and a short command that is finished waits for the
+silence instead. Smart Turn after 500 ms takes 91% of the gaps of real
+people for the end, and 62% after more talk.
+
+What the speech model writes down does help where half a phrase is left: 79%
+and 83% of those end in a word like “de” or “dat ik”, or in dots, and of the
+211 finished commands by people and voices one did. After a clause it is
+12% to 17%, and between sentences none, as what was said so far is whole.
+
+Rules tried on the same sound. “Grows” asks for no silence before SAVA may
+end it when there was less than 1.5 s of speech, 500 ms up to 3 s and 900 ms
+after that, and waits at most 1.2, 1.5 and 2 s. “And the words” waits 1.5 s
+when the words so far can't be all.
+
+| Rule | Half a phrase | Clause | Sentence | Real people |
+| --- | --- | --- | --- | --- |
+| now | 77% | 75% | 95% | 64% |
+| 500 ms always | 77% | 75% | 95% | 60% |
+| grows | 33% | 38% | 59% | 24% |
+| grows, and the words | 8% | 31% | 59% | 24% |
+
+That is the share taken for the end in a pause of 800 ms, as the first words
+and after more talk together. The wait after a
+finished command stays 20 ms in the middle below 1.5 s of speech, and
+becomes 500 ms up to 3 s and 920 ms after that, where it was 20 ms.
+
+How long people really pause while they talk to Mike isn't known from this:
+the cuts are where the test put them, and both the voices and the people
+read their sentences out.
+
+Apart from this, Mike ends any command after 15 s, also in the middle of a
+word (`record` in `src/main.rs`, `MOST` in `src/open.rs`).
+
 ## Hearing a name
 
 On 29 December 2026, for the app's later name and for answering only to it:
