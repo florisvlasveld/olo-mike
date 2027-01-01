@@ -83,17 +83,34 @@ land in the second group. For the rest there are the next two things.
 
 ## What it is like
 
-In Mike Settings, a list with what is heard, what you meant, and where it came from.
-Yours come first and win from any other. Pictures first, for Floris to choose from: it may be a part
-of Listening or a tab of its own.
+Chosen by Floris from pictures, on 1 January 2027. The first ones showed every setting
+of every correction at once, with nine buttons round one list. That was too much.
 
-**Import…** takes a file or a web address and shows what it found before anything is
-kept: the first lines, which side is which with a button to swap them, and the groups
-with their numbers (“333 always, 131 as a name”). Each group opens, with the
-reason beside each correction, and one of the second group can be set to always.
+**A tab Words** in Mike Settings, beside Listening. It has one row for each word you
+mean, with all that Mike hears instead beside it: “Kowalska: Kalska, Kovalska,
+Kowalsca”. Names I say is part of this list: a name Mike should only know has nothing
+beside it. Where Mike is careful, the row says so: “Show (as a name)”. Above the list is
+a field to find a word, below it Add…, Edit…, Remove and Import…. Changes count at once,
+as they do for the MCP servers.
 
-Names I say keeps working. The right spellings of a list count as names Mike knows, so
-it asks about them less often.
+- **Edit…** has the word, and what Mike hears with commas between. For a word of the
+  second group it says why Mike is careful, with one checkbox to correct it everywhere.
+- **Import…** takes a file or a web address and shows what it found before anything is
+  kept: the format, which side is which with a button to swap them, the corrections, and
+  how many are in each group.
+- **Imported Lists…**, a link below the list once there is one, shows where they came
+  from, with Look Now and Remove…. What you changed or removed yourself stays that way
+  when a list is fetched again. Yours win from any other.
+
+**In the conversation**, where most mistakes are seen:
+
+- A corrected word is underlined. A click on it says what was heard, with Don't Correct
+  This and Edit Corrections….
+- A click on a word that is wrong has Correct “Kalska”…. It asks what you meant, and that
+  is all. Most people would rarely need the tab, then, but to import a list.
+
+Names I say in the settings file (`listen.vocabulary`) keeps working. The right spellings
+of a list count as names Mike knows, so it asks about them less often.
 
 ## Files
 
@@ -137,9 +154,11 @@ it later. That is why it can't touch the words that steer Mike.
 
 - **Where:** after the speech model and before anything reads the words, for what was
   spoken only. What is typed is never corrected.
-- **Kept in** `~/.local/share/mike/corrections/`, a file for each source, and not in
-  `settings.toml`, which would grow by hundreds of lines. That file has the sources and
-  their addresses.
+- **Kept in** `~/.local/share/mike/corrections/`: `own.json` with your own and what you
+  chose about others, and a file for each list, which says where it came from. They are
+  not in `settings.toml`, which would grow by hundreds of lines.
+- **One place for the rules:** `mike-core` reads, checks and changes the lists. The window
+  asks it to (`mike words`), and a Mike that runs sees that a file has changed.
 - **The journal** has what was heard and what it became, as it has the words now.
 - **Time:** to be measured, with 5,000 corrections. It may not add a millisecond that
   anyone notices.
@@ -148,10 +167,10 @@ it later. That is why it can't touch the words that steer Mike.
 
 Each ends in a commit.
 
-1. **Pictures** of the list, the preview and a corrected word, to choose from.
+1. **Pictures** of the list, the preview and a corrected word, to choose from. Done.
 2. **The core:** the list, the check, what it does to what Mike hears. A test
    with a made-up list on all of the commands in `tests`: none may change.
-3. **The window,** and import from a file.
+3. **The window,** import from a file, and correcting from the conversation.
 4. **Web addresses,** with a server of the test's own.
 5. **The README:** a part of its own on corrections, with the formats, an example file and
    a picture, and the places that speak of `vocabulary` today. DESIGN.md, MEASURED.md and
