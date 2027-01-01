@@ -38,6 +38,7 @@ pub mod lists;
 #[path = "../overlay/src/markdown.rs"]
 pub mod markdown;
 pub mod mcp;
+pub mod memo;
 pub mod mic;
 pub mod names;
 pub mod open;

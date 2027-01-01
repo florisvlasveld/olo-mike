@@ -133,6 +133,7 @@ accept = inseriscilo|inseriscila|usalo|usala|accetta|perfetto ; usa quello|quell
 another = altro|altra|un'altra ; un altro ; ancora uno|una ; uno|una diverso|diversa ; qualcos'altro ; qualcosa di diverso|altro ; prossimo|prossima|successivo|successiva ; riprova ; prova ancora|di_nuovo
 undo = annulla quello_che_hai_fatto|ciò_che_hai_fatto|l'ultima_cosa|ultima_cosa ; disfalo ; disfa questo|quello ; rimettilo|rimettila com'era|come_prima ; torna indietro
 start over = ricomincia da_capo|dall'inizio|da_zero? ; nuova conversazione ; dimentica questo|quello|tutto ; dimenticalo
+private = non ricordare questo|quello ; non ricordarlo ; questo|quello resta|rimane tra noi ; non scriverlo ; non annotarlo
 clear = togli|cancella|rimuovi segno|il_segno|contrassegno ; l'ho|ho trovato|trovata|visto|vista|capito ; lo|la vedo ; trovato|capito
 read out = leggilo|leggimelo|leggila ; leggi|leggimi questo|quello|tutto ; leggilo ad_alta_voce|tutto ; leggi tutta la? risposta
 read rest = leggi|leggimi resto|il_resto ; continua|vai a leggere ; e? resto|il_resto

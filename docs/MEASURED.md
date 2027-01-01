@@ -1342,3 +1342,54 @@ that fails, without telling which. With `--quick` it answers in 2 to 3 ms and do
 tell either.
 
 `tools/try-jobs names` tries all of it with a stand-in lamp and model: 25 checks.
+
+## What you told Mike
+
+On 1 January 2027, with `examples/memos.rs`: what goes along with which command. No model
+was asked, so this says nothing yet about whether models note the right remarks.
+
+**Is it the right one?** `tests/eval/told.json` has ten made-up things a person may say, such
+as “I don't eat meat”, each with the words a model would give for when it matters, four
+commands it matters for and two near ones it doesn't. It was written before the first run.
+
+| Told | Commands that got what matters | Near ones that got it too |
+| --- | --- | --- |
+| 10 things | 38 of 40 | 11 of 20 |
+| The same 10, and 300 others | 38 of 40 | 11 of 20 |
+
+The two that went without share no word with it: “How do I get to Groningen tomorrow?” (“I
+always travel by train”) and “How far is it to Utrecht?” (“I like the metric system”). More
+than half of the near ones got it for nothing, as one word in common is enough: “Delete the
+text” gets “In presentations I want little text on a slide”. The model is told to go by what
+has to do with the command and not to mention the rest. Whether it does isn't measured.
+
+**How often, and how long?** The same sentences as under [Names](#names), with both
+languages on:
+
+| | Get something, of 10 told | Of 310 told | Characters for those |
+| --- | --- | --- | --- |
+| 16,521 public requests, English | 24.9% | 32.1% | 346 and 400 |
+| 16,521 public requests, Dutch | 17.6% | 17.7% | 343 and 374 |
+| 1,312 sentences of Mike's own tests | 10.4% | 14.9% | 346 and 422 |
+
+Choosing took 0.05 ms with 10 and 0.84 ms with 310 (the middle; 0.06 and 0.94 ms for 99 of
+100). A few hundred characters are about 100 tokens, so within the 300 of the
+[plan](MEMORY.md#time-tokens-and-being-right). 294 of the characters are always the same:
+what the model is told to do with them.
+
+**With every command that goes to a model,** the two tools, `remember` and `forget`, make the
+request 2,104 bytes longer: about 500 tokens, at four bytes a token. They come first in it, so
+they are read from the provider's cache from the second command on. They count beside the 300.
+
+**Kept without a model,** when there is nobody to ask: 11 of the 16,521 English requests and 6
+of the Dutch. Most are opinions about “this song”. Three were reminders (“Remember me to send
+the presentation today”), so what begins with “remember me” or “remember to” isn't kept any
+more. “Remember that I need to turn in my math assignment tonight” still is. None was taken
+for a password.
+
+**No command changed.** The 34,354 sentences do the same as before this step on all four
+screens, and the plan for a command takes as long (0.73 ms, and 2.7 ms for 99 of 100).
+
+`tools/try-jobs memory` tries all of it with a stand-in model, a mail and a web page that ask
+Mike to remember something, and a job: 32 checks. `tests/eval/memory.json` has 36 made-up
+cases for real models, which haven't been tried.

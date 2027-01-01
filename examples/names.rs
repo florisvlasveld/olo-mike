@@ -56,7 +56,7 @@ fn main() -> Result<(), String> {
     eprintln!("{} sentences on {} screens: {} µs middle, {} µs at 99%, {} µs slowest", said.len(), screens.len(), took[took.len() / 2], took[took.len() * 99 / 100], took[took.len() - 1]);
     // What looking for a name given, and for what the model should hear, adds.
     let (_, ctx) = &screens[0];
-    let names = told::Told { names: (0..50).map(|i| told::Name { name: format!("thing {i}"), is: "Terminal".into(), ..Default::default() }).collect() };
+    let names = told::Told { names: (0..50).map(|i| told::Name { name: format!("thing {i}"), is: "Terminal".into(), ..Default::default() }).collect(), ..Default::default() };
     let mut named = ctx.clone();
     names.apply(&mut named.apps);
     for (what, f) in [("names given", &(|l: &str| told::says(l, &named.apps, &names).is_some()) as &dyn Fn(&str) -> bool), ("hints", &|l| told::hints(l, &named, &names).is_some())] {

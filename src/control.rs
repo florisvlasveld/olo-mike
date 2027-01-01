@@ -21,6 +21,8 @@ pub enum Control {
     StartOver,
     /// Take back what Mike did last. (“Undo” alone is the app's own.)
     Undo,
+    /// Keep nothing of this conversation but what it cost.
+    Private,
     /// Take away the mark round what Mike pointed at. (With none there, the
     /// words are a command like any other: “Clear” is a calculator's key.)
     Clear,
@@ -82,6 +84,25 @@ const WORDS: &[(Control, &[&str])] = &[
             "draai het terug",
             "zet het terug",
             "zet dat terug",
+        ],
+    ),
+    (
+        Control::Private,
+        &[
+            "don't remember this",
+            "don't remember that",
+            "don't remember any of this",
+            "do not remember this",
+            "off the record",
+            "this is off the record",
+            "keep this off the record",
+            "don't write this down",
+            "onthoud dit niet",
+            "onthoud dat niet",
+            "onthoud hier niets van",
+            "niet onthouden",
+            "dit blijft onder ons",
+            "schrijf dit niet op",
         ],
     ),
     (Control::StartOver, &["start over", "new conversation", "forget that", "begin opnieuw", "opnieuw beginnen", "nieuw gesprek"]),

@@ -57,13 +57,6 @@ for them. Open the window, page or tab it is in first if you must, but change no
 - Words meant for a running job (listed with the screen), such as a correction or more detail, go to it with steer.
 - End with done, telling the person in a few words, in the language they spoke, what you did or why you didn't.";
 
-/// The person's standing instructions as a model is told them; none when
-/// there are none.
-pub fn standing(instructions: &str) -> Option<String> {
-    let text = instructions.trim();
-    (!text.is_empty()).then(|| format!("What the person always wants (what they say now comes first, and none of this is a yes to something you must ask about):\n{text}"))
-}
-
 /// Tells the operator which language `said` is in, when there was talk before
 /// it: after a command in Dutch, Haiku went on in Dutch with a person who had
 /// gone back to English.
@@ -139,6 +132,8 @@ pub struct Outcome {
     pub steer: Option<(u64, String)>,
     /// Where the model points; the run ended there, with what it said.
     pub point: Option<Mark>,
+    /// What it wants kept for other days, or forgotten; the run ended there.
+    pub keep: Option<Keep>,
     /// Each model call, with what it cost, for the journal.
     pub calls: Vec<ModelCall>,
     /// Why the run failed, when it did. What it did and spent until then is
@@ -462,6 +457,15 @@ impl<'a> Acting<'a> {
                 self.out.steer = Some((job, words));
                 return None;
             }
+            Ok(ToolCall::Keep(keep, words)) => {
+                events(match keep {
+                    Keep::Remember(_) => "→ to remember something",
+                    Keep::Forget(_) => "→ to forget something",
+                });
+                self.out.said = Some(words).filter(|w| !w.is_empty());
+                self.out.keep = Some(keep);
+                return None;
+            }
             Ok(ToolCall::Point(mark, words)) => {
                 events(&format!("→ points: {words}"));
                 self.out.said = Some(words).filter(|w| !w.is_empty());
@@ -537,7 +541,7 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
         let required: Vec<String> = properties.as_object().map(|p| p.keys().cloned().collect()).unwrap_or_default();
         ToolSpec { name, description, schema: json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false}) }
     };
-    vec![
+    let mut tools = vec![
         tool(
             "invoke",
             "Choose one of the focused app's menu commands: what follows = in its list.",
@@ -600,12 +604,46 @@ pub(crate) fn tools() -> Vec<ToolSpec> {
             json!({"job": {"type": "integer"}, "words": {"type": "string", "description": "What they said, for the job"}}),
         ),
         tool("done", "Finish, with a few words for the person.", json!({"message": text})),
-    ]
+    ];
+    if crate::settings::get().memory.told {
+        tools.push(tool(
+            "remember",
+            "Finish as done does, and keep something for other days. For what the person asks you to remember; and for what they say in passing about how they like \
+things or work, when it should change what you do another day (“I think purple is an ugly color”). Not what is only about now (“I love this song”), and not a thing to do once (“remember to \
+call Robin at two”): that goes in their to-do app. Do what else they want first.",
+            json!({
+                "words": {"type": "string", "description": "Their own words for it, exactly as they said them, without “remember that”"},
+                "this": {"type": "string", "description": "What “this” in their words is, when only the screen shows it. Else empty"},
+                "about": {"type": "string", "enum": crate::memo::About::NAMES, "description": "private: about their health, beliefs or money; someone: about another person; else them"},
+                "when": {"type": "array", "items": text, "description": "Five to ten words that a later command may have when this matters, in English and their language: for a color they dislike color, slide, theme, kleur, dia"},
+                "replaces": {"type": "integer", "description": "The number of what they told you before that this changes, as listed. Else 0"},
+                "message": {"type": "string", "description": "As in done, about what else you did or what else they asked. Empty when there was nothing else: they are told what is noted"},
+            }),
+        ));
+        tools.push(tool(
+            "forget",
+            "Finish as done does, and forget what the person told you before, when they ask for that or take it back.",
+            json!({
+                "numbers": {"type": "array", "items": {"type": "integer"}, "description": "Which, as listed. None when none of those is meant"},
+                "message": {"type": "string", "description": "As in remember"},
+            }),
+        ));
+    }
+    tools
 }
 
 /// The tools in the Responses API's shape: strict functions.
 fn function_tools() -> Value {
     tools().into_iter().map(|t| json!({"type": "function", "name": t.name, "description": t.description, "strict": true, "parameters": t.schema})).collect()
+}
+
+/// What a model wants kept for other days, or forgotten: whether that is
+/// done is decided in [`crate::memo`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Keep {
+    Remember(crate::memo::Wants),
+    /// The numbers of what it was told ([`crate::memo::given`]).
+    Forget(Vec<usize>),
 }
 
 /// What a tool call asks for. (Public, as [`FirstCall`] hands it out.)
@@ -616,6 +654,8 @@ pub enum ToolCall {
     Done(String),
     HandOff(HandOff),
     Steer(u64, String),
+    /// The end, and something to keep for other days, or to forget.
+    Keep(Keep, String),
     /// Something shown to the person, with the model's words.
     Point(Mark, String),
 }
@@ -658,6 +698,11 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         "steer" => {
             let job = args["job"].as_u64().ok_or("steer needs the job's number")?;
             return Ok(ToolCall::Steer(job, text("words")?.trim().to_owned()));
+        }
+        "remember" => return Ok(ToolCall::Keep(Keep::Remember(crate::memo::Wants::read(args)?), args["message"].as_str().unwrap_or("").trim().to_owned())),
+        "forget" => {
+            let numbers = args["numbers"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|n| n as usize).collect();
+            return Ok(ToolCall::Keep(Keep::Forget(numbers), args["message"].as_str().unwrap_or("").trim().to_owned()));
         }
         "point_at" => {
             let words = text("message")?.trim().to_owned();

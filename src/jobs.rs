@@ -128,6 +128,8 @@ pub struct End {
     pub tool_calls: Vec<ToolUse>,
     /// Each model call, with what it cost.
     pub model_calls: Vec<crate::journal::ModelCall>,
+    /// What the person told Mike before that it went by.
+    pub went_by: Vec<crate::memo::Memo>,
     /// Why it failed, when it did.
     pub trouble: Option<crate::trouble::Trouble>,
 }

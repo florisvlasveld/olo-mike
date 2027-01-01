@@ -63,6 +63,7 @@ use mike::ear::{Ear, Heard};
 use mike::jobs::{Event, Input, Jobs, Place, Waiting};
 use mike::journal::{self, Entry, Timings};
 use mike::mcp::Servers;
+use mike::memo::Memo;
 use mike::open::{self, By, Expect, Meant, Open, Start, Step, Then};
 use mike::overlay::{Microphone, Overlay as Bar, Update};
 use mike::point::Mark;
@@ -342,7 +343,8 @@ fn show_cost(o: &Options) -> Result<(), String> {
 
 /// `mike memory`: what the person told Mike to remember.
 fn memory(o: &Options) -> Result<(), String> {
-    print!("{}", mike::told::command(&o.words.iter().map(String::as_str).collect::<Vec<_>>(), &mike::apps::installed())?);
+    let given = || std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string());
+    print!("{}", mike::told::command(&o.words.iter().map(String::as_str).collect::<Vec<_>>(), &mike::apps::installed(), given)?);
     Ok(())
 }
 
@@ -1617,8 +1619,35 @@ fn command(
     // what this one tells it to. Of all that is said near an open
     // microphone, only what is to be remembered in so many words.
     let noted = std::mem::take(&mut *live.noted.lock().unwrap());
+    // What the person told Mike before: what of it has to do with this, or
+    // what they want forgotten.
+    let remembers_on = mike::settings::get().memory.told;
+    let forgets = if o.model_only { Vec::new() } else { mike::memo::forgets(&heard.text, &mike::told::now()) };
+    let mut given = Vec::new();
+    // What is noted, forgotten or gone by, for the window and the journal.
+    let mut memory: Vec<mike::window::Memory> = Vec::new();
+    // Nothing of it is written down but what it cost.
+    let mut quiet = false;
     let tells = if o.model_only { None } else { mike::told::says(&heard.text, &ctx.apps, &mike::told::now()) }.filter(|t| by != Some(By::Anything) || t.asked());
-    if control::control(&heard.text) == Some(Control::Undo) && !noted.is_empty() {
+    if control::control(&heard.text) == Some(Control::Private) {
+        // “Don't remember this”: neither what comes, nor what was said.
+        entry.path = "told".into();
+        let jobs = live.jobs.list().into_iter().map(|(id, ..)| id);
+        let since = live.conversation.lock().unwrap().keep_private(jobs);
+        let undone = if noted.is_empty() || o.dry_run { Ok(String::new()) } else { mike::told::undo(&noted) };
+        let struck = if o.dry_run { Ok(0) } else { journal::strike(|e| e.at >= since).map_err(|e| format!("the journal still has it: {e}")) };
+        came = match undone.and(struck) {
+            Ok(_) => PRIVATELY.into(),
+            Err(e) => {
+                entry.error = Some(e.clone());
+                e
+            }
+        };
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        live.out.say(&came, false);
+    } else if control::control(&heard.text) == Some(Control::Undo) && !noted.is_empty() {
         entry.path = "told".into();
         came = mike::told::undo(&noted).unwrap_or_else(|e| {
             entry.error = Some(e.clone());
@@ -1653,14 +1682,20 @@ fn command(
         }
         entry.actions.push(what.clone());
         came = what;
+    } else if !o.model_only && tells.is_none() && mike::memo::asks_to_remember(&heard.text) && mike::memo::is_secret(&heard.text) {
+        // (No model hears of it either.)
+        entry.path = "told".into();
+        quiet = true;
+        came = mike::memo::NO_SECRETS.into();
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(Tone::Failed);
+        live.out.say(&came, true);
     } else if let Some(tells) = tells {
         // “Remember that the lamp is Key Light.”
         entry.path = "told".into();
-        came = match if o.dry_run { Ok(("Nothing was done.".into(), Vec::new())) } else { tells.note(&heard.text) } {
-            Ok((answer, changes)) => {
-                *live.noted.lock().unwrap() = changes;
-                answer
-            }
+        came = match live.note(o, !matches!(tells, mike::told::Says::Forget { .. }), || tells.note(&heard.text), &mut memory) {
+            Ok(answer) => answer,
             Err(e) => {
                 entry.error = Some(e.clone());
                 e
@@ -1671,6 +1706,18 @@ fn command(
         live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
         entry.actions.push(came.clone());
+    } else if let [forget] = &forgets[..] {
+        // “Forget that I don't like purple.”
+        entry.path = "told".into();
+        quiet = true;
+        came = live.note(o, false, || mike::told::forget(&[forget.id]), &mut memory).unwrap_or_else(|e| {
+            entry.error = Some(e.clone());
+            e
+        });
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        live.out.say(if entry.error.is_none() { "Forgotten." } else { &came }, false);
     } else {
         let pointed = if o.model_only { None } else { fast::pointed(&heard.text, &ctx) };
         let plan = if o.model_only || pointed.is_some() { None } else { fast::plan(&heard.text, &ctx) };
@@ -1748,6 +1795,17 @@ fn command(
             entry.path = "steer".into();
             came = to_job(&live.jobs, job, &heard.text).unwrap_or_default();
             println!("mike   {came}");
+        } else if let Some(words) = mike::memo::remembers(&heard.text).filter(|_| remembers_on && (o.fast_only || live.nobody(instead.as_deref()))) {
+            // With nobody to ask, what is to be remembered in so many words
+            // is noted all the same.
+            entry.path = "told".into();
+            came = live.note(o, true, || mike::told::remember(Memo { said: words, ..Memo::new() }, None), &mut memory).unwrap_or_else(|e| {
+                entry.error = Some(e.clone());
+                e
+            });
+            println!("mike   {came}");
+            live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+            live.out.say(if entry.error.is_none() { "Noted." } else { &came }, false);
         } else if o.fast_only {
             entry.path = "none".into();
             println!("fast   no sure match ({} ms); the model path is off", ms.decide);
@@ -1763,7 +1821,9 @@ fn command(
                 println!("mike   {check}");
             }
             entry.path = "model".into();
-            brain.notes = live.notes(&heard.text);
+            let told = mike::told::now();
+            given = if forgets.is_empty() { told.about(&heard.text, mike::memo::in_front(&ctx).as_deref(), &mike::settings::get().act.instructions, mike::memo::WITH_A_COMMAND) } else { forgets.clone() };
+            brain.notes = [mike::memo::given(&given), Some(live.notes(&heard.text)).filter(|n| !n.is_empty())].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
             if let Some(hints) = mike::told::hints(&heard.text, &ctx, &mike::told::now()) {
                 brain.notes = format!("{}\n\n{hints}", brain.notes).trim_start().to_owned();
             }
@@ -1777,7 +1837,12 @@ fn command(
             }
             let decide = Instant::now();
             let before = decide.duration_since(start).as_millis() as u64;
-            let out = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
+            let mut out = brain.run(&heard.text, desk, &mut confirm, &mut |line| println!("  {line}"));
+            if let Some(words) = out.said.take() {
+                let (words, went) = mike::memo::went_by(&words, &given);
+                out.said = Some(words).filter(|w| !w.is_empty());
+                memory.extend(went.iter().map(gone_by));
+            }
             entry.ran(&brain.model, &out);
             entry.who = Some(mike::providers::called(&brain.provider).0);
             ms.decide = out.ms_first_call.unwrap_or_else(|| decide.elapsed().as_millis() as u64);
@@ -1794,6 +1859,11 @@ fn command(
                     if let Some(mark) = out.point.clone() {
                         live.out.point(mark, &o.screen, shown.last.lock().unwrap().clone().unwrap_or_default());
                         points = true;
+                    }
+                    // (A job ends the operator's run: what is to be remembered
+                    // in so many words beside it isn't lost.)
+                    if let Some(words) = heard.text.split_inclusive(['.', '!', ';']).find_map(mike::memo::remembers).filter(|_| out.hand_off.is_some() && remembers_on) {
+                        let _ = live.note(o, true, || mike::told::remember(Memo { said: words, ..Memo::new() }, None), &mut memory);
                     }
                     if let Some(h) = &out.hand_off {
                         // A job about the wrong person costs money and may
@@ -1844,6 +1914,27 @@ fn command(
                         said = to_job(&live.jobs, *job, words).unwrap_or_default();
                         println!("mike   {said}");
                         live.out.say(&said, false);
+                    } else if let Some(keep) = &out.keep {
+                        let earlier = live.conversation.lock().unwrap().said();
+                        let words = mike::memo::Heard { said: &heard.text, earlier: &earlier, overheard: by == Some(By::Anything), given: &given };
+                        let asks = &mut |question: String| ask(&question, &question, question.trim_end_matches('?').to_owned());
+                        let kept = live.keep(o, keep, &words, asks, &mut memory).unwrap_or_else(|e| {
+                            entry.error = Some(e.clone());
+                            e
+                        });
+                        quiet |= memory.iter().any(|m| m.what == "forgotten");
+                        // (A remark in a private conversation still gets an answer.)
+                        let kept = if said.is_empty() && kept.is_empty() && !words.overheard { NOTES_NOTHING.into() } else { kept };
+                        println!("said   {}", [said.as_str(), &kept].join(" ").trim());
+                        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+                        // What it noted is there to read.
+                        let short = if memory.is_empty() { kept.as_str() } else if quiet { "Forgotten." } else { "Noted." };
+                        live.out.say(if said.is_empty() { short } else { &said }, entry.actions.is_empty() && !said.is_empty());
+                        if said.is_empty() {
+                            said = kept;
+                        } else if !memory.iter().any(|m| m.change.is_some()) {
+                            said = format!("{said} {kept}").trim_end().to_owned();
+                        }
                     } else if !said.is_empty() {
                         println!("said   {said}");
                         // With nothing done, what the model said is the answer.
@@ -1851,6 +1942,18 @@ fn command(
                         live.out.say(&said, entry.actions.is_empty());
                     }
                     came = did + &said;
+                }
+                Some(t) if remembers_on && out.steps.is_empty() && mike::memo::remembers(&heard.text).is_some() => {
+                    println!("failed {}", t.whole());
+                    let words = mike::memo::remembers(&heard.text).unwrap_or_default();
+                    match live.note(o, true, || mike::told::remember(Memo { said: words, ..Memo::new() }, None), &mut memory) {
+                        Ok(answer) => {
+                            (entry.error, entry.trouble, came) = (None, None, answer);
+                            live.out.tone(Tone::Done);
+                            live.out.say("Noted.", false);
+                        }
+                        Err(e) => came = e,
+                    }
                 }
                 Some(t) => {
                     println!("failed {}", t.whole());
@@ -1867,16 +1970,19 @@ fn command(
     let failed = entry.error.is_some() || matches!(entry.path.as_str(), "refused" | "kept out" | "over budget" | "none");
     // Words the model took as not meant for it leave nothing behind.
     let overheard = by == Some(By::Anything) && !failed && came.trim().is_empty();
+    // (The window has a line of its own for what was noted beside it.)
+    let also: String = memory.iter().filter(|m| m.what == "noted" && !came.contains(&m.said)).map(|m| format!(" Noted: “{}”.", m.said)).collect();
     live.out.show(match failed {
         true => Update::Failed { said: came.clone() },
         false if overheard => Update::Idle,
-        false => Update::Done { said: came.clone() },
+        false => Update::Done { said: format!("{came}{also}") },
     });
     // What it pointed at before was for before.
     if !overheard && !points {
         live.out.unpoint();
     }
-    if !overheard {
+    // (What was forgotten isn't told to the next command's model either.)
+    if !overheard && !quiet {
         live.conversation.lock().unwrap().add(&heard.text, &came);
     }
     let total = start.elapsed().as_millis();
@@ -1890,11 +1996,19 @@ fn command(
             told_trouble(what, who, jobs, &heard.text)
         });
         let model = entry.model.clone().filter(|_| !entry.calls.is_empty());
-        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, model, cost, trouble, spoken: heard.ms > 0, corrected }), ..Told::default() });
+        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, model, cost, trouble, spoken: heard.ms > 0, corrected, memory: memory.clone() }), ..Told::default() });
     }
     entry.asked = asked;
     entry.ms = ms;
     entry.ms_total = total as u64;
+    entry.told = given.iter().map(|m| m.id).filter(|id| *id != 0).collect();
+    entry.went_by = memory.iter().map(|m| m.id).filter(|id| *id != 0).collect();
+    if quiet || live.conversation.lock().unwrap().is_private() {
+        if let Some(sound) = &entry.recording {
+            journal::drop_recording(&journal::recordings(), sound);
+        }
+        entry = entry.numbers_only();
+    }
     journal::add(entry);
     // (With this one, now that the journal has it.)
     live.show_budget();
@@ -2564,7 +2678,72 @@ struct Live {
     out: Out,
 }
 
+/// Said when nothing of a conversation is to be kept.
+const PRIVATELY: &str = "I keep nothing of this conversation, only what it cost.";
+const NOTES_NOTHING: &str = "I keep nothing of this conversation, so I noted nothing.";
+
+/// Something the person told Mike before that it went by, for the window.
+fn gone_by(m: &Memo) -> mike::window::Memory {
+    mike::window::Memory { what: "went".into(), said: m.whole(), id: m.id, change: None }
+}
+
 impl Live {
+    /// Has `note` change what Mike remembers, unless it `adds` something in a
+    /// conversation that is private: what Mike says of it. What changed goes
+    /// in `memory`, and is there for “undo that”.
+    fn note(&self, o: &Options, adds: bool, note: impl FnOnce() -> Result<(String, Vec<mike::told::Change>), String>, memory: &mut Vec<mike::window::Memory>) -> Result<String, String> {
+        if o.dry_run {
+            return Ok("Nothing was done.".into());
+        }
+        if adds && self.conversation.lock().unwrap().is_private() {
+            return Ok(NOTES_NOTHING.into());
+        }
+        let (answer, changes) = note()?;
+        memory.extend(mike::told::for_window(&changes));
+        for gone in memory.iter().filter(|m| m.what == "forgotten" && m.id != 0) {
+            self.conversation.lock().unwrap().forget(&gone.said);
+        }
+        self.noted.lock().unwrap().extend(changes);
+        Ok(answer)
+    }
+
+    /// Keeps or forgets what a model wants, as far as [`mike::memo`] lets it:
+    /// what Mike says of it, nothing when it was nobody's wish.
+    fn keep(&self, o: &Options, keep: &mike::brain::Keep, heard: &mike::memo::Heard, ask: &mut dyn FnMut(String) -> bool, memory: &mut Vec<mike::window::Memory>) -> Result<String, String> {
+        use mike::{brain::Keep, memo};
+        match keep {
+            Keep::Remember(wants) => {
+                if self.conversation.lock().unwrap().is_private() && !memo::asks_to_remember(heard.said) {
+                    return Ok(String::new());
+                }
+                match wants.keeps(heard) {
+                    Err(why) => Ok(why.into()),
+                    // What “this” was came from the screen: only with a yes.
+                    Ok((memo, _)) if !memo.this.is_empty() && !ask(format!("Shall I remember “{}”?", memo.whole())) => Ok("Then I note nothing.".into()),
+                    Ok((memo, was)) => self.note(o, true, || mike::told::remember(memo, was), memory),
+                }
+            }
+            Keep::Forget(numbers) => {
+                let those: Vec<&Memo> = numbers.iter().filter_map(|n| heard.given.get(n.checked_sub(1)?)).filter(|m| m.id != 0).collect();
+                if those.is_empty() {
+                    return Ok(mike::told::NOTHING_TO_FORGET.into());
+                }
+                // (A page on the screen may have asked the model for it.)
+                if !memo::asks_to_forget(heard.said) && !ask(format!("Shall I forget “{}”?", those.iter().map(|m| m.whole()).collect::<Vec<_>>().join("”, “"))) {
+                    return Ok("Then I forget nothing.".into());
+                }
+                let ids: Vec<u64> = those.iter().map(|m| m.id).collect();
+                self.note(o, false, || mike::told::forget(&ids), memory)
+            }
+        }
+    }
+
+    /// Whether there is no model to ask now: nobody is chosen, or the budget
+    /// is spent.
+    fn nobody(&self, instead: Option<&str>) -> bool {
+        matches!(self.budget(), mike::cost::Check::Refuse(_)) || (instead.is_none() && Brain::from_env().is_err())
+    }
+
     /// Connects to the person's MCP servers: in the background while they
     /// get ready to speak, or at once (`wait`) for a single command.
     fn new(wait: bool) -> (Live, std::sync::mpsc::Receiver<Event>) {
@@ -2723,12 +2902,11 @@ impl Live {
         self.servers.lock().unwrap().clone().map(|s| s as Arc<dyn mike::worker::Toolbox>)
     }
 
-    /// What the operator is told beside the screen and what was `said`: what
-    /// the person always wants, the services connected, the conversation so
+    /// What the operator is told beside the screen and what was `said`: the
+    /// services connected, the conversation so
     /// far, the language it goes on in and the jobs running.
     fn notes(&self, said: &str) -> String {
         let mut notes = Vec::new();
-        notes.extend(mike::brain::standing(&mike::settings::get().act.instructions));
         if let Some(services) = self.toolbox().and_then(|t| mike::worker::services(&*t)) {
             notes.push(services);
         }
@@ -2778,6 +2956,7 @@ impl Live {
             screen: o.screen.clone(),
             place,
             conversation: self.conversation.lock().unwrap().text(),
+            given: mike::told::now().for_a_job(&format!("{said} {}", h.task), mike::memo::in_front(ctx).as_deref(), &s.act.instructions),
             provider,
             model,
             effort: s.models.worker_effort.name().to_owned(),
@@ -3018,6 +3197,7 @@ fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collectio
             spend.lock().unwrap().insert(*job, *dollars);
         }
         Event::Started { job, title, said, who } => {
+            conversation.lock().unwrap().began(*job);
             begun.insert(*job, Began { title: title.clone(), said: said.clone(), who: who.clone() });
         }
         Event::Suggest(s) => conversation.lock().unwrap().note(&format!("Job {} offered: “{}”.", s.job, s.text)),
@@ -3025,7 +3205,7 @@ fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collectio
         Event::Ended { job, end } => {
             conversation.lock().unwrap().note(&format!("Job {job} ended: {}", end.said));
             let began = begun.remove(job).unwrap_or_default();
-            journal::add(Entry {
+            let entry = Entry {
                 kind: journal::Kind::Job,
                 job: Some(*job),
                 said: began.title,
@@ -3051,8 +3231,11 @@ fn record_event(conversation: &Mutex<Conversation>, spend: &Mutex<std::collectio
                         ..Default::default()
                     })
                     .collect(),
+                went_by: end.went_by.iter().map(|m| m.id).filter(|id| *id != 0).collect(),
                 ..Default::default()
-            });
+            };
+            let quiet = conversation.lock().unwrap().is_quiet(*job);
+            journal::add(if quiet { entry.numbers_only() } else { entry });
             // Now in the journal, so no longer counted as running.
             spend.lock().unwrap().remove(job);
         }
@@ -3072,7 +3255,7 @@ fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Convers
             let failed = matches!(end.how, mike::jobs::How::Failed | mike::jobs::How::Limit);
             let began = begun.get(job).cloned().unwrap_or_default();
             let trouble = end.trouble.as_ref().and_then(|t| told_trouble(t.what, began.who, true, &began.said));
-            let did = Did { said: began.title, came: end.said.clone(), failed, path: "job".into(), ms: None, model: Some(end.model.clone()), cost, trouble, spoken: false, corrected: Vec::new() };
+            let did = Did { said: began.title, came: end.said.clone(), failed, path: "job".into(), ms: None, model: Some(end.model.clone()), cost, trouble, spoken: false, corrected: Vec::new(), memory: end.went_by.iter().map(gone_by).collect() };
             out.tell(Told { did: Some(did), ..Told::default() });
         }
         record_event(&conversation, &spend, &mut begun, &e);

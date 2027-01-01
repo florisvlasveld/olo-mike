@@ -30,14 +30,14 @@ use crate::{
     fit::{self, Fit},
     hub::hub,
     kept::Kept,
-    keys, marked,
+    keys, marked, memory,
     model::{Chosen, Job, Suggestion, one_line},
     protocol::State,
     reply::{self, Reply},
     said, settings,
     strip::{self, Offer, Says, Strip},
     update,
-    wire::{Change, Wish},
+    wire::{Change, Memory, Wish},
 };
 
 /// The sidebar, with the conversation: as wide as it comes, and at least.
@@ -109,6 +109,11 @@ pub enum Msg {
     Left(Result<Change, String>),
     /// The window to correct one closed: what it changed.
     Corrected(Option<Saved>),
+    /// Undo (or else Forget) under the entry with this id, for which of what
+    /// was noted there.
+    Memory(u64, usize, bool),
+    /// What that came to.
+    Remembered(u64, usize, Result<Memory, String>),
     /// The screen Mike acts on fills the person's own, or stops doing so.
     FullScreen,
     /// The person's pointer and keys go to it, or come back.
@@ -261,7 +266,9 @@ impl Mike {
                 .enabled(ready)
                 .item("Listen to Anything", "to-anything")
                 .checked(to == ListensTo::Anything)
-                .enabled(ready),
+                .enabled(ready)
+                .separator()
+                .item("Mike’s Memory…", "memory"),
             Menu::new("View")
                 .item(if self.shows == Panes::Rest { "Show Sidebar" } else { "Hide Sidebar" }, "sidebar")
                 .key("s")
@@ -791,6 +798,7 @@ fn entry(e: &Entry, wide: f32, p: &olo_kit::palette::Palette, ready: bool, cx: &
     } else {
         came().into_element()
     });
+    col = col.children(memory::under(e, cx));
     col = col.children(helps(e, ready, cx).map(|b| div().py(px(m::TIGHT)).child(b)));
     let time = when::time(e.at, olo_kit::clock::twenty_four_hour());
     let how = if e.how.is_empty() { time } else { format!("{time}, {}", e.how) };
@@ -878,6 +886,8 @@ impl View for Mike {
                 };
                 if entries != self.entries {
                     self.entries = entries;
+                    // (It may have noted something.)
+                    memory::look();
                     self.scroll.scroll_to_bottom(cx);
                     // (There is a button for it in the strip.)
                     if self.full && long_reply().is_some() {
@@ -979,6 +989,17 @@ impl View for Mike {
                     hub().feed().note(saved.said(), when::now());
                 }
             }
+            Msg::Memory(id, i, undoes) => {
+                let Some(k) = hub().feed().entries.iter().find(|e| e.id == id).and_then(|e| e.memory.get(i).cloned()) else { return };
+                return cx.work(move || memory::change(k, undoes), move |how| Msg::Remembered(id, i, how));
+            }
+            Msg::Remembered(id, i, Ok(k)) => {
+                if let Some(was) = hub().feed().entries.iter_mut().find(|e| e.id == id).and_then(|e| e.memory.get_mut(i)) {
+                    *was = k;
+                }
+                memory::look();
+            }
+            Msg::Remembered(.., Err(why)) => hub().feed().note(why, when::now()),
             Msg::Help(id, help) => {
                 let words = {
                     let mut feed = hub().feed();
@@ -1072,6 +1093,7 @@ impl View for Mike {
             "to-name" => cx.send(Msg::ListenTo(ListensTo::Name)),
             "to-anything" => cx.send(Msg::ListenTo(ListensTo::Anything)),
             "settings" => cx.send(Msg::Settings),
+            "memory" => memory::open(),
             "check-updates" => {
                 let to = cx.messenger();
                 update::ask(move |said| _ = to.send(Msg::Newer(said)));

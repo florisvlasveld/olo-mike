@@ -28,8 +28,8 @@ short and long, that costs next to no time or tokens. It is stage 18 of
 | **The diary** | “We made the slides for the spring meeting” | When you ask about the past | A year |
 | **At hand** | The mail you just had open | When you go back to something | Until Mike quits |
 
-What Mike has now: the last 8 exchanges, until ten minutes after the last command;
-standing wishes, which the person types in Mike Settings (`act.instructions`); and the
+What Mike had before: the last 8 exchanges, until ten minutes after the last command;
+standing wishes, which the person typed in Mike Settings (`act.instructions`); and the
 journal, which Mike never looks anything up in.
 
 ### Names
@@ -53,9 +53,9 @@ journal, which Mike never looks anything up in.
   Thunderbird for email”. What you say in passing counts only where the app says itself
   that it is for that, or where it is a thing every desktop has an app for: “the lamp is
   Key Light”, but not “the problem is Slack”.
-- By voice a name can only stand for an app. What an app does at once, a folder, a file or
-  a web address goes through `mike memory name`, and through the window later. A connected
-  service waits for stage 3.
+- By voice a name can only stand for an app. What an app does at once, a folder, a file, a
+  web address or a connected service goes through the window, or through `mike memory name`.
+  Of a service only the model hears, as no command can open one.
 - The model hears of a name only when it is in your words, and of what an app can do only
   when the app and the action are.
 
@@ -151,8 +151,9 @@ words alone miss too much.
 4. **The diary is data.** A window's title or a page's name in it can come from a stranger. It
    goes to the model as such, as the screen does.
 5. **Forgetting is real.** The words also go from the diary and the journal, wherever that
-   memory was made or used. Of other entries that mention it, Mike says how many there are and
-   asks. Numbers stay, for the budget. What a provider keeps of earlier commands is up to
+   memory was made, used or quoted. What you said about the same thing in other words stays:
+   with the diary Mike will say how many of those there are, and ask. Numbers stay, for the
+   budget. What a provider keeps of earlier commands is up to
    that provider.
 6. **Apps Mike stays out of** (`act.never_in`) are in none of the four.
 
@@ -204,11 +205,15 @@ Who has a memory elsewhere can connect it as an MCP server, and jobs can use it,
   and what you told Mike, and `diary.jsonl`. At hand is never written down.
 - **One place for the rules:** `mike-core` notes, finds and forgets. The window asks it to
   (`mike memory`), as it does for corrections.
-- **Three tools for the operator:** `remember`, `forget` and `recall`. They make each request
-  a little longer, which the provider's cache takes most of.
-- **“Remember …” and “Forget …”** are also caught without a model, so they work with
-  any provider and with a model on this computer.
-- **The journal** says which memories a command was given, so a wrong one can be found.
+- **Three tools for the operator:** `remember`, `forget` and, with the diary, `recall`. They
+  make each request about 500 tokens longer, most of the time read from the provider's cache.
+- **“Forget that …”** never needs a model when it is clear what is meant. **“Remember …”**
+  does without one only when there is nobody to ask, or when the model doesn't answer: the
+  words for when it matters come from a model.
+- **What a model went by** it says with a number at the end of its words, which Mike takes
+  out and shows as “Went by …”.
+- **The journal** says which memories a command was given and which it went by, so a wrong one
+  can be found.
 
 ## Stages
 
@@ -221,8 +226,10 @@ Each ends in a commit.
    `memory.told`. Mike notes, uses, undoes and forgets a name without a model, in all its
    languages. The line with Undo in the conversation comes with the window, in stage 3.
    Until then “undo that” does it.
-3. **What you told Mike:** noting, choosing, forgetting, and the window for it. With a
-   test in which a mail and a web page try to get something remembered.
+3. **What you told Mike:** noting, choosing, forgetting, and the window for it. Done on
+   1 January 2027 ([measured](MEASURED.md#what-you-told-mike)): in `src/memo.rs`, with a
+   test in which a mail and a web page try to get something remembered. The window has one
+   page until the diary comes, and then the two tabs.
 4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
 5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
    where we left off on Friday”, which opens the files and pages again.

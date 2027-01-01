@@ -131,6 +131,25 @@ pub struct Did {
     /// What was corrected in `said`, in its order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub corrected: Vec<Change>,
+    /// What the person told Mike that it noted, forgot or went by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub memory: Vec<Memory>,
+}
+
+/// Something the person told Mike, now or on another day.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Memory {
+    /// What became of it with this command: `noted`, `forgotten`, or `went`
+    /// when Mike went by it.
+    pub what: String,
+    /// Their words; for a name, “lamp” is Key Light.
+    pub said: String,
+    /// Which one it is; 0 for a name, and for a line of the settings.
+    pub id: u64,
+    /// What `mike memory undo` is given to take it back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<serde_json::Value>,
 }
 
 /// A word that Mike heard wrong and put right.

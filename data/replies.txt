@@ -706,6 +706,198 @@ zh-Hant: 已忘記：「{}」不再是 {}。
 ja: 忘れました: 「{}」はもう {} ではありません。
 ko: 잊었습니다: “{}”은(는) 더 이상 {}이(가) 아닙니다.
 
+> Noted: “{}”, and no longer “{}”.
+nl: Onthouden: “{}”, en niet meer “{}”.
+de: Gemerkt: „{}“, und nicht mehr „{}“.
+fr: C’est noté : « {} », et non plus « {} ».
+es: Anotado: “{}”, y ya no “{}”.
+it: Annotato: “{}”, e non più “{}”.
+pt-BR: Anotado: “{}”, e não mais “{}”.
+zh-Hans: 已记住：“{}”，不再是“{}”。
+zh-Hant: 已記住：「{}」，不再是「{}」。
+ja: 覚えました: 「{}」（「{}」ではなくなりました）。
+ko: 기억했습니다: “{}”. 더 이상 “{}”이(가) 아닙니다.
+
+> Noted: “{}”.
+nl: Onthouden: “{}”.
+de: Gemerkt: „{}“.
+fr: C’est noté : « {} ».
+es: Anotado: “{}”.
+it: Annotato: “{}”.
+pt-BR: Anotado: “{}”.
+zh-Hans: 已记住：“{}”。
+zh-Hant: 已記住：「{}」。
+ja: 覚えました: 「{}」。
+ko: 기억했습니다: “{}”.
+
+> Noted.
+nl: Onthouden.
+de: Gemerkt.
+fr: C’est noté.
+es: Anotado.
+it: Annotato.
+pt-BR: Anotado.
+zh-Hans: 已记住。
+zh-Hant: 已記住。
+ja: 覚えました。
+ko: 기억했습니다.
+
+> I had that already: “{}”.
+nl: Dat wist ik al: “{}”.
+de: Das wusste ich schon: „{}“.
+fr: Je le savais déjà : « {} ».
+es: Ya lo sabía: “{}”.
+it: Lo sapevo già: “{}”.
+pt-BR: Eu já sabia: “{}”.
+zh-Hans: 我已经知道：“{}”。
+zh-Hant: 我已經知道：「{}」。
+ja: もう覚えています: 「{}」。
+ko: 이미 알고 있습니다: “{}”.
+
+> Forgotten: “{}”.
+nl: Vergeten: “{}”.
+de: Vergessen: „{}“.
+fr: C’est oublié : « {} ».
+es: Olvidado: “{}”.
+it: Dimenticato: “{}”.
+pt-BR: Esquecido: “{}”.
+zh-Hans: 已忘记：“{}”。
+zh-Hant: 已忘記：「{}」。
+ja: 忘れました: 「{}」。
+ko: 잊었습니다: “{}”.
+
+> Forgotten.
+nl: Vergeten.
+de: Vergessen.
+fr: C’est oublié.
+es: Olvidado.
+it: Dimenticato.
+pt-BR: Esquecido.
+zh-Hans: 已忘记。
+zh-Hant: 已忘記。
+ja: 忘れました。
+ko: 잊었습니다.
+
+> I have nothing like that to forget.
+nl: Ik weet niets wat daarop lijkt, dus er is niets te vergeten.
+de: So etwas habe ich mir nicht gemerkt.
+fr: Je n’ai rien de tel à oublier.
+es: No tengo nada así que olvidar.
+it: Non ho nulla del genere da dimenticare.
+pt-BR: Não tenho nada assim para esquecer.
+zh-Hans: 我没有记过这样的内容。
+zh-Hant: 我沒有記過這樣的內容。
+ja: 忘れるようなことは覚えていません。
+ko: 그런 내용은 기억하고 있지 않습니다.
+
+> I don't keep passwords, codes or card numbers. A password manager is the place for those.
+nl: Wachtwoorden, codes en kaartnummers bewaar ik niet. Die horen in een wachtwoordmanager.
+de: Passwörter, Codes und Kartennummern merke ich mir nicht. Die gehören in einen Passwortmanager.
+fr: Je ne garde ni mots de passe, ni codes, ni numéros de carte. Leur place est dans un gestionnaire de mots de passe.
+es: No guardo contraseñas, códigos ni números de tarjeta. Su sitio es un gestor de contraseñas.
+it: Non conservo password, codici o numeri di carta. Il posto giusto è un gestore di password.
+pt-BR: Não guardo senhas, códigos nem números de cartão. O lugar deles é um gerenciador de senhas.
+zh-Hans: 我不保存密码、验证码或卡号。这些应放在密码管理器中。
+zh-Hant: 我不保存密碼、驗證碼或卡號。這些應放在密碼管理器中。
+ja: パスワード、暗証番号、カード番号は覚えません。パスワードマネージャーに保存してください。
+ko: 비밀번호, 코드, 카드 번호는 저장하지 않습니다. 비밀번호 관리자에 보관하세요.
+
+> I keep something like that only when you ask me to remember it.
+nl: Zoiets bewaar ik alleen als je me vraagt het te onthouden.
+de: So etwas merke ich mir nur, wenn Sie mich darum bitten.
+fr: Je ne garde ce genre de chose que si vous me demandez de la retenir.
+es: Algo así solo lo guardo si me pide que lo recuerde.
+it: Una cosa del genere la conservo solo se mi chiedi di ricordarla.
+pt-BR: Algo assim eu só guardo quando você me pede para lembrar.
+zh-Hans: 这类内容只有在你让我记住时我才会保存。
+zh-Hant: 這類內容只有在你讓我記住時我才會保存。
+ja: そのようなことは、覚えるように頼まれたときだけ保存します。
+ko: 그런 내용은 기억해 달라고 할 때만 저장합니다.
+
+> I noted nothing: I keep only what you said yourself.
+nl: Ik heb niets onthouden: ik bewaar alleen wat je zelf hebt gezegd.
+de: Ich habe mir nichts gemerkt: Ich behalte nur, was Sie selbst gesagt haben.
+fr: Je n’ai rien noté : je ne garde que ce que vous avez dit vous-même.
+es: No he anotado nada: solo guardo lo que ha dicho usted.
+it: Non ho annotato nulla: conservo solo ciò che hai detto tu.
+pt-BR: Não anotei nada: só guardo o que você disse.
+zh-Hans: 我什么都没记：我只保存你自己说过的话。
+zh-Hant: 我什麼都沒記：我只保存你自己說過的話。
+ja: 何も覚えませんでした: 自分で言ったことだけを保存します。
+ko: 아무것도 기억하지 않았습니다: 직접 말한 내용만 저장합니다.
+
+> I keep nothing of this conversation, only what it cost.
+nl: Ik bewaar niets van dit gesprek, alleen wat het kostte.
+de: Ich behalte nichts von diesem Gespräch, nur was es gekostet hat.
+fr: Je ne garde rien de cette conversation, seulement ce qu’elle a coûté.
+es: No guardo nada de esta conversación, solo lo que ha costado.
+it: Non conservo nulla di questa conversazione, solo quanto è costata.
+pt-BR: Não guardo nada desta conversa, só o que ela custou.
+zh-Hans: 我不保留这次对话的任何内容，只保留费用。
+zh-Hant: 我不保留這次對話的任何內容，只保留費用。
+ja: この会話は何も残しません。かかった費用だけを残します。
+ko: 이 대화는 아무것도 남기지 않고, 비용만 남깁니다.
+
+> I keep nothing of this conversation, so I noted nothing.
+nl: Ik bewaar niets van dit gesprek, dus ik heb niets onthouden.
+de: Ich behalte nichts von diesem Gespräch, also habe ich mir nichts gemerkt.
+fr: Je ne garde rien de cette conversation, donc je n’ai rien noté.
+es: No guardo nada de esta conversación, así que no he anotado nada.
+it: Non conservo nulla di questa conversazione, quindi non ho annotato nulla.
+pt-BR: Não guardo nada desta conversa, então não anotei nada.
+zh-Hans: 我不保留这次对话的任何内容，所以什么都没记。
+zh-Hant: 我不保留這次對話的任何內容，所以什麼都沒記。
+ja: この会話は何も残さないので、何も覚えませんでした。
+ko: 이 대화는 아무것도 남기지 않으므로 기억하지 않았습니다.
+
+> Shall I remember “{}”?
+nl: Zal ik “{}” onthouden?
+de: Soll ich mir „{}“ merken?
+fr: Je retiens « {} » ?
+es: ¿Recuerdo “{}”?
+it: Devo ricordare “{}”?
+pt-BR: Devo lembrar “{}”?
+zh-Hans: 要我记住“{}”吗？
+zh-Hant: 要我記住「{}」嗎？
+ja: 「{}」を覚えますか？
+ko: “{}”을(를) 기억할까요?
+
+> Shall I forget “{}”?
+nl: Zal ik “{}” vergeten?
+de: Soll ich „{}“ vergessen?
+fr: J’oublie « {} » ?
+es: ¿Olvido “{}”?
+it: Devo dimenticare “{}”?
+pt-BR: Devo esquecer “{}”?
+zh-Hans: 要我忘记“{}”吗？
+zh-Hant: 要我忘記「{}」嗎？
+ja: 「{}」を忘れますか？
+ko: “{}”을(를) 잊을까요?
+
+> Then I note nothing.
+nl: Dan onthoud ik niets.
+de: Dann merke ich mir nichts.
+fr: Alors je ne note rien.
+es: Entonces no anoto nada.
+it: Allora non annoto nulla.
+pt-BR: Então não anoto nada.
+zh-Hans: 那我什么都不记。
+zh-Hant: 那我什麼都不記。
+ja: では、何も覚えません。
+ko: 그러면 아무것도 기억하지 않겠습니다.
+
+> Then I forget nothing.
+nl: Dan vergeet ik niets.
+de: Dann vergesse ich nichts.
+fr: Alors je n’oublie rien.
+es: Entonces no olvido nada.
+it: Allora non dimentico nulla.
+pt-BR: Então não esqueço nada.
+zh-Hans: 那我什么都不忘。
+zh-Hant: 那我什麼都不忘。
+ja: では、何も忘れません。
+ko: 그러면 아무것도 잊지 않겠습니다.
+
 > I remember nothing: that is turned off (settings: memory.told).
 nl: Ik onthoud niets: dat staat uit (instelling: memory.told).
 de: Ich merke mir nichts: Das ist ausgeschaltet (Einstellung: memory.told).

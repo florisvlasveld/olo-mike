@@ -1,0 +1,225 @@
+{
+ "about": "What should go along with which command (examples/memos.rs). `when` is what a model would give with it; `for` are commands it matters for, `not` are near ones it doesn't matter for. Made up, before the first run.",
+ "memos": [
+  {
+   "said": "I think purple is an ugly color",
+   "when": [
+    "color",
+    "colour",
+    "slide",
+    "theme",
+    "design",
+    "background",
+    "kleur",
+    "dia"
+   ],
+   "for": [
+    "Give the slides a nice color",
+    "Make the background something else",
+    "Geef deze dia een andere kleur",
+    "Pick a theme for the presentation"
+   ],
+   "not": [
+    "Save the document",
+    "Color me surprised"
+   ]
+  },
+  {
+   "said": "Keep my mails short",
+   "when": [
+    "mail",
+    "email",
+    "reply",
+    "message",
+    "write",
+    "antwoord",
+    "bericht"
+   ],
+   "for": [
+    "Write a mail to Noor about the budget",
+    "Answer this email",
+    "Beantwoord dit bericht",
+    "Draft a reply to Robin"
+   ],
+   "not": [
+    "Turn up the volume",
+    "Find a short film"
+   ]
+  },
+  {
+   "said": "My reports are in the folder Work, by month",
+   "when": [
+    "report",
+    "month",
+    "folder",
+    "rapport",
+    "map",
+    "file"
+   ],
+   "for": [
+    "Open the report of November",
+    "Where is last month's report?",
+    "Zoek het rapport van maart",
+    "Open the newest report"
+   ],
+   "not": [
+    "Open the calculator",
+    "What is the weather report for tomorrow?"
+   ]
+  },
+  {
+   "said": "I always travel by train",
+   "when": [
+    "travel",
+    "trip",
+    "train",
+    "ticket",
+    "journey",
+    "reis",
+    "trein"
+   ],
+   "for": [
+    "Plan a trip to Lisbon",
+    "How do I get to Groningen tomorrow?",
+    "Boek een reis naar Parijs",
+    "Find tickets to Berlin"
+   ],
+   "not": [
+    "Train the spell checker",
+    "Close this tab"
+   ]
+  },
+  {
+   "said": "I don't eat meat",
+   "when": [
+    "food",
+    "restaurant",
+    "recipe",
+    "dinner",
+    "lunch",
+    "meat",
+    "eten",
+    "recept"
+   ],
+   "for": [
+    "Find a restaurant near the station",
+    "Give me a recipe for tonight",
+    "Zoek een recept met pompoen",
+    "Order lunch for the team"
+   ],
+   "not": [
+    "Meet me at five",
+    "Open the food budget sheet"
+   ]
+  },
+  {
+   "said": "Noor is my assistant, she plans my meetings",
+   "when": [
+    "meeting",
+    "appointment",
+    "calendar",
+    "plan",
+    "schedule",
+    "afspraak",
+    "agenda"
+   ],
+   "for": [
+    "Plan a meeting with Robin",
+    "Move my appointment of Friday",
+    "Verzet de afspraak van morgen",
+    "Ask Noor for the numbers"
+   ],
+   "not": [
+    "Open the plan",
+    "Show the date"
+   ]
+  },
+  {
+   "said": "For invoices I always use euros",
+   "when": [
+    "invoice",
+    "amount",
+    "price",
+    "bill",
+    "currency",
+    "factuur",
+    "bedrag"
+   ],
+   "for": [
+    "Make an invoice for Alex",
+    "Add the amount to the bill",
+    "Maak een factuur voor Robin",
+    "What currency is this price in?"
+   ],
+   "not": [
+    "Print two copies",
+    "Voice typing off"
+   ]
+  },
+  {
+   "said": "I like the metric system",
+   "when": [
+    "distance",
+    "weight",
+    "unit",
+    "measure",
+    "recipe",
+    "temperature",
+    "afstand",
+    "gewicht"
+   ],
+   "for": [
+    "How far is it to Utrecht?",
+    "Convert this weight",
+    "Wat is het gewicht van dit pakket?",
+    "What is the temperature in Oslo?"
+   ],
+   "not": [
+    "Measure twice",
+    "Play some music"
+   ]
+  },
+  {
+   "said": "In presentations I want little text on a slide",
+   "when": [
+    "presentation",
+    "slide",
+    "text",
+    "dia",
+    "presentatie"
+   ],
+   "for": [
+    "Make a slide about the budget",
+    "Put this text on a slide",
+    "Maak een presentatie over de zomer",
+    "Add a slide with the planning"
+   ],
+   "not": [
+    "Show the presentation full screen",
+    "Delete the text"
+   ]
+  },
+  {
+   "said": "I sign with just my first name",
+   "when": [
+    "mail",
+    "letter",
+    "sign",
+    "email",
+    "brief",
+    "reply",
+    "ondertekenen"
+   ],
+   "for": [
+    "Write a letter to the city",
+    "Sign this mail for me",
+    "Schrijf een brief aan de gemeente",
+    "Reply to Alex that it is fine"
+   ],
+   "not": [
+    "Sign me out",
+    "Name this file budget"
+   ]
+  }
+ ]
+}

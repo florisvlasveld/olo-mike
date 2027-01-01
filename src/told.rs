@@ -1,5 +1,6 @@
-//! What the person told Mike to remember (docs/MEMORY.md): for now the names
-//! they give, in `$XDG_DATA_HOME/mike/memory/told.json`.
+//! What the person told Mike to remember (docs/MEMORY.md), in
+//! `$XDG_DATA_HOME/mike/memory/told.json`: the names they give, which are
+//! worked out here, and what they said of themselves ([`crate::memo`]).
 //!
 //! “The lamp is Key Light” and “always use Thunderbird for email” make a word
 //! stand for an app, something an app does at once, a folder, a file or a web
@@ -19,6 +20,7 @@ use serde_json::json;
 
 use crate::{
     fast::{self, key},
+    memo::{self, Memo},
     screen::{App, Context, KeptOut},
     tongue,
 };
@@ -50,6 +52,9 @@ pub struct Name {
 #[serde(default)]
 pub struct Told {
     pub names: Vec<Name>,
+    /// Oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub memos: Vec<Memo>,
 }
 
 /// What a name stands for, among the apps there are.
@@ -60,6 +65,13 @@ enum Is {
     Does(usize, usize),
     /// A folder, a file or a web address, and the program that opens it.
     Place(Vec<String>),
+    /// One of the person's connected services, which only a model uses.
+    Service(String),
+}
+
+/// The connected service called `name`.
+fn service(name: &str) -> Option<String> {
+    crate::settings::get().mcp.keys().find(|s| key(s) == key(name)).cloned()
 }
 
 fn stands_for(is: &str, apps: &[App]) -> Option<Is> {
@@ -75,17 +87,47 @@ fn stands_for(is: &str, apps: &[App]) -> Option<Is> {
     if let Some(app) = called(is) {
         return Some(Is::App(app));
     }
-    let (app, what) = is.rsplit_once(':')?;
-    let app = called(app)?;
-    Some(Is::Does(app, apps[app].does.iter().position(|d| d.name.eq_ignore_ascii_case(what.trim()))?))
+    let does = || {
+        let (app, what) = is.rsplit_once(':')?;
+        let app = called(app)?;
+        Some(Is::Does(app, apps[app].does.iter().position(|d| d.name.eq_ignore_ascii_case(what.trim()))?))
+    };
+    does().or_else(|| Some(Is::Service(service(is)?)))
 }
 
-/// What changed for one name: undoing it puts back what it was before.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Change {
-    name: String,
-    was: Option<Name>,
-    now: Option<Name>,
+/// What changed: undoing it puts back what it was before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Change {
+    Name {
+        name: String,
+        was: Option<Name>,
+        now: Option<Name>,
+    },
+    Memo {
+        was: Option<Memo>,
+        now: Option<Memo>,
+    },
+    /// The settings' standing instructions.
+    Standing {
+        was: String,
+        now: String,
+    },
+}
+
+impl Change {
+    /// What was noted or forgotten, in the person's words, and whether it was
+    /// noted.
+    pub fn said(&self) -> (String, bool) {
+        match self {
+            Change::Name { name, was, now } => (now.as_ref().or(was.as_ref()).map_or_else(|| name.clone(), |n| format!("“{}” is {}", n.name, n.is)), now.is_some()),
+            Change::Memo { was, now } => (now.as_ref().or(was.as_ref()).map(Memo::whole).unwrap_or_default(), now.is_some()),
+            Change::Standing { was, now } => {
+                let gone = was.lines().find(|l| !now.lines().any(|n| n == *l)).unwrap_or_default();
+                (gone.trim().to_owned(), false)
+            }
+        }
+    }
 }
 
 impl Told {
@@ -97,7 +139,7 @@ impl Told {
         }
     }
 
-    fn keep(&self, file: &Path) -> Result<(), String> {
+    pub(crate) fn keep(&self, file: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())? + "\n";
         crate::settings::put(file, &text).map_err(|e| format!("{}: {e}", file.display()))
     }
@@ -111,7 +153,7 @@ impl Told {
         let was = self.get(name).cloned();
         self.names.retain(|n| key(&n.name) != key(name));
         self.names.extend(now.clone());
-        Change { name: name.to_owned(), was, now }
+        Change::Name { name: name.to_owned(), was, now }
     }
 
     /// Has `apps` go by the names the person gave them: each name is the one
@@ -126,8 +168,13 @@ impl Told {
                     let last = apps.len() - 1;
                     crate::apps::goes_by(apps, last, &n.name);
                 }
-                None => {}
+                Some(Is::Service(_)) | None => {}
             }
+        }
+        // What goes along with everything may have names in it, as the
+        // settings' standing instructions may.
+        for m in self.memos.iter().filter(|m| m.always) {
+            crate::apps::instructed(apps, &m.said);
         }
     }
 }
@@ -225,6 +272,56 @@ impl Says {
     }
 }
 
+/// Keeps `memo`, in place of `was`. What Mike answers, and what changed.
+pub fn remember(memo: Memo, was: Option<Memo>) -> Result<(String, Vec<Change>), String> {
+    remember_in(&file(), memo, was)
+}
+
+fn remember_in(file: &Path, memo: Memo, was: Option<Memo>) -> Result<(String, Vec<Change>), String> {
+    let mut told = Told::read(file)?;
+    let said = memo.whole();
+    let Some(change) = told.note(memo, was) else { return Ok((format!("I had that already: “{said}”."), Vec::new())) };
+    told.keep(file)?;
+    let answer = match &change {
+        Change::Memo { was: Some(was), .. } => format!("Noted: “{said}”, and no longer “{}”.", was.whole()),
+        _ => format!("Noted: “{said}”."),
+    };
+    Ok((answer, vec![change]))
+}
+
+/// Forgets those with these ids. Their words also go from the journal,
+/// wherever they were noted, used or asked about.
+pub fn forget(ids: &[u64]) -> Result<(String, Vec<Change>), String> {
+    let done = forget_in(&file(), ids)?;
+    let words: Vec<String> = done.1.iter().map(|c| c.said().0).collect();
+    crate::journal::strike(|e| e.went_by.iter().any(|id| ids.contains(id)) || e.quotes(&words)).map_err(|e| format!("the journal still has it: {e}"))?;
+    Ok(done)
+}
+
+fn forget_in(file: &Path, ids: &[u64]) -> Result<(String, Vec<Change>), String> {
+    let mut told = Told::read(file)?;
+    let changes: Vec<Change> = ids.iter().filter_map(|id| told.drop_memo(*id)).collect();
+    if changes.is_empty() {
+        return Ok((NOTHING_TO_FORGET.into(), changes));
+    }
+    told.keep(file)?;
+    let said: Vec<String> = changes.iter().map(|c| c.said().0).collect();
+    Ok((format!("Forgotten: “{}”.", said.join("”, “")), changes))
+}
+
+pub const NOTHING_TO_FORGET: &str = "I have nothing like that to forget.";
+
+/// What `changes` noted and forgot, for the window: each with what takes it
+/// back.
+pub fn for_window(changes: &[Change]) -> Vec<crate::window::Memory> {
+    let of = |c: &Change| {
+        let (said, noted) = c.said();
+        let id = if let Change::Memo { was, now } = c { now.as_ref().or(was.as_ref()).map_or(0, |m| m.id) } else { 0 };
+        crate::window::Memory { what: if noted { "noted" } else { "forgotten" }.into(), said, id, change: serde_json::to_value(c).ok() }
+    };
+    changes.iter().map(of).collect()
+}
+
 /// Puts back what `changes` changed, except a name that has changed since.
 pub fn undo(changes: &[Change]) -> Result<String, String> {
     undo_in(&file(), changes)
@@ -232,13 +329,35 @@ pub fn undo(changes: &[Change]) -> Result<String, String> {
 
 fn undo_in(file: &Path, changes: &[Change]) -> Result<String, String> {
     let mut told = Told::read(file)?;
+    let mut did = Vec::new();
     for c in changes {
-        if told.get(&c.name) == c.now.as_ref() {
-            told.set(&c.name, c.was.clone());
+        match c {
+            Change::Name { name, was, now } => {
+                if told.get(name) == now.as_ref() {
+                    told.set(name, was.clone());
+                }
+                did.push((name.clone(), now.is_some()));
+            }
+            Change::Memo { was, now } => {
+                if let Some(now) = now {
+                    told.memos.retain(|m| m != now);
+                }
+                if let Some(was) = was.as_ref().filter(|w| !told.memos.iter().any(|m| m.id == w.id)) {
+                    let at = told.memos.iter().position(|m| m.id > was.id).unwrap_or(told.memos.len());
+                    told.memos.insert(at, was.clone());
+                }
+                did.push(c.said());
+            }
+            Change::Standing { was, now } => {
+                if crate::settings::Settings::load().act.instructions == *now {
+                    crate::settings::Settings::set("act.instructions", was)?;
+                }
+                did.push(c.said());
+            }
         }
     }
     told.keep(file)?;
-    let did: Vec<String> = changes.iter().map(|c| format!("{} “{}”", if c.now.is_some() { "noting" } else { "forgetting" }, c.name)).collect();
+    let did: Vec<String> = did.iter().map(|(what, noted)| format!("{} “{what}”", if *noted { "noting" } else { "forgetting" })).collect();
     Ok(format!("Undone: {}.", did.join(", then ")))
 }
 
@@ -489,6 +608,11 @@ pub fn hints(said: &str, ctx: &Context, told: &Told) -> Option<String> {
     if !can.is_empty() {
         hints.push(format!("start_app also does these at once, without opening a window: {}.", can.join(", ")));
     }
+    for n in told.names.iter().filter(|n| has(&key(&n.name))) {
+        if let Some(Is::Service(s)) = stands_for(&n.is, &ctx.apps) {
+            hints.push(format!("By “{}” the person means their connected service “{s}”.", n.name));
+        }
+    }
     if fast::says_regular_browser(said)
         && let Some(app) = fast::regular_browser(ctx)
     {
@@ -497,42 +621,159 @@ pub fn hints(said: &str, ctx: &Context, told: &Told) -> Option<String> {
     (!hints.is_empty()).then(|| hints.join("\n"))
 }
 
-const USAGE: &str = "usage: mike memory [json | name NAME WHAT | forget NAME]";
+const USAGE: &str = "usage: mike memory [json | add WORDS… | name NAME WHAT | forget NAME|NUMBER]
+       mike memory put|forget|undo, with what in JSON on its input (docs/MEMORY.md)";
+
+/// What `mike memory put` is given: something to keep, new or in the place of
+/// what it was.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Put {
+    /// Which one it was; 0 for a new one.
+    id: u64,
+    /// The line of the settings it was.
+    standing: String,
+    said: String,
+    when: Vec<String>,
+    always: bool,
+    /// For a name: what it was called, its name, and what it is.
+    was: String,
+    name: String,
+    is: String,
+}
+
+/// What `mike memory forget` is given on its input: one of these.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Gone {
+    id: u64,
+    name: String,
+    standing: String,
+}
+
+/// The settings' standing instructions without `line`, as a change.
+fn without_standing(line: &str) -> Option<Change> {
+    let was = crate::settings::Settings::load().act.instructions;
+    let mut lines: Vec<&str> = was.lines().collect();
+    lines.remove(lines.iter().position(|l| l.trim() == line.trim())?);
+    let now = lines.join("\n");
+    Some(Change::Standing { now: now.trim_end().to_owned(), was })
+}
+
+/// Gives `name` to what is called `is`.
+fn name(file: &Path, name: &str, is: &str, apps: &[App]) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if key(&name).is_empty() || name.split(' ').count() > WORDS {
+        return Err(format!("A name has one to {WORDS} words."));
+    }
+    let what = stands_for(is.trim(), apps).ok_or_else(|| format!("There is no app, folder or file “{is}” here, and it isn't a web address."))?;
+    let is = match what {
+        Is::App(a) => apps[a].name.clone(),
+        Is::Does(a, d) => format!("{}: {}", apps[a].name, apps[a].does[d].name),
+        Is::Service(s) => s,
+        Is::Place(_) => is.trim().to_owned(),
+    };
+    Ok(Says::Are { names: vec![name], is, asked: true }.keep(file, "")?.0)
+}
+
+fn put(file: &Path, p: Put, apps: &[App]) -> Result<String, String> {
+    if !p.name.is_empty() {
+        let noted = name(file, &p.name, &p.is, apps)?;
+        if !p.was.is_empty() && key(&p.was) != key(&p.name) {
+            Says::Forget { names: vec![p.was] }.keep(file, "")?;
+        }
+        return Ok(noted);
+    }
+    // (Written as it may be said: “Remember that the lamp is Key Light”.)
+    let p = Put { said: memo::remembers(&p.said).unwrap_or(p.said), ..p };
+    if p.id == 0
+        && p.standing.is_empty()
+        && let Some(tells @ Says::Are { .. }) = says(&format!("Remember that {}", p.said), apps, &Told::read(file)?)
+    {
+        return Ok(tells.keep(file, &p.said)?.0);
+    }
+    let said = p.said.split_whitespace().collect::<Vec<_>>().join(" ");
+    if said.is_empty() {
+        return Err("There are no words to remember.".into());
+    }
+    if said.chars().count() > memo::LONGEST {
+        return Err(format!("That is longer than {} characters.", memo::LONGEST));
+    }
+    if memo::is_secret(&said) {
+        return Err(memo::NO_SECRETS.into());
+    }
+    let mut told = Told::read(file)?;
+    let when = memo::whens(&p.when);
+    if let Some(m) = told.memos.iter_mut().find(|m| m.id == p.id && p.id != 0) {
+        // (What “this” was goes with the words it was in.)
+        if m.said != said {
+            m.this.clear();
+        }
+        (m.said, m.when, m.always) = (said.clone(), when, p.always);
+        told.keep(file)?;
+        return Ok(format!("Noted: “{said}”."));
+    }
+    let had = told.note(Memo { said: said.clone(), when, always: p.always, ..Memo::new() }, None).is_none();
+    told.keep(file)?;
+    if let Some(Change::Standing { now, .. }) = Some(p.standing).filter(|l| !l.is_empty()).and_then(|l| without_standing(&l)) {
+        crate::settings::Settings::set("act.instructions", &now)?;
+    }
+    Ok(if had { format!("I had that already: “{said}”.") } else { format!("Noted: “{said}”.") })
+}
 
 /// `mike memory`: what Mike remembers. WHAT is an app's name, what an app
 /// does at once (`Key Light: Turn Off`), a folder, a file or a web address.
-pub fn command(said: &[&str], apps: &[App]) -> Result<String, String> {
+/// `given` reads what is on its input, where Mike's window puts the words.
+pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    fn json<T: serde::de::DeserializeOwned>(text: Result<String, String>) -> Result<T, String> {
+        serde_json::from_str(&text?).map_err(|e| e.to_string())
+    }
     let file = file();
     let told = Told::read(&file)?;
+    let standing = &crate::settings::get().act.instructions;
     match said {
-        [] | ["list"] if told.names.is_empty() => Ok("Mike remembers nothing yet. Say “remember that the lamp is Key Light”, or: mike memory name lamp 'Key Light'\n".into()),
-        [] | ["list"] => Ok(told
-            .names
-            .iter()
-            .map(|n| {
+        [] | ["list"] if told.names.is_empty() && told.memos.is_empty() => {
+            Ok("Mike remembers nothing yet. Say “remember that I like my mails short”, or: mike memory name lamp 'Key Light'\n".into())
+        }
+        [] | ["list"] => {
+            let since = |on: &str| if on.is_empty() { String::new() } else { format!("  since {on}") };
+            let names = told.names.iter().map(|n| {
                 let here = if stands_for(&n.is, apps).is_some() { "" } else { "  (isn't here now)" };
-                format!("{}  {}{here}{}\n", n.name, n.is, if n.on.is_empty() { String::new() } else { format!("  since {}", n.on) })
-            })
-            .collect()),
+                format!("{}  {}{here}{}\n", n.name, n.is, since(&n.on))
+            });
+            let memos = told.memos.iter().enumerate().map(|(i, m)| format!("{}  “{}”{}{}\n", i + 1, m.whole(), if m.always { "  always" } else { "" }, since(&m.on)));
+            Ok(names.chain(memos).collect())
+        }
         ["json"] => {
             let names: Vec<_> = told.names.iter().map(|n| json!({"name": n.name, "is": n.is, "said": n.said, "on": n.on, "here": stands_for(&n.is, apps).is_some()})).collect();
-            Ok(json!({"on": crate::settings::get().memory.told, "names": names}).to_string())
+            let standing: Vec<&str> = standing.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            Ok(json!({"on": crate::settings::get().memory.told, "names": names, "memos": told.memos, "standing": standing}).to_string())
         }
-        ["name", name, is] => {
-            let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-            if key(&name).is_empty() || name.split(' ').count() > WORDS {
-                return Err(format!("a name has one to {WORDS} words"));
-            }
-            let what = stands_for(is, apps).ok_or_else(|| format!("there is no app, folder or file “{is}” here, and it isn't a web address"))?;
-            let is = match what {
-                Is::App(a) => apps[a].name.clone(),
-                Is::Does(a, d) => format!("{}: {}", apps[a].name, apps[a].does[d].name),
-                Is::Place(_) => (*is).to_owned(),
+        ["add", ..] if said.len() > 1 => Ok(put(&file, Put { said: said[1..].join(" "), ..Put::default() }, apps)? + "\n"),
+        ["put"] => Ok(put(&file, json(given())?, apps)? + "\n"),
+        ["undo"] => Ok(undo(&[json(given())?])? + "\n"),
+        ["name", called, is] => Ok(name(&file, called, is, apps)? + "\n"),
+        // (For the window: what can be taken back, as it is told of a command.)
+        ["forget"] => {
+            let gone: Gone = json(given())?;
+            let changes = if gone.id != 0 {
+                forget(&[gone.id])?.1
+            } else if !gone.name.is_empty() {
+                Says::Forget { names: vec![gone.name] }.keep(&file, "")?.1
+            } else {
+                let change = without_standing(&gone.standing).ok_or(NOTHING_TO_FORGET)?;
+                if let Change::Standing { now, .. } = &change {
+                    crate::settings::Settings::set("act.instructions", now)?;
+                }
+                vec![change]
             };
-            Ok(Says::Are { names: vec![name], is, asked: true }.keep(&file, "")?.0 + "\n")
+            serde_json::to_string(&for_window(&changes)).map_err(|e| e.to_string())
         }
-        ["forget", name] => {
-            let name = told.get(name).ok_or_else(|| format!("Mike has no name “{name}”"))?.name.clone();
+        ["forget", which] => {
+            if let Some(m) = which.parse::<usize>().ok().and_then(|n| told.memos.get(n.checked_sub(1)?)) {
+                return Ok(forget(&[m.id])?.0 + "\n");
+            }
+            let name = told.get(which).ok_or_else(|| format!("Mike has no name “{which}”"))?.name.clone();
             Ok(Says::Forget { names: vec![name] }.keep(&file, "")?.0 + "\n")
         }
         _ => Err(USAGE.into()),
@@ -553,7 +794,7 @@ mod tests {
     }
 
     fn lamp() -> Told {
-        Told { names: vec![Name { name: "lamp".into(), is: "Key Light".into(), ..Name::default() }] }
+        Told { names: vec![Name { name: "lamp".into(), is: "Key Light".into(), ..Name::default() }], ..Told::default() }
     }
 
     /// A folder of its own for a test.
@@ -685,6 +926,62 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn remembers_forgets_and_undoes() {
+        let dir = folder("memos");
+        let file = dir.join("memory/told.json");
+        let memo = |said: &str| Memo { said: said.into(), ..Memo::new() };
+        let purple = memo("I think purple is an ugly color");
+        let (said, noted) = remember_in(&file, purple.clone(), None).unwrap();
+        assert_eq!(said, "Noted: “I think purple is an ugly color”.");
+        assert_eq!(remember_in(&file, memo("I think purple is an ugly color."), None).unwrap(), ("I had that already: “I think purple is an ugly color.”.".into(), vec![]));
+        let was = Told::read(&file).unwrap().memos[0].clone();
+        let (said, changed) = remember_in(&file, memo("I like purple now"), Some(was.clone())).unwrap();
+        assert_eq!(said, "Noted: “I like purple now”, and no longer “I think purple is an ugly color”.");
+        assert_eq!(Told::read(&file).unwrap().memos.len(), 1);
+        undo_in(&file, &changed).unwrap();
+        assert_eq!(Told::read(&file).unwrap().memos, std::slice::from_ref(&was));
+        let (said, gone) = forget_in(&file, &[was.id]).unwrap();
+        assert_eq!((said.as_str(), Told::read(&file).unwrap().memos.len()), ("Forgotten: “I think purple is an ugly color”.", 0));
+        assert_eq!(forget_in(&file, &[was.id]).unwrap().0, NOTHING_TO_FORGET);
+        // As the window hands it back, for its Undo.
+        let shown = for_window(&gone);
+        assert_eq!((shown[0].what.as_str(), shown[0].id), ("forgotten", was.id));
+        let back: Change = serde_json::from_value(shown[0].change.clone().unwrap()).unwrap();
+        undo_in(&file, &[back]).unwrap();
+        assert_eq!(Told::read(&file).unwrap().memos, [was]);
+        undo_in(&file, &noted).unwrap();
+        assert!(Told::read(&file).unwrap().memos.is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What is put in the window: new, changed, and never a password.
+    #[test]
+    fn keeps_what_is_written_in_the_window() {
+        let dir = folder("put");
+        let file = dir.join("memory/told.json");
+        let new = |said: &str| Put { said: said.into(), ..Put::default() };
+        let put = |file: &Path, p: Put| super::put(file, p, &apps());
+        assert_eq!(put(&file, new("  Keep my   mails short ")).unwrap(), "Noted: “Keep my mails short”.");
+        let id = Told::read(&file).unwrap().memos[0].id;
+        put(&file, Put { id, said: "Keep my mails very short".into(), when: vec!["Mail".into(), "reply".into()], always: true, ..Put::default() }).unwrap();
+        let told = Told::read(&file).unwrap();
+        assert_eq!(told.memos.len(), 1);
+        let m = &told.memos[0];
+        assert_eq!((m.id, m.said.as_str(), m.always, m.when.len()), (id, "Keep my mails very short", true, 2));
+        for bad in ["", "My password is hunter2", &"long ".repeat(200)] {
+            assert!(put(&file, new(bad)).is_err(), "{bad:?}");
+        }
+        assert_eq!(Told::read(&file).unwrap(), told);
+        // A name may be written as it is said, and changed.
+        assert_eq!(put(&file, new("The lamp is Key Light")).unwrap(), "Noted: “lamp” is Key Light.");
+        put(&file, Put { was: "lamp".into(), name: "sun".into(), is: "key light: turn off".into(), ..Put::default() }).unwrap();
+        let names = Told::read(&file).unwrap().names;
+        assert_eq!(names.iter().map(|n| (n.name.as_str(), n.is.as_str())).collect::<Vec<_>>(), [("sun", "Key Light: Turn Off")]);
+        assert!(put(&file, Put { was: "sun".into(), name: "moon".into(), is: "Nothing".into(), ..Put::default() }).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// The names count without a model, each for one app; a name of something
     /// that isn't here counts for nothing.
     #[test]
@@ -702,7 +999,7 @@ mod tests {
         let mut ctx = Context { apps: apps(), ..Context::default() };
         let plan = |ctx: &Context, said: &str| fast::plan(said, ctx).map(|p| p.action.describe());
         assert_eq!(plan(&ctx, "Open my email").as_deref(), Some("start olo-mail"));
-        Told { names }.apply(&mut ctx.apps);
+        Told { names, ..Told::default() }.apply(&mut ctx.apps);
         for (said, want) in [
             ("Open my email", "start thunderbird"),
             ("Open my e-mail", "start thunderbird"),
@@ -723,7 +1020,7 @@ mod tests {
     #[test]
     fn hints_only_when_asked_for() {
         let mut ctx = Context { apps: apps(), ..Context::default() };
-        let told = Told { names: vec![Name { name: "sun".into(), is: "Key Light".into(), ..Name::default() }] };
+        let told = Told { names: vec![Name { name: "sun".into(), is: "Key Light".into(), ..Name::default() }], ..Told::default() };
         told.apply(&mut ctx.apps);
         let hints = |said: &str| hints(said, &ctx, &told);
         let both = "start_app also does these at once, without opening a window: “Key Light: Turn On”, “Key Light: Turn Off”.";

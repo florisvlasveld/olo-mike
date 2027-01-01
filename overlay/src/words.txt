@@ -4962,3 +4962,363 @@ zh-Hans: 看起来像 JSON，但不完整。
 zh-Hant: 看起來像 JSON，但不完整。
 ja: JSON のようですが、完全ではありません。
 ko: JSON처럼 보이지만 온전하지 않습니다.
+
+Mike’s Memory…
+nl: Mikes geheugen…
+de: Mikes Gedächtnis …
+fr: Mémoire de Mike…
+es: Memoria de Mike…
+it: Memoria di Mike…
+pt-BR: Memória do Mike…
+zh-Hans: Mike 的记忆…
+zh-Hant: Mike 的記憶…
+ja: Mike の記憶…
+ko: Mike의 기억…
+
+Mike’s Memory
+nl: Mikes geheugen
+de: Mikes Gedächtnis
+fr: Mémoire de Mike
+es: Memoria de Mike
+it: Memoria di Mike
+pt-BR: Memória do Mike
+zh-Hans: Mike 的记忆
+zh-Hant: Mike 的記憶
+ja: Mike の記憶
+ko: Mike의 기억
+
+Remembers:
+nl: Onthoudt:
+de: Merkt sich:
+fr: Retient :
+es: Recuerda:
+it: Ricorda:
+pt-BR: Lembra:
+zh-Hans: 记住：
+zh-Hant: 記住：
+ja: 覚えること:
+ko: 기억:
+
+What you told it, such as “Use Thunderbird for email”. Say it, or write it there.
+nl: Wat je hebt verteld, zoals “Gebruik Thunderbird voor mail”. Zeg het, of schrijf het daar.
+de: Was Sie gesagt haben, etwa „Nimm Thunderbird für E-Mails“. Sagen Sie es, oder schreiben Sie es dort hin.
+fr: Ce que vous lui avez dit, comme « Utilise Thunderbird pour les e-mails ». Dites-le, ou écrivez-le là.
+es: Lo que le ha dicho, como «Usa Thunderbird para el correo». Dígalo o escríbalo ahí.
+it: Quello che gli hai detto, come “Usa Thunderbird per la posta”. Dillo, oppure scrivilo lì.
+pt-BR: O que você disse, como “Use o Thunderbird para e-mail”. Diga, ou escreva lá.
+zh-Hans: 你告诉它的内容，例如“用 Thunderbird 收发邮件”。说出来，或在那里写下来。
+zh-Hant: 你告訴它的內容，例如「用 Thunderbird 收發郵件」。說出來，或在那裡寫下來。
+ja: 「メールには Thunderbird を使って」のように伝えたこと。話すか、そこに書いてください。
+ko: “메일에는 Thunderbird를 써”처럼 말해 준 것입니다. 말하거나 거기에 적으세요.
+
+What you told Mike. It goes by what has to do with what you ask.
+nl: Wat je Mike hebt verteld. Mike gebruikt wat te maken heeft met je vraag.
+de: Was Sie Mike gesagt haben. Mike richtet sich nach dem, was zu Ihrer Bitte passt.
+fr: Ce que vous avez dit à Mike. Il tient compte de ce qui a un rapport avec votre demande.
+es: Lo que le ha dicho a Mike. Tiene en cuenta lo que guarda relación con lo que pide.
+it: Quello che hai detto a Mike. Tiene conto di ciò che riguarda la tua richiesta.
+pt-BR: O que você disse ao Mike. Ele leva em conta o que tem a ver com o seu pedido.
+zh-Hans: 你告诉 Mike 的内容。它会参考与你的要求有关的部分。
+zh-Hant: 你告訴 Mike 的內容。它會參考與你的要求有關的部分。
+ja: Mike に伝えたこと。頼んだことに関係するものを踏まえます。
+ko: Mike에게 말해 준 것입니다. 부탁과 관련된 것을 참고합니다.
+
+Nothing yet. Tell Mike what it should know, as you would a person: “I like my mails short”, “The lamp is Key Light”, or “Remember that my reports are in the folder Work”.
+nl: Nog niets. Vertel Mike wat het moet weten, zoals je het een mens zou vertellen: “Ik hou van korte mails”, “De lamp is Key Light” of “Onthoud dat mijn rapporten in de map Work staan”.
+de: Noch nichts. Sagen Sie Mike, was es wissen soll, wie Sie es einem Menschen sagen würden: „Ich mag kurze E-Mails“, „Die Lampe ist Key Light“ oder „Merk dir, dass meine Berichte im Ordner Work liegen“.
+fr: Rien pour l’instant. Dites à Mike ce qu’il doit savoir, comme à une personne : « J’aime les e-mails courts », « La lampe, c’est Key Light » ou « Retiens que mes rapports sont dans le dossier Work ».
+es: Nada todavía. Dígale a Mike lo que debe saber, como a una persona: «Me gustan los correos cortos», «La lámpara es Key Light» o «Recuerda que mis informes están en la carpeta Work».
+it: Ancora niente. Di’ a Mike quello che deve sapere, come a una persona: “Mi piacciono le mail brevi”, “La lampada è Key Light” o “Ricorda che i miei rapporti sono nella cartella Work”.
+pt-BR: Nada ainda. Diga ao Mike o que ele deve saber, como diria a uma pessoa: “Gosto de e-mails curtos”, “A lâmpada é Key Light” ou “Lembre que meus relatórios estão na pasta Work”.
+zh-Hans: 还没有内容。像对人说话一样告诉 Mike 它该知道的事：“我喜欢简短的邮件”“灯就是 Key Light”或“记住我的报告在 Work 文件夹里”。
+zh-Hant: 還沒有內容。像對人說話一樣告訴 Mike 它該知道的事：「我喜歡簡短的郵件」「燈就是 Key Light」或「記住我的報告在 Work 資料夾裡」。
+ja: まだ何もありません。人に話すように、知っておいてほしいことを Mike に伝えてください:「短いメールが好き」「ランプは Key Light」「レポートは Work フォルダにあると覚えて」。
+ko: 아직 없습니다. 사람에게 말하듯 Mike가 알아야 할 것을 말해 주세요: “나는 짧은 메일이 좋아”, “램프는 Key Light야”, “내 보고서는 Work 폴더에 있다고 기억해”.
+
+Nothing like that.
+nl: Niets wat daarop lijkt.
+de: Nichts dergleichen.
+fr: Rien de tel.
+es: Nada parecido.
+it: Niente del genere.
+pt-BR: Nada parecido.
+zh-Hans: 没有这样的内容。
+zh-Hant: 沒有這樣的內容。
+ja: 見つかりません。
+ko: 그런 것은 없습니다.
+
+“{}” is {}
+nl: “{}” is {}
+de: „{}“ ist {}
+fr: « {} », c’est {}
+es: «{}» es {}
+it: “{}” è {}
+pt-BR: “{}” é {}
+zh-Hans: “{}”就是 {}
+zh-Hant: 「{}」就是 {}
+ja: 「{}」は {}
+ko: “{}”은(는) {}
+
+Not here now
+nl: Nu niet hier
+de: Gerade nicht da
+fr: Absent pour l’instant
+es: Ahora no está
+it: Ora non c’è
+pt-BR: Não está aqui agora
+zh-Hans: 现在不在
+zh-Hant: 現在不在
+ja: 今はありません
+ko: 지금 없음
+
+Forget
+nl: Vergeet
+de: Vergessen
+fr: Oublier
+es: Olvidar
+it: Dimentica
+pt-BR: Esquecer
+zh-Hans: 忘记
+zh-Hant: 忘記
+ja: 忘れる
+ko: 잊기
+
+Remember what I tell Mike
+nl: Onthoud wat ik Mike vertel
+de: Merken, was ich Mike sage
+fr: Retenir ce que je dis à Mike
+es: Recordar lo que le digo a Mike
+it: Ricorda quello che dico a Mike
+pt-BR: Lembrar o que digo ao Mike
+zh-Hans: 记住我告诉 Mike 的内容
+zh-Hant: 記住我告訴 Mike 的內容
+ja: Mike に伝えたことを覚える
+ko: Mike에게 말한 것 기억하기
+
+When I say
+nl: Als ik zeg
+de: Wenn ich sage
+fr: Quand je dis
+es: Cuando digo
+it: Quando dico
+pt-BR: Quando digo
+zh-Hans: 当我说
+zh-Hant: 當我說
+ja: こう言ったら
+ko: 이렇게 말하면
+
+When I say:
+nl: Als ik zeg:
+de: Wenn ich sage:
+fr: Quand je dis :
+es: Cuando digo:
+it: Quando dico:
+pt-BR: Quando digo:
+zh-Hans: 当我说：
+zh-Hant: 當我說：
+ja: こう言ったら:
+ko: 이렇게 말하면:
+
+I mean
+nl: Bedoel ik
+de: Meine ich
+fr: Je veux dire
+es: Quiero decir
+it: Intendo
+pt-BR: Quero dizer
+zh-Hans: 我指的是
+zh-Hant: 我指的是
+ja: 意味は
+ko: 뜻은
+
+I mean:
+nl: Bedoel ik:
+de: Meine ich:
+fr: Je veux dire :
+es: Quiero decir:
+it: Intendo:
+pt-BR: Quero dizer:
+zh-Hans: 我指的是：
+zh-Hant: 我指的是：
+ja: 意味は:
+ko: 뜻은:
+
+An app, something it does at once (“Key Light: Turn Off”), a folder, a file, a web address or one of your services.
+nl: Een app, iets wat die meteen doet (“Key Light: Turn Off”), een map, een bestand, een webadres of een van je diensten.
+de: Eine App, etwas, das sie sofort tut („Key Light: Turn Off“), ein Ordner, eine Datei, eine Webadresse oder einer Ihrer Dienste.
+fr: Une app, ce qu’elle fait aussitôt (« Key Light: Turn Off »), un dossier, un fichier, une adresse web ou l’un de vos services.
+es: Una app, algo que hace al momento («Key Light: Turn Off»), una carpeta, un archivo, una dirección web o uno de sus servicios.
+it: Un’app, qualcosa che fa subito (“Key Light: Turn Off”), una cartella, un file, un indirizzo web o uno dei tuoi servizi.
+pt-BR: Um app, algo que ele faz na hora (“Key Light: Turn Off”), uma pasta, um arquivo, um endereço da web ou um dos seus serviços.
+zh-Hans: 一个应用、它能立即做的事（“Key Light: Turn Off”）、文件夹、文件、网址或你的某个服务。
+zh-Hant: 一個應用程式、它能立即做的事（「Key Light: Turn Off」）、資料夾、檔案、網址或你的某個服務。
+ja: アプリ、アプリがすぐにすること（「Key Light: Turn Off」）、フォルダ、ファイル、Web アドレス、または使っているサービス。
+ko: 앱, 앱이 바로 하는 일(“Key Light: Turn Off”), 폴더, 파일, 웹 주소 또는 사용하는 서비스입니다.
+
+Mike should know
+nl: Mike moet weten
+de: Mike soll wissen
+fr: Mike doit savoir
+es: Mike debe saber
+it: Mike deve sapere
+pt-BR: O Mike deve saber
+zh-Hans: Mike 应该知道
+zh-Hant: Mike 應該知道
+ja: Mike に伝えること
+ko: Mike가 알아야 할 것
+
+Mike should know:
+nl: Mike moet weten:
+de: Mike soll wissen:
+fr: Mike doit savoir :
+es: Mike debe saber:
+it: Mike deve sapere:
+pt-BR: O Mike deve saber:
+zh-Hans: Mike 应该知道：
+zh-Hant: Mike 應該知道：
+ja: 伝えること:
+ko: 알아야 할 것:
+
+In your own words: “I like my mails short”. Or a name: “The lamp is Key Light”.
+nl: In je eigen woorden: “Ik hou van korte mails”. Of een naam: “De lamp is Key Light”.
+de: In Ihren eigenen Worten: „Ich mag kurze E-Mails“. Oder ein Name: „Die Lampe ist Key Light“.
+fr: Avec vos mots : « J’aime les e-mails courts ». Ou un nom : « La lampe, c’est Key Light ».
+es: Con sus propias palabras: «Me gustan los correos cortos». O un nombre: «La lámpara es Key Light».
+it: Con parole tue: “Mi piacciono le mail brevi”. Oppure un nome: “La lampada è Key Light”.
+pt-BR: Com suas palavras: “Gosto de e-mails curtos”. Ou um nome: “A lâmpada é Key Light”.
+zh-Hans: 用你自己的话：“我喜欢简短的邮件”。或者一个名称：“灯就是 Key Light”。
+zh-Hant: 用你自己的話：「我喜歡簡短的郵件」。或者一個名稱：「燈就是 Key Light」。
+ja: 自分の言葉で:「短いメールが好き」。または名前:「ランプは Key Light」。
+ko: 자신의 말로: “나는 짧은 메일이 좋아”. 또는 이름: “램프는 Key Light야”.
+
+For
+nl: Voor
+de: Für
+fr: Pour
+es: Para
+it: Per
+pt-BR: Para
+zh-Hans: 用于
+zh-Hant: 用於
+ja: 対象
+ko: 대상
+
+For:
+nl: Voor:
+de: Für:
+fr: Pour :
+es: Para:
+it: Per:
+pt-BR: Para:
+zh-Hans: 用于：
+zh-Hant: 用於：
+ja: 対象:
+ko: 대상:
+
+Mike goes by it when you use a word of the sentence. Here you can give others, with commas between them: mail, reply, letter.
+nl: Mike gebruikt het als je een woord uit de zin zegt. Hier kun je andere geven, met komma’s ertussen: mail, antwoord, brief.
+de: Mike richtet sich danach, wenn Sie ein Wort des Satzes verwenden. Hier können Sie weitere angeben, mit Kommas dazwischen: E-Mail, Antwort, Brief.
+fr: Mike en tient compte quand vous employez un mot de la phrase. Vous pouvez en donner d’autres ici, séparés par des virgules : e-mail, réponse, lettre.
+es: Mike lo tiene en cuenta cuando usa una palabra de la frase. Aquí puede dar otras, separadas por comas: correo, respuesta, carta.
+it: Mike ne tiene conto quando usi una parola della frase. Qui puoi darne altre, separate da virgole: mail, risposta, lettera.
+pt-BR: O Mike leva isso em conta quando você usa uma palavra da frase. Aqui você pode dar outras, separadas por vírgulas: e-mail, resposta, carta.
+zh-Hans: 当你用到句子中的词时，Mike 会参考它。你可以在这里添加其他词，用逗号分隔：邮件、回复、信。
+zh-Hant: 當你用到句子中的詞時，Mike 會參考它。你可以在這裡加入其他詞，用逗號分隔：郵件、回覆、信。
+ja: 文の中の言葉を使うと Mike が参考にします。ほかの言葉もコンマで区切って入れられます: メール、返信、手紙。
+ko: 문장의 단어를 쓰면 Mike가 참고합니다. 여기에 다른 단어를 쉼표로 구분해 넣을 수 있습니다: 메일, 답장, 편지.
+
+With everything I ask
+nl: Bij alles wat ik vraag
+de: Bei allem, was ich sage
+fr: Pour tout ce que je demande
+es: Con todo lo que pida
+it: Per tutto quello che chiedo
+pt-BR: Com tudo o que eu pedir
+zh-Hans: 用于我的所有要求
+zh-Hant: 用於我的所有要求
+ja: すべての頼みごとに
+ko: 내가 부탁하는 모든 것에
+
+Noted: “{}”.
+nl: Onthouden: “{}”.
+de: Gemerkt: „{}“.
+fr: C’est noté : « {} ».
+es: Anotado: «{}».
+it: Annotato: “{}”.
+pt-BR: Anotado: “{}”.
+zh-Hans: 已记住：“{}”。
+zh-Hant: 已記住：「{}」。
+ja: 覚えました: 「{}」。
+ko: 기억했습니다: “{}”.
+
+Forgotten: “{}”.
+nl: Vergeten: “{}”.
+de: Vergessen: „{}“.
+fr: C’est oublié : « {} ».
+es: Olvidado: «{}».
+it: Dimenticato: “{}”.
+pt-BR: Esquecido: “{}”.
+zh-Hans: 已忘记：“{}”。
+zh-Hant: 已忘記：「{}」。
+ja: 忘れました: 「{}」。
+ko: 잊었습니다: “{}”.
+
+Went by “{}”.
+nl: Lette op “{}”.
+de: Hielt sich an „{}“.
+fr: A tenu compte de « {} ».
+es: Tuvo en cuenta «{}».
+it: Ha tenuto conto di “{}”.
+pt-BR: Levou em conta “{}”.
+zh-Hans: 参考了“{}”。
+zh-Hant: 參考了「{}」。
+ja: 「{}」を踏まえました。
+ko: “{}”을(를) 참고했습니다.
+
+Undone.
+nl: Ongedaan gemaakt.
+de: Rückgängig gemacht.
+fr: Annulé.
+es: Deshecho.
+it: Annullato.
+pt-BR: Desfeito.
+zh-Hans: 已撤销。
+zh-Hant: 已還原。
+ja: 取り消しました。
+ko: 실행 취소했습니다.
+
+It was forgotten already.
+nl: Het was al vergeten.
+de: Es war schon vergessen.
+fr: C’était déjà oublié.
+es: Ya estaba olvidado.
+it: Era già dimenticato.
+pt-BR: Já tinha sido esquecido.
+zh-Hans: 已经忘记了。
+zh-Hant: 已經忘記了。
+ja: すでに忘れています。
+ko: 이미 잊었습니다.
+
+There are no words to remember.
+nl: Er zijn geen woorden om te onthouden.
+de: Es gibt keine Wörter zum Merken.
+fr: Il n’y a rien à retenir.
+es: No hay palabras que recordar.
+it: Non ci sono parole da ricordare.
+pt-BR: Não há palavras para lembrar.
+zh-Hans: 没有要记住的内容。
+zh-Hant: 沒有要記住的內容。
+ja: 覚える言葉がありません。
+ko: 기억할 말이 없습니다.
+
+I don't keep passwords, codes or card numbers. A password manager is the place for those.
+nl: Wachtwoorden, codes en kaartnummers bewaart Mike niet. Die horen in een wachtwoordmanager.
+de: Passwörter, Codes und Kartennummern merkt sich Mike nicht. Die gehören in einen Passwortmanager.
+fr: Mike ne garde ni mots de passe, ni codes, ni numéros de carte. Leur place est dans un gestionnaire de mots de passe.
+es: Mike no guarda contraseñas, códigos ni números de tarjeta. Su sitio es un gestor de contraseñas.
+it: Mike non conserva password, codici o numeri di carta. Il posto giusto è un gestore di password.
+pt-BR: O Mike não guarda senhas, códigos nem números de cartão. O lugar deles é um gerenciador de senhas.
+zh-Hans: Mike 不保存密码、验证码或卡号。这些应放在密码管理器中。
+zh-Hant: Mike 不保存密碼、驗證碼或卡號。這些應放在密碼管理器中。
+ja: Mike はパスワード、暗証番号、カード番号を覚えません。パスワードマネージャーに保存してください。
+ko: Mike는 비밀번호, 코드, 카드 번호를 저장하지 않습니다. 비밀번호 관리자에 보관하세요.

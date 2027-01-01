@@ -15,6 +15,7 @@ use olo_kit::{
 
 use olo_system::audio;
 
+use crate::memory;
 use crate::{
     core, corrections,
     hub::hub,
@@ -209,7 +210,6 @@ pub struct Dialog {
     never_in: Child<TextField>,
     /// Apps it only looks in, and what it should always keep to.
     look_only: Child<TextField>,
-    instructions: Child<TextField>,
     /// Which of [`ASKS`] it asks about.
     asks: [bool; ASKS.len()],
     /// Whom Mike asks: that goes with Save, their keys don't.
@@ -265,10 +265,9 @@ impl Dialog {
         let name = text_field(cx, |f| f.name("Name").max_len(40).no_controls().with_text(was.text("listen.name")));
         let never_in = text_field(cx, |f| f.name("Apps Mike stays out of").max_len(4000).no_controls().with_text(was.words("act.never_in").join(", ")));
         let look_only = text_field(cx, |f| f.name("Apps Mike only looks in").max_len(4000).no_controls().with_text(was.words("act.look_only").join(", ")));
-        let instructions = text_field(cx, |f| f.name("What Mike should always do").max_len(4000).no_controls().with_text(was.text("act.instructions").replace('\n', " ")));
         let budgets = BUDGETS.map(|(setting, name, ..)| text_field(cx, |f| f.name(name).max_len(8).no_controls().with_text(money(&was.text(setting)))));
         let ask_before = was.words("act.ask_before");
-        for field in [&name, &never_in, &look_only, &instructions].into_iter().chain(&budgets) {
+        for field in [&name, &never_in, &look_only].into_iter().chain(&budgets) {
             cx.subscribe(field, |_, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     cx.send(Msg::Save);
@@ -306,7 +305,6 @@ impl Dialog {
             speaks: was.words("listen.languages"),
             never_in,
             look_only,
-            instructions,
             models,
             services: cx.new_view(|_| services::Services::new()),
             corrections: cx.new_view(corrections::Corrections::new),
@@ -367,12 +365,6 @@ impl Dialog {
             if now != names(&was.join(", ")) {
                 changes.push((setting, serde_json::json!(now).to_string()));
             }
-        }
-        // (Those written on several lines in the file are shown on one, and
-        // left as they are until the field is changed.)
-        let instructions = self.instructions.read(cx).text().trim().to_owned();
-        if instructions != self.was.text("act.instructions").replace('\n', " ").trim() {
-            changes.push(("act.instructions", instructions));
         }
         let (asks, asked) = (ASKS.iter().zip(self.asks).filter(|(_, on)| *on).map(|((what, _), _)| *what).collect::<Vec<_>>(), self.was.words("act.ask_before"));
         if asks.len() != asked.len() || !asks.iter().all(|a| asked.iter().any(|b| a == b)) {
@@ -864,9 +856,9 @@ impl Dialog {
             .child(about("Apps and windows with one of these in their name, with commas between them. Mike never reads them or acts in them."))
             .child(TextControl::new(cx, &self.look_only).label("Only looks in:").divider(DIVIDER))
             .child(about("Mike reads and scrolls these, and does nothing else in them."))
-            .child(TextControl::new(cx, &self.instructions).label("Always:").divider(DIVIDER))
-            .child(about("What Mike should keep to, in your own words, such as “Use Thunderbird for email.”"))
             .child(div().flex().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("Asks me before:"))).child(asks))
+            .child(div().flex().items_center().child(div().w(px(DIVIDER)).flex_shrink_0().child(StringView::new("Remembers:"))).child(Button::new("Mike’s Memory…").id("memory").on_click(|_: &ClickEvent, _| memory::open())))
+            .child(about("What you told it, such as “Use Thunderbird for email”. Say it, or write it there."))
             .into_element()
     }
 

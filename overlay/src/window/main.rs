@@ -19,6 +19,7 @@ mod keys;
 #[allow(dead_code)]
 mod markdown;
 mod marked;
+mod memory;
 #[path = "../model.rs"]
 #[allow(dead_code)]
 mod model;

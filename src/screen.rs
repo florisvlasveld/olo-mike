@@ -808,7 +808,7 @@ impl Screen {
     /// The apps, by the names the person gives them now.
     pub fn apps(&self) -> Vec<App> {
         let told = crate::told::now();
-        if told.names.is_empty() {
+        if told.names.is_empty() && !told.memos.iter().any(|m| m.always) {
             return self.apps.clone();
         }
         let mut named = self.named.lock().unwrap();

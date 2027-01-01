@@ -214,6 +214,12 @@ const EN: &[&str] = &[
     "three", "ton", "turn", "two", "up", "us", "use", "van", "very", "want", "war", "we", "went", "were", "while", "who", "why", "window", "without", "would",
 ];
 
+/// Whether `w` is one of the short words that a language the person speaks
+/// uses most.
+pub fn is_common(w: &str) -> bool {
+    EN.contains(&w) || (speaks("nl") && NL.contains(&w)) || spoken().any(|t| t.list("common").iter().any(|c| c.len() == 1 && c[0] == w))
+}
+
 /// Whether `c` is of a script whose characters are read one at a time.
 pub fn is_solid(c: char) -> bool {
     matches!(c, '\u{3005}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}')
@@ -737,6 +743,7 @@ fn control(name: &str) -> Option<Control> {
         "another" => Control::Another,
         "undo" => Control::Undo,
         "start over" => Control::StartOver,
+        "private" => Control::Private,
         "clear" => Control::Clear,
         "read out" => Control::ReadOut,
         "read rest" => Control::ReadRest,

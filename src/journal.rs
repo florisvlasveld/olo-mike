@@ -87,6 +87,13 @@ pub struct Entry {
     /// file's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recording: Option<String>,
+    /// What the person told Mike before, that the model was given with it,
+    /// and what of that it went by, or was noted or forgotten
+    /// ([`crate::memo::Memo::id`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<u64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub went_by: Vec<u64>,
     /// Stops, pauses and words added while it ran.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub steering: Vec<Steer>,
@@ -282,6 +289,13 @@ impl Entry {
         }
     }
 
+    /// Whether one of these is in it word for word, whatever was said, done
+    /// or asked with it.
+    pub fn quotes(&self, words: &[String]) -> bool {
+        let Ok(whole) = serde_json::to_string(self) else { return false };
+        words.iter().filter(|w| !w.is_empty()).any(|w| serde_json::to_string(w).is_ok_and(|w| whole.contains(w.trim_matches('"'))))
+    }
+
     /// Whether it records model calls, which the budgets count.
     fn spends(&self) -> bool {
         !self.calls.is_empty() || self.tokens.is_some()
@@ -383,6 +397,45 @@ pub fn prune_recordings(folder: &Path, keep_days: u32, now: u64) -> io::Result<u
     Ok(gone)
 }
 
+/// Takes the words and contents out of the lines that `which` names, and
+/// leaves what they cost ([`Entry::numbers_only`]); their recordings go too.
+/// How many lines that were.
+pub fn strike(which: impl Fn(&Entry) -> bool) -> io::Result<usize> {
+    strike_in(&path(), &recordings(), which)
+}
+
+pub fn strike_in(file: &Path, recordings: &Path, which: impl Fn(&Entry) -> bool) -> io::Result<usize> {
+    let journal = match locked(file, false) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        j => j?,
+    };
+    let struck = |e: &Entry| !e.pruned && which(e);
+    let mut sounds = Vec::new();
+    for line in BufReader::new(&journal).split(b'\n') {
+        if let Ok(e) = serde_json::from_slice::<Entry>(&line?)
+            && struck(&e)
+        {
+            sounds.push(e.recording);
+        }
+    }
+    if sounds.is_empty() {
+        return Ok(0);
+    }
+    (&journal).rewind()?;
+    rewritten(&journal, file, |e| if struck(e) { Line::Numbers } else { Line::Stays })?;
+    for sound in sounds.iter().flatten() {
+        drop_recording(recordings, sound);
+    }
+    Ok(sounds.len())
+}
+
+/// Deletes the recording that Mike named `name`.
+pub fn drop_recording(recordings: &Path, name: &str) {
+    if recorded_at(name).is_some() {
+        let _ = fs::remove_file(recordings.join(name));
+    }
+}
+
 /// Drops the lines of the person's journal older than
 /// `privacy.keep_days`, as [`prune_file`] does, and the recordings kept
 /// beside it that are as old. Mike calls it when it starts.
@@ -424,13 +477,41 @@ pub fn prune_file(file: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
     if !needed {
         return Ok(0);
     }
+    (&journal).rewind()?;
+    let mut dropped = 0;
+    rewritten(&journal, file, |e| match e {
+        e if e.at < cutoff && e.at >= month && e.spends() => {
+            if !e.pruned {
+                dropped += 1;
+            }
+            Line::Numbers
+        }
+        e if e.at < cutoff => {
+            dropped += 1;
+            Line::Goes
+        }
+        _ => Line::Stays,
+    })?;
+    Ok(dropped)
+}
+
+/// What becomes of a line when a journal is written anew.
+enum Line {
+    Stays,
+    /// Only what it cost.
+    Numbers,
+    Goes,
+}
+
+/// Writes `journal`, locked and at its start, anew in the place of `file`,
+/// with what `becomes` says of each line.
+fn rewritten(journal: &File, file: &Path, mut becomes: impl FnMut(&Entry) -> Line) -> io::Result<()> {
     let new = file.with_extension("jsonl.new");
-    // One left by a prune that was killed halfway.
+    // One left by a Mike that was killed halfway.
     let _ = fs::remove_file(&new);
     let mut out = BufWriter::new(OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?);
-    (&journal).rewind()?;
-    let mut reader = BufReader::new(&journal);
-    let mut dropped = 0;
+    let mut reader = BufReader::new(journal);
+    let mut line = Vec::new();
     loop {
         line.clear();
         if reader.read_until(b'\n', &mut line)? == 0 {
@@ -439,16 +520,14 @@ pub fn prune_file(file: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
         if line.trim_ascii().is_empty() {
             continue;
         }
-        match serde_json::from_slice::<Entry>(&line) {
-            Ok(e) if e.at < cutoff && e.at >= month && e.spends() => {
-                if !e.pruned {
-                    dropped += 1;
-                }
-                serde_json::to_writer(&mut out, &e.numbers_only())?;
+        let entry = serde_json::from_slice::<Entry>(&line).ok();
+        match entry.as_ref().map_or(Line::Stays, &mut becomes) {
+            Line::Goes => {}
+            Line::Numbers => {
+                serde_json::to_writer(&mut out, &entry.unwrap_or_default().numbers_only())?;
                 out.write_all(b"\n")?;
             }
-            Ok(e) if e.at < cutoff => dropped += 1,
-            _ => {
+            Line::Stays => {
                 out.write_all(line.trim_ascii_end())?;
                 out.write_all(b"\n")?;
             }
@@ -460,7 +539,7 @@ pub fn prune_file(file: &Path, keep_days: u32, now: u64) -> io::Result<usize> {
     if let Some(dir) = file.parent() {
         File::open(dir)?.sync_all()?;
     }
-    Ok(dropped)
+    Ok(())
 }
 
 /// `file`, opened to add to it (`append`, made if need be) or to read it,
@@ -565,6 +644,30 @@ pub(crate) mod tests {
         assert_eq!(left, kept);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(prune_recordings(&dir, 30, 131 * day).unwrap(), 0);
+    }
+
+    /// What is forgotten goes from the journal with its recording: what it
+    /// cost stays, and so do the other lines, as they were.
+    #[test]
+    fn what_is_forgotten_goes_from_the_journal() {
+        let scratch = Scratch::new("strike");
+        let (file, sound) = (scratch.0.join("commands.jsonl"), scratch.0.join("sound"));
+        fs::create_dir_all(&sound).unwrap();
+        let name = recording_name(NOW, 1);
+        fs::write(sound.join(&name), "x").unwrap();
+        let calls = vec![ModelCall { model: "claude-haiku-5-5".into(), cost: 0.25, ..ModelCall::default() }];
+        let noted = Entry { at: NOW, said: "Purple is ugly.".into(), actions: vec!["Noted: “Purple is ugly”.".into()], recording: Some(name.clone()), went_by: vec![7], calls, ..Entry::default() };
+        let other = r#"{"at":1798545000,"said":"save",  "path":"fast","later":true}"#;
+        fs::write(&file, format!("{}\n{other}\n", serde_json::to_string(&noted).unwrap())).unwrap();
+        assert_eq!(strike_in(&file, &sound, |e| e.went_by.contains(&8)).unwrap(), 0);
+        assert!(sound.join(&name).exists());
+        let asked = Entry { actions: vec!["Shall I forget “the \"big\" one”?".into()], ..Entry::default() };
+        assert!(asked.quotes(&["the \"big\" one".into()]) && !asked.quotes(&["the small one".into(), String::new()]));
+        assert_eq!(strike_in(&file, &sound, |e| e.went_by.contains(&7)).unwrap(), 1);
+        let left = fs::read_to_string(&file).unwrap();
+        assert!(!left.contains("urple") && left.contains(r#""cost":0.25"#) && left.ends_with(&format!("\n{other}\n")), "{left}");
+        assert!(!sound.join(&name).exists());
+        assert_eq!(strike_in(&scratch.0.join("none.jsonl"), &sound, |_| true).unwrap(), 0);
     }
 
     /// Pruning drops what is older than `keep_days`, copies the recent

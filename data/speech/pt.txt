@@ -113,6 +113,7 @@ accept = insira|insere|use|usa|aceito|aceitar|perfeito ; insira|insere|use|usa|c
 another = outro|outra ; mais um|uma ; um|uma? diferente ; outra coisa ; algo diferente ; próximo|próxima ; tente|tenta de_novo|novamente|outra_vez
 undo = desfaça|desfaz isso|o_que_você_fez|que_você_fez|última_coisa ; volte|volta como estava ; deixe|deixa como estava
 start over = comece|começa|recomece|recomeça de_novo|do_zero|do_começo|do_início? ; recomeçar ; nova conversa ; esqueça|esquece isso
+private = não se lembre disto|disso ; não guarde isto|isso ; não lembre disto|disso ; isto|isso fica entre nós ; não anote isto|isso
 clear = tire|tira|remova|apague marca|a_marca|marcação ; já vi|achei|encontrei|entendi ; estou|tô vendo ; achei|encontrei|entendi
 read out = leia|lê isso|tudo ; leia|lê em_voz_alta ; leia|lê para_mim|pra_mim ; leia|lê resposta|a_resposta toda|inteira?
 read rest = leia|lê resto|o_resto ; continue|continua lendo ; e? resto|o_resto

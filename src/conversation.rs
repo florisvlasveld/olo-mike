@@ -13,6 +13,12 @@ const MOST: usize = 8;
 pub struct Conversation {
     turns: Vec<Turn>,
     last: Option<Instant>,
+    /// When it began, in seconds since 1970.
+    since: Option<u64>,
+    /// The person asked that nothing of it is written down.
+    private: bool,
+    /// The jobs of such a conversation, which may end after it.
+    quiet: Vec<u64>,
 }
 
 struct Turn {
@@ -29,6 +35,7 @@ impl Conversation {
             self.turns.remove(0);
         }
         self.last = Some(Instant::now());
+        self.since.get_or_insert_with(crate::journal::now);
     }
 
     /// Something more came of the last turn, such as a job's result.
@@ -40,6 +47,46 @@ impl Conversation {
 
     pub fn clear(&mut self) {
         self.turns.clear();
+        (self.since, self.private) = (None, false);
+    }
+
+    /// Nothing of this conversation is written down from here on, nor of the
+    /// `jobs` it has running. When it began.
+    pub fn keep_private(&mut self, jobs: impl IntoIterator<Item = u64>) -> u64 {
+        self.expire();
+        self.private = true;
+        self.last = Some(Instant::now());
+        self.quiet.extend(jobs);
+        *self.since.get_or_insert_with(crate::journal::now)
+    }
+
+    pub fn is_private(&mut self) -> bool {
+        self.expire();
+        self.private
+    }
+
+    /// Job `job` has begun.
+    pub fn began(&mut self, job: u64) {
+        if self.is_private() {
+            self.quiet.push(job);
+        }
+    }
+
+    /// Whether `job` is of a conversation that nothing is kept of.
+    pub fn is_quiet(&self, job: u64) -> bool {
+        self.quiet.contains(&job)
+    }
+
+    /// What the person said in it, oldest first.
+    pub fn said(&mut self) -> Vec<String> {
+        self.expire();
+        self.turns.iter().map(|t| t.said.clone()).collect()
+    }
+
+    /// Lets go of each turn with `words` in it.
+    pub fn forget(&mut self, words: &str) {
+        let words = words.to_lowercase();
+        self.turns.retain(|t| ![&t.said].into_iter().chain(&t.came).any(|s| s.to_lowercase().contains(&words)));
     }
 
     /// The conversation as text for a model, oldest first; empty when there
@@ -51,7 +98,8 @@ impl Conversation {
 
     fn expire(&mut self) {
         if self.last.is_some_and(|t| t.elapsed() > FORGETS_AFTER) {
-            self.turns.clear();
+            self.clear();
+            self.last = None;
         }
     }
 }

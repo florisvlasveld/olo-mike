@@ -128,6 +128,7 @@ accept = insértalo|insértala|ponlo|ponla|úsalo|úsala|acepta|aceptar ; usa es
 another = otro|otra ; otra vez ; uno|una diferente|distinto|distinta ; otra cosa ; algo distinto|diferente ; siguiente ; el|la siguiente ; inténtalo de_nuevo|otra_vez ; prueba de_nuevo|otra_vez
 undo = deshaz eso|esto|lo_que_hiciste|lo_que_has_hecho|lo_último|último ; deshazlo ; déjalo como estaba ; vuelve atrás
 start over = empieza|empezar|vuelve_a_empezar de_nuevo|de_cero|desde_cero|otra_vez ; vuelve a empezar ; nueva conversación ; olvida eso|esto
+private = no recuerdes esto|eso ; no lo recuerdes ; esto|eso queda entre nosotros ; no apuntes esto|eso ; no lo apuntes
 clear = quita|borra marca|la_marca|señal ; ya lo|la veo|tengo|encontré ; lo|la veo|encontré|tengo ; encontrado|entendido
 read out = léelo|léemelo|leelo|leemelo ; lee|léeme eso|esto|todo ; léelo|leelo en_voz_alta|todo ; lee toda la? respuesta
 read rest = lee|léeme resto|el_resto ; sigue|continúa leyendo ; y? resto|el_resto

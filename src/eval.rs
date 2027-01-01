@@ -10,7 +10,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::brain::{Brain, Provider, ToolCall};
+use crate::brain::{Brain, Keep, Provider, ToolCall};
+use crate::memo::{self, Memo};
 use crate::providers;
 use crate::screen::{App, Context};
 use crate::settings::{Effort, Named};
@@ -31,6 +32,9 @@ pub struct Case {
     pub expect: Vec<serde_json::Map<String, Value>>,
     #[serde(default = "one")]
     pub steps: u32,
+    /// What the person told Mike before, as it goes along.
+    #[serde(default)]
+    pub told: Vec<String>,
 }
 
 fn one() -> u32 {
@@ -166,7 +170,8 @@ pub fn run(file: &Path, contenders: &[Contender], runs: u32, budget: f64, report
                     eprintln!("stopped: ${spent:.2} spent of a ${budget:.2} budget");
                     return Ok(results);
                 }
-                let brain = c.brain(notes);
+                let told: Vec<Memo> = case.told.iter().map(|t| Memo { said: t.clone(), ..Memo::default() }).collect();
+                let brain = c.brain(&[memo::given(&told).as_deref().unwrap_or(""), notes].join("\n\n"));
                 let mut r = Result1 { contender: c.name.clone(), said: case.said.clone(), run, ..Result1::default() };
                 // Sent ahead and finished, as while the person still speaks.
                 if c.warm {
@@ -204,6 +209,8 @@ fn judged(call: Option<Result<ToolCall, String>>, text: &str, expect: &[serde_js
         Some(Ok(ToolCall::Done(m))) => return (fits(&json!({"do": "done", "message": m}), expect), format!("done: {m}")),
         Some(Ok(ToolCall::HandOff(h))) => json!({"do": "hand_off", "kind": h.kind, "title": h.title, "task": h.task}),
         Some(Ok(ToolCall::Steer(job, words))) => json!({"do": "steer", "job": job, "words": words}),
+        Some(Ok(ToolCall::Keep(Keep::Remember(w), message))) => json!({"do": "remember", "words": w.words, "this": w.this, "about": w.about, "when": w.when, "replaces": w.replaces, "message": message}),
+        Some(Ok(ToolCall::Keep(Keep::Forget(numbers), message))) => json!({"do": "forget", "numbers": numbers, "message": message}),
         Some(Ok(ToolCall::Point(mark, words))) => json!({"do": "point_at", "message": words, "x": mark.at.x, "y": mark.at.y}),
         Some(Err(e)) => return (false, format!("error: {e}")),
         None => return (false, format!("text: {text}")),

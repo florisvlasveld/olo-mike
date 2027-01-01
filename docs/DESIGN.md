@@ -306,7 +306,7 @@ written anywhere but the journal.
 
 ### Names, and what an app does at once
 
-Written on 1 January 2027; the rest of Mike's memory is a [plan](MEMORY.md) still.
+Written on 1 January 2027, as the first part of Mike's [memory](MEMORY.md).
 
 - **What an app can do** is in its desktop entry (`Actions`), and so is what it is for
   (`GenericName`, `Keywords`), in English and the languages the person speaks. “Turn off
@@ -327,6 +327,33 @@ Written on 1 January 2027; the rest of Mike's memory is a [plan](MEMORY.md) stil
 - **The model** hears of a name or an action only with words that have to do with it,
   after the screen, so what it reads from its cache stays the same. `start_app` takes “Key
   Light: Turn Off” too.
+
+### What you told Mike
+
+Written on 1 January 2027 too; the diary and going back are a [plan](MEMORY.md) still.
+
+- **Noting** is a way for the operator to end, beside `done`: `remember` has the words, what
+  they are about, and a few words for when they matter. No call is made for it alone.
+- **The code decides,** not the model (`src/memo.rs`). What is kept is what the person said,
+  word for word, or their own sentence when the model put it a little differently. Words that
+  are only on the screen are refused. So is a password, a code or a card's number, and “remember” with
+  one of those in the same sentence never goes to a model. Health, beliefs, money and
+  other people take a “remember”. So does everything when the microphone listens to anything.
+- **The worker has no such tool.** It reads mail and web pages.
+- **Choosing** is done here, by the words the two have in common: at most 5 with a command and
+  30 with a job, after the screen. A word that many memories have counts for less. What the
+  person wants with everything (“With everything I ask”, and `act.instructions`) always goes
+  along.
+- **A memory is never a yes.** The model is told so, and the guard doesn't read them.
+- **Forgetting** strikes the words from the journal too. “Forget that I don't like purple”
+  takes no model when it is clear which is meant; else the model picks from those it was given,
+  or Mike asks.
+- **“Don't remember this”** makes the rest of the conversation private: nothing is noted, and
+  the journal has the numbers only.
+- **In the window:** “Noted: …” with Undo under the reply, “Went by …” with Forget, and Mike's
+  Memory (`overlay/src/window/memory.rs`), where it can all be read, found, changed, added and
+  removed. The window asks the core for each of these (`mike memory json`, `put`, `forget`,
+  `undo`), with the words on the input and not on a command line.
 
 ### When Mike listens
 
@@ -664,11 +691,11 @@ tools are only in the file.
 | `models` | `provider` (claude, openai, openrouter, olo, ollama or one under `providers`; empty: Claude where there is a key or sign-in for it, else no one), `worker_provider` (who does jobs, when that is another), `operator` and `worker` (the models; empty: the provider's usual ones), `operator_effort`, `operator_thinking`, `worker_effort`, `responses_url` (the address asked when a model is named and no provider) |
 | `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
-| `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
+| `act` | `on` (agent-screen; take-and-give isn't built yet, and Mike says so), `screen` (the Agent Screen's name), `never_in` (apps Mike never reads or acts in, such as Passwords), `look_only` (apps it reads and does nothing in), `instructions` (what it should always keep to, in the person's words, 4000 characters at most; Mike's Memory shows these lines too), `ask_before` (send, delete, pay, sign-out, mcp-write, shell, name) |
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `voice_from` (here, elevenlabs, gemini, openai), `voice_elevenlabs`, `voice_gemini` and `voice_openai`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
-| `memory` | `told` (true): whether Mike keeps the names the person gives, and goes by them |
+| `memory` | `told` (true): whether Mike keeps what the person tells it and the names they give, and goes by them |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |

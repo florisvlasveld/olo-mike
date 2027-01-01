@@ -696,6 +696,10 @@ def look(s):
     (lists / "list-a.json").write_text(json.dumps({"from": url[7:], "at": old, "words": [{"meant": "Shaw", "heard": ["Sjaw"]}], "web": {"url": url}}))
     (s.home / "two.txt").write_text("Kowalska = Kalska\nMark = Marc\nyes = Jess\n/colou?r/ = colour\n")
     last = lambda: max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"]
+    told = s.home / ".local/share/mike/memory/told.json"
+    told.parent.mkdir(parents=True)
+    memo = {"id": 2, "said": "My reports are in the folder Work, by month, and the newest is always the one I mean", "on": "2026-12-28"}
+    told.write_text(json.dumps({"names": [{"name": "lamp", "is": "Key Light", "on": "2026-12-30"}], "memos": [{"id": 1, "said": "I like my mails short", "always": True}, memo]}))
     s.lisbon()
     field = re.search(r"TextInput .* at (\d+),(\d+) ", s.tree())
     s.olo("click", s.window, int(field[1]) + 20, int(field[2]) + 10)
@@ -766,6 +770,18 @@ def look(s):
     s.olo("type", s.window, REFUSED)
     time.sleep(1.5)
     s.shot(last())
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    s.press(tabs[4], "Tab", title=settings)
+    s.shot(settings)
+    s.press(said["Mike’s Memory…"], title=settings)
+    s.shows("what it remembers", "I like my mails short")
+    x, y = re.findall(r'I like my mails short.* at (\d+),(\d+) ', s.tree())[-1]
+    s.olo("click", s.window, int(x) + 12, int(y) + 6)
+    s.shot(last())
+    s.press(said["Add…"] if "Add…" in said else re.findall(r'Button "([^"]+…)"', s.tree().rsplit("\nwindow ", 1)[1])[0])
+    time.sleep(0.6)
+    s.shot(last())
 
 
 def words(code):
@@ -831,7 +847,101 @@ CARD = """**Two are light** enough to travel with:
 | Thirteen inches | 1.34 kg |
 | Fourteen inches | 0.98 kg |
 """
+def remembered(s):
+    """What Mike remembers: under a reply, in its window, changed, forgotten and put back."""
+    told = s.home / ".local/share/mike/memory/told.json"
+    memos = lambda: [m["said"] for m in json.loads(told.read_text()).get("memos", [])] if told.exists() else []
+    names = lambda: [(n["name"], n["is"]) for n in json.loads(told.read_text()).get("names", [])] if told.exists() else []
+    title = "Mike’s Memory"
+
+    def until(what, holds):
+        end = time.monotonic() + 6
+        while not holds() and time.monotonic() < end:
+            time.sleep(0.1)
+        s.check(what, holds())
+
+    def line(words):
+        """Chooses a line of the page."""
+        x, y = re.findall(rf'"{re.escape(words)}".* at (\d+),(\d+) ', s.tree())[-1]
+        s.olo("click", s.window, int(x) + 12, int(y) + 6)
+        time.sleep(0.4)
+
+    s.lisbon()
+    s.say("Remember that the plan is StyledEdit.")
+    s.say("I think purple is an ugly color.")
+    s.shows("what is noted in passing says so", "Noted: “I think purple is an ugly color”")
+    s.shows("with a way back", 'Button "Undo"')
+    s.say("Give the title another color.")
+    s.shows("what it goes by is named", "Went by “I think purple is an ugly color”")
+    s.check("without its number", "[told" not in s.tree())
+    s.say("I like long walks.")
+    s.shows("the next is noted beside a reply", "Noted: “I like long walks”")
+    s.shot("Mike")
+    link = re.findall(r'Button "Undo".* at (\d+),(\d+) ', s.tree())[-1]
+    s.olo("click", s.window, int(link[0]) + 6, int(link[1]) + 6)
+    until("Undo takes it back", lambda: memos() == ["I think purple is an ugly color"])
+    s.shows("and says so", "Undone")
+    s.olo("invoke", s.window, "memory")
+    s.shows("the window has what was told", "“plan” is StyledEdit")
+    s.press("Add…", title=title)
+    s.shows("a window for a new one", 'TextInput "Mike should know"')
+    s.olo("type", s.window, "I like my mails short")
+    s.olo("key", s.window, "Tab")
+    s.olo("type", s.window, "reply, letter")
+    s.shot("Add")
+    s.olo("key", s.window, "Return")
+    until("it is kept, with its words", lambda: "I like my mails short" in memos() and json.loads(told.read_text())["memos"][-1]["when"] == ["reply", "letter"])
+    s.shows("and in the list", "“I like my mails short”")
+    line("“I like my mails short”")
+    s.shot(title)
+    s.press("Edit…", title=title)
+    s.shows("it can be changed", 'TextInput "Mike should know" value="I like my mails short"')
+    s.press("With everything I ask", "CheckBox", title="Edit")
+    s.shot("Edit")
+    s.press("Save", title="Edit")
+    until("to go with everything", lambda: json.loads(told.read_text())["memos"][-1].get("always"))
+    s.press("Add…", title=title)
+    time.sleep(0.5)
+    s.olo("type", s.window, "My password is hunter2")
+    s.olo("key", s.window, "Return")
+    s.shows("a password is refused", "I don't keep passwords")
+    s.olo("key", s.window, "Escape")
+    time.sleep(0.5)
+    line("“plan” is StyledEdit")
+    s.press("Edit…", title=title)
+    s.shows("a name has what it is", 'TextInput "I mean" value="StyledEdit"')
+    s.shot("Edit")
+    s.olo("set", s.window, "--role", "TextInput", "--name", "When I say", "trip")
+    s.press("Save", title="Edit")
+    until("and can be another", lambda: names() == [("trip", "StyledEdit")])
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Find", "purple")
+    time.sleep(0.5)
+    s.check("a line is found", "“trip”" not in s.tree() and "“I think purple is an ugly color”" in s.tree())
+    line("“I think purple is an ugly color”")
+    s.press("Forget", title=title)
+    until("it is forgotten", lambda: memos() == ["I like my mails short"])
+    s.shows("and says so", "Forgotten: “I think purple is an ugly color”")
+    s.check("also in the conversation", "Went by" not in s.tree())
+    s.shot(title)
+    s.press("Undo", title=title)
+    until("Undo puts it back", lambda: "I think purple is an ugly color" in memos())
+    s.press("Remember what I tell Mike", "CheckBox", title=title)
+    until("it can be turned off", lambda: "told = false" in s.settings())
+    s.olo("key", s.window, "Cmd+w")
+    time.sleep(0.4)
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    s.press("Permissions", "Tab")
+    s.shows("Mike Settings has a way there", 'Button "Mike’s Memory…"')
+    s.shot()
+
+
 SCENES = {
+    "remembered": (remembered, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [
+        ("remember", {"words": "I think purple is an ugly color", "this": "", "about": "them", "when": ["color"], "replaces": 0, "message": ""}, 1000),
+        ("done", {"message": "I made it dark green. [told 1]"}, 1000),
+        ("remember", {"words": "I like long walks", "this": "", "about": "them", "when": ["walk"], "replaces": 0, "message": "The castle is a good one, an hour from the river."}, 1000),
+    ]}),
     "card": (card, {"hand": {"task": "Find the best laptop for them.", "title": "The best laptop", "kind": "find"}, "steps": [("answer", {"text": CARD, "sources": [{"title": "Laptops compared", "url": "https://example.org/laptops"}]}), ("ask_person", {"question": "Is that what you meant?"})]}),
     "wide": (wide, {"theme": "dark", "settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": LAPTOPS}, 1000)], "keys": {"openai": KEY}}),
     "marked": (marked, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": TABLE}, 1000)], "keys": {"openai": KEY}}),

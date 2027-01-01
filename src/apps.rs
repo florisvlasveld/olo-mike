@@ -49,17 +49,20 @@ pub fn installed() -> Vec<App> {
 /// Those with an entry in `dirs`, after Olo's own. One program can have
 /// several entries (Tickbox and its Quick Add, LibreOffice's Writer and
 /// Calc, and all that Flatpak starts), and each of them is an app here. The
-/// same entry in a later folder, or Olo's own app in one, isn't another.
+/// same entry in a later folder, or Olo's own app in one, isn't another: who
+/// hides an app does so with an entry in the first.
 fn listed(dirs: &[PathBuf]) -> Vec<App> {
     let path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     let on_path = |bin: &str| path.iter().any(|d| d.join(bin).is_file());
     let mut apps: Vec<App> = OLO_APPS.iter().filter(|(bin, _)| on_path(bin)).map(|(bin, name)| App { name: (*name).to_owned(), program: vec![(*bin).to_owned()], ..Default::default() }).collect();
+    let mut seen = std::collections::HashSet::new();
     for dir in dirs {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
         files.sort();
         for p in files {
             if p.extension().is_some_and(|x| x == "desktop")
+                && seen.insert(p.file_name().map(ToOwned::to_owned))
                 && let Some(app) = parse(&p)
                 && !in_their_chrome(&app)
             {
@@ -241,6 +244,9 @@ mod tests {
         entry(&all, "org.x.Length", "Length", "/usr/bin/flatpak run --branch=stable org.x.Length");
         entry(&all, "calc", "LibreOffice Calc", "libreoffice --calc %U");
         entry(&all, "writer", "LibreOffice Writer", "libreoffice --writer %U");
+        // One that the person hides.
+        entry(&all, "org.x.Heater", "Heater", "heater");
+        std::fs::write(own.join("org.x.Heater.desktop"), "[Desktop Entry]\nName=Heater\nHidden=true\n").unwrap();
         let apps: Vec<App> = listed(&[own, all]).into_iter().filter(|a| !a.id.is_empty()).collect();
         std::fs::remove_dir_all(&dir).unwrap();
         let found: Vec<(&str, &str, usize)> = apps.iter().map(|a| (a.name.as_str(), a.bin(), a.program.len())).collect();

@@ -121,6 +121,7 @@ accept = einfügen|übernehmen|perfekt|akzeptieren ; füg|füge es|das ein ; nim
 another = noch eins|eine|einen ; anderes|andere|anderen|nächstes|nächste|nächster ; etwas|was anderes ; versuch|versuche es|das noch_einmal|nochmal|erneut ; noch_einmal|nochmal versuchen?
 undo = mach das|es rückgängig ; mach das|es wieder? rückgängig ; nimm das|es zurück ; das|es rückgängig machen
 start over = von_vorne|von_vorn ; fang|fange von_vorne|von_vorn an ; neues gespräch|unterhaltung ; neue unterhaltung ; vergiss das ; neu anfangen|beginnen
+private = merk dir das|es nicht ; merke dir das|es nicht ; nicht merken ; das bleibt unter uns ; schreib das|es nicht auf ; behalte das für dich
 clear = markierung weg|entfernen|löschen ; entferne|lösch|lösche markierung ; nimm markierung weg ; hab_ich|ich_hab_es|ich_habs|gefunden ; ich sehe es|sie|ihn ; verstanden
 read out = lies|lese es|das|alles? vor ; lies|lese ganze|die_ganze antwort vor ; vorlesen ; laut vorlesen
 read rest = lies|lese rest|den_rest vor? ; lies|lese weiter ; und? rest|der_rest|den_rest
