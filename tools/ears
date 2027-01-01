@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""How well does Mike hear people? For docs/MEASURED.md, "Hearing people".
+
+    tools/ears fetch FOLDER      300 commands that people said, half Dutch, half English
+    tools/ears make FOLDER       as Mike gets them: quiet, and with three others talking
+    tools/ears here FOLDER NAME [LANGUAGES] [MODEL.gguf]
+                                 what this computer makes of them (LANGUAGES as nl or en,nl)
+    tools/ears service FOLDER MODEL --most DOLLARS (--stand-in URL | --yes-it-may-cost)
+                                 the same by a service: gpt-transcribe, or a model of
+                                 OpenRouter's such as elevenlabs/scribe-v3
+    tools/ears score FOLDER      how much of it each got right
+
+`make` needs numpy (a venv of its own will do) and ffmpeg, `here` needs
+`cargo build --release --example ears`. The Dutch is Speech-MASSIVE's (CC BY-NC-SA 4.0), the
+English SLURP's (CC BY-NC 4.0). They stay in FOLDER, and never go in this repository. `service` sends them to
+the service, costs money, and stops before it has cost more than --most.
+"""
+
+import argparse
+import base64
+import concurrent.futures as cf
+import json
+import os
+import random
+import re
+import subprocess
+import threading
+import time
+import unicodedata
+import urllib.request
+import uuid
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SETS = {"nl": ("FBK-MT%2FSpeech-MASSIVE", "nl-NL", "validation", 2033), "en": ("marcel-gohsen%2Fslurp", "default", "test", 13078)}
+HOW = ("quiet", "talk")
+# The others are this much softer than the one who speaks.
+BELOW = 5
+# No more than this a minute, to stay under the limit (GPT-Transcribe is $0.0045).
+A_MINUTE = 0.006
+
+
+def fetch(a):
+    """Five commands at a time from thirty places in each set, so that many people speak."""
+    def get(url):
+        for left in (3, 2, 1, 0):
+            try:
+                with urllib.request.urlopen(url, timeout=40) as r:
+                    return r.read()
+            except OSError:
+                if not left:
+                    raise
+
+    for lang, (name, config, split, n) in SETS.items():
+        to = a.folder / lang
+        to.mkdir(parents=True, exist_ok=True)
+
+        def page(k):
+            return [r["row"] for r in json.loads(get(f"https://datasets-server.huggingface.co/rows?dataset={name}&config={config}&split={split}&offset={n // 31 * k}&length=5"))["rows"]]
+
+        def sound(i):
+            audio = rows[i]["audio"]
+            (to / f"{i:03}.src").write_bytes(get((audio[0] if isinstance(audio, list) else audio)["src"]))
+
+        with cf.ThreadPoolExecutor(5) as few:
+            rows = [r for p in few.map(page, range(30)) for r in p]
+            list(few.map(sound, range(len(rows))))
+        (to / "rows.json").write_text(json.dumps([{k: v for k, v in r.items() if k != "audio"} for r in rows], ensure_ascii=False))
+        print(lang, len(rows), "commands")
+
+
+def make(a):
+    import numpy as np
+
+    chance = random.Random(19)
+
+    def read(file):
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(file), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+        return np.frombuffer(raw, "<i2").astype(np.float32)
+
+    def write(name, sound):
+        with wave.open(str(a.folder / "made" / f"{name}.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(np.clip(sound, -32768, 32767).astype("<i2").tobytes())
+
+    def loud(sound):
+        """Of the speech in it, not of the quiet around that."""
+        parts = np.sqrt((sound[: len(sound) // 320 * 320].reshape(-1, 320) ** 2).mean(1))
+        return float(np.sqrt((parts[parts > parts.max() * 0.1] ** 2).mean())) + 1e-6
+
+    (a.folder / "made").mkdir(exist_ok=True)
+    rows = []
+    for lang in SETS:
+        about = json.loads((a.folder / lang / "rows.json").read_text())
+        sounds = [read(a.folder / lang / f"{i:03}.src") for i in range(len(about))]
+        for i, (r, s) in enumerate(zip(about, sounds)):
+            others = sum(np.resize(sounds[j] / loud(sounds[j]), len(s)) for j in chance.sample([j for j in range(len(sounds)) if j != i], 3))
+            write(f"{lang}-quiet-{i:03}", s)
+            write(f"{lang}-talk-{i:03}", s + others * loud(s) / loud(others) * 10 ** (-BELOW / 20))
+            rows.append({"lang": lang, "i": i, "said": r.get("utt") or r.get("transcript"), "seconds": round(len(s) / 16000, 2)})
+    (a.folder / "made/rows.json").write_text(json.dumps(rows, ensure_ascii=False))
+    print(len(rows), "commands,", round(sum(r["seconds"] for r in rows) / 60, 1), "minutes, each in", len(HOW), "ways")
+
+
+def here(a):
+    # (Settings of its own: never those of whoever runs this.)
+    own = a.folder / "settings"
+    own.mkdir(exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MIKE_")} | {"MIKE_CONFIG_HOME": str(own), "XDG_CONFIG_HOME": str(own), "XDG_STATE_HOME": str(own), "MIKE_LANGUAGE": a.languages}
+    if a.model:
+        env["MIKE_STT_MODEL"] = str(a.model)
+    files = sorted((a.folder / "made").glob("*.wav"))
+    said = subprocess.run([str(ROOT / "target/release/examples/ears"), *map(str, files)], env=env, capture_output=True, text=True, check=True).stdout
+    lines = [line.split("\t") for line in said.splitlines()]
+    keep(a, a.name, {name: (text, int(ms) / 1000) for name, ms, _, text in lines})
+
+
+def keep(a, name, heard):
+    (a.folder / f"heard-{name.replace('/', '_')}.tsv").write_text("".join(f"{k}\t{t}\n" for k, (t, _) in sorted(heard.items())))
+    took = sorted(t for _, t in heard.values())
+    if took:
+        print(f"{name}: {len(heard)} heard; the middle one took {took[len(took) // 2]:.3f} s, one in ten longer than {took[len(took) * 9 // 10]:.3f} s")
+
+
+def service(a):
+    if not a.stand_in and not a.yes_it_may_cost:
+        raise SystemExit("ears: nothing was sent. This costs money: give --yes-it-may-cost when whoever pays has said yes.")
+    openai = "/" not in a.what
+    url = (a.stand_in or ("https://api.openai.com" if openai else "https://openrouter.ai/api")) + "/v1/audio/transcriptions"
+    key = "stand-in" if a.stand_in else (Path.home() / ".config/mike/keys" / ("openai" if openai else "openrouter")).read_text().strip()
+    rows = json.loads((a.folder / "made/rows.json").read_text())
+    lock, heard, spent, told, left = threading.Lock(), {}, 0.0, 0.0, 0
+
+    def ask(r, how):
+        nonlocal spent, told, left
+        most = r["seconds"] / 60 * A_MINUTE
+        with lock:
+            if spent + most > a.most:
+                left += 1
+                return
+            spent += most
+        name = f"{r['lang']}-{how}-{r['i']:03}"
+        sound = (a.folder / "made" / f"{name}.wav").read_bytes()
+        if openai:
+            mark = uuid.uuid4().hex
+            fields = [("model", a.what), ("languages[]", "en"), ("languages[]", "nl")]
+            body = b"".join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields)
+            body += f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode() + sound + f"\r\n--{mark}--\r\n".encode()
+            kind = f"multipart/form-data; boundary={mark}"
+        else:
+            # (Only from companies that keep nothing, as Mike asks.)
+            body = json.dumps({"model": a.what, "input_audio": {"data": base64.b64encode(sound).decode(), "format": "wav"}, "provider": {"zdr": True, "data_collection": "deny"}}).encode()
+            kind = "application/json"
+        began = time.monotonic()
+        with urllib.request.urlopen(urllib.request.Request(url, body, {"Authorization": f"Bearer {key}", "Content-Type": kind}), timeout=30) as got:
+            said = json.loads(got.read())
+        with lock:
+            heard[name] = (" ".join(said["text"].split()), time.monotonic() - began)
+            told += (said.get("usage") or {}).get("cost") or 0
+
+    with cf.ThreadPoolExecutor(6) as few:
+        asked = [few.submit(ask, r, how) for r in rows for how in HOW]
+        failed = [str(f.exception())[:160] for f in asked if f.exception()]
+    keep(a, a.what + ("-stand-in" if a.stand_in else ""), heard)
+    print(f"{len(failed)} failed {failed[:2]}, {left} not sent for the limit; at most ${spent:.3f}" + (f", it says ${told:.4f}" if told else ""))
+
+
+EN1 = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+EN10 = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+NL1 = "nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien".split()
+NL10 = "_ _ twintig dertig veertig vijftig zestig zeventig tachtig negentig".split()
+
+
+def number(n, lang):
+    if n >= 1000: return number(n // 1000, lang) + ("duizend" if lang == "nl" else "thousand") + (number(n % 1000, lang) if n % 1000 else "")
+    if n >= 100: return ("" if lang == "nl" and n < 200 else number(n // 100, lang)) + ("honderd" if lang == "nl" else "hundred") + (number(n % 100, lang) if n % 100 else "")
+    one, ten = (NL1, NL10) if lang == "nl" else (EN1, EN10)
+    if n < 20: return one[n]
+    return ten[n // 10] + (one[n % 10] if n % 10 else "") if lang == "en" else (one[n % 10] + "en" if n % 10 else "") + ten[n // 10]
+
+
+def plain(s, lang):
+    s = re.sub(r"\d+", lambda m: " " + number(int(m[0]), lang) + " ", s.lower()); s = unicodedata.normalize("NFKD", s)
+    s = re.sub(r"[^a-z]", "", s)
+    return s.replace("honderden", "honderd") if lang == "nl" else s.replace("hundredand", "hundred")
+
+
+def wrong(a, b):
+    d = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        p, d[0] = d[0], i
+        for j, y in enumerate(b, 1): p, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, p + (x != y))
+    return d[-1]
+
+
+def score(a):
+    """Spaces, capitals, marks and digits don't count: “trein kaartje” is “treinkaartje”, “2” is “twee”."""
+    rows = json.loads((a.folder / "made/rows.json").read_text())
+    print("| | Letters wrong | Without a fault | Nothing heard |\n| --- | --- | --- | --- |")
+    for lang in SETS:
+        for how in HOW:
+            for file in sorted(a.folder.glob("heard-*.tsv")):
+                heard = dict(line.split("\t", 1) for line in file.read_text().splitlines())
+                all_of = [(plain(r["said"], lang), plain(heard[key], lang)) for r in rows if r["lang"] == lang and (key := f"{lang}-{how}-{r['i']:03}") in heard]
+                if all_of:
+                    faults = [min(wrong(said, got), len(said)) for said, got in all_of]
+                    print(f"| {lang} {how}, {file.stem[6:]} | {100 * sum(faults) / sum(len(s) for s, _ in all_of):.1f}% | {sum(s == g for s, g in all_of)} of {len(all_of)} | {sum(not g for _, g in all_of)} |")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    to = p.add_subparsers(required=True)
+    for does in (fetch, make, here, service, score):
+        s = to.add_parser(does.__name__)
+        s.set_defaults(does=does)
+        s.add_argument("folder", type=lambda f: Path(f).resolve())
+        if does is here:
+            s.add_argument("name")
+            s.add_argument("languages", nargs="?", default="en,nl")
+            s.add_argument("model", nargs="?", type=Path)
+        if does is service:
+            s.add_argument("what")
+            s.add_argument("--most", type=float, required=True)
+            s.add_argument("--stand-in")
+            s.add_argument("--yes-it-may-cost", action="store_true")
+    a = p.parse_args()
+    a.does(a)
+
+
+if __name__ == "__main__":
+    main()

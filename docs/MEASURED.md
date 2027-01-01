@@ -29,6 +29,47 @@ The Dutch commands from espeak-ng were misheard by both, with and without
 became "Open Docker" and "Open to ACA"). espeak-ng's Dutch is hard for
 people too, so this says nothing yet about a person speaking Dutch.
 
+### Hearing people
+
+How well does Mike hear people, and would a service do better? On 1 January 2027, with `tools/ears`
+and `examples/ears.rs`: 150 commands in Dutch
+([Speech-MASSIVE](https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE)) and 150 in English
+([SLURP](https://zenodo.org/records/4274930)), said by people. The English ones are 59 different
+sentences, most of them said more than once. Each was heard as it is, and with three others
+talking 5 dB below. All of it on this computer; no service has been asked yet.
+“Once more” was worked out afterwards, from a run with each language named.
+
+| | Letters wrong | Commands without a fault | Nothing heard |
+| --- | --- | --- | --- |
+| **Dutch, quiet** | | | |
+| Nano, as Mike uses it | 6.4% | 116 of 150 | 9 |
+| Nano, and once more with the language it seems to be | 3.9% | 121 of 150 | 4 |
+| Nano, told that it is Dutch | 3.7% | 124 of 150 | 5 |
+| Cohere Transcribe 2, the larger one | **1.2%** | **131 of 150** | 1 |
+| **Dutch, others talking** | | | |
+| Nano, as Mike uses it | 29.5% | 45 of 150 | 4 |
+| Nano, and once more | 29.2% | 45 of 150 | 3 |
+| Cohere Transcribe 2 | **19.2%** | **70 of 150** | 3 |
+| **English, quiet** | | | |
+| Nano, as Mike uses it | 7.6% | 90 of 150 | 0 |
+| Nano, and once more | 7.6% | 90 of 150 | 0 |
+| Cohere Transcribe 2 | **5.7%** | **103 of 150** | 0 |
+| **English, others talking** | | | |
+| Nano, as Mike uses it | 41.5% | 28 of 150 | 5 |
+| Nano, and once more | 41.6% | 28 of 150 | 0 |
+| Cohere Transcribe 2 | **32.4%** | **51 of 150** | 6 |
+
+Spaces, capitals, marks and digits don't count: “trein kaartje” is “treinkaartje”, and “2” is
+“twee”. Nano took 118 ms for the middle recording and the larger model 338 ms.
+
+- **Nano sometimes takes Dutch for English:** “maak nu koffie” became “Mark New Coffee”. Or it
+  writes nothing at all. Told the language, it does that less. Hearing a command a second time,
+  with the language that the first words are in, gets most of that back in a quiet room.
+- **The larger model is better at everything here,** most of all in Dutch and with others
+  talking. It is 2.4 GB, and was there already for another app.
+- **The commands aren't Mike's.** They are for a smart speaker, with names and stations in them. So
+  the differences say more than the numbers.
+
 ## Reading and acting on a screen
 
 `olo-screen` on an Agent Screen with four Olo apps, each command timed from

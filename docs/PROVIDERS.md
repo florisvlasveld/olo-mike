@@ -685,7 +685,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
     [A plan of its own](MEMORY.md) too, added on 1 January 2027, when Floris asked for it.
     **Done**, the same day.
 
-19. **Hearing through a service.** *Not begun; comes after stage 18, as Floris agreed.* Asked
+19. **Hearing through a service.** *Half of the measuring is done; the services wait for a yes.* Asked
     for by Floris on 1 January 2027: what stage 16 did for Mike's voice, for what Mike hears. Until then all speech is written down
     on this computer. That stays the default.
     - **What for:** fewer misheard commands, above all in Dutch, in a noisy room and with
@@ -719,10 +719,20 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **As with the voices:** it is chosen in Mike Settings, its costs count in the budget,
       and the person is told once when this computer's words were used because the service
       couldn't be reached.
-    - **In order:** first measure, with the public recordings of people giving commands from
-      stage 11 and made-up speech with noise, in both languages, after a yes to what it may
-      cost. Floris's own recordings stay on this computer. Then pictures, the core with a
-      stand-in, the window, and a test with the real ones.
+    - **In order:** first measure, with public recordings of people giving commands, in both
+      languages, quiet and with others talking, after a yes to what it may cost. Floris's own
+      recordings stay on this computer. Then pictures, the core with a stand-in, the window,
+      and a test with the real ones.
+    - **What this computer does,** measured on 1 January 2027 on 300 commands
+      ([MEASURED.md](MEASURED.md#hearing-people)). In quiet Dutch the small model gets 116 of
+      150 commands without a fault. The larger one, which also runs here, gets 131, and with others talking 70 where the
+      small one gets 45. So the question has changed: a service has to beat the larger model,
+      which costs nothing and sends nothing. That one takes about 0.2 s more a command and
+      2.4 GB. It could hear a second time what goes to a model, where that time counts least,
+      as is written above for a service.
+    - **The services' half** is ready in `tools/ears service`, and was tried with a stand-in. The 600
+      recordings are 32.6 minutes: $0.15 with GPT-Transcribe, and about as much with each of
+      OpenRouter's.
 
 20. **Patience with someone who talks longer.** *Done on 1 January 2027; the setting waits.* Floris told
     that Mike sometimes took a turn for finished too soon, mostly when they talked a bit longer, in
