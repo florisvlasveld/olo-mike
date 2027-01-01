@@ -5,7 +5,7 @@
 //!
 //! Its tools: `lookup` (read-only), `note` (adds, doesn't destroy), `delete`
 //! and `wipe` (destructive), `secret` and `unchecked` (results marked
-//! sensitive or unverified, as Vea marks them), `long` (100,000 characters),
+//! sensitive or unverified, as some servers mark them), `long` (100,000 characters),
 //! `fail` (a tool error), `slow` (runs until cancelled), `whoami` (echoes
 //! the Authorization header it got), `stats` (what the server saw), and
 //! three whose names Anthropic's API wouldn't take as they are.

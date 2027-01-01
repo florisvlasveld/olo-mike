@@ -289,7 +289,7 @@ On 30 December 2026, 40 more, recorded and written down the same way:
 
 Alto was right in 6 of 6 again and Hark in 4 of 6 (Arc, Park).
 
-And 50 more the same day, most of them short, as Vea, Liz and Sol are:
+And 50 more the same day, most of them short, as Liz and Sol are:
 
 | Right | Names |
 | --- | --- |
@@ -717,14 +717,14 @@ address couldn't be looked up for a while (21:20 to 21:25). Sending the
 screen ahead would save Haiku about 0.3 s on a screen this size; Mike still
 does it only for Sonnet and Opus, until more than one pair says so.
 
-## Vea
+## A service with many tools
 
-With Vea's MCP server in the settings (81 tools, 42 marked read-only), the
-worker sends only the tool search to the model and loads the tools it
-finds. “Using Vea, what do my notes say about Olo's Agent Screens?” took
-four Vea calls and 16.5 s, and cost $0.118 (six model calls, 37,211 tokens
-written to the cache). Vea found nothing on Agent Screens, and the answer
-said so, and which sources it hadn't searched.
+With the MCP server of a notes service in the settings (81 tools, 42 marked
+read-only), the worker sends only the tool search to the model and loads the
+tools it finds. “What do my notes say about Olo's Agent Screens?”, with the
+service named, took four calls to it and 16.5 s, and cost $0.118 (six model
+calls, 37,211 tokens written to the cache). It found nothing on Agent Screens,
+and the answer said so, and which sources it hadn't searched.
 
 ## Two languages at once
 

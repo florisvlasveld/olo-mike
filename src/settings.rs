@@ -1481,7 +1481,7 @@ mod tests {
     /// settings and their servers stay as they wrote them.
     #[test]
     fn a_setting_changed_leaves_the_rest_of_the_file() {
-        let text = "# Mine.\n[listen]\nname = \"Robin\" # as at home\n\n[mcp.servers.vea]\nurl = \"http://127.0.0.1:1/mcp\"\n";
+        let text = "# Mine.\n[listen]\nname = \"Robin\" # as at home\n\n[mcp.servers.wiki]\nurl = \"http://127.0.0.1:1/mcp\"\n";
         let set = |t: &str, n: &str, v: &str| Settings::changed(t, n, v);
         assert_eq!(set(text, "listen.name", "Miss Robin").unwrap(), text.replace("\"Robin\"", "\"Miss Robin\""));
         assert_eq!(set(text, "listen.key", "F5").unwrap(), text.replace("[listen]\n", "[listen]\nkey = \"F5\"\n"));
@@ -1540,9 +1540,9 @@ sounds = false
 [prices.claude-haiku-5-5]
 input = 0.2
 
-[mcp.servers.vea]
+[mcp.servers.wiki]
 url = \"http://127.0.0.1:7486/mcp\"
-refuze = [\"vea-pipeline-run-act\"]
+refuze = [\"wiki-page-delete\"]
 
 [mcp.servers.notes]
 command = \"notes-mcp\"
@@ -1560,7 +1560,7 @@ command = \"notes-mcp\"
         assert_eq!(s.source("budget.month"), Source::File(7));
         // A misspelled `refuse` leaves its server out rather than letting
         // the tool run without asking.
-        assert!(s.problems.iter().any(|p| p.line == Some(18) && p.setting == "mcp.servers.vea.refuze" && p.message.contains("refuse?")), "{:?}", s.problems);
+        assert!(s.problems.iter().any(|p| p.line == Some(18) && p.setting == "mcp.servers.wiki.refuze" && p.message.contains("refuse?")), "{:?}", s.problems);
         assert_eq!(s.mcp_servers().into_iter().map(|(name, _)| name).collect::<Vec<_>>(), ["notes"]);
     }
 
@@ -1571,9 +1571,9 @@ command = \"notes-mcp\"
     #[test]
     fn a_secret_never_prints() {
         let text = "\
-[mcp.servers.vea]
-url = \"http://127.0.0.1:8787/mcp?key=vea-0123456789abcdef\"
-token_file = \"/home/someone/.config/mike/vea-token\"
+[mcp.servers.wiki]
+url = \"http://127.0.0.1:8787/mcp?key=wiki-0123456789abcdef\"
+token_file = \"/home/someone/.config/mike/wiki-token\"
 
 [mcp.servers.notes]
 command = \"notes-mcp\"
@@ -1587,10 +1587,10 @@ token = \"fab-SECRET-0123456789\"
         let vars = env(&[("ANTHROPIC_API_KEY", "sk-ant-api03-ENV-0123456789abcdef"), ("MIKE_MODEL_KEY", "codex-key-0123456789")]);
         let s = Settings::read(Some(text), Path::new("/x/settings.toml"), &vars);
         let shown = s.show(&vars);
-        for secret in ["vea-0123456789abcdef", "notes-0123456789", "zzz-9876543210-zzz", "fab-SECRET-0123456789", "sk-ant-api03-ENV", "codex-key-0123456789"] {
+        for secret in ["wiki-0123456789abcdef", "notes-0123456789", "zzz-9876543210-zzz", "fab-SECRET-0123456789", "sk-ant-api03-ENV", "codex-key-0123456789"] {
             assert!(!shown.contains(secret), "{secret} printed:\n{shown}");
         }
-        assert!(shown.contains("token_file = \"/home/someone/.config/mike/vea-token\""), "{shown}");
+        assert!(shown.contains("token_file = \"/home/someone/.config/mike/wiki-token\""), "{shown}");
         assert!(shown.contains("ANTHROPIC_API_KEY in the environment") && shown.contains("MIKE_MODEL_KEY in the environment"), "{shown}");
         assert!(shown.contains("[mcp.servers.notes]") && shown.contains("NOTES_HOME = \"[hidden]\""), "{shown}");
         // A token written into a server's table is named, with the setting

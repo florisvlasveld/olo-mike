@@ -13,7 +13,7 @@
 //! for tool in mcp.tools() {
 //!     println!("{} ({:?})", tool.qualified, tool.policy);
 //! }
-//! let found = mcp.call("vea__vea-search", serde_json::json!({"query": "release"}), Consent::NotAsked, None).await;
+//! let found = mcp.call("wiki__wiki-search", serde_json::json!({"query": "release"}), Consent::NotAsked, None).await;
 //! # }
 //! ```
 //!
@@ -21,7 +21,7 @@
 //!   person first; the settings' `allow`, `ask` and `refuse` lists override
 //!   both. [`Mcp::call`] holds to it: a tool that asks runs only with
 //!   [`Consent::Given`], and a refused tool never runs.
-//! - **Names.** Each tool has a name Anthropic's API takes (`vea__vea-search`):
+//! - **Names.** Each tool has a name Anthropic's API takes (`wiki__wiki-search`):
 //!   letters, digits, `_` and `-`, at most 64, unique.
 //! - **Results** come back as text, cut to a set size with a note of how much
 //!   was left out, and say whether the server marked anything sensitive.

@@ -287,7 +287,7 @@ fn without(text: &str, name: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    const FILE: &str = "# Mine.\n[listen]\nname = \"Robin\" # as at home\n\n# The graph.\n[mcp.servers.vea]\nurl = \"http://127.0.0.1:1/mcp\"\nrefuse = [\n  \"wipe\",\n]\n\n# What it may cost.\n[budget]\nday = 1.0\n\n[mcp.servers.notes]\ncommand = \"notes-mcp\"\n[mcp.servers.notes.env]\nNOTES_HOME = \"/home/robin/notes\"\n";
+    const FILE: &str = "# Mine.\n[listen]\nname = \"Robin\" # as at home\n\n# The graph.\n[mcp.servers.wiki]\nurl = \"http://127.0.0.1:1/mcp\"\nrefuse = [\n  \"wipe\",\n]\n\n# What it may cost.\n[budget]\nday = 1.0\n\n[mcp.servers.notes]\ncommand = \"notes-mcp\"\n[mcp.servers.notes.env]\nNOTES_HOME = \"/home/robin/notes\"\n";
 
     fn web(url: &str) -> ServerConfig {
         ServerConfig { url: Some(url.into()), ..ServerConfig::default() }
@@ -307,18 +307,18 @@ mod tests {
         let program = ServerConfig { command: Some("npx".into()), args: vec!["-y".into(), "a b".into()], ..ServerConfig::default() };
         assert_eq!(with("", "files", &program).unwrap(), "[mcp.servers.files]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\"]\n");
         assert_eq!(without("[mcp.servers.files]\ncommand = \"npx\"\n", "files").unwrap(), "");
-        assert!(with(FILE, "vea", &config).unwrap_err().contains("already"));
+        assert!(with(FILE, "wiki", &config).unwrap_err().contains("already"));
     }
 
     /// Notes are the last of the server's own lines, are replaced where they
     /// are, in one line or more, and leave the file as it was when they go.
     #[test]
     fn the_person_says_what_a_service_is_for() {
-        let new = noted(FILE, "vea", " Dates are \"day first\".\nMy calendar is in here. ").unwrap();
+        let new = noted(FILE, "wiki", " Dates are \"day first\".\nMy calendar is in here. ").unwrap();
         assert!(new.contains("  \"wipe\",\n]\nnotes = \"Dates are \\\"day first\\\".\\nMy calendar is in here.\"\n\n# What it may cost.\n"), "{new}");
-        assert_eq!(read(&new).mcp["vea"].notes.as_deref(), Some("Dates are \"day first\".\nMy calendar is in here."));
-        assert_eq!(noted(&new, "vea", "").unwrap(), FILE);
-        assert_eq!(noted(FILE, "vea", " ").unwrap(), FILE);
+        assert_eq!(read(&new).mcp["wiki"].notes.as_deref(), Some("Dates are \"day first\".\nMy calendar is in here."));
+        assert_eq!(noted(&new, "wiki", "").unwrap(), FILE);
+        assert_eq!(noted(FILE, "wiki", " ").unwrap(), FILE);
         // Over its own table and not in the one under it.
         let new = noted(FILE, "notes", "From school.").unwrap();
         assert!(new.contains("command = \"notes-mcp\"\nnotes = \"From school.\"\n[mcp.servers.notes.env]\n"), "{new}");
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(noted(long, "a", "Three.").unwrap(), "[mcp.servers.a]\nnotes = \"Three.\" # as I see it\ncommand = \"a\"\n");
         assert_eq!(noted(long, "a", "").unwrap(), "[mcp.servers.a]\ncommand = \"a\"\n");
         assert!(noted(FILE, "tasks", "Mine.").unwrap_err().contains("no service"));
-        assert!(noted(FILE, "vea", &"a".repeat(4001)).unwrap_err().contains("4000"));
+        assert!(noted(FILE, "wiki", &"a".repeat(4001)).unwrap_err().contains("4000"));
         assert!(noted("mcp.servers.a.command = \"a\"\n", "a", "Mine.").unwrap_err().contains("by hand"));
         assert!(noted("[mcp.servers.a]\ncomand = \"a\"\n", "a", "Mine.").unwrap_err().contains("right first"));
     }
@@ -336,7 +336,7 @@ mod tests {
     /// under the server's goes along with it.
     #[test]
     fn taking_one_away_leaves_the_persons_words() {
-        let new = without(FILE, "vea").unwrap();
+        let new = without(FILE, "wiki").unwrap();
         assert!(new.contains("# as at home\n\n# The graph.\n\n# What it may cost.\n[budget]\nday = 1.0\n"), "{new}");
         assert_eq!(read(&new).mcp.keys().collect::<Vec<_>>(), ["notes"]);
         let new = without(FILE, "notes").unwrap();
@@ -350,31 +350,31 @@ mod tests {
     /// What Mike can't change without a doubt is left to the person.
     #[test]
     fn a_file_written_another_way_is_left_alone() {
-        for file in ["[mcp]\nservers = { vea = { url = \"http://127.0.0.1:1/\" } }\n", "mcp.servers.vea.url = \"http://127.0.0.1:1/\"\n"] {
+        for file in ["[mcp]\nservers = { wiki = { url = \"http://127.0.0.1:1/\" } }\n", "mcp.servers.wiki.url = \"http://127.0.0.1:1/\"\n"] {
             assert_eq!(read(file).mcp.len(), 1, "{file}");
-            assert!(without(file, "vea").unwrap_err().contains("by hand"), "{file}");
+            assert!(without(file, "wiki").unwrap_err().contains("by hand"), "{file}");
         }
-        assert!(with("[mcp]\nservers = { vea = { url = \"http://127.0.0.1:1/\" } }\n", "tasks", &web("https://example.com/")).unwrap_err().contains("by hand"));
+        assert!(with("[mcp]\nservers = { wiki = { url = \"http://127.0.0.1:1/\" } }\n", "tasks", &web("https://example.com/")).unwrap_err().contains("by hand"));
     }
 
     /// One that Mike leaves out is listed with why, can be taken away, and
     /// nothing secret is in the list.
     #[test]
     fn lists_every_service_the_file_has() {
-        let file = "[mcp.servers.vea]\nurl = \"http://me:hunter2@127.0.0.1:1/mcp?key=0123456789\"\nrefuze = [\"wipe\"]\n[mcp.servers.tasks]\nurl = \"https://me:hunter2@example.com/mcp?key=0123456789\"\noauth = true\n[mcp.servers.files]\ncommand = \"files-mcp\"\nargs = [\"--token\", \"0123456789\"]\n";
+        let file = "[mcp.servers.wiki]\nurl = \"http://me:hunter2@127.0.0.1:1/mcp?key=0123456789\"\nrefuze = [\"wipe\"]\n[mcp.servers.tasks]\nurl = \"https://me:hunter2@example.com/mcp?key=0123456789\"\noauth = true\n[mcp.servers.files]\ncommand = \"files-mcp\"\nargs = [\"--token\", \"0123456789\"]\n";
         let all = listed(file);
-        assert_eq!(all.iter().map(|l| (l.name.as_str(), l.oauth, l.problem.is_some())).collect::<Vec<_>>(), [("files", false, false), ("tasks", true, false), ("vea", false, true)]);
+        assert_eq!(all.iter().map(|l| (l.name.as_str(), l.oauth, l.problem.is_some())).collect::<Vec<_>>(), [("files", false, false), ("tasks", true, false), ("wiki", false, true)]);
         assert_eq!(all[0].place, "files-mcp");
         assert_eq!(all[1].place, "example.com");
         assert!(all[2].problem.as_ref().unwrap().contains("refuse?"), "{:?}", all[2]);
         let told = serde_json::to_string(&all).unwrap();
         assert!(!told.contains("hunter2") && !told.contains("0123456789"), "{told}");
-        assert_eq!(listed(&without(file, "vea").unwrap()).len(), 2);
+        assert_eq!(listed(&without(file, "wiki").unwrap()).len(), 2);
     }
 
     #[test]
     fn names_and_commands_as_a_person_gives_them() {
-        for good in ["vea", "my-notes", "fabric_iq", "7"] {
+        for good in ["wiki", "my-notes", "fabric_iq", "7"] {
             assert!(named(good).is_ok(), "{good}");
         }
         for wrong in ["", "my notes", "a__b", "a_", "-a", "../a", "a.b", "é", "a123456789012345678901234567890123"] {

@@ -547,9 +547,9 @@ servers. Only stages 4, 7 and 9 ask a real model.
     2026, when Floris asked for it. It comes after the release and after stages 16 and
     17, as Floris decided: it waits for recordings of their voice on two days.
 12. **Services that say little about themselves.** *Done on 31 December 2026.* An MCP server can say how to use
-    it when it connects. Mike gives that to jobs and not to commands. Vea's says to
-    read its guide first, and Claude did so in all three jobs that used Vea, for
-    one more step of 1 to 2 seconds and about a cent. So what works stays as it is,
+    it when it connects. Mike gives that to jobs and not to commands. That of
+    Floris's notes service says to read its guide first, and Claude did so in all three
+    jobs that used it, for one more step of 1 to 2 seconds and about a cent. So what works stays as it is,
     and nothing is read ahead: every job would pay for it, also those that don't
     need the service. Two things are missing, added on 31 December 2026 for before
     the release:

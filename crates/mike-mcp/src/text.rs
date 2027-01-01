@@ -6,9 +6,9 @@ use rmcp::model::{CallToolResult, ContentBlock, ReadResourceResult, ResourceCont
 use serde::Serialize;
 use serde_json::Value;
 
-/// How sensitive a server said a result is. Vea marks an item it found
+/// How sensitive a server said a result is. Some mark an item they found
 /// `"sensitive": true` (the person tagged it so) or
-/// `"sensitivity_unverified": true` (it couldn't check), and withholds some
+/// `"sensitivity_unverified": true` (it couldn't check), and withhold some
 /// with `"error": "sensitive"`. Mike keeps both kinds out of its journal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]

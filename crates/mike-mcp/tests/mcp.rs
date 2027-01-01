@@ -255,13 +255,13 @@ async fn a_servers_documents_are_listed_and_read() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sensitive_result_is_flagged() {
     let server = HttpMock::start(Guard::Open).await;
-    let mcp = Mcp::connect_with(&[("vea".into(), http(server.mcp_url()))], options(&Scratch::new("sensitive"))).await;
+    let mcp = Mcp::connect_with(&[("wiki".into(), http(server.mcp_url()))], options(&Scratch::new("sensitive"))).await;
     let call = |name: &'static str| mcp.call(name, json!({}), Consent::NotAsked, None);
-    assert_eq!(call("vea__secret").await.unwrap().sensitivity, Sensitivity::Sensitive);
-    assert_eq!(call("vea__unchecked").await.unwrap().sensitivity, Sensitivity::Unverified);
-    let plain = call("vea__lookup").await.unwrap();
+    assert_eq!(call("wiki__secret").await.unwrap().sensitivity, Sensitivity::Sensitive);
+    assert_eq!(call("wiki__unchecked").await.unwrap().sensitivity, Sensitivity::Unverified);
+    let plain = call("wiki__lookup").await.unwrap();
     assert_eq!((plain.sensitivity, plain.is_error), (Sensitivity::NotMarked, false));
-    let failed = call("vea__fail").await.unwrap();
+    let failed = call("wiki__fail").await.unwrap();
     assert_eq!((failed.is_error, failed.text.as_str()), (true, "The index is offline."));
     mcp.close().await;
 }

@@ -240,7 +240,7 @@ Replies show as they are meant, with tables and lists, and a long one can be rea
   Chinese, Japanese and Korean yet and shows its answers in those.
 - No native speaker has checked the words. If one is wrong or odd, please say so.
 - “Open another file” no longer makes a new document.
-- “Open meal room” opens Mailroom: two words may sound like one app.
+- “Open disk calc” opens DeskCalc: two words may sound like one app.
 
 ### Mike asks before Return sends, and shows you where things are
 
@@ -252,14 +252,14 @@ Replies show as they are meant, with tables and lists, and a long one can be rea
   for your yes as Send does.
 - Ask “Where is Export?” and Mike puts a mark round it, and does nothing else.
   The mark leads you through the menus. Say “got it” to take it away.
-- Tell Mike once what it should always keep to, such as “Use Mailroom for
+- Tell Mike once what it should always keep to, such as “Use Thunderbird for
   email”, in Mike Settings ▸ Permissions.
 - Apps under “Only looks in” are read and scrolled, and nothing else is done
   in them.
 - A job can open an app itself. Ask for a summary in a draft email, and it
   opens your mail, starts the message and offers the text there. It used to ask
   you to do that.
-- “Open Mailroom” is done at once while a job waits for your answer, and is no
+- “Open Mail” is done at once while a job waits for your answer, and is no
   longer taken as the answer.
 - A job uses a service you have connected, such as your tasks or calendar,
   before it clicks through an app.

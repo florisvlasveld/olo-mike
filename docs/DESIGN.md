@@ -170,12 +170,12 @@ screen. A job lets a person work with a larger model by voice. Mike finds things
 out, writes, uses the person's own tools through MCP, and tells them what it
 found, while a plain command stays as quick as it was.
 
-The case it was built against: Floris writes a mail to a colleague in
-Mailroom and says “find a quote by Ursula Le Guin about patience and put it
+The case it was built against: Floris writes a mail to a colleague and
+says “find a quote by Ursula Le Guin about patience and put it
 in”. Mike looks it up on the web, shows the quote with its source, and puts
 it in the draft where the cursor was once Floris says so. The same way, “how
 many installations did we sell last week?” asks Fabric IQ's data warehouse,
-and “what did Ben decide about the release?” searches Vea.
+and “what did Ben decide about the release?” searches their notes.
 
 ### Olo's Voice Assist
 
@@ -259,8 +259,8 @@ when Floris says so.
   and its credentials. Mike names none itself: a job hears which servers are
   connected and what each says of itself, and nothing of MCP when there are
   none. Two examples:
-  - **Vea** (`~/Projects/Vea`) serves 81 tools, 13 resources and 3 prompts
-    over HTTP on loopback, with a bearer token when it binds wider. Its
+  - **A notes service** of Floris's own serves 81 tools, 13 resources and 3
+    prompts over HTTP on loopback, with a bearer token when it binds wider. Its
     tools mark results `sensitive`, and Mike keeps those out of its
     journal.
   - **Fabric IQ** is a remote server behind a Microsoft sign-in. Mike signs
@@ -271,7 +271,7 @@ when Floris says so.
   with `defer_loading`, and Anthropic's tool search tool (BM25) finds the
   few a task needs. Found tools are added to the prompt, not swapped in, so
   the prompt cache holds; tool search pays off once the definitions pass
-  about 10K tokens, and Vea's alone do. Each server's instructions go in
+  about 10K tokens, and those of that notes service alone do. Each server's instructions go in
   the worker's cached system prompt. A long result is cut to a set size,
   with a note of how much was left out.
 - **A service explains itself, or the person does.** Beside its instructions a
@@ -543,7 +543,7 @@ front, going back to such a page opens it once more.
   Mike is idle, and:
   - **listening:** a microphone mark and the words as they are written down;
   - **deciding:** the words heard, and a spinner;
-  - **acting:** what it does (“Click Send in Mailroom”);
+  - **acting:** what it does (“Click Send in Mail”);
   - **jobs:** a row each: its title, how far its plan is, time, cost and
     Stop, and under them the line that says what it does now, or “Waiting for
     your answer”;
@@ -717,7 +717,7 @@ it never outlives the window's program.
 | --- | --- | --- |
 | About what the person looks at (“save”, “click Send”, “put the quote in”) | Their own screen | Anywhere else makes no sense |
 | Longer work in apps (a form, sorting files) | An Agent Screen | Their keyboard and pointer stay theirs; they can watch, take control, and get the window back with `olo-screen give` |
-| Finding out (Vea, Fabric IQ, the web) | No screen | Only the result comes back, into their app |
+| Finding out (notes, Fabric IQ, the web) | No screen | Only the result comes back, into their app |
 
 `olo-screen` drives Agent Screens only, by design. Until Olo offers a way
 to act on the person's own screen (Voice Assist will need one), Mike acts
@@ -960,9 +960,9 @@ names; anything not sent stays.
 {"state": "idle"}
 {"state": "listening", "words": "find a quote by"}
 {"state": "deciding", "words": "find a quote by Ursula Le Guin"}
-{"state": "acting", "doing": "Click Send in Mailroom"}
+{"state": "acting", "doing": "Click Send in Mail"}
 {"state": "done", "said": "Saved notes.md"}
-{"state": "failed", "said": "Mailroom isn't open"}
+{"state": "failed", "said": "Mail isn't open"}
 {"job": {"id": 3, "title": "A quote by Le Guin", "plan": ["Search", "Check the source"], "done": 1, "now": "Reading goodreads.com", "seconds": 4, "cost": 0.012, "state": "running"}}
 {"job": {"id": 3, "state": "ended"}}
 {"suggestion": {"id": 7, "job": 3, "text": "…", "sources": [{"title": "…", "url": "…"}], "note": null}}

@@ -19,11 +19,11 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// tools run without asking.
 ///
 /// ```toml
-/// # Vea, over HTTP on this computer, with its bearer token.
-/// [mcp.servers.vea]
-/// url = "http://127.0.0.1:7486/mcp"
-/// token_file = "~/.vea/mcp-http-token"
-/// refuse = ["vea-pipeline-run-act"]
+/// # One over HTTP on this computer, with its bearer token.
+/// [mcp.servers.wiki]
+/// url = "http://127.0.0.1:8080/mcp"
+/// token_file = "~/.config/wiki/token"
+/// refuse = ["wiki-page-delete"]
 /// timeout_s = 120
 /// notes = "My calendar is in here too. Dates are day first."
 ///

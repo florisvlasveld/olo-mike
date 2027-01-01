@@ -1,8 +1,8 @@
 //! Lists one MCP server's tools and makes one call that only reads.
 //!
 //! ```sh
-//! cargo run --release -p mike-mcp --example mcp -- --url http://127.0.0.1:7486/mcp \
-//!     --token-file ~/.vea/mcp-http-token --call vea-search '{"query": "release", "limit": 3}'
+//! cargo run --release -p mike-mcp --example mcp -- --url http://127.0.0.1:8080/mcp \
+//!     --token-file ~/.config/wiki/token --call wiki-search '{"query": "release", "limit": 3}'
 //! cargo run --release -p mike-mcp --example mcp -- --command my-mcp-server --arg --stdio
 //! cargo run --release -p mike-mcp --example mcp -- --url https://example.com/mcp --oauth --sign-in
 //! ```

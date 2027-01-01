@@ -489,7 +489,7 @@ mod tests {
 
     use super::*;
 
-    const FILE: &str = "# Mine.\n[models]\nprovider = \"openai\" # as at work\n\n[mcp.servers.vea]\nurl = \"http://127.0.0.1:1/mcp\"\n";
+    const FILE: &str = "# Mine.\n[models]\nprovider = \"openai\" # as at work\n\n[mcp.servers.wiki]\nurl = \"http://127.0.0.1:1/mcp\"\n";
 
     /// One added is at the end and the rest is as it was; taken away again,
     /// the file is what it was, also when it is the one Mike asks.

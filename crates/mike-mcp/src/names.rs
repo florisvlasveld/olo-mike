@@ -2,7 +2,7 @@
 //!
 //! Anthropic's API takes tool names of letters, digits, `_` and `-`, 1 to 64
 //! of them, and a request with one name it doesn't take fails whole. So each
-//! MCP tool gets the name `SERVER__TOOL` (`vea__vea-search`), with anything
+//! MCP tool gets the name `SERVER__TOOL` (`wiki__wiki-search`), with anything
 //! else made `_`. A name longer than 64 is cut and ends in a short hash of the
 //! server and tool, and a name already taken (two tools that differ only in a
 //! `.`) gets the hash too, so every name is unique. The same server and tool
