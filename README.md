@@ -16,6 +16,8 @@ added in Mike's settings.
 - **Everyday commands without a model**, in ten languages: menus, windows, typing,
   “where is Export?”, “undo that”.
 - **Speech stays on this computer:** both writing down what you say and Mike's own voice.
+- **[Names it gets wrong](#names-and-words-mike-gets-wrong)** you put right once, from the
+  conversation or with a list you have already.
 - **[You choose the model](#the-model-path) for the rest:** Claude, OpenAI, OpenRouter, a
   ChatGPT account in Olo's Token Manager, Ollama on this computer, or a server of your
   own. Mike Settings shows how each did in Mike's own tests: how often it was right, how
@@ -119,6 +121,59 @@ shortcut, its name, or anything.
 - **Closing the window** leaves Mike running, with an icon in Deskbar that
   opens it again. Quit (⌘Q) ends it.
 
+## Names and words Mike gets wrong
+
+The speech model writes a name it doesn't know as something near it: Kowalska becomes
+“Kalska”. Tell Mike once, and from then on it puts the name right before it does anything
+with your words.
+
+- **In the conversation:** click the wrong word, choose Correct “Kalska”…, and type what
+  you meant. A word that Mike put right has a line under it. Click that one to see what
+  was heard, or to choose Don't Correct This.
+- **All of them** are in Mike Settings ▸ Words, where you add, change and remove them. A
+  name with nothing beside it is one Mike should only know, so that it asks less often
+  whether it heard it right.
+
+![Mike Settings, the tab Words: names, and what Mike hears instead of them](docs/pictures/settings-words.png)
+
+**Mike is careful with ordinary words.** If “Show” is sometimes the name Shaw, “Show me
+the notes” still has to work. So Mike corrects an ordinary word only as a name: with a
+capital, and not at the start of a sentence. Edit… has a checkbox to correct it
+everywhere. Words that steer Mike, such as “yes” and “stop”, and words of nearly every
+sentence are never corrected.
+
+**A list you have already**, from a dictation app or your team, goes in with Import….
+Mike works out how it is written, and shows what it found before it keeps anything:
+
+| | For example |
+| --- | --- |
+| Text | `Kalska -> Kowalska` on each line, also with `=>`, `=`, a tab or a comma |
+| A table (CSV) | `heard,correct` as the first line and `Kalska,Kowalska` below it, also with semicolons or tabs |
+| JSON | `[{"from": ["Kalska", "Kovalska"], "to": "Kowalska"}]`, `[{"heard": "Kalska", "correct": "Kowalska"}]` or `{"Kalska": "Kowalska"}` |
+| Names alone | `Anna Kowalska` on each line |
+
+When a list doesn't say which word is the misheard one, Mike asks you to look, and Swap
+Columns turns them round. Patterns (regular expressions) are left out, and Mike says how
+many there were. A list can have 5,000 words and take 1 MB.
+
+**From a web address** the list stays up to date: Mike looks there when it starts and
+once a day. The address begins with `https`, or is on this computer. If it asks for a
+key, fill that in, and the name of the header it goes in if that isn't `Authorization`. When
+the address fails, Mike goes on with the list it had, and Imported Lists… says what is
+wrong. What you changed or removed yourself stays that way.
+
+Only what you say is corrected, and what you type is left alone. In Chinese, Japanese and
+Korean Mike doesn't correct yet. The lists are in `~/.local/share/mike/corrections` on
+this computer, and no model reads them. In a terminal:
+
+```sh
+mike words                                  # all of them
+mike words add Kowalska Kalska Kovalska     # what you mean, then what Mike hears
+mike words look names.csv                   # what is in a list, and how careful Mike is with it
+mike words import https://example.com/names.json --key < key.txt
+mike words try "mail Kalska about Friday"   # what becomes of it
+```
+
 ## In a terminal
 
 Mike drives an Agent Screen, never your own screen. Start one and watch it
@@ -198,9 +253,9 @@ twice. In `mike chat` the next line is the answer, and `mike hear FILE
 Undo, and says what can't be taken back, such as a mail that was sent.
 “Undo” alone is the app's own command.
 
-When a job is about someone whose name is neither on the screen nor in
-`vocabulary`, Mike first asks whether it heard the name right (“Did you say
-“Tom Varinga”?”).
+When a job is about someone whose name is neither on the screen nor among the
+[names Mike knows](#names-and-words-mike-gets-wrong), Mike first asks whether it
+heard the name right (“Did you say “Tom Varinga”?”).
 
 `--dry-run` decides without acting, `--fast-only` never asks a model,
 `--screen NAME` picks another screen. Each command prints what was heard,
@@ -580,7 +635,7 @@ key = "Alt+Space"  # the window's shortcut; "" for none
 mode = "auto"    # commands end by themselves, as with --auto
 to = "key"       # or "name" or "anything", as with --to
 name = "Mike"    # what it answers to, one to three words
-vocabulary = ["Ursula Le Guin"]  # names you say often
+vocabulary = ["Ursula Le Guin"]  # names Mike should know; Mike Settings ▸ Words has more
 microphone = "default"  # the one Olo uses, or a PipeWire source's name (wpctl status -n)
 
 [feedback]
@@ -637,9 +692,9 @@ leave one out and it goes ahead without asking. With `mcp-write` left out,
 the tools a server's own `ask` list names still ask. A microphone or
 speaker that is named but isn't there gives no sound until it is; Mike never
 takes another instead.
-Names in `vocabulary` need no question, and are offered when Mike heard
-something near them. A speech model that takes words to listen for (Parakeet
-Ultra, not Cohere Transcribe) gets them too.
+Names in `vocabulary` are in Mike Settings ▸ Words too. They need no question, and are
+offered when Mike heard something near them. A speech model that takes words to listen for
+(Parakeet Ultra, not Cohere Transcribe) gets those in `vocabulary`.
 
 `mike settings` prints every setting in effect and where it came from, and
 never a key or a token. `mike cost [today|week|month|all] [--by
@@ -670,7 +725,7 @@ target/release/mike bench tests/speech/*.wav
 tools/open-mic           # an open microphone and the window's protocol, end to end, in a sound system of its own
 tools/build --test --clippy  # all of Mike, the overlay and the window too
 tools/try-jobs           # jobs, their limits, what is spent and “undo that”, on an Agent Screen
-tools/try-window         # whom Mike asks, in its window: choosing, a key, and what goes wrong
+tools/try-window         # Mike's window: whom Mike asks, a key, words it gets wrong, and what goes wrong
 tools/run-tasks          # twelve tasks of several steps, by several models; it asks real models and costs money
 tools/run-jobs           # six longer jobs, the same way
 tools/pictures           # the pictures on this page, again

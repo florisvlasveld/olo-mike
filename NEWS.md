@@ -1,5 +1,20 @@
 # What changed
 
+## Names Mike gets wrong, you put right once
+
+- **Click a wrong word in the conversation** and say what you meant. From then on Mike
+  puts it right before it does anything with your words. A word it corrected has a line
+  under it, and a click says what was heard.
+- **Mike Settings has a tab Words** with all the names Mike should know and what it hears
+  instead. “Names I say”, which was in the tab Listening, is part of it now.
+- **Import a list you have already,** from a dictation app or your team: text, a table or
+  JSON, from a file or a web address. Mike works out how it is written and shows what it
+  found before it keeps anything. It looks at a web address once a day.
+- **Mike is careful with ordinary words.** If you have it correct “Show” to the name Shaw, “Show
+  me the notes” still works. Words that steer Mike, such as “yes” and “stop”, are never
+  corrected, whatever a list says.
+- In a terminal `mike words` does the same.
+
 ## A service can speak for Mike
 
 - Mike can speak with a voice of ElevenLabs or Gemini, through OpenRouter, or of

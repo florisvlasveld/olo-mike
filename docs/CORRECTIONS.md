@@ -8,7 +8,7 @@ before stage 11.
 ## In short
 
 - Mike gets a list of corrections: what it hears, and what you meant (“Kalska” is
-  Kowalska). Today it only has the right spellings, in Names I say, and asks.
+  Kowalska). Until then it only had the right spellings, in Names I say, and asked.
 - The list can be typed, taken from a file, or fetched from a web address each day.
 - Mike works out the format by itself and shows what it found before it keeps anything.
 - A correction that could spoil an ordinary command is held back. You see which, and why.
@@ -193,9 +193,8 @@ Each ends in a commit.
    a misheard name: only a word with a capital inside a sentence may change. Done.
 3. **The window,** import from a file, and correcting from the conversation. Done.
 4. **Web addresses,** with a server of the test's own. Done.
-5. **The README:** a part of its own on corrections, with the formats, an example file and
-   a picture, and the places that speak of `vocabulary` today. DESIGN.md, MEASURED.md and
-   NEWS.md too.
+5. **The README:** a part of its own on corrections, with the formats and a picture, and the
+   places that speak of `vocabulary`. DESIGN.md, MEASURED.md and NEWS.md too. Done.
 
 ## Not known yet
 

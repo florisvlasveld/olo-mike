@@ -674,7 +674,7 @@ servers. Only stages 4, 7 and 9 ask a real model.
     typed, from a file, or from a web address. It isn't about providers either, so it has
     [a plan of its own](CORRECTIONS.md). Added on 1 January 2027, when Floris asked for it,
     and it comes before stage 11. What could spoil an ordinary command is held back, and
-    patterns are left out at first.
+    patterns are left out at first. **Done**, the same day.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the

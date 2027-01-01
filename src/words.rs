@@ -8,7 +8,7 @@
 //!   takes it, and `forget LIST` lets it go. The place is a file or a web
 //!   address. `--swap` takes its sides the other way round, and `--key` reads
 //!   the key an address asks for from stdin, alone or as JSON with the header
-//!   it goes in.
+//!   it goes in. `look --json` is for the window.
 //! - `fetch [LIST]` looks at the addresses again, or at the one of that list.
 //! - `try WORDS…` shows what becomes of a sentence, on a screen with nothing
 //!   on it.
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    corrections::{self, Book, List, Table, Web, When, Why},
+    corrections::{self, Book, List, Rule, Table, Web, When, Why},
     fetched::{self, Key},
     lists,
     screen::Context,
@@ -69,15 +69,24 @@ pub fn command(words: &[&str], given: impl Fn() -> Result<String, String>) -> Re
     }
     problems.iter().for_each(|p| eprintln!("mike: {p}"));
     let table = |book: &Book| Table::new(book, &listen.vocabulary, &listen.name);
-    let first = words.iter().position(|w| matches!(*w, "--swap" | "--key")).filter(|_| matches!(words, ["look" | "import", ..])).unwrap_or(words.len());
+    let first = words.iter().position(|w| matches!(*w, "--swap" | "--key" | "--json")).filter(|_| matches!(words, ["look" | "import", ..])).unwrap_or(words.len());
     let (words, flags) = words.split_at(first);
     let place = |place: &str| Ok::<_, String>(Place { place: place.trim().to_owned(), swap: flags.contains(&"--swap"), key: if flags.contains(&"--key") { Key::read(&given()?)? } else { Key::default() } });
     match words {
-        [] | ["list"] => return Ok(told(&table(&book), listen)),
+        [] | ["list"] => {
+            let table = table(&book);
+            return Ok(match told(listen.vocabulary.iter().map(String::as_str).chain(table.names()), &table.rules.iter().collect::<Vec<_>>()) {
+                none if none.is_empty() => "No words yet. Add a name that Mike gets wrong: mike words add Kowalska Kalska\n".into(),
+                all => all,
+            });
+        }
         ["json"] => return Ok(all(&book, &table(&book), listen)),
         ["judge"] => return Ok(judged(&book, &read(&given()?)?, listen)),
         ["try", said @ ..] if !said.is_empty() => return Ok(table(&book).apply(&said.join(" "), &Context::default()).0 + "\n"),
-        ["look", at] => return place(at)?.look(&mut book, listen).map(|(_, seen)| seen),
+        ["look", at] => {
+            let (id, seen) = place(at)?.look(&mut book, listen)?;
+            return Ok(if flags.contains(&"--json") { seen.to_string() } else { shown(&book, &id, &seen, listen) });
+        }
         ["import", at] => {
             let place = place(at)?;
             let (id, _) = place.look(&mut book, listen)?;
@@ -136,10 +145,27 @@ fn unknown(meant: &str, listen: &Listen) -> Result<bool, String> {
     Settings::set("listen.vocabulary", &json!(rest).to_string()).map(|()| true)
 }
 
+/// What is in the list `id`, for a person.
+fn shown(book: &Book, id: &str, seen: &Value, listen: &Listen) -> String {
+    let table = Table::new(book, &listen.vocabulary, &listen.name);
+    let at = book.lists.keys().position(|k| k == id);
+    let rules: Vec<_> = table.rules.iter().filter(|r| r.list == at).collect();
+    let mut said = told(book.lists[id].words.iter().map(|w| w.meant.as_str()), &rules);
+    if seen["sure"] == false {
+        said += "The list doesn't say which word is the misheard one. If this is the wrong way round, add --swap.\n";
+    }
+    match book.lists[id].patterns {
+        0 => {}
+        1 => said += "1 pattern is left out.\n",
+        n => said += &format!("{n} patterns are left out.\n"),
+    }
+    said
+}
+
 /// Each word with what is heard for it, for a person.
-fn told(table: &Table, listen: &Listen) -> String {
-    let mut of: BTreeMap<&str, Vec<String>> = listen.vocabulary.iter().map(String::as_str).chain(table.names()).map(|n| (n, Vec::new())).collect();
-    for r in &table.rules {
+fn told<'a>(names: impl Iterator<Item = &'a str>, rules: &[&'a Rule]) -> String {
+    let mut of: BTreeMap<&str, Vec<String>> = names.map(|n| (n, Vec::new())).collect();
+    for r in rules {
         let when = match r.when {
             When::Always => "",
             When::AsName => " (as a name)",
@@ -151,9 +177,6 @@ fn told(table: &Table, listen: &Listen) -> String {
             When::Never(Why::NoWord) => " (never: it is no word)",
         };
         of.entry(&r.meant).or_default().push(format!("{}{when}", r.heard));
-    }
-    if of.is_empty() {
-        return "No words yet. Add a name that Mike gets wrong: mike words add Kowalska Kalska\n".into();
     }
     of.iter().map(|(meant, heard)| format!("{meant}{}{}\n", if heard.is_empty() { "" } else { ": " }, heard.join(", "))).collect()
 }
@@ -222,7 +245,7 @@ struct Place {
 impl Place {
     /// What is there, now in `book` too: its name in it, and what the window
     /// shows of it.
-    fn look(&self, book: &mut Book, listen: &Listen) -> Result<(String, String), String> {
+    fn look(&self, book: &mut Book, listen: &Listen) -> Result<(String, Value), String> {
         if fetched::is_address(&self.place) {
             let found = lists::read(&fetched::fetch(&self.place, &self.key)?, self.swap, None)?;
             let web = Web { url: self.place.clone(), header: self.key.header.trim().to_owned(), swap: self.swap, first: Some(found.first), failed: None };
@@ -238,7 +261,7 @@ impl Place {
     }
 }
 
-fn taken(book: &mut Book, from: String, web: Option<Web>, found: lists::Found, listen: &Listen) -> (String, String) {
+fn taken(book: &mut Book, from: String, web: Option<Web>, found: lists::Found, listen: &Listen) -> (String, Value) {
     let id = book.take(List { from, at: crate::journal::now(), patterns: found.patterns, words: found.words, web });
     let table = Table::new(book, &listen.vocabulary, &listen.name);
     let at = book.lists.keys().position(|k| *k == id).expect("it was taken");
@@ -246,7 +269,7 @@ fn taken(book: &mut Book, from: String, web: Option<Web>, found: lists::Found, l
     let rows = table.rules.iter().filter(|r| r.list == Some(at)).map(|r| json!([r.heard, r.meant, r.when.name()])).chain(names.iter().map(|n| json!(["", n, "known"])));
     let mut seen = json!({"kind": found.kind, "sure": found.sure, "patterns": found.patterns, "names": names.len(), "rows": rows.collect::<Vec<_>>()});
     seen.as_object_mut().expect("an object").extend(counted(&table, at));
-    (id, seen.to_string())
+    (id, seen)
 }
 
 #[cfg(test)]
@@ -267,7 +290,8 @@ mod tests {
         book.add("Shaw", &["Show".into()]).unwrap();
         let found = lists::read(b"Kalska,Kowalska\nKovalska,Kowalska\nshow,Shaw\nLegin,Le Guin\nyes,Jess\n", false, None).unwrap();
         let (id, seen) = taken(&mut book, "names.csv".into(), None, found, &listen);
-        let seen = value(&seen);
+        let lines = ["Jess: yes (never: it steers Mike)", "Kowalska: Kalska, Kovalska", "Le Guin: Legin", "Shaw: show (as a name)", ""];
+        assert_eq!(shown(&book, &id, &json!({"sure": true}), &listen).split('\n').collect::<Vec<_>>(), lines);
         assert_eq!((&seen["corrections"], &seen["always"], &seen["as_name"], &seen["held"]), (&json!(5), &json!(3), &json!(1), &json!(1)));
         assert_eq!(seen["rows"][2], json!(["show", "Shaw", "as_name"]));
         book.off("Legin", "Le Guin");

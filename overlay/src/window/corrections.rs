@@ -690,8 +690,8 @@ struct Asked {
 }
 
 impl Asked {
-    fn ask(&self, what: &str) -> Result<String, String> {
-        let words: Vec<&str> = [what, &self.place].into_iter().chain(self.swap.then_some("--swap")).chain(self.key.is_some().then_some("--key")).collect();
+    fn ask(&self, what: &str, how: &[&str]) -> Result<String, String> {
+        let words: Vec<&str> = [what, &self.place].into_iter().chain(how.iter().copied()).chain(self.swap.then_some("--swap")).chain(self.key.is_some().then_some("--key")).collect();
         ask(&words, self.key.as_deref())
     }
 }
@@ -737,7 +737,7 @@ impl Import {
         self.looking = Some(asked.clone());
         cx.work(
             move || {
-                let found = asked.ask("look").and_then(|said| serde_json::from_str(&said).map_err(|e| e.to_string()));
+                let found = asked.ask("look", &["--json"]).and_then(|said| serde_json::from_str(&said).map_err(|e| e.to_string()));
                 (asked, found)
             },
             |(asked, found)| Take::Looked(asked, found),
@@ -812,7 +812,7 @@ impl View for Import {
             Take::Import => {
                 let asked = self.asked(cx);
                 self.importing = true;
-                cx.work(move || asked.ask("import").map(|_| ()), Take::Imported);
+                cx.work(move || asked.ask("import", &[]).map(|_| ()), Take::Imported);
             }
             Take::Imported(Ok(())) => {
                 self.imported = true;

@@ -636,7 +636,7 @@ tools are only in the file.
 
 | Group | Settings |
 | --- | --- |
-| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names and words to hear right), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
+| `listen` | `key` (the window's shortcut, `Alt+Space`; empty for none), `mode` (enter, auto), `end` (an end-of-turn way, `sava:0.5:1200`), `microphone`, `languages` (en, nl, de, fr, es, it, pt, zh, ja, ko; empty for all), `vocabulary` (names Mike should know; the tab Words has these and [what is heard instead](CORRECTIONS.md)), `speech_model`, `threads`, `to` (key, name, anything), `name` (one to three words; “Mike”) |
 | `models` | `provider` (claude, openai, openrouter, olo, ollama or one under `providers`; empty: Claude where there is a key or sign-in for it, else no one), `worker_provider` (who does jobs, when that is another), `operator` and `worker` (the models; empty: the provider's usual ones), `operator_effort`, `operator_thinking`, `worker_effort`, `responses_url` (the address asked when a model is named and no provider) |
 | `providers.NAME` | `url`, `key_file`, `free` (a call there costs nothing) |
 | `limits` | `command_steps` (20), `job_calls` (60), `job_minutes` (10) |
@@ -738,12 +738,19 @@ keep it in Olo's secret store.
   long.
 - **Mishearing:** the speech model writes a name it doesn't know as the
   nearest thing it does, but keeps its capital. Before a job, when a name in
-  the words is on neither the screen nor `listen.vocabulary`, Mike says it
+  the words is neither on the screen nor one Mike knows, Mike says it
   back (“Did you say “Tom Varinga”?”) and waits for a yes. When a name in
-  the vocabulary is near it, Mike offers that one, and the job gets it. The
+  those it knows is near it, Mike offers that one, and the job gets it. The
   question before a guarded action names it too. A name said yes to isn't
   asked about again until Mike quits, and typed words never are. Leaving
   `name` out of `act.ask_before` turns this off.
+- **Corrections** ([CORRECTIONS.md](CORRECTIONS.md)): what is known to be heard wrong is put
+  right straight after the speech model, before anything reads the words, and only in what
+  was said. The right spellings count as names Mike knows. `corrections.rs` decides when each
+  counts, `lists.rs` reads a list from elsewhere without knowing its format, `fetched.rs`
+  gets one from an address, and `words.rs` is `mike words`, which the window uses too. A list
+  may be somebody else's, so nothing in it can make, change or take away a word that steers
+  Mike.
 - **For people who can't use a keyboard or pointer:** dictating into a
   field, correcting by voice (“change Tuesday to Wednesday”), and reading
   out what is on the screen on request.
@@ -920,7 +927,7 @@ one in use. Undo puts each back where it was.
   got wrong. Nano stays for now (30 December 2026); a longer list of Dutch
   commands would settle it.
 - What an open microphone costs the battery over a day with people talking.
-- How often people name someone who is neither on the screen nor in the
-  vocabulary, and so how often Mike asks about a name it heard right.
+- How often people name someone who is neither on the screen nor among the names
+  Mike knows, and so how often Mike asks about a name it heard right.
 - Which voice on this computer starts fast enough and sounds good enough
   in Dutch.

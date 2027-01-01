@@ -337,6 +337,28 @@ def settings(args):
         s.end()
 
 
+def corrections(args):
+    """The names it gets wrong, the person's own and some from a list."""
+    s = Stage("words", args, "1080x720")
+    words = lambda *all: [{"meant": meant, "heard": heard} for meant, *heard in all]
+    lists = s.home / ".local/share/mike/corrections"
+    lists.mkdir(parents=True)
+    (lists / "own.json").write_text(json.dumps({"words": words(("Anna Kowalska",), ("Kowalska", "Kalska", "Kovalska"), ("Le Guin", "Legin"), ("Shaw", "Show"))}))
+    team = words(("Alfama", "Al Fama", "Alfarma"), ("Belém", "Bellum"), ("Sintra", "Centra", "Sinter"), ("Ribeira", "Rebeira"), ("Okonkwo", "Okonko"))
+    (lists / "list-trip.json").write_text(json.dumps({"from": "example.com/trip.json", "at": int(time.time()), "words": team, "web": {"url": "https://example.com/trip.json"}}))
+    try:
+        s.mike()
+        s.olo("key", s.window, "Cmd+,")
+        time.sleep(1)
+        dialog = next(w["id"] for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike")
+        s.olo("click", s.window, "--name", "Words")
+        s.sees("Kowalska")
+        time.sleep(0.8)
+        s.look(s.window, "--window", dialog, name="settings-words")
+    finally:
+        s.end()
+
+
 def models(args):
     """Whom Mike asks, and how the models compare."""
     s = Stage("models", args, "860x480", keys={"openai": "stand-in"}, desk="1400x945")
@@ -389,7 +411,7 @@ oauth = true
         s.end()
 
 
-SCENES = {"window": window, "reply": reply, "where": where, "asks": asks, "job": job, "settings": settings, "models": models, "services": services}
+SCENES = {"window": window, "reply": reply, "where": where, "asks": asks, "job": job, "settings": settings, "words": corrections, "models": models, "services": services}
 
 
 def main():
