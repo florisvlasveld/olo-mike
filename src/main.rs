@@ -111,6 +111,7 @@ Usage: mike COMMAND [OPTIONS]. Without a command, Mike's window opens.
   providers       who Mike can ask, and whether it has a key
   mcp             your own services
   voices          Mike's voices
+  words           names Mike should know, and what it hears instead
   cost            what Mike has spent
   screen          the screen as the model reads it
 
@@ -194,6 +195,7 @@ fn main() -> ExitCode {
         "mcp" => mcp(&o),
         "providers" => providers(&o),
         "voices" => voices(&o),
+        "words" => words(&o),
         "settings" => show_settings(&o),
         "press" => mike::window::wish(&o.screen, &[Wish::Key(true), Wish::Key(false)]),
         "cost" => show_cost(&o),
@@ -334,6 +336,60 @@ fn providers(o: &Options) -> Result<(), String> {
 fn show_cost(o: &Options) -> Result<(), String> {
     print!("{}", mike::cost::command(&o.words, mike::settings::get())?);
     Ok(())
+}
+
+/// `mike words`: the names and words Mike knows, what it hears instead, and
+/// when it corrects that. `add MEANT HEARD…` and `remove MEANT` change the
+/// person's own, `off HEARD MEANT` ends one correction, `everywhere HEARD
+/// MEANT` makes one of an ordinary word count wherever it is heard, and
+/// `try WORDS…` shows what becomes of a sentence, on a screen with nothing
+/// on it. A Mike that runs goes by the change at once.
+fn words(o: &Options) -> Result<(), String> {
+    use mike::corrections::{self, Book, Table, When, Why};
+    let folder = corrections::folder();
+    let (mut book, problems) = Book::read(&folder);
+    if let Some(p) = problems.first().filter(|_| o.words.len() > 1) {
+        return Err(format!("{p}, so nothing is changed"));
+    }
+    problems.iter().for_each(|p| eprintln!("mike: {p}"));
+    let listen = &mike::settings::get().listen;
+    let words: Vec<&str> = o.words.iter().map(String::as_str).collect();
+    match words[..] {
+        [] | ["list"] => {
+            let table = Table::new(&book, &listen.vocabulary, &listen.name);
+            let mut of: std::collections::BTreeMap<&str, Vec<String>> = listen.vocabulary.iter().map(String::as_str).chain(table.names()).map(|n| (n, Vec::new())).collect();
+            for r in &table.rules {
+                let when = match r.when {
+                    When::Always => "",
+                    When::AsName => " (as a name)",
+                    When::Never(Why::Steers) => " (never: it steers Mike)",
+                    When::Never(Why::Small) => " (never: a word of nearly every sentence)",
+                    When::Never(Why::Disagrees) => " (not now: another correction says otherwise)",
+                    When::Never(Why::Off) => " (off)",
+                    When::Never(Why::NoSpaces) => " (not in this script yet)",
+                    When::Never(Why::NoWord) => " (never: no word)",
+                };
+                of.entry(&r.meant).or_default().push(format!("{}{when}", r.heard));
+            }
+            if of.is_empty() {
+                println!("No words yet. Add a name that Mike gets wrong: mike words add Kowalska Kalska");
+            }
+            of.iter().for_each(|(meant, heard)| println!("{meant}{}{}", if heard.is_empty() { "" } else { ": " }, heard.join(", ")));
+            return Ok(());
+        }
+        ["try", ..] if words.len() > 1 => {
+            let (text, _) = Table::new(&book, &listen.vocabulary, &listen.name).apply(&words[1..].join(" "), &Context::default());
+            println!("{text}");
+            return Ok(());
+        }
+        ["add", meant, ref heard @ ..] => book.add(meant, &heard.iter().map(|h| (*h).to_owned()).collect::<Vec<_>>())?,
+        ["remove", meant] if book.remove(meant) => {}
+        ["remove", meant] => return Err(format!("there is no word {meant}")),
+        ["off", heard, meant] => book.off(heard, meant),
+        ["everywhere", heard, meant] => book.everywhere(heard, meant, true),
+        _ => return Err("usage: mike words [add MEANT HEARD… | remove MEANT | off HEARD MEANT | everywhere HEARD MEANT | try WORDS…]".into()),
+    }
+    book.keep_own(&folder)
 }
 
 /// The round trip to who does commands on an open connection: a model lookup,
@@ -899,6 +955,8 @@ fn listen(o: &Options) -> Result<(), String> {
     });
     // Olo's labels in every language spoken, before the first command.
     std::thread::spawn(mike::tongue::warm);
+    // (A long list of corrections takes a tenth of a second to judge.)
+    std::thread::spawn(mike::corrections::now);
     live.out.start_bar(&o.screen);
     live.follow_bar();
     let (conversation, spend, ledger, out) = (live.conversation.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());
@@ -1541,7 +1599,14 @@ fn command(
     let shown = Shown { desk: &watched, out: &live.out, last: Mutex::new(Some(ctx.clone())) };
     let desk: &dyn Desk = &shown;
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
-    let mut entry = Entry { said: heard.text.clone(), language: heard.language.clone(), recording, by: by.map(|b| b.name().to_owned()), ..Default::default() };
+    // What Mike is known to hear wrong is put right before anything reads
+    // it. What was typed is as it was meant.
+    let (text, corrected) = if heard.ms > 0 { mike::corrections::now().apply(&heard.text, &ctx) } else { (heard.text.clone(), Vec::new()) };
+    if !corrected.is_empty() {
+        println!("meant  “{text}”");
+    }
+    let heard = &Heard { text, ..heard.clone() };
+    let mut entry = Entry { said: heard.text.clone(), corrected: corrected.clone(), language: heard.language.clone(), recording, by: by.map(|b| b.name().to_owned()), ..Default::default() };
     if heard.text.is_empty() {
         println!("  (nothing)");
         live.out.show(Update::Idle);
@@ -1827,7 +1892,7 @@ fn command(
             told_trouble(what, who, jobs, &heard.text)
         });
         let model = entry.model.clone().filter(|_| !entry.calls.is_empty());
-        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, model, cost, trouble }), ..Told::default() });
+        live.out.tell(Told { did: Some(Did { said: heard.text.clone(), came, failed, path: entry.path.clone(), ms: first, model, cost, trouble, corrected }), ..Told::default() });
     }
     entry.asked = asked;
     entry.ms = ms;
@@ -2751,7 +2816,8 @@ impl Live {
     fn unsure(&self, said: &str, ctx: &Context) -> Vec<names::Unsure> {
         let s = mike::settings::get();
         let sure = self.names.lock().unwrap();
-        let more = s.listen.vocabulary.iter().chain(sure.iter()).chain(s.mcp.keys()).chain([&s.listen.name]).map(String::as_str);
+        let corrections = mike::corrections::now();
+        let more = s.listen.vocabulary.iter().chain(sure.iter()).chain(s.mcp.keys()).chain([&s.listen.name]).map(String::as_str).chain(corrections.names());
         names::unsure(said, &names::Known::new(ctx, more))
     }
 
@@ -3005,7 +3071,7 @@ fn present(rx: std::sync::mpsc::Receiver<Event>, conversation: Arc<Mutex<Convers
             let failed = matches!(end.how, mike::jobs::How::Failed | mike::jobs::How::Limit);
             let began = begun.get(job).cloned().unwrap_or_default();
             let trouble = end.trouble.as_ref().and_then(|t| told_trouble(t.what, began.who, true, &began.said));
-            let did = Did { said: began.title, came: end.said.clone(), failed, path: "job".into(), ms: None, model: Some(end.model.clone()), cost, trouble };
+            let did = Did { said: began.title, came: end.said.clone(), failed, path: "job".into(), ms: None, model: Some(end.model.clone()), cost, trouble, corrected: Vec::new() };
             out.tell(Told { did: Some(did), ..Told::default() });
         }
         record_event(&conversation, &spend, &mut begun, &e);

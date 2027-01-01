@@ -12,7 +12,8 @@
 # The archive, mike-RELEASE-ARCH.tar.zst (RELEASE without its v), holds one
 # folder, mike/: bin/mike (the window, and what people start), mike-core and
 # mike-overlay in lib/mike, all without their debug information (their
-# symbols kept, so a crash report names functions), the desktop entry and
+# symbols kept, so a crash report names functions), the lists of ordinary
+# words in lib/mike/words with their credit, the desktop entry and
 # the icon under share/, install.sh, uninstall.sh, the README, the licences
 # of Mike, Olo, transcribe.cpp and ONNX Runtime, and BUILT-FOR: the Olo
 # release tag and commit. The speech model isn't in it (528 MB).
@@ -33,6 +34,7 @@ P="$STAGE/mike"
 install -Dm755 "$BIN/mike" "$P/bin/mike"
 install -Dm755 "$BIN/mike-core" "$P/lib/mike/mike-core"
 install -Dm755 "$BIN/mike-overlay" "$P/lib/mike/mike-overlay"
+install -Dm644 -t "$P/lib/mike/words" "$REPO"/data/words/*
 objcopy --strip-debug "$P/bin/mike"
 objcopy --strip-debug "$P/lib/mike/mike-core"
 objcopy --strip-debug "$P/lib/mike/mike-overlay"

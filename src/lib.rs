@@ -21,6 +21,7 @@ pub mod brain;
 pub mod claude;
 pub mod control;
 pub mod conversation;
+pub mod corrections;
 pub mod cost;
 pub mod ear;
 pub mod endpoint;

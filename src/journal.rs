@@ -38,6 +38,9 @@ pub struct Entry {
     pub job: Option<u64>,
     /// The person's words: the command, or those that started the job.
     pub said: String,
+    /// What Mike heard otherwise, and put right in `said`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub corrected: Vec<crate::window::Change>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// How it came to count as a command when the microphone was open:

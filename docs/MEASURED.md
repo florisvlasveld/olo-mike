@@ -511,6 +511,40 @@ Mike's check (`names.rs`), given those 64 sentences:
 A name that is nowhere on the screen or in the vocabulary is asked about
 when it was heard right, too, once until Mike quits.
 
+## Corrections
+
+On 1 January 2027, with `examples/corrections.rs` ([the plan](CORRECTIONS.md)).
+
+**Time.** 5,000 made-up corrections, the most a list may have; the middle of 200 tries:
+
+| | |
+| --- | --- |
+| Judging all of them, when Mike starts or a list changes | 90 ms (slowest 98) |
+| Correcting a sentence of 18 words, three of them wrong | 0.13 ms (slowest 0.20) |
+| A sentence with nothing wrong in it | 0.08 ms (slowest 0.13) |
+| Looking up a strange name among 5,000 known ones | 5.2 ms (slowest 5.5) |
+
+**What they change that they shouldn't.** Someone's own list of 464 corrections, made for
+transcripts of meetings in English and Dutch. Mike uses 333 of them always, 127 as a name and 4
+never. Of the 16,521 requests to an assistant that [MASSIVE](https://github.com/alexa/massive)
+has in each language, 1 English one and no Dutch one changed. With ordinary words
+corrected everywhere it was 89 and 83. The requests have no capitals but the first, so they
+say nothing of the corrections that count only as a name.
+
+**Whether more names make Mike ask worse.** The right spellings of a list count as names
+Mike knows, and it offers the nearest (“Did you mean Anna Kowalska?”). 16 names in two
+English and two Dutch sentences each, said by three of Piper's voices: 26 of the 64 were
+written down right, and the other 38 were looked at with the names of people from MASSIVE
+known as well.
+
+| More names | The right one offered | A wrong one | Asked about as it was heard | Not asked |
+| --- | --- | --- | --- | --- |
+| 0, 50 or 200 | 21 | 5 | 9 | 3 |
+| 871 | 19 | 6 | 8 | 5 |
+
+None of the 26 right ones was asked about. (These are other sentences and voices than
+under [Names in a command](#names-in-a-command), so the two can't be compared.)
+
 ## Undo that
 
 On 30 December 2026, `mike chat --fast-only` on an Agent Screen of its own,

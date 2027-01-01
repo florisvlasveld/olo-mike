@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Makes data/words: the 20,000 most used words of seven languages, by which
+Mike tells a name from an ordinary word (src/corrections.rs).
+
+  tools/make-words [FOLDER]
+
+They come from FrequencyWords (https://github.com/hermitdave/FrequencyWords),
+its lists of 2018 from film subtitles. FOLDER has its files already
+(en_50k.txt, …); without it they are fetched. data/words/README.md has the
+credit and the licence.
+"""
+import sys
+import urllib.request
+from pathlib import Path
+
+FROM = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{0}/{0}_50k.txt"
+# (Portuguese is two lists there.)
+LISTS = {"en": ["en"], "nl": ["nl"], "de": ["de"], "fr": ["fr"], "es": ["es"], "it": ["it"], "pt": ["pt", "pt_br"]}
+MOST = 20_000
+OUT = Path(__file__).resolve().parent.parent / "data/words"
+
+
+def read(name: str) -> list[str]:
+    if len(sys.argv) > 1:
+        text = (Path(sys.argv[1]) / f"{name}_50k.txt").read_text(encoding="utf-8")
+    else:
+        with urllib.request.urlopen(FROM.format(name), timeout=60) as answer:
+            text = answer.read().decode("utf-8")
+    return [line.split(" ")[0] for line in text.splitlines()[:MOST]]
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for language, names in LISTS.items():
+    lists = [read(n) for n in names]
+    # Most used first, each word once; parts such as “'s” and “j.r.” go.
+    words = dict.fromkeys(w for row in zip(*lists) for w in row if w.isalpha())
+    (OUT / f"{language}.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
+    print(f"{language}: {len(words)} words")

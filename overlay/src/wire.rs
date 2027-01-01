@@ -125,6 +125,18 @@ pub struct Did {
     /// What kept a model from doing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<Trouble>,
+    /// What was corrected in `said`, in its order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corrected: Vec<Change>,
+}
+
+/// A word that Mike heard wrong and put right.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub heard: String,
+    pub meant: String,
+    /// Where `meant` begins in the corrected words, in bytes.
+    pub at: usize,
 }
 
 /// What went wrong with a model, and what the window needs to help.

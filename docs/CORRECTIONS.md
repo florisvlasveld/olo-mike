@@ -38,7 +38,7 @@ a name it gets wrong, and `names.rs` counts on that already. The first word of a
 sentence has a capital anyway, and so does what follows “Mike,” so neither counts. In German all nouns
 have one, so there the second group isn't used in German sentences.
 
-Four more things are looked at:
+Some more things are looked at:
 
 - **Two corrections that disagree.** The same word with two meanings, or a word that is
   another one's right spelling or stands in Names I say: neither is used until the
@@ -46,8 +46,11 @@ Four more things are looked at:
 - **One pass.** The longest goes first, and what one correction wrote no other changes.
 - **What is on the screen wins.** If a button, a menu or an app is called what was heard,
   it is left as it is.
-- **A yes stays a yes.** The words that steer Mike are recognised before any correction.
-  So a list from elsewhere can't turn a no into something else.
+- **A yes stays a yes.** The words that steer Mike are recognised before any correction,
+  and nothing is corrected into one. So a list from elsewhere can't turn a no into
+  something else, or make a yes.
+- **Only names and words.** What is heard and what is meant may each have 80 characters,
+  on one line: a list can't bring in a whole command.
 
 ### Does it work?
 
@@ -160,8 +163,9 @@ it later. That is why it can't touch the words that steer Mike.
 - **One place for the rules:** `mike-core` reads, checks and changes the lists. The window
   asks it to (`mike words`), and a Mike that runs sees that a file has changed.
 - **The journal** has what was heard and what it became, as it has the words now.
-- **Time:** to be measured, with 5,000 corrections. It may not add a millisecond that
-  anyone notices.
+- **Time:** 0.13 ms for a sentence with 5,000 corrections
+  ([MEASURED.md](MEASURED.md#corrections)). Judging them takes 90 ms, so Mike does that
+  when it starts.
 
 ## Stages
 
@@ -169,7 +173,8 @@ Each ends in a commit.
 
 1. **Pictures** of the list, the preview and a corrected word, to choose from. Done.
 2. **The core:** the list, the check, what it does to what Mike hears. A test
-   with a made-up list on all of the commands in `tests`: none may change.
+   with a list made to do harm, which has every ordinary word of the commands in `tests` as
+   a misheard name: only a word with a capital inside a sentence may change. Done.
 3. **The window,** import from a file, and correcting from the conversation.
 4. **Web addresses,** with a server of the test's own.
 5. **The README:** a part of its own on corrections, with the formats, an example file and
@@ -178,9 +183,6 @@ Each ends in a commit.
 
 ## Not known yet
 
-- Whether a few hundred more names make Mike offer the wrong one more often, when it
-  asks “Did you say…?”. To be measured with the sentences of [Names in a
-  command](MEASURED.md#names-in-a-command).
 - Chinese, Japanese and Korean: no spaces between words, so “as a whole word” means
   nothing there. At first corrections are for the other seven languages.
 - How MacWhisper names the two texts in the file it exports. Its page doesn't say.
