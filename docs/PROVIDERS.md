@@ -756,6 +756,18 @@ servers. Only stages 4, 7 and 9 ask a real model.
     - **What may spoil it:** a headset takes a moment to go to call mode, in which the first
       words could be lost.
 
+22. **Control by voice.** *Not begun.* Floris asked on 1 January 2027 for “Give me control” and
+    “Take back control”. Now there are only the buttons, Take Control and Stop Controlling.
+    - **It can be done in Mike alone.** While someone controls Mike's screen, Olo refuses what
+      Mike does there, but Mike still hears them and can read the screen. Mike tells its
+      window, which has the picture, to take control or to give it back. A window that is
+      closed opens for it.
+    - **Without a model,** in all ten languages: “give me control”, “hand me control”, “let me
+      take over”, and “take back control”, “your turn again”, “you can go on”. The second kind
+      counts only while the person has control: at other times it is a command like any other.
+    - **A job** that is busy on the screen waits meanwhile, and goes on after it has read the
+      screen again. To find out first: what a job does now when it is refused.
+
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
 app runs. It could be a way to talk something through, beside commands and not in their
