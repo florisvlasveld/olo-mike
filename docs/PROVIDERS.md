@@ -737,9 +737,6 @@ servers. Only stages 4, 7 and 9 ask a real model.
       A service would cost money and send someone's voice away, and hears no better than the
       larger model. That one takes about 0.2 s more a command than Nano, and 2.4 GB of memory where
       Nano takes 0.6.
-    - **What could follow,** not agreed yet: choosing the speech model in Mike Settings. Now only
-      the setting `listen.speech_model` does that, or `MIKE_STT_MODEL`.
-
 20. **Patience with someone who talks longer.** *Done on 1 January 2027; the setting waits.* Floris told
     that Mike sometimes took a turn for finished too soon, mostly when they talked a bit longer, in
     Dutch.
@@ -797,6 +794,16 @@ servers. Only stages 4, 7 and 9 ask a real model.
       wasn't done. A command says that the person has control, and how to give it back.
     - **Left as it is:** control in another program of Olo's, such as Agent Screens, can only
       be given back there. Mike says so.
+
+23. **Choosing who hears.** *Drawn on 1 January 2027; not built.* From stage 19: the larger model on
+    this computer hears better than the small one, and now only the setting `listen.speech_model` or
+    `MIKE_STT_MODEL` chooses it. Floris asked whether a person can choose, and then for pictures first.
+    - **In Mike Settings ▸ Listening,** under “I speak”: Quick, the small model, which stays the
+      default, and Accurate, the larger one, with the time and the memory each takes.
+    - **Where the larger model isn't,** saving downloads it, with how far it is and a Stop.
+      Until it is there, Mike hears with Quick. The file to download is the 1.4 GB one
+      ([MEASURED.md](MEASURED.md#hearing-people)); where another app already keeps the larger
+      file, Mike reads that.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
