@@ -220,6 +220,10 @@ impl Feed {
             self.spent = told.spent;
         }
         if let Some(did) = told.did {
+            // (What Mike asked about was answered.)
+            if did.path == "told" {
+                self.entries.iter_mut().for_each(|e| e.memory.retain(|m| m.what != "offer"));
+            }
             // A job's answer came by itself, with its sources.
             let again = did.path == "job" && !did.failed && self.entries.iter().rev().take(4).any(|e| e.kind == Kind::Answer && e.came.trim() == did.came.trim());
             if !again {

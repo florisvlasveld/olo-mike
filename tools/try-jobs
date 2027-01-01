@@ -310,7 +310,7 @@ def progress(n):
 
 
 class Chat:
-    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True, files=None):
+    def __init__(self, name, args, steps, settings="", slow=0.2, tokens=1, pause=0.0, breaks=0, answers=None, claude=True, files=None, flags=()):
         self.name, self.args, self.checks, self.at = name, args, [], 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"mike-{name}-", dir="/var/tmp"))
         self.model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
@@ -348,7 +348,7 @@ class Chat:
             file.write_text(text.replace("HERE", str(self.dir)))
             file.chmod(0o755)
         self.env, self.lines, self.came = env, [], threading.Condition()
-        self.mike = subprocess.Popen([str(args.mike), "chat", "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.mike = subprocess.Popen([str(args.mike), "chat", *flags, "--screen", args.screen], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 
     def providers(self, *words, given=""):
@@ -1012,7 +1012,49 @@ def memory(args):
     return s
 
 
-SCENARIOS = {"memory": memory, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
+def again(args):
+    """A command that Mike hears wrong, said again: it asks once, and a yes puts it right from then on."""
+    done = lambda message: ("done", {"message": message}, 10)
+    s = Chat("again", args, [], answers=[done("I see nobody here who walks."), done("There is no walk here."), done("It is noon."), done("Hm.")], flags=["--as-heard"])
+    own = lambda: json.loads(f.read_text()) if (f := s.dir / "data/mike/corrections/own.json").exists() else {}
+    heard, meant = "Stroll down", "Scroll down"
+
+    def both():
+        s.say(heard + ".")
+        s.wait("walk")
+        s.say(meant + ".")
+
+    try:
+        both()
+        s.shows("the same by ear, and now it worked: Mike asks", f"^asks   take “{heard}” as “{meant}” from now on")
+        s.check("nothing is kept before a yes", own() == {})
+        s.say("Yes.")
+        s.shows("a yes is noted", f"^mike   Noted: “{heard}” is “{meant}”")
+        s.check("and kept as a whole command", own().get("whole") == [[heard, meant]] and own()["words"] == [{"meant": meant, "heard": [heard]}])
+        s.say("Undo that.")
+        s.shows("“Undo that” takes it back", f"^mike   Undone: noting “{heard}”")
+        s.check("(it is gone)", not own().get("words") and not own().get("whole"))
+        both()
+        s.shows("the second time it works", "^done   scroll down")
+        s.say("What time is it?")
+        s.wait("It is noon")
+        s.check("and Mike doesn't ask twice", sum(line.startswith("asks ") for line in s.lines) == 1)
+        r = subprocess.run([str(args.mike), "memory", "again"], env=s.env, input=json.dumps({"heard": {"heard": heard, "meant": meant, "on": True}}), capture_output=True, text=True, timeout=20)
+        s.check("a yes in the window does the same", json.loads(r.stdout)[0]["what"] == "noted" and own().get("whole") == [[heard, meant]])
+        asked = len(s.model.asked)
+        s.say(heard + "!")
+        s.shows("from then on it is put right", f"^meant  “{meant}!”")
+        s.shows("and done", "^done   scroll down")
+        s.check("without a model", len(s.model.asked) == asked)
+        s.say("Where does one stroll down?")
+        s.wait("^said ")
+        s.check("in the middle of other words nothing is put right", any(e["said"] == "Where does one stroll down?" and not e.get("corrected") for e in s.journal()))
+    finally:
+        s.end()
+    return s
+
+
+SCENARIOS = {"memory": memory, "again": again, "names": names, "costs": costs, "service": service, "guide": guide, "providers": providers, "line": line, "place": place, "stopped": stopped, "limits": limits, "budget": budget, "added": added, "tongues": tongues, "undo": undo}
 
 
 def tried(name, whose, args):
@@ -1031,7 +1073,7 @@ def main():
     started, failed = time.monotonic(), 0
     with ThreadPoolExecutor() as pool:
         both = [args.whose] if args.whose else ["claude", "openai"]
-        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "names", "providers") else both)}
+        runs = {(n, w): pool.submit(tried, n, w, args) for n in args.scenarios or SCENARIOS for w in (both[:1] if n in ("memory", "again", "names", "providers") else both)}
     for (name, whose), run in runs.items():
         print(f"\n{name}, with {'OpenAI' if whose == 'openai' else 'Claude'}: {SCENARIOS[name].__doc__}")
         if run.exception():

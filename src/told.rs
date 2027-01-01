@@ -113,6 +113,13 @@ pub enum Change {
         was: String,
         now: String,
     },
+    /// A command that Mike hears wrong ([`crate::again`]), and whether it is
+    /// put right from now on.
+    Heard {
+        heard: String,
+        meant: String,
+        on: bool,
+    },
 }
 
 impl Change {
@@ -126,6 +133,7 @@ impl Change {
                 let gone = was.lines().find(|l| !now.lines().any(|n| n == *l)).unwrap_or_default();
                 (gone.trim().to_owned(), false)
             }
+            Change::Heard { heard, meant, on } => (format!("“{heard}” is “{meant}”"), *on),
         }
     }
 }
@@ -331,6 +339,10 @@ fn undo_in(file: &Path, changes: &[Change]) -> Result<String, String> {
     let mut told = Told::read(file)?;
     let mut did = Vec::new();
     for c in changes {
+        if let Change::Heard { heard, meant, on } = c {
+            crate::corrections::keep_whole(heard, meant, !on)?;
+            did.push((heard.clone(), *on));
+        }
         match c {
             Change::Name { name, was, now } => {
                 if told.get(name) == now.as_ref() {
@@ -354,9 +366,12 @@ fn undo_in(file: &Path, changes: &[Change]) -> Result<String, String> {
                 }
                 did.push(c.said());
             }
+            Change::Heard { .. } => {}
         }
     }
-    told.keep(file)?;
+    if changes.iter().any(|c| !matches!(c, Change::Heard { .. })) {
+        told.keep(file)?;
+    }
     let did: Vec<String> = did.iter().map(|(what, noted)| format!("{} “{what}”", if *noted { "noting" } else { "forgetting" })).collect();
     Ok(format!("Undone: {}.", did.join(", then ")))
 }
@@ -752,6 +767,11 @@ pub fn command(said: &[&str], apps: &[App], given: impl FnOnce() -> Result<Strin
         ["add", ..] if said.len() > 1 => Ok(put(&file, Put { said: said[1..].join(" "), ..Put::default() }, apps)? + "\n"),
         ["put"] => Ok(put(&file, json(given())?, apps)? + "\n"),
         ["undo"] => Ok(undo(&[json(given())?])? + "\n"),
+        // (For the window: yes to what Mike asked after a second try.)
+        ["again"] => match json(given())? {
+            Change::Heard { heard, meant, on: true } => Ok(serde_json::to_string(&for_window(&crate::again::take(&crate::again::Pair { heard, meant })?.1)).unwrap_or_default() + "\n"),
+            _ => Err("again takes what Mike asked about".into()),
+        },
         ["name", called, is] => Ok(name(&file, called, is, apps)? + "\n"),
         // (For the window: what can be taken back, as it is told of a command.)
         ["forget"] => {

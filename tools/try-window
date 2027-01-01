@@ -995,7 +995,47 @@ def remembered(s):
     s.shot()
 
 
+def twice(s):
+    """A command heard wrong and said again: the line that asks about it, its Yes and its Undo, and the word in the settings."""
+    own = s.home / ".local/share/mike/corrections/own.json"
+    whole = lambda: json.loads(own.read_text()).get("whole", []) if own.exists() else []
+
+    def until(what, holds):
+        end = time.monotonic() + 6
+        while not holds() and time.monotonic() < end:
+            time.sleep(0.1)
+        s.check(what, holds())
+
+    def link(name):
+        x, y = re.findall(rf'Button "{name}".* at (\d+),(\d+) ', s.tree())[-1]
+        s.olo("click", s.window, int(x) + 6, int(y) + 6)
+
+    with spoken(s, "Stroll down.") as say:
+        s.lisbon()
+        say()
+        s.shows("what was heard came to nothing", "Nobody walks here")
+        heard = re.search(r'"(Str[^"]*?)[.!]?"', s.tree())
+        heard = heard and heard[1]
+        s.say("Scroll down.")
+        s.shows("the second try worked: Mike asks", f"Take “{heard}” as “Scroll down” from now on")
+        s.check("nothing is kept yet", whole() == [])
+        s.shot("Mike")
+        link("Yes")
+        until("Yes keeps it", lambda: whole() == [[heard, "Scroll down"]])
+        s.shows("and says so", f"From now on “{heard}” is taken as “Scroll down”")
+        link("Undo")
+        until("Undo takes it back", lambda: whole() == [])
+        s.shows("and says that", "Undone")
+        own.write_text(json.dumps({"words": [{"meant": "Scroll down", "heard": [heard]}], "whole": [[heard, "Scroll down"]]}))
+        s.olo("key", s.window, "Cmd+,")
+        time.sleep(0.8)
+        s.press("Words", "Tab")
+        s.shows("the settings say when it counts", rf"{heard} \(when it is all you say\)")
+        s.shot()
+
+
 SCENES = {
+    "twice": (twice, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [("done", {"message": "Nobody walks here."}, 1000)]}),
     "remembered": (remembered, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "keys": {"openai": KEY}, "answers": [
         ("remember", {"words": "I think purple is an ugly color", "this": "", "about": "them", "when": ["color"], "replaces": 0, "message": ""}, 1000),
         ("done", {"message": "I made it dark green. [told 1]"}, 1000),

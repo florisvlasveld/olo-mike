@@ -25,6 +25,8 @@ pub enum When {
     Always,
     /// With a capital, and not at the start of a sentence.
     AsName,
+    /// Only when it is all that is said.
+    Whole,
     Steers,
     Small,
     /// Two lists say something else of it.
@@ -60,6 +62,7 @@ impl Word {
         let said = |h: &Heard| match h.when {
             When::Always | When::Known => h.heard.clone(),
             When::AsName => tr!("{} (as a name)", h.heard).to_string(),
+            When::Whole => tr!("{} (when it is all you say)", h.heard).to_string(),
             When::Disagrees => tr!("{} (two meanings)", h.heard).to_string(),
             When::NoSpaces => tr!("{} (not yet)", h.heard).to_string(),
             When::Steers | When::Small | When::Never => tr!("{} (never)", h.heard).to_string(),
@@ -518,7 +521,7 @@ impl View for Edit {
                     move || {
                         ask(&["set"], Some(&given))?;
                         again(settings);
-                        let heard = judge(&given).unwrap_or_default().heard.into_iter().filter(|h| matches!(h.when, When::Always | When::AsName)).map(|h| h.heard).collect();
+                        let heard = judge(&given).unwrap_or_default().heard.into_iter().filter(|h| matches!(h.when, When::Always | When::AsName | When::Whole)).map(|h| h.heard).collect();
                         Ok(Saved { meant, heard })
                     },
                     Input::Saved,
@@ -631,6 +634,7 @@ fn when(w: When) -> &'static str {
     match w {
         When::Always => tr!("Always"),
         When::AsName => tr!("As a name"),
+        When::Whole => tr!("When it is all you say"),
         When::Steers => tr!("Never: steers Mike"),
         When::Small => tr!("Never: too common"),
         When::Never => tr!("Never: no word"),

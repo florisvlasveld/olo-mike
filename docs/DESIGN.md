@@ -329,6 +329,11 @@ Written on 1 January 2027, as the first part of Mike's [memory](MEMORY.md).
   person's own words, and only for an app that is here. With a microphone that listens to
   everything it takes a “remember”. What comes of it goes through the same place as “Use
   Thunderbird for email” in the standing instructions, and wins over it.
+- **A second try** (`src/again.rs`): the last commands that came to nothing stay in mind for
+  a minute, and are never written down. When one that works sounds like the last of them,
+  Mike offers to take the first for the second. Whether two sound alike is how near they are
+  by letters and by rough sounds, only in the words in which they differ, and takes no model.
+  A yes goes into the corrections (`whole` in `own.json`).
 - **The model** hears of a name or an action only with words that have to do with it,
   after the screen, so what it reads from its cache stays the same. `start_app` takes “Key
   Light: Turn Off” too.

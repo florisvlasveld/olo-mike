@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 
 use olo_kit::{
-    Child, ClickEvent, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowOptions, div, metrics as m, open_window_here,
+    Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Messenger, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowOptions, div, metrics as m, open_window_here,
     px, style, theme, tr, when,
     widgets::{Button, CheckBox, LinkButton, ScrollView, StringView, TextControl, TextField, TextFieldEvent, button_row, inline_error, text_field},
     words,
@@ -457,7 +457,10 @@ impl View for Edit {
 /// room.
 fn line(words: String, link: &'static str, id: impl Into<SharedString>, does: impl Fn(&ClickEvent, &mut WindowCx) + 'static) -> Element {
     let link = LinkButton::new(link).id(id.into()).on_click(does);
-    let said = (!words.is_empty()).then(|| div().max_w_full().flex_shrink_0().child(StringView::new(words).dim(true).small(true).wrap(true)));
+    // (As wide as it needs, said outright: a line that had to guess its own
+    // width lay over the one below it when it just didn't fit.)
+    let wide = f32::from(style::text_width(words.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+    let said = (!words.is_empty()).then(|| div().w(px(wide)).max_w_full().flex_shrink_0().child(StringView::new(words).dim(true).small(true).wrap(true)));
     div().flex().flex_wrap().items_end().gap_x(px(m::SPACING)).children(said).child(div().flex_shrink_0().child(link)).into_element()
 }
 
@@ -468,6 +471,14 @@ pub fn under(e: &Entry, cx: &Cx<view::Mike>) -> Vec<Element> {
         let id = format!("memory-{}-{i}", e.id);
         // (The reply itself may have said so.)
         let said = e.came.contains(&k.said);
+        if let Some((heard, meant)) = k.misheard() {
+            let said = e.came.contains(heard) && e.came.contains(meant);
+            return match k.what.as_str() {
+                "offer" => Some(line(tr!("Take “{}” as “{}” from now on?", heard, meant), "Yes", id, does(false))),
+                "noted" => Some(line(if said { String::new() } else { tr!("From now on “{}” is taken as “{}”.", heard, meant) }, "Undo", id, does(true))),
+                _ => None,
+            };
+        }
         match k.what.as_str() {
             "noted" => Some(line(if said { String::new() } else { tr!("Noted: “{}”.", k.said) }, "Undo", id, does(true))),
             "forgotten" => Some(line(if said { String::new() } else { tr!("Forgotten: “{}”.", k.said) }, "Undo", id, does(true))),
@@ -485,6 +496,10 @@ pub fn change(k: Kept, undoes: bool) -> Result<Kept, String> {
     if undoes {
         undo(&k.change.into_iter().collect::<Vec<_>>())?;
         return Ok(Kept { what: "undone".into(), said: k.said, id: k.id, change: None });
+    }
+    if k.what == "offer" {
+        let yes: Vec<Kept> = serde_json::from_str(&ask(&["again"], Some(&k.change.unwrap_or_default().to_string()))?).map_err(|e| e.to_string())?;
+        return yes.into_iter().next().ok_or_else(String::new);
     }
     let given = if k.id == 0 { serde_json::json!({ "standing": k.said }) } else { serde_json::json!({ "id": k.id }) };
     forget(&given.to_string())?.into_iter().next().ok_or_else(|| tr!("It was forgotten already.").to_string())

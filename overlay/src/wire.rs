@@ -140,8 +140,8 @@ pub struct Did {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Memory {
-    /// What became of it with this command: `noted`, `forgotten`, or `went`
-    /// when Mike went by it.
+    /// What became of it with this command: `noted`, `forgotten`, `went` when
+    /// Mike went by it, or `offer` for what it asks about.
     pub what: String,
     /// Their words; for a name, “lamp” is Key Light.
     pub said: String,
@@ -150,6 +150,14 @@ pub struct Memory {
     /// What `mike memory undo` is given to take it back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<serde_json::Value>,
+}
+
+impl Memory {
+    /// For a command that Mike hears wrong: what it heard, and what was meant.
+    pub fn misheard(&self) -> Option<(&str, &str)> {
+        let c = self.change.as_ref()?.get("heard")?;
+        Some((c.get("heard")?.as_str()?, c.get("meant")?.as_str()?))
+    }
 }
 
 /// A word that Mike heard wrong and put right.

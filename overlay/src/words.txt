@@ -3931,6 +3931,18 @@ zh-Hant: 還沒有詞語。新增一個 Mike 聽錯的名字，或匯入一份�
 ja: まだ言葉がありません。Mike が聞き違える名前を加えるか、リストをインポートしてください。
 ko: 아직 낱말이 없습니다. Mike가 잘못 듣는 이름을 추가하거나 목록을 가져오세요.
 
+{} (when it is all you say)
+nl: {} (als je alleen dit zegt)
+de: {} (wenn Sie nur das sagen)
+fr: {} (quand vous ne dites que cela)
+es: {} (cuando es todo lo que dice)
+it: {} (quando è tutto ciò che dice)
+pt-BR: {} (quando é tudo o que você diz)
+zh-Hans: {}（只说这一句时）
+zh-Hant: {}（只說這一句時）
+ja: {}（それだけを言ったとき）
+ko: {}(이 말만 했을 때)
+
 {} (as a name)
 nl: {} (als naam)
 de: {} (als Name)
@@ -4386,6 +4398,18 @@ zh-Hans: 总是
 zh-Hant: 總是
 ja: いつも
 ko: 늘
+
+When it is all you say
+nl: Als je alleen dit zegt
+de: Wenn Sie nur das sagen
+fr: Quand vous ne dites que cela
+es: Cuando es todo lo que dice
+it: Quando è tutto ciò che dice
+pt-BR: Quando é tudo o que você diz
+zh-Hans: 只说这一句时
+zh-Hant: 只說這一句時
+ja: それだけを言ったとき
+ko: 이 말만 했을 때
 
 As a name
 nl: Als naam
@@ -5071,6 +5095,18 @@ zh-Hant: 現在不在
 ja: 今はありません
 ko: 지금 없음
 
+Yes
+nl: Ja
+de: Ja
+fr: Oui
+es: Sí
+it: Sì
+pt-BR: Sim
+zh-Hans: 是
+zh-Hant: 是
+ja: はい
+ko: 예
+
 Forget
 nl: Vergeet
 de: Vergessen
@@ -5262,6 +5298,30 @@ zh-Hans: 已忘记：“{}”。
 zh-Hant: 已忘記：「{}」。
 ja: 忘れました: 「{}」。
 ko: 잊었습니다: “{}”.
+
+Take “{}” as “{}” from now on?
+nl: “{}” voortaan als “{}” opvatten?
+de: „{}“ ab jetzt als „{}“ verstehen?
+fr: Comprendre désormais « {} » comme « {} » ?
+es: ¿Entender «{}» como «{}» a partir de ahora?
+it: Intendere “{}” come “{}” d’ora in poi?
+pt-BR: Entender “{}” como “{}” de agora em diante?
+zh-Hans: 以后把“{}”当作“{}”吗？
+zh-Hant: 以後把「{}」當作「{}」嗎？
+ja: これからは「{}」を「{}」と受け取りますか?
+ko: 앞으로 “{}”를 “{}”로 알아들을까요?
+
+From now on “{}” is taken as “{}”.
+nl: “{}” geldt voortaan als “{}”.
+de: „{}“ gilt ab jetzt als „{}“.
+fr: Désormais, « {} » est compris comme « {} ».
+es: A partir de ahora, «{}» se entiende como «{}».
+it: D’ora in poi “{}” viene inteso come “{}”.
+pt-BR: De agora em diante, “{}” é entendido como “{}”.
+zh-Hans: 以后“{}”会当作“{}”。
+zh-Hant: 以後「{}」會當作「{}」。
+ja: これからは「{}」を「{}」と受け取ります。
+ko: 앞으로 “{}”를 “{}”로 알아듣습니다.
 
 Went by “{}”.
 nl: Lette op “{}”.

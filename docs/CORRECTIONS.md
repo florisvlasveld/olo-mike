@@ -38,6 +38,9 @@ a name it gets wrong, and `names.rs` counts on that already. The first word of a
 sentence has a capital anyway, and so does what follows “Mike,” so neither counts. In German all nouns
 have one, so there the second group isn't used in German sentences.
 
+A fourth group, **when it is all you say**, is for whole commands. No list can fill it: see
+[below](#a-whole-command).
+
 Some more things are looked at:
 
 - **Two corrections that disagree.** The same word with two meanings, or a word that is
@@ -83,6 +86,25 @@ land in the second group. For the rest there are the next two things.
   was heard. One click there turns that correction off.
 - **The guard still asks.** Before a mail goes out or something is deleted, Mike says
   what it is about to do, with the corrected name in it.
+
+### A whole command
+
+Added on 1 January 2027. When you say something that comes to nothing, and say it again
+within a minute, and then it works, Mike looks whether the two sound alike. If they do, it
+asks below the reply: “Take “Clothes the tap” as “Close the tab” from now on?”, with Yes
+beside it. Saying yes does the same.
+
+- **It counts only when it is all you say,** with or without “Mike,” before it. “Put the
+  clothes by the tap” stays as it is.
+- **What comes to nothing** is a command that failed, one the model only talked about, and
+  one you undid or stopped. What you typed is never misheard.
+- **Mike asks once** for each pair until it quits, asks nothing aloud, and keeps nothing
+  without a yes. The next words answer it or end it. “Undo that” and Undo take it back.
+- **Never** for the words that steer Mike, for two that differ in a number, or for opposites
+  such as “mute” and “unmute”. Nor in a private conversation, or for what the microphone
+  overheard.
+- **It is no name to know.** In Words the row says “Clothes the tap (when it is all you
+  say)”, and there it can be changed or removed.
 
 ## What it is like
 

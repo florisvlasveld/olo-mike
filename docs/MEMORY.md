@@ -58,6 +58,11 @@ journal, which Mike never looks anything up in.
   Of a service only the model hears, as no command can open one.
 - The model hears of a name only when it is in your words, and of what an app can do only
   when the app and the action are.
+- **A second try teaches Mike what it hears wrong.** “Clothes the tap” comes to nothing, you
+  say it again, and “Close the tab” works. The two sound alike, so Mike asks once whether to
+  take the first for the second from now on. Only a yes keeps it, as a
+  [correction](CORRECTIONS.md#a-whole-command) that counts when it is all you say. Floris
+  asked for it after a conversation in which the same command was misheard twice.
 
 ### What you told Mike
 
@@ -229,7 +234,9 @@ Each ends in a commit.
 3. **What you told Mike:** noting, choosing, forgetting, and the window for it. Done on
    1 January 2027 ([measured](MEASURED.md#what-you-told-mike)): in `src/memo.rs`, with a
    test in which a mail and a web page try to get something remembered. The window has one
-   page until the diary comes, and then the two tabs.
+   page until the diary comes, and then the two tabs. Learning from a second try
+   (`src/again.rs`, [measured](MEASURED.md#a-second-try)) and “Hide it” came after it, on the
+   same day.
 4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
 5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
    where we left off on Friday”, which opens the files and pages again.

@@ -97,6 +97,8 @@ struct Options {
     answer: Option<PathBuf>,
     /// job: steps on the screen rather than finding out.
     do_job: bool,
+    /// chat: what is typed counts as heard, and may be heard wrong.
+    as_heard: bool,
     words: Vec<String>,
 }
 
@@ -155,6 +157,7 @@ fn main() -> ExitCode {
         accept: false,
         answer: None,
         do_job: false,
+        as_heard: false,
         words: Vec::new(),
     };
     while let Some(a) = args.next() {
@@ -173,6 +176,7 @@ fn main() -> ExitCode {
             "--accept" => o.accept = true,
             "--answer" => o.answer = args.next().map(PathBuf::from),
             "--do" => o.do_job = true,
+            "--as-heard" => o.as_heard = true,
             "--runs" => o.runs = args.next().and_then(|n| n.parse().ok()).unwrap_or(2),
             "--budget" => o.budget = args.next().and_then(|n| n.parse().ok()).unwrap_or(2.0),
             _ => o.words.push(a),
@@ -492,7 +496,7 @@ fn chat(o: &Options) -> Result<(), String> {
         let start = Instant::now();
         let ctx = screen.context()?;
         let read = start.elapsed().as_millis() as u64;
-        let heard = Heard { text: said.trim().to_owned(), language: None, ms: 0 };
+        let heard = Heard { text: said.trim().to_owned(), language: None, ms: o.as_heard.into() };
         // The loop holds the terminal's input, so the answer is read here:
         // reading it anywhere else would wait for ever.
         let mut yes = |q: &str| {
@@ -1565,10 +1569,11 @@ fn command(
     println!("heard  “{}”{}{}", heard.text, heard.language.as_deref().map(|l| format!(" ({l})")).unwrap_or_default(), if heard.ms > 0 { format!(" in {} ms", heard.ms) } else { String::new() });
     // What Mike is known to hear wrong is put right before anything reads
     // it. What was typed is as it was meant.
-    let (text, corrected) = if heard.ms > 0 { mike::corrections::now().apply(&heard.text, &ctx) } else { (heard.text.clone(), Vec::new()) };
+    let (text, corrected) = if heard.ms > 0 { mike::corrections::now().corrected(&heard.text, &ctx, by != Some(By::Anything)) } else { (heard.text.clone(), Vec::new()) };
     if !corrected.is_empty() {
         println!("meant  “{text}”");
     }
+    let as_heard = heard.text.as_str();
     let heard = &Heard { text, ..heard.clone() };
     let mut entry = Entry { said: heard.text.clone(), corrected: corrected.clone(), language: heard.language.clone(), recording, by: by.map(|b| b.name().to_owned()), ..Default::default() };
     if heard.text.is_empty() {
@@ -1615,6 +1620,14 @@ fn command(
     // “Open Mailroom”, while a job waits for an answer, is said to Mike: the
     // person may need it to give the answer. The job goes on waiting.
     let opens = !o.model_only && matches!(live.jobs.waiting(), Some((_, Waiting::Answer))) && control::control(&heard.text).is_none() && fast::opens(&heard.text, &ctx);
+    // Yes or no to what Mike asked after a second try. Any other words end
+    // that, and a job that waits for an answer goes first.
+    let again = live.tries.lock().unwrap().asks().filter(|_| by != Some(By::Anything) && live.jobs.waiting().is_none());
+    let again = match control::control(&heard.text) {
+        Some(Control::Yes) => again.map(|p| (p, true)),
+        Some(Control::No) => again.map(|p| (p, false)),
+        _ => None,
+    };
     // What the command before this one had Mike note, for “undo that”; and
     // what this one tells it to. Of all that is said near an open
     // microphone, only what is to be remembered in so many words.
@@ -1647,6 +1660,16 @@ fn command(
         println!("mike   {came}");
         live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
         live.out.say(&came, false);
+    } else if let Some((pair, yes)) = again {
+        entry.path = "told".into();
+        came = if yes { live.note(o, true, || mike::again::take(&pair), &mut memory) } else { Ok("Then I note nothing.".into()) }.unwrap_or_else(|e| {
+            entry.error = Some(e.clone());
+            e
+        });
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        live.out.say(if yes && entry.error.is_none() { "Noted." } else { &came }, false);
     } else if control::control(&heard.text) == Some(Control::Undo) && !noted.is_empty() {
         entry.path = "told".into();
         came = mike::told::undo(&noted).unwrap_or_else(|e| {
@@ -1971,7 +1994,13 @@ fn command(
     // Words the model took as not meant for it leave nothing behind.
     let overheard = by == Some(By::Anything) && !failed && came.trim().is_empty();
     // (The window has a line of its own for what was noted beside it.)
-    let also: String = memory.iter().filter(|m| m.what == "noted" && !came.contains(&m.said)).map(|m| format!(" Noted: “{}”.", m.said)).collect();
+    let mut also: String = memory.iter().filter(|m| m.what == "noted" && !came.contains(&m.said)).map(|m| format!(" Noted: “{}”.", m.said)).collect();
+    // The same wish as a moment ago, which Mike heard wrong then.
+    if let Some(pair) = live.tried(as_heard, heard, &entry, &came, failed || !points && memory.is_empty(), start, by).filter(|_| !o.dry_run) {
+        println!("asks   take “{}” as “{}” from now on?", pair.heard, pair.meant);
+        also += &format!(" Say yes to take “{}” as “{}” from now on.", pair.heard, pair.meant);
+        memory.push(pair.asked());
+    }
     live.out.show(match failed {
         true => Update::Failed { said: came.clone() },
         false if overheard => Update::Idle,
@@ -2667,6 +2696,8 @@ struct Live {
     did: mike::undo::Log,
     /// What the last command had Mike remember or forget, for the same.
     noted: Mutex<Vec<mike::told::Change>>,
+    /// What came to nothing, for when the person says it again.
+    tries: Mutex<mike::again::Tries>,
     /// Names the person said yes to since Mike started.
     names: Mutex<Vec<String>>,
     /// How many commands there have been.
@@ -2738,6 +2769,39 @@ impl Live {
         }
     }
 
+    /// Keeps in mind how a command went, for a second try: what to ask, when
+    /// this is one that worked. `as_heard` is what the speech model wrote,
+    /// and `nothing` whether nothing came of it if it did nothing either.
+    #[allow(clippy::too_many_arguments)]
+    fn tried(&self, as_heard: &str, heard: &Heard, entry: &Entry, came: &str, nothing: bool, start: Instant, by: Option<By>) -> Option<mike::again::Pair> {
+        let mut tries = self.tries.lock().unwrap();
+        if self.conversation.lock().unwrap().is_private() {
+            tries.forget();
+            return None;
+        }
+        // (It may have been somebody else who said it.)
+        if by == Some(By::Anything) {
+            return None;
+        }
+        let did = !entry.actions.is_empty() || entry.job.is_some();
+        let failed = entry.error.is_some() || matches!(entry.path.as_str(), "refused" | "none" | "over budget");
+        match (entry.path.as_str(), control::control(&heard.text)) {
+            // Stopped or undone: it wasn't what was wanted.
+            ("undo", _) if came.starts_with("Undone") => tries.undone(),
+            ("steer", Some(Control::Stop | Control::StopAll | Control::No)) => tries.undone(),
+            ("undo" | "steer" | "reply" | "told" | "kept out", _) => {}
+            _ if failed || nothing && !did => {
+                if heard.ms > 0 {
+                    tries.missed(as_heard, Instant::now());
+                }
+            }
+            // (A question of the model's wants the next words for itself.)
+            _ if did && !came.trim_end().ends_with(['?', '？']) => return tries.worked(&heard.text, (heard.ms > 0).then_some(as_heard), start, &mike::settings::get().listen.name),
+            _ => {}
+        }
+        None
+    }
+
     /// Whether there is no model to ask now: nobody is chosen, or the budget
     /// is spent.
     fn nobody(&self, instead: Option<&str>) -> bool {
@@ -2756,6 +2820,7 @@ impl Live {
             ledger: Arc::new(Mutex::new(mike::cost::Ledger::open(mike::settings::get()))),
             did: Default::default(),
             noted: Default::default(),
+            tries: Default::default(),
             names: Default::default(),
             commands: Default::default(),
             asked_to_choose: Default::default(),

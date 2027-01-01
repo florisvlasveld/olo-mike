@@ -1298,6 +1298,11 @@ fn push(out: &mut Vec<Reading>, words: &[String], sure: f32, kind: Option<&'stat
     }
 }
 
+/// Whether `w` is a number word.
+pub(crate) fn is_number(w: &str) -> bool {
+    digit(w).is_some()
+}
+
 fn digit(w: &str) -> Option<&'static str> {
     NUMBERS.iter().find(|n| n.0 == w).map(|n| n.1)
 }

@@ -1440,3 +1440,38 @@ the metric system, in a job about the weather.
 - The two that compare laptops went as before.
 
 Sonnet's eight jobs cost $0.17 and Terra's six $0.10.
+
+## A second try
+
+On 1 January 2027, with `examples/again.rs`: whether what was misheard sounds like what was
+said, and other commands don't.
+
+**What was misheard.** The local voice said 170 everyday commands, 73 of them Dutch, with noise
+over them at 2 and at −3 dB, and the speech model wrote down 314 of those recordings. 40 were
+right, 2 were empty and 272 were not. That is far worse than a room, and most of the 272 share
+nothing with what was said (“Thank you.”). Nothing can be learned from those.
+
+**Other commands.** The 295 commands of Mike's own tests, each beside each other one: 43,365
+pairs. Mike must not take one of these for another.
+
+| Alike, from 0 to 1, at least | Misheard, of 272 | Other commands, of 43,365 |
+| --- | --- | --- |
+| 0.5 | 64 | 83 |
+| 0.55 | 47 | 20 |
+| **0.6** | **34** | **6** |
+| 0.65 | 26 | 1 |
+| 0.7 | 21 | 0 |
+
+Mike asks from 0.6. Of what it then asks about, most is what one would hope: “Edit the
+program.” for “Exit the program.”, “Make this boat.” for “Make this bold.” The six others are
+pairs such as “Copy this bit.” and “Cross this out.” It asks about those only when the first
+came to nothing, the second worked within a minute, and it is a question, not a change. The
+number was chosen on these same pairs, so others may come out a little worse. How often it
+asks in real use isn't known.
+
+It misses short ones that differ much by letter: “Give me another time.” for “Give me another
+tab.” scores 0.38. Asking about all such would also ask about hundreds of other pairs.
+
+**No command changed.** The 34,354 sentences do the same as before on all four screens.
+`tools/try-jobs again` tries a conversation with it, and `tools/try-window twice` the question
+and its Yes and Undo in the window, with words that are spoken.

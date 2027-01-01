@@ -51,6 +51,10 @@ pub struct Own {
     /// Ordinary words to correct everywhere all the same.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub everywhere: Vec<Pair>,
+    /// Those of `words` that are a whole command, and count only when they
+    /// are all that is said ([`crate::again`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub whole: Vec<Pair>,
     /// Corrections of a list that are turned off; with nothing heard, all
     /// that lists have for that word.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -108,6 +112,8 @@ pub enum When {
     /// Only with a capital, and not as a sentence's first word: it is an
     /// ordinary word too.
     AsName,
+    /// Only when it is all that is said.
+    Whole,
     Never(Why),
 }
 
@@ -183,13 +189,30 @@ impl Book {
             return Err(format!("“{h}” is nothing Mike can hear"));
         }
         let keys: HashSet<String> = heard.iter().map(|h| key(h)).collect();
-        // (A word that had only this stays, as a name to know.)
+        // (A word that had only this stays, as a name to know. A command
+        // that had only this is no name.)
+        let whole: HashSet<Pair> = self.own.whole.iter().filter(|(h, _)| keys.contains(&key(h))).cloned().collect();
         self.own.words.iter_mut().for_each(|w| w.heard.retain(|h| !keys.contains(&key(h))));
+        self.own.words.retain(|w| !w.heard.is_empty() || w.meant == meant || !whole.iter().any(|(_, m)| *m == w.meant));
+        self.own.whole.retain(|p| !whole.contains(p));
         self.own.off.retain(|(h, m)| !((h.is_empty() || keys.contains(&key(h))) && *m == meant));
         match self.own.words.iter_mut().find(|w| w.meant == meant) {
             Some(w) => w.heard.extend(heard),
             None => self.own.words.push(Word { meant, heard }),
         }
+        Ok(())
+    }
+
+    /// `heard` is taken for `meant` when it is all that is said, or not any
+    /// more.
+    pub fn whole(&mut self, heard: &str, meant: &str, yes: bool) -> Result<(), String> {
+        if !yes {
+            self.off(heard, meant);
+            self.own.words.retain(|w| w.meant != meant || !w.heard.is_empty());
+            return Ok(());
+        }
+        self.add(meant, &[heard.to_owned()])?;
+        self.own.whole.push((tidy(heard), tidy(meant)));
         Ok(())
     }
 
@@ -199,6 +222,7 @@ impl Book {
         let had = self.own.words.len();
         self.own.words.retain(|w| w.meant != meant);
         self.own.everywhere.retain(|(_, m)| m != meant);
+        self.own.whole.retain(|(_, m)| m != meant);
         let gone = (String::new(), meant.to_owned());
         let listed = !self.own.off.contains(&gone) && self.lists.values().flat_map(|l| &l.words).any(|w| w.meant == meant);
         if listed {
@@ -216,6 +240,8 @@ impl Book {
     pub fn set(&mut self, was: Option<&str>, meant: &str, heard: &[String], everywhere: bool, settings: &crate::settings::Listen) -> Result<(), String> {
         let mut new = self.clone();
         let meant = &tidy(meant);
+        // What is a whole command stays one.
+        let whole: Vec<String> = new.own.whole.iter().filter(|(h, m)| Some(m.as_str()) == was && heard.iter().any(|n| key(n) == key(h))).map(|(h, _)| h.clone()).collect();
         if let Some(was) = was.filter(|w| w != meant) {
             new.remove(was);
         }
@@ -234,6 +260,7 @@ impl Book {
         if !mine.is_empty() || listed.is_empty() && !table.names().any(|n| n == meant) {
             new.add(meant, &mine)?;
         }
+        new.own.whole.extend(whole.into_iter().map(|h| (h, meant.clone())));
         // (A word of the person's that a list has whole needs no second place.)
         new.own.words.retain(|w| w.meant != *meant || !w.heard.is_empty() || listed.is_empty());
         if everywhere {
@@ -279,6 +306,7 @@ impl Book {
             w.heard.retain(|h| key(h) != key(heard));
         }
         self.own.everywhere.retain(|(h, m)| !same(h, m));
+        self.own.whole.retain(|(h, m)| !same(h, m));
         let listed = self.lists.values().flat_map(|l| &l.words).any(|w| w.heard.iter().any(|h| same(h, &w.meant)));
         if listed && !self.own.off.iter().any(|(h, m)| same(h, m)) {
             self.own.off.push((heard.to_owned(), meant.to_owned()));
@@ -293,6 +321,11 @@ impl Book {
             self.own.everywhere.push((heard.to_owned(), meant.to_owned()));
         }
     }
+}
+
+/// Whether `heard` may be taken for `meant` when it is all that is said.
+pub fn may_be_whole(heard: &str, meant: &str, called: &str) -> bool {
+    is_word(heard) && is_word(meant) && key(heard) != key(called) && control::control(heard).is_none() && control::control(meant).is_none()
 }
 
 /// Writes `what` to `file`, which only the person can read.
@@ -316,6 +349,12 @@ fn is_word(text: &str) -> bool {
 fn key(text: &str) -> String {
     let text = text.trim_matches(|c: char| c.is_whitespace() || ".,!?;:…\"“”„«»()".contains(c));
     tidy(text).chars().flat_map(|c| if c == '’' { '\''.to_lowercase() } else { c.to_lowercase() }).collect()
+}
+
+/// A whole command by its words alone: however it is written, as the speech
+/// model puts a comma here and there.
+fn spoken(text: &str) -> String {
+    key(text).split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// The words in `text`, by where they begin and end.
@@ -379,6 +418,8 @@ pub struct Table {
     by_key: HashMap<String, usize>,
     /// The most words one of them has.
     longest: usize,
+    /// The whole commands among them, by their words alone.
+    whole: HashMap<String, usize>,
     /// The right spellings, the person's own first.
     names: Vec<String>,
     /// Mike's own name.
@@ -391,6 +432,7 @@ impl When {
         match self {
             When::Always => "always",
             When::AsName => "as_name",
+            When::Whole => "whole",
             When::Never(Why::Steers) => "steers",
             When::Never(Why::Small) => "small",
             When::Never(Why::Disagrees) => "disagrees",
@@ -416,11 +458,16 @@ impl Table {
         let mut lists: Vec<(usize, &List)> = book.lists.values().enumerate().collect();
         lists.sort_by_key(|(_, l)| l.at);
         let all = std::iter::once((None, &book.own.words)).chain(lists.iter().map(|(i, l)| (Some(*i), &l.words)));
+        let chosen = |of: &[Pair]| of.iter().map(|(h, m)| (key(h), m.clone())).collect::<HashSet<Pair>>();
+        let whole = chosen(&book.own.whole);
         let gone: HashSet<&str> = book.own.off.iter().filter(|(h, _)| h.is_empty()).map(|(_, m)| m.as_str()).collect();
         for (list, words) in all {
             for w in words.iter().filter(|w| is_word(&w.meant) && !(list.is_some() && gone.contains(w.meant.as_str()))) {
-                right.entry(key(&w.meant)).or_default().insert(&w.meant);
-                names.push(w.meant.clone());
+                // (A command is no name.)
+                if list.is_some() || w.heard.is_empty() || !w.heard.iter().all(|h| whole.contains(&(key(h), w.meant.clone()))) {
+                    right.entry(key(&w.meant)).or_default().insert(&w.meant);
+                    names.push(w.meant.clone());
+                }
                 for heard in w.heard.iter().filter(|h| **h != w.meant) {
                     rules.push(Rule { heard: heard.clone(), meant: w.meant.clone(), when: When::Always, list });
                 }
@@ -432,7 +479,6 @@ impl Table {
         // Who says what of a word: the person, else all of the lists.
         let mut mine: HashMap<&str, &str> = HashMap::new();
         let mut theirs: HashMap<&str, HashSet<&str>> = HashMap::new();
-        let chosen = |of: &[Pair]| of.iter().map(|(h, m)| (key(h), m.clone())).collect::<HashSet<Pair>>();
         let (off, everywhere) = (chosen(&book.own.off), chosen(&book.own.everywhere));
         let is = |of: &HashSet<Pair>, k: &str, meant: &str| !of.is_empty() && of.contains(&(k.to_owned(), meant.to_owned()));
         for (r, k) in rules.iter().zip(&keys) {
@@ -450,6 +496,9 @@ impl Table {
                     None => mine[k.as_str()] != r.meant,
                     Some(_) => mine.get(k.as_str()).is_some_and(|m| *m != r.meant) || theirs.get(k.as_str()).is_some_and(|t| t.len() > 1) || (*k != key(&r.meant) && right.contains_key(k)),
                 };
+                if r.list.is_none() && is(&whole, k, &r.meant) {
+                    return if may_be_whole(&r.heard, &r.meant, called) { When::Whole } else { When::Never(Why::Steers) };
+                }
                 match judge(&r.heard, &r.meant, k, used.as_ref(), called) {
                     When::Never(why) => When::Never(why),
                     _ if r.list.is_some() && is(&off, k, &r.meant) => When::Never(Why::Off),
@@ -459,18 +508,20 @@ impl Table {
                 }
             })
             .collect();
-        let mut by_key = HashMap::new();
+        let (mut by_key, mut by_all) = (HashMap::new(), HashMap::new());
         let mut longest = 0;
         for (i, ((r, when), k)) in rules.iter_mut().zip(when).zip(&keys).enumerate() {
             r.when = when;
-            if !matches!(when, When::Never(_)) {
+            if when == When::Whole {
+                by_all.insert(spoken(&r.heard), i);
+            } else if !matches!(when, When::Never(_)) {
                 longest = longest.max(words(k).len());
                 by_key.entry(k.clone()).or_insert(i);
             }
         }
         let mut seen = HashSet::new();
         names.retain(|n| seen.insert(n.clone()));
-        Table { rules, by_key, longest, names, called: called.to_owned() }
+        Table { rules, by_key, longest, whole: by_all, names, called: called.to_owned() }
     }
 
     /// The right spellings of names and words, the person's own first.
@@ -482,6 +533,27 @@ impl Table {
     pub fn meant(&self, heard: &str) -> Vec<&str> {
         let k = key(heard);
         self.rules.iter().filter(|r| r.when != When::Never(Why::Off) && key(&r.heard) == k).map(|r| r.meant.as_str()).collect()
+    }
+
+    /// `said` as it was meant, and what was changed in it: as a whole, unless
+    /// it may have been said to somebody else, or word for word.
+    pub fn corrected(&self, said: &str, ctx: &Context, to_mike: bool) -> (String, Vec<Change>) {
+        to_mike.then(|| self.apply_whole(said)).flatten().unwrap_or_else(|| self.apply(said, ctx))
+    }
+
+    /// What `said` is taken for when the whole of it is a command that Mike
+    /// is known to hear wrong, with or without its name before it.
+    pub fn apply_whole(&self, said: &str) -> Option<(String, Vec<Change>)> {
+        if self.whole.is_empty() {
+            return None;
+        }
+        let begins = open::called(said, &self.called).map_or(0, |rest| said.len() - rest.len());
+        let rest = &said[begins..];
+        let rule = &self.rules[*self.whole.get(&spoken(rest))?];
+        let ends = words(rest).last()?.1;
+        let heard = rest[..ends].trim_start_matches(|c: char| !c.is_alphanumeric());
+        let after = if rule.meant.ends_with(char::is_alphanumeric) { rest[ends..].trim_end() } else { "" };
+        Some((format!("{}{}{after}", &said[..begins], rule.meant), vec![Change { heard: heard.to_owned(), meant: rule.meant.clone(), at: begins }]))
     }
 
     /// `said` as it was meant, on this screen, and what was changed in it.
@@ -603,6 +675,18 @@ pub fn now() -> Arc<Table> {
     table
 }
 
+/// From now on `heard` is taken for `meant` when it is all that is said, or
+/// no longer.
+pub fn keep_whole(heard: &str, meant: &str, yes: bool) -> Result<(), String> {
+    let folder = folder();
+    let (mut book, problems) = Book::read(&folder);
+    if let Some(p) = problems.first() {
+        return Err(format!("{p}, so nothing is changed"));
+    }
+    book.whole(heard, meant, yes)?;
+    book.keep_own(&folder)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,6 +714,52 @@ mod tests {
 
     fn said(t: &Table, text: &str) -> String {
         t.apply(text, &Context::default()).0
+    }
+
+    /// A whole command counts when it is all that is said, and is no name.
+    #[test]
+    fn a_command_is_put_right_as_a_whole() {
+        let mut book = own(&[("Shaw", &["Show"])]);
+        book.whole("Clothes the tap", "Close the tab", true).unwrap();
+        book.whole("Is it the problem", "Exit the program", true).unwrap();
+        let t = table(&book);
+        let whole = |said: &str| t.apply_whole(said).map(|(text, _)| text);
+        assert_eq!(whole("Clothes the tap.").as_deref(), Some("Close the tab."));
+        assert_eq!(whole("clothes, the tap").as_deref(), Some("Close the tab"));
+        assert_eq!(whole("Mike, clothes the tap.").as_deref(), Some("Mike, Close the tab."));
+        assert_eq!(t.apply_whole("Hey Mike, is it the problem?").unwrap().1, [Change { heard: "is it the problem".into(), meant: "Exit the program".into(), at: 10 }]);
+        for other in ["Clothes the tap again.", "Put the clothes the tap", "Tap.", "", "Mike."] {
+            assert_eq!(whole(other), None, "{other}");
+            assert_eq!(said(&t, other), other);
+        }
+        assert_eq!(said(&t, "Clothes the tap."), "Clothes the tap.");
+        assert_eq!(t.names().collect::<Vec<_>>(), ["Shaw"]);
+        // Nothing that steers Mike, either way.
+        for (heard, meant) in [("Yes", "Save it"), ("Stock", "Stop"), ("Mike", "Save it")] {
+            let mut book = Book::default();
+            book.whole(heard, meant, true).unwrap();
+            assert_eq!(table(&book).apply_whole(heard), None, "{heard}");
+        }
+    }
+
+    /// It stays one while the person changes it, and leaves nothing behind.
+    #[test]
+    fn a_whole_command_is_changed_and_taken_back() {
+        let listen = crate::settings::Settings::default().listen;
+        let mut book = Book::default();
+        let heard = || vec!["Clothes the tap".to_owned()];
+        book.whole("Clothes the tap", "Close the tab", true).unwrap();
+        book.set(Some("Close the tab"), "Close this tab", &heard(), false, &listen).unwrap();
+        assert_eq!(table(&book).apply_whole("Clothes the tap").unwrap().0, "Close this tab");
+        book.set(Some("Close this tab"), "Close this tab", &[heard(), vec!["Kloza".into()]].concat(), false, &listen).unwrap();
+        assert_eq!((when(&book, "Clothes the tap"), when(&book, "Kloza")), (vec![When::Whole], vec![When::Always]));
+        // Taken for something else now.
+        book.whole("clothes the tap", "Close the top", true).unwrap();
+        assert_eq!(table(&book).apply_whole("Clothes the tap").unwrap().0, "Close the top");
+        book.whole("clothes the tap", "Close the top", false).unwrap();
+        book.off("Kloza", "Close this tab");
+        book.remove("Close this tab");
+        assert_eq!(book, Book::default());
     }
 
     /// A name that is no ordinary word is put right wherever it is heard,

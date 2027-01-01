@@ -3,7 +3,8 @@
 //!
 //! - `add MEANT HEARD…` and `remove MEANT` change the person's own.
 //! - `off HEARD MEANT` ends one correction, and `everywhere HEARD MEANT` has
-//!   one of an ordinary word count wherever it is heard.
+//!   one of an ordinary word count wherever it is heard. `whole HEARD MEANT`
+//!   is for a command that is misheard: it counts when it is all you say.
 //! - `look PLACE` shows what is in a list from elsewhere, `import PLACE`
 //!   takes it, and `forget LIST` lets it go. The place is a file or a web
 //!   address. `--swap` takes its sides the other way round, and `--key` reads
@@ -30,7 +31,7 @@ use crate::{
     settings::{Listen, Settings},
 };
 
-const USAGE: &str = "usage: mike words [add MEANT HEARD… | remove MEANT | off HEARD MEANT | everywhere HEARD MEANT | look PLACE [--swap] [--key] | import PLACE [--swap] [--key] | fetch [LIST] | forget LIST | try WORDS…]";
+const USAGE: &str = "usage: mike words [add MEANT HEARD… | remove MEANT | off HEARD MEANT | everywhere HEARD MEANT | whole HEARD MEANT | look PLACE [--swap] [--key] | import PLACE [--swap] [--key] | fetch [LIST] | forget LIST | try WORDS…]";
 
 /// A word as the window fills it in.
 #[derive(Debug, Default, Deserialize)]
@@ -82,7 +83,7 @@ pub fn command(words: &[&str], given: impl Fn() -> Result<String, String>) -> Re
         }
         ["json"] => return Ok(all(&book, &table(&book), listen)),
         ["judge"] => return Ok(judged(&book, &read(&given()?)?, listen)),
-        ["try", said @ ..] if !said.is_empty() => return Ok(table(&book).apply(&said.join(" "), &Context::default()).0 + "\n"),
+        ["try", said @ ..] if !said.is_empty() => return Ok(table(&book).corrected(&said.join(" "), &Context::default(), true).0 + "\n"),
         ["look", at] => {
             let (id, seen) = place(at)?.look(&mut book, listen)?;
             return Ok(if flags.contains(&"--json") { seen.to_string() } else { shown(&book, &id, &seen, listen) });
@@ -127,6 +128,7 @@ pub fn command(words: &[&str], given: impl Fn() -> Result<String, String>) -> Re
         }
         ["off", heard, meant] => book.off(heard, meant),
         ["everywhere", heard, meant] => book.everywhere(heard, meant, true),
+        ["whole", heard, meant] => book.whole(heard, meant, true)?,
         _ => return Err(USAGE.into()),
     }
     book.keep_own(&folder).map(|()| String::new())
@@ -169,6 +171,7 @@ fn told<'a>(names: impl Iterator<Item = &'a str>, rules: &[&'a Rule]) -> String 
         let when = match r.when {
             When::Always => "",
             When::AsName => " (as a name)",
+            When::Whole => " (when it is all you say)",
             When::Never(Why::Steers) => " (never: it steers Mike)",
             When::Never(Why::Small) => " (never: nearly every sentence has it)",
             When::Never(Why::Disagrees) => " (not now: another one says otherwise)",
@@ -193,7 +196,12 @@ fn all(book: &Book, table: &Table, listen: &Listen) -> String {
         of.entry((at(n), n)).or_insert(Row { meant: n, ..Row::default() });
     }
     for r in table.rules.iter().filter(|r| r.when != When::Never(Why::Off)) {
-        let Some(row) = of.get_mut(&(at(&r.meant), r.meant.as_str())) else { continue };
+        let known = (at(&r.meant), r.meant.as_str());
+        // (A whole command is no name, and has a row all the same.)
+        if r.when == When::Whole {
+            of.entry(known.clone()).or_insert(Row { meant: &r.meant, ..Row::default() });
+        }
+        let Some(row) = of.get_mut(&known) else { continue };
         if !row.heard.iter().any(|h| h.heard == r.heard) {
             row.heard.push(Heard { heard: &r.heard, when: r.when.name() });
         }
@@ -222,7 +230,8 @@ fn judged(book: &Book, f: &Filled, listen: &Listen) -> String {
         .iter()
         .map(|r| {
             let other = others.meant(&r.heard).into_iter().find(|m| *m != f.meant && Some(*m) != f.was.as_deref());
-            json!({"heard": r.heard, "when": r.when.name(), "other": other})
+            let whole = f.was.as_deref().is_some_and(|w| others.rules.iter().any(|o| o.when == When::Whole && o.meant == w && o.heard.eq_ignore_ascii_case(&r.heard)));
+            json!({"heard": r.heard, "when": if whole { When::Whole } else { r.when }.name(), "other": other})
         })
         .collect();
     json!({"heard": all, "everywhere": everywhere}).to_string()
