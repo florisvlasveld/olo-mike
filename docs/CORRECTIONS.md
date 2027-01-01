@@ -153,6 +153,9 @@ Each ends in a commit.
    with a made-up list on all of the commands in `tests`: none may change.
 3. **The window,** and import from a file.
 4. **Web addresses,** with a server of the test's own.
+5. **The README:** a part of its own on corrections, with the formats, an example file and
+   a picture, and the places that speak of `vocabulary` today. DESIGN.md, MEASURED.md and
+   NEWS.md too.
 
 ## Not known yet
 
