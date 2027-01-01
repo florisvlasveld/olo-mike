@@ -1306,3 +1306,39 @@ had grown from 4.2 GB to more than the 8 GB it was allowed here. It keeps what i
 for earlier conversations, up to 8 GB beside the model. With
 `LLAMA_ARG_CACHE_RAM=512` the whole of Ollama stayed at 6.2 GB for the 12 tasks.
 
+## Names
+
+On 1 January 2027, with `examples/names.rs` and the apps of one computer (114 with a
+window of their own, 18 of them with actions), beside an entry for an app that can be
+turned on and off. It was given 1,312 sentences of Mike's own tests, and the 33,042
+public requests in English and Dutch of [MASSIVE](https://github.com/alexa/massive),
+each on four saved screens, with both languages on. Nothing was done with them; only
+what Mike would do was written down, by the version before and after.
+
+- **52 sentences do something now that didn't,** all of them about the light or the
+  lamp, such as “Lights off” and “Kun je het licht uitzetten”. Each is the right action.
+  “Turn off the lights in the bedroom” still goes to the model.
+- **No other sentence changed,** on any screen. With all ten languages on, for the tests
+  and the English requests: the same.
+- **None was taken for a name being given.** An earlier version took “Call the phone
+  number” for one (the number is Phone).
+
+| | Middle | 99 of 100 within |
+| --- | --- | --- |
+| The plan for a command, before | 0.68 ms | 2.6 ms |
+| After | 0.73 ms | 2.7 ms |
+| Looking whether a name is given, with 50 names kept | 0.001 ms | 0.34 ms |
+| With a model: looking for what it should hear of names and actions | 0.16 ms | 0.18 ms |
+
+The model heard something extra with 305 of the 34,354 sentences. For one app that is a
+line of about 100 characters.
+
+**From the words to the light: 11 ms,** three commands, each once: 1 to read the screen,
+1 to decide, and 6 for the app itself, which sent it to a stand-in light on the same
+computer. Before, a model did this or nobody.
+
+`olo-screen run` takes 5.3 s for a program that opens no window, and as long for one
+that fails, without telling which. With `--quick` it answers in 2 to 3 ms and doesn't
+tell either.
+
+`tools/try-jobs names` tries all of it with a stand-in lamp and model: 25 checks.

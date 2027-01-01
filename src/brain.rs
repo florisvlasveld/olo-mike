@@ -685,11 +685,18 @@ pub(crate) fn action_for(name: &str, args: &Value, ctx: &Context) -> Result<Tool
         }
         "start_app" => {
             let wanted = text("name")?;
-            let lower = wanted.trim().to_lowercase();
-            let Some(app) = ctx.apps.iter().find(|a| a.name.to_lowercase() == lower) else {
-                return Err(format!("There is no app called “{}”: start_app takes a name under Apps.", wanted.trim()));
+            let called = |name: &str| ctx.apps.iter().find(|a| a.name.to_lowercase() == name.trim().to_lowercase());
+            // “Key Light: Turn Off”, as the hint beside the command has it.
+            let does = || {
+                let (app, what) = wanted.rsplit_once(':')?;
+                let app = called(app)?;
+                let does = app.does.iter().find(|d| d.name.to_lowercase() == what.trim().to_lowercase())?;
+                Some(Action::Does { app: app.name.clone(), what: does.name.clone(), program: does.program.clone() })
             };
-            Action::Run { program: app.program.clone() }
+            match called(&wanted) {
+                Some(app) => Action::Run { program: app.program.clone() },
+                None => does().ok_or_else(|| format!("There is no app called “{}”: start_app takes a name under Apps.", wanted.trim()))?,
+            }
         }
         "switch_to" => Action::Focus { window: args["window"].as_u64().ok_or("switch_to needs window.")? },
         "close_window" => Action::Close { window: args["window"].as_u64() },

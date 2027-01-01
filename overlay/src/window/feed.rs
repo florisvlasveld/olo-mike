@@ -296,7 +296,7 @@ fn how(did: &Did) -> String {
     }
     match &did.model {
         Some(model) => parts.push(known_as(model)),
-        None if did.path == "fast" && !did.failed => parts.push(tr!("no model").into()),
+        None if ["fast", "told"].contains(&did.path.as_str()) && !did.failed => parts.push(tr!("no model").into()),
         None => {}
     }
     parts.extend(did.cost.filter(|c| *c >= 0.01).map(dollars));

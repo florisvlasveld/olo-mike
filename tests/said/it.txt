@@ -36,6 +36,9 @@ Mostralo come elenco. = view-list
 Dove sono le mie chiavi? = -
 Qual è il file più grande? = -
 [terminal]
+Spegni la luce. = Desk Lamp ▸ Turn Off
+Accendi la lampada, per favore. = Desk Lamp ▸ Turn On
+Spegni la tele. = -
 Nuova scheda. = new-tab
 Ingrandisci il testo. = bigger
 [deskcalc]

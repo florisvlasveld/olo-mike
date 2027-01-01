@@ -9,10 +9,11 @@
 
 use crate::arrange::Placed;
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -418,6 +419,24 @@ pub struct App {
     /// ([`crate::apps::instructed`]).
     pub also: Vec<String>,
     pub not: Vec<String>,
+    /// What its desktop entry says it is for (`GenericName`, `Keywords`), in
+    /// English and the languages the person speaks. Many apps may say the
+    /// same, and some say much, so these never open an app by themselves.
+    pub about: Vec<String>,
+    /// What it can do at once (`Actions`).
+    pub does: Vec<Does>,
+}
+
+/// Something an app does at once when it is started in another way: “Turn
+/// Off”, by its desktop entry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Does {
+    pub name: String,
+    /// Its name in the languages the person speaks.
+    pub theirs: Vec<String>,
+    /// What the person calls it (`told.rs`), as the fast path compares it.
+    pub also: Vec<String>,
+    pub program: Vec<String>,
 }
 
 impl App {
@@ -573,6 +592,12 @@ pub enum Action {
     Run {
         program: Vec<String>,
     },
+    /// What an app does at once ([`Does`]), by its own program.
+    Does {
+        app: String,
+        what: String,
+        program: Vec<String>,
+    },
     Focus {
         window: u64,
     },
@@ -604,6 +629,7 @@ impl Action {
             Action::Type { text } => format!("type “{text}”"),
             Action::Key { chords } => format!("press {}", chords.join(" ")),
             Action::Run { program } => format!("start {}", program.join(" ")),
+            Action::Does { app, what, .. } => format!("choose “{}” in {}", clean(what), clean(app)),
             Action::Focus { window } => format!("switch to window {window}"),
             Action::Close { window: Some(w) } => format!("close window {w}"),
             Action::Close { window: None } => "close the window".into(),
@@ -657,7 +683,7 @@ impl KeptOut {
         self.never.is_empty() && self.look.is_empty()
     }
 
-    fn of(&self, app_id: &str, title: &str) -> Option<&str> {
+    pub(crate) fn of(&self, app_id: &str, title: &str) -> Option<&str> {
         KeptOut::among(&self.never, app_id, title)
     }
 
@@ -712,7 +738,8 @@ impl KeptOut {
 /// one to look in can be scrolled as well.
 pub fn refuses(action: &Action, windows: &[Window]) -> Option<String> {
     let named = match action {
-        Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
+        // (What an app does at once is judged by the app: [`Screen::act`].)
+        Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Arrange { .. } => return None,
         Action::Invoke { window, .. } | Action::Close { window } => *window,
         Action::Click { target, .. } | Action::Set { target, .. } => target.window,
         Action::Type { .. } | Action::Key { .. } | Action::Scroll { .. } => None,
@@ -751,10 +778,22 @@ pub fn window_line(w: &Window) -> String {
     l
 }
 
+/// How long something an app does at once may take before Mike goes on
+/// without knowing how it ended.
+const AT_ONCE: Duration = Duration::from_secs(4);
+
+/// The variables that `olo-screen env` prints for a shell.
+fn exported(env: &str) -> Vec<(String, String)> {
+    let plain = |v: &str| v.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')).map_or_else(|| v.to_owned(), |v| v.replace("'\\''", "'"));
+    env.lines().filter_map(|l| l.strip_prefix("export ")?.split_once('=')).map(|(k, v)| (k.to_owned(), plain(v))).collect()
+}
+
 /// An Olo screen, by name: an Agent Screen (`olo-screen start NAME`).
 pub struct Screen {
     pub name: String,
     apps: Vec<App>,
+    /// The same, by the names the person gave them (`told.rs`).
+    named: Mutex<Option<(Arc<crate::told::Told>, Vec<App>)>>,
     kept_out: KeptOut,
 }
 
@@ -763,7 +802,23 @@ impl Screen {
         let act = &crate::settings::get().act;
         let mut apps = crate::apps::installed();
         crate::apps::instructed(&mut apps, &act.instructions);
-        Screen { name: name.to_owned(), apps, kept_out: KeptOut::new(&act.never_in, &act.look_only) }
+        Screen { name: name.to_owned(), apps, named: Mutex::default(), kept_out: KeptOut::new(&act.never_in, &act.look_only) }
+    }
+
+    /// The apps, by the names the person gives them now.
+    pub fn apps(&self) -> Vec<App> {
+        let told = crate::told::now();
+        if told.names.is_empty() {
+            return self.apps.clone();
+        }
+        let mut named = self.named.lock().unwrap();
+        if let Some((_, apps)) = named.as_ref().filter(|(was, _)| Arc::ptr_eq(was, &told)) {
+            return apps.clone();
+        }
+        let mut apps = self.apps.clone();
+        told.apply(&mut apps);
+        *named = Some((told, apps.clone()));
+        apps
     }
 
     /// The windows open, those Mike is kept out of without their titles.
@@ -825,6 +880,54 @@ impl Screen {
         !windows.iter().filter(|w| w.look_only.is_some()).any(has_it)
     }
 
+    /// Starts `program`, which does `what` and ends, or opens a window. Mike
+    /// starts it itself, with the screen's environment: `olo-screen run` waits
+    /// five seconds for a window that never comes, and doesn't tell whether
+    /// it failed (1 January 2027).
+    fn does(&self, app: &str, what: &str, program: &[String]) -> Result<Acted, String> {
+        use std::os::unix::process::CommandExt as _;
+        let start = Instant::now();
+        let env = self.read(&["env"])?;
+        let [first, rest @ ..] = program else { return Err(format!("{app} doesn't say how.")) };
+        let mut cmd = Command::new(first);
+        // (In a group of its own: one that stays is the screen's, not Mike's.)
+        cmd.args(rest).envs(exported(&env)).env_remove("DISPLAY").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).process_group(0);
+        let mut child = cmd.spawn().map_err(|e| format!("{app} can't be started: {e}"))?;
+        // What it says is read beside it, so it never waits for a reader.
+        let said = child.stderr.take().map(|pipe| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut lines = Vec::new();
+                for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok).take(200) {
+                    lines.push(String::from_utf8_lossy(&line).trim().to_owned());
+                }
+                _ = tx.send(lines.into_iter().rfind(|l| !l.is_empty()));
+            });
+            rx
+        });
+        let ended = loop {
+            match child.try_wait().map_err(|e| format!("{app}: {e}"))? {
+                Some(status) => break Some(status),
+                None if start.elapsed() > AT_ONCE => break None,
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        match ended {
+            Some(status) if !status.success() => {
+                let why = said.and_then(|rx| rx.recv_timeout(Duration::from_millis(200)).ok().flatten()).unwrap_or_default();
+                let why: String = clean(&why).chars().take(160).collect();
+                Err(format!("{app} can't do “{what}”. {why}").trim_end().to_owned())
+            }
+            Some(_) => Ok(Acted { ms: start.elapsed().as_millis() as u64, after: serde_json::Value::Null }),
+            // It goes on: a window, or a light that takes its time. Waited
+            // for in the background, so nothing is left of it when it ends.
+            None => {
+                std::thread::spawn(move || child.wait());
+                Ok(Acted { ms: start.elapsed().as_millis() as u64, after: serde_json::Value::Null })
+            }
+        }
+    }
+
     fn read(&self, args: &[&str]) -> Result<String, String> {
         let mut all = vec![args[0].to_owned(), self.name.clone()];
         all.extend(args[1..].iter().map(|s| s.to_string()));
@@ -836,7 +939,7 @@ impl Desk for Screen {
     fn context(&self) -> Result<Context, String> {
         let mut windows = self.windows()?;
         let Some((id, kept_out)) = Context::spoken_to(&windows).map(|w| (w.id, w.kept_out.is_some())) else {
-            return Ok(Context { windows, apps: self.apps.clone(), ..Context::default() });
+            return Ok(Context { windows, apps: self.apps(), ..Context::default() });
         };
         // The window with an open menu has the keyboard: for Mike, the
         // focus.
@@ -844,7 +947,7 @@ impl Desk for Screen {
             w.focused = w.id == id;
         }
         if kept_out {
-            return Ok(Context { windows, apps: self.apps.clone(), ..Context::default() });
+            return Ok(Context { windows, apps: self.apps(), ..Context::default() });
         }
         let window = id.to_string();
         // The whole tree, not only what shows: `olo-screen` counts every
@@ -859,7 +962,7 @@ impl Desk for Screen {
         let trees: Vec<WindowTree> = serde_json::from_str(&tree?).map_err(|e| format!("tree: {e}"))?;
         // An app with no menu bar has none: not an error.
         let menus = menus.ok().and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default();
-        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps.clone(), own_field: false })
+        Ok(Context { windows, focused: trees.into_iter().next(), menus, apps: self.apps(), own_field: false })
     }
 
     fn act(&self, action: &Action, wait: Wait) -> Result<Acted, String> {
@@ -878,6 +981,13 @@ impl Desk for Screen {
             }
             careful = windows.iter().any(|w| w.kept_out.is_some() || w.look_only.is_some());
             front = Context::spoken_to(&windows).map(|w| w.id).filter(|_| careful && !self.only_tab(action, &windows));
+        }
+        if let Action::Does { app, what, program } = action {
+            let closed = KeptOut::among(&self.kept_out.never, &program.join(" "), app).map(keeps_out);
+            if let Some(why) = closed.or_else(|| KeptOut::among(&self.kept_out.look, &program.join(" "), app).map(only_looks)) {
+                return Err(why);
+            }
+            return self.does(app, what, program);
         }
         let name = self.name.clone();
         let find = |t: &Target| {
@@ -948,6 +1058,7 @@ impl Desk for Screen {
                 a.extend(program.iter().cloned());
                 runs.push((a, None));
             }
+            Action::Does { .. } => unreachable!("done above"),
             Action::Focus { window } => runs.push((vec!["focus".into(), name, "--window".into(), window.to_string()], None)),
             Action::Close { window } => {
                 let mut a = vec!["close".into(), name];

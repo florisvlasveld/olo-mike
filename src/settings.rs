@@ -77,6 +77,7 @@ pub struct Settings {
     /// is for [`providers::operator`] and [`providers::worker`] to say.
     pub providers: BTreeMap<String, Result<Given, String>>,
     pub web: Web,
+    pub memory: Memory,
     pub privacy: Privacy,
     pub budget: Budget,
     pub prices: Prices,
@@ -200,6 +201,13 @@ pub struct Web {
     /// Whether the worker may search the web.
     pub search: bool,
     pub searches_per_job: u32,
+}
+
+/// What Mike remembers (docs/MEMORY.md).
+#[derive(Debug, Clone)]
+pub struct Memory {
+    /// Whether Mike keeps what the person tells it to, and goes by it.
+    pub told: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -327,6 +335,7 @@ impl Default for Settings {
             mcp: BTreeMap::new(),
             providers: BTreeMap::new(),
             web: Web { search: true, searches_per_job: 10 },
+            memory: Memory { told: true },
             privacy: Privacy { keep_days: 30, log_contents: false, keep_audio: false },
             budget: Budget { day: 2.0, month: 20.0, job: 0.5 },
             prices: Prices::default(),
@@ -711,7 +720,7 @@ pub(crate) fn suggest(name: &str, known: impl Iterator<Item = String>) -> String
     known.map(|k| (strsim::jaro_winkler(name, &k), k)).filter(|(score, _)| *score > 0.85).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(String::new(), |(_, k)| format!(" (did you mean {k}?)"))
 }
 
-const GROUPS: [&str; 11] = ["listen", "models", "providers", "limits", "act", "feedback", "mcp", "web", "privacy", "budget", "prices"];
+const GROUPS: [&str; 12] = ["listen", "models", "providers", "limits", "act", "feedback", "mcp", "web", "memory", "privacy", "budget", "prices"];
 
 impl Settings {
     /// The settings from the file and the environment. It never fails:
@@ -827,7 +836,7 @@ impl Settings {
     /// Every setting of the plain groups: its name, the environment
     /// variable that wins over the file, and where its value is.
     fn slots(&mut self) -> Vec<(&'static str, Option<&'static str>, Slot<'_>)> {
-        let Settings { listen: l, models: m, limits: n, act: a, feedback: f, web: w, privacy: p, budget: b, .. } = self;
+        let Settings { listen: l, models: m, limits: n, act: a, feedback: f, web: w, memory, privacy: p, budget: b, .. } = self;
         vec![
             ("listen.to", None, Slot::One(&mut l.to)),
             ("listen.name", None, Slot::Text(&mut l.name, spoken_name)),
@@ -874,6 +883,7 @@ impl Settings {
             ("feedback.speaker", None, Slot::Text(&mut f.speaker, not_empty)),
             ("web.search", None, Slot::Flag(&mut w.search)),
             ("web.searches_per_job", None, Slot::Count(&mut w.searches_per_job, 0, 100)),
+            ("memory.told", None, Slot::Flag(&mut memory.told)),
             ("privacy.keep_days", None, Slot::Count(&mut p.keep_days, 1, 3650)),
             ("privacy.log_contents", None, Slot::Flag(&mut p.log_contents)),
             ("privacy.keep_audio", None, Slot::Flag(&mut p.keep_audio)),

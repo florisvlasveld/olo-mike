@@ -664,7 +664,7 @@ timeout_s = 120  # Vea's first search can take a minute or two
 input = 4.0      # dollars per million tokens
 ```
 
-The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`,
+The groups are `listen`, `models`, `limits`, `act`, `feedback`, `web`, `memory`,
 `privacy`, `budget`, `prices`, `providers.NAME` and `mcp.servers.NAME` (see
 [docs/DESIGN.md](docs/DESIGN.md), “Settings”). The environment variables
 `MIKE_PROVIDER`, `MIKE_MODEL`, `MIKE_EFFORT`, `MIKE_THINKING`,

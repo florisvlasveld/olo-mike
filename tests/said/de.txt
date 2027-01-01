@@ -40,6 +40,11 @@ Zeig das als Liste. = view-list
 Wo sind meine Schlüssel? = -
 Welche Datei ist am größten? = -
 [terminal]
+Mach das Licht aus. = Desk Lamp ▸ Turn Off
+Schalte bitte die Lampe ein. = Desk Lamp ▸ Turn On
+Licht aus. = Desk Lamp ▸ Turn Off
+Das sieht gut aus. = -
+Mach das Radio an. = -
 Neuer Tab. = new-tab
 Schrift größer. = bigger
 [deskcalc]

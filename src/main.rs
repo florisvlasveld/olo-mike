@@ -112,6 +112,7 @@ Usage: mike COMMAND [OPTIONS]. Without a command, Mike's window opens.
   mcp             your own services
   voices          Mike's voices
   words           names Mike should know, and what it hears instead
+  memory          what you told Mike to remember: what you call an app
   cost            what Mike has spent
   screen          the screen as the model reads it
 
@@ -196,6 +197,7 @@ fn main() -> ExitCode {
         "providers" => providers(&o),
         "voices" => voices(&o),
         "words" => words(&o),
+        "memory" => memory(&o),
         "settings" => show_settings(&o),
         "press" => mike::window::wish(&o.screen, &[Wish::Key(true), Wish::Key(false)]),
         "cost" => show_cost(&o),
@@ -335,6 +337,12 @@ fn providers(o: &Options) -> Result<(), String> {
 /// What the model calls cost, and the budgets (`cost.rs`).
 fn show_cost(o: &Options) -> Result<(), String> {
     print!("{}", mike::cost::command(&o.words, mike::settings::get())?);
+    Ok(())
+}
+
+/// `mike memory`: what the person told Mike to remember.
+fn memory(o: &Options) -> Result<(), String> {
+    print!("{}", mike::told::command(&o.words.iter().map(String::as_str).collect::<Vec<_>>(), &mike::apps::installed())?);
     Ok(())
 }
 
@@ -1605,7 +1613,22 @@ fn command(
     // “Open Mailroom”, while a job waits for an answer, is said to Mike: the
     // person may need it to give the answer. The job goes on waiting.
     let opens = !o.model_only && matches!(live.jobs.waiting(), Some((_, Waiting::Answer))) && control::control(&heard.text).is_none() && fast::opens(&heard.text, &ctx);
-    if control::control(&heard.text) == Some(Control::Undo) {
+    // What the command before this one had Mike note, for “undo that”; and
+    // what this one tells it to. Of all that is said near an open
+    // microphone, only what is to be remembered in so many words.
+    let noted = std::mem::take(&mut *live.noted.lock().unwrap());
+    let tells = if o.model_only { None } else { mike::told::says(&heard.text, &ctx.apps, &mike::told::now()) }.filter(|t| by != Some(By::Anything) || t.asked());
+    if control::control(&heard.text) == Some(Control::Undo) && !noted.is_empty() {
+        entry.path = "told".into();
+        came = mike::told::undo(&noted).unwrap_or_else(|e| {
+            entry.error = Some(e.clone());
+            e
+        });
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        live.out.say(&came, false);
+    } else if control::control(&heard.text) == Some(Control::Undo) {
         ms.decide = decide.elapsed().as_millis() as u64;
         entry.path = "undo".into();
         let act = Instant::now();
@@ -1630,13 +1653,31 @@ fn command(
         }
         entry.actions.push(what.clone());
         came = what;
+    } else if let Some(tells) = tells {
+        // “Remember that the lamp is Key Light.”
+        entry.path = "told".into();
+        came = match if o.dry_run { Ok(("Nothing was done.".into(), Vec::new())) } else { tells.note(&heard.text) } {
+            Ok((answer, changes)) => {
+                *live.noted.lock().unwrap() = changes;
+                answer
+            }
+            Err(e) => {
+                entry.error = Some(e.clone());
+                e
+            }
+        };
+        ms.decide = decide.elapsed().as_millis() as u64;
+        println!("mike   {came}");
+        live.out.tone(if entry.error.is_none() { Tone::Done } else { Tone::Failed });
+        live.out.say(&came, false);
+        entry.actions.push(came.clone());
     } else {
         let pointed = if o.model_only { None } else { fast::pointed(&heard.text, &ctx) };
         let plan = if o.model_only || pointed.is_some() { None } else { fast::plan(&heard.text, &ctx) };
         ms.decide = decide.elapsed().as_millis() as u64;
         // In front of an app the person keeps Mike out of, whose window the
         // screen left unread, only going elsewhere is left.
-        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. } | Action::Arrange { .. })));
+        let leaves = plan.as_ref().is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Does { .. } | Action::Focus { .. } | Action::Arrange { .. })));
         if let Some(app) = ctx.kept_out().filter(|_| !leaves) {
             entry.path = "kept out".into();
             came = keeps_out(app);
@@ -1723,6 +1764,9 @@ fn command(
             }
             entry.path = "model".into();
             brain.notes = live.notes(&heard.text);
+            if let Some(hints) = mike::told::hints(&heard.text, &ctx, &mike::told::now()) {
+                brain.notes = format!("{}\n\n{hints}", brain.notes).trim_start().to_owned();
+            }
             if by == Some(By::Anything) {
                 brain.notes = format!("{}\n\n{}", brain.notes, mike::brain::OVERHEARD);
             }
@@ -2507,6 +2551,8 @@ struct Live {
     spend: Arc<Mutex<std::collections::HashMap<u64, f64>>>,
     /// What Mike did on the screen, for “undo that”.
     did: mike::undo::Log,
+    /// What the last command had Mike remember or forget, for the same.
+    noted: Mutex<Vec<mike::told::Change>>,
     /// Names the person said yes to since Mike started.
     names: Mutex<Vec<String>>,
     /// How many commands there have been.
@@ -2530,6 +2576,7 @@ impl Live {
             servers: Default::default(),
             ledger: Arc::new(Mutex::new(mike::cost::Ledger::open(mike::settings::get()))),
             did: Default::default(),
+            noted: Default::default(),
             names: Default::default(),
             commands: Default::default(),
             asked_to_choose: Default::default(),

@@ -658,6 +658,78 @@ zh-Hant: Mike 只查看 {}，不在其中做任何事（設定：act.look_only�
 ja: Mike は {} を見るだけで、何もしません（設定: act.look_only）。
 ko: Mike는 {}을(를) 보기만 하고 아무것도 하지 않습니다(설정: act.look_only).
 
+> Noted: “{}” is {}.
+nl: Onthouden: “{}” is {}.
+de: Gemerkt: „{}“ ist {}.
+fr: C’est noté : « {} », c’est {}.
+es: Anotado: “{}” es {}.
+it: Annotato: “{}” è {}.
+pt-BR: Anotado: “{}” é {}.
+zh-Hans: 已记住：“{}”就是 {}。
+zh-Hant: 已記住：「{}」就是 {}。
+ja: 覚えました: 「{}」は {} です。
+ko: 기억했습니다: “{}”은(는) {}입니다.
+
+> Noted: “{}” is {}, and no longer {}.
+nl: Onthouden: “{}” is {}, en niet meer {}.
+de: Gemerkt: „{}“ ist {} und nicht mehr {}.
+fr: C’est noté : « {} », c’est {}, et non plus {}.
+es: Anotado: “{}” es {} y ya no {}.
+it: Annotato: “{}” è {}, e non più {}.
+pt-BR: Anotado: “{}” é {}, e não mais {}.
+zh-Hans: 已记住：“{}”就是 {}，不再是 {}。
+zh-Hant: 已記住：「{}」就是 {}，不再是 {}。
+ja: 覚えました: 「{}」は {} です（{} ではなくなりました）。
+ko: 기억했습니다: “{}”은(는) 이제 {}이며, 더 이상 {}이(가) 아닙니다.
+
+> I had that already: “{}” is {}.
+nl: Dat wist ik al: “{}” is {}.
+de: Das wusste ich schon: „{}“ ist {}.
+fr: Je le savais déjà : « {} », c’est {}.
+es: Ya lo sabía: “{}” es {}.
+it: Lo sapevo già: “{}” è {}.
+pt-BR: Eu já sabia: “{}” é {}.
+zh-Hans: 我已经知道：“{}”就是 {}。
+zh-Hant: 我已經知道：「{}」就是 {}。
+ja: もう覚えています: 「{}」は {} です。
+ko: 이미 알고 있습니다: “{}”은(는) {}입니다.
+
+> Forgotten: “{}” is no longer {}.
+nl: Vergeten: “{}” is niet meer {}.
+de: Vergessen: „{}“ ist nicht mehr {}.
+fr: C’est oublié : « {} », ce n’est plus {}.
+es: Olvidado: “{}” ya no es {}.
+it: Dimenticato: “{}” non è più {}.
+pt-BR: Esquecido: “{}” não é mais {}.
+zh-Hans: 已忘记：“{}”不再是 {}。
+zh-Hant: 已忘記：「{}」不再是 {}。
+ja: 忘れました: 「{}」はもう {} ではありません。
+ko: 잊었습니다: “{}”은(는) 더 이상 {}이(가) 아닙니다.
+
+> I remember nothing: that is turned off (settings: memory.told).
+nl: Ik onthoud niets: dat staat uit (instelling: memory.told).
+de: Ich merke mir nichts: Das ist ausgeschaltet (Einstellung: memory.told).
+fr: Je ne retiens rien : c’est désactivé (réglage : memory.told).
+es: No recuerdo nada: está desactivado (ajuste: memory.told).
+it: Non ricordo nulla: è disattivato (impostazione: memory.told).
+pt-BR: Não guardo nada: isso está desativado (ajuste: memory.told).
+zh-Hans: 我什么都不会记住：此功能已关闭（设置：memory.told）。
+zh-Hant: 我什麼都不會記住：此功能已關閉（設定：memory.told）。
+ja: 何も覚えません: この機能はオフになっています（設定: memory.told）。
+ko: 아무것도 기억하지 않습니다: 이 기능이 꺼져 있습니다(설정: memory.told).
+
+> {} can't do “{}”.
+nl: {1} kan “{2}” niet uitvoeren.
+de: {1} kann „{2}“ nicht ausführen.
+fr: {1} n’a pas pu exécuter « {2} ».
+es: {1} no pudo hacer “{2}”.
+it: {1} non è riuscita a fare “{2}”.
+pt-BR: {1} não conseguiu fazer “{2}”.
+zh-Hans: {1} 无法执行“{2}”。
+zh-Hant: {1} 無法執行「{2}」。
+ja: {1} は「{2}」を実行できませんでした。
+ko: {1}이(가) “{2}”을(를) 실행하지 못했습니다.
+
 > Mike doesn't read or act in {} (settings: act.never_in).
 nl: Mike leest niets en doet niets in {} (instelling: act.never_in).
 de: Mike liest nichts und macht nichts in {} (Einstellung: act.never_in).
@@ -1905,6 +1977,66 @@ zh-Hans: “{2}”
 zh-Hant: 「{2}」
 ja: 「{2}」
 ko: “{2}”
+
+- choose “{}” in {}
+nl: kies “{1}” in {2}
+de: „{1}“ in {2} wählen
+fr: choisir « {1} » dans {2}
+es: elegir “{1}” en {2}
+it: scegli “{1}” in {2}
+pt-BR: escolher “{1}” em {2}
+zh-Hans: 在 {2} 中选择“{1}”
+zh-Hant: 在 {2} 中選擇「{1}」
+ja: {2} で「{1}」を選ぶ
+ko: {2}에서 “{1}” 선택하기
+
+- choosing “{}” in {}
+nl: “{1}” gekozen in {2}
+de: „{1}“ in {2} gewählt
+fr: « {1} » choisi dans {2}
+es: “{1}” elegido en {2}
+it: “{1}” scelto in {2}
+pt-BR: “{1}” escolhido em {2}
+zh-Hans: 在 {2} 中选择“{1}”
+zh-Hant: 在 {2} 中選擇「{1}」
+ja: {2} で「{1}」を選択
+ko: {2}에서 “{1}” 선택
+
+- chooses “{}” in {}
+nl: kiest “{1}” in {2}
+de: wählt „{1}“ in {2}
+fr: choisit « {1} » dans {2}
+es: elige “{1}” en {2}
+it: sceglie “{1}” in {2}
+pt-BR: escolhe “{1}” em {2}
+zh-Hans: 在 {2} 中选择“{1}”
+zh-Hant: 在 {2} 中選擇「{1}」
+ja: {2} で「{1}」を選びます
+ko: {2}에서 “{1}”을(를) 선택합니다
+
+- noting “{}”
+nl: “{}” onthouden
+de: „{}“ gemerkt
+fr: « {} » noté
+es: “{}” anotado
+it: “{}” annotato
+pt-BR: “{}” anotado
+zh-Hans: 记住“{}”
+zh-Hant: 記住「{}」
+ja: 「{}」を覚える
+ko: “{}” 기억하기
+
+- forgetting “{}”
+nl: “{}” vergeten
+de: „{}“ vergessen
+fr: « {} » oublié
+es: “{}” olvidado
+it: “{}” dimenticato
+pt-BR: “{}” esquecido
+zh-Hans: 忘记“{}”
+zh-Hant: 忘記「{}」
+ja: 「{}」を忘れる
+ko: “{}” 잊기
 
 - choosing “{}”
 nl: “{}” gekozen

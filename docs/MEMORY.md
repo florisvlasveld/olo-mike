@@ -1,6 +1,7 @@
 # What Mike remembers: a plan
 
-Written on 1 January 2027, before anything was built. Floris asked that day for a memory,
+Written on 1 January 2027, before anything was built; the [stages](#stages) say what is
+there now. Floris asked that day for a memory,
 short and long, that costs next to no time or tokens. It is stage 18 of
 [the plan for providers](PROVIDERS.md#stages).
 
@@ -33,17 +34,30 @@ journal, which Mike never looks anything up in.
 
 ### Names
 
-- A name stands for an app, something an app can do, a connected service, a folder or a web
-  address. Nothing else, and it has to exist on this computer.
-- **Most need no memory.** An app says in its desktop entry what it is for (`Keywords`, such
-  as “light” and “lamp”) and what it can do at once (`Actions`). Mike reads neither now. With
-  them “turn off the light” can work the first time, without a model. On one
-  computer 112 of 347 entries had keywords, and 25 had actions.
-- Of two apps that answer to a word, the one you named wins, then the one you used last.
-  “My regular browser” is the one Mike uses on its screen, unless you said otherwise.
-- An action goes past the guard by its name, as a button does.
-- `apps::instructed` does a part of this already: by “Use Thunderbird for email”, “open my
-  email” is Thunderbird without a model.
+- A name stands for an app, something an app can do, a connected service, a folder or a
+  web address. Nothing else, and it has to exist on this computer.
+- **Most need no memory.** An app says in its desktop entry what it is for (`Keywords`,
+  such as “light” and “lamp”) and what it can do at once (`Actions`). With them “turn off
+  the light” works the first time, without a model. On one computer 112 of 347 entries had
+  keywords, and 25 had actions.
+- **Keywords never open an app.** Many are ordinary words, such as “new”, “time” and
+  “door”, and “open the image” is no wish for an image viewer. They count only for turning
+  something on or off, and for the other things an app can do at once.
+- Of two apps that answer to a word, the one you named wins. If you named neither, the
+  model decides. (The one you used last needs a record of use, and waits for stage 5.)
+- “My regular browser” is the one you call so, else the browser open on Mike's screen,
+  else Olo's Chrome.
+- An action goes past the guard by its name, as a button does. “Undo that” after Turn Off
+  is Turn On; any other action Mike can't take back, and it says so.
+- **You give a name** by saying so: “remember that the lamp is Key Light”, “always use
+  Thunderbird for email”. What you say in passing counts only where the app says itself
+  that it is for that, or where it is a thing every desktop has an app for: “the lamp is
+  Key Light”, but not “the problem is Slack”.
+- By voice a name can only stand for an app. What an app does at once, a folder, a file or
+  a web address goes through `mike memory name`, and through the window later. A connected
+  service waits for stage 3.
+- The model hears of a name only when it is in your words, and of what an app can do only
+  when the app and the action are.
 
 ### What you told Mike
 
@@ -91,7 +105,8 @@ email”: then Mike shows what it takes “this” to be, and asks before it kee
 ## Time, tokens and being right
 
 What it may cost at most. These are limits to test against; nothing has been measured
-unless it says so.
+unless it says so. With names a command without a model takes 0.05 ms more
+([measured](MEASURED.md#names)).
 
 | | Limit |
 | --- | --- |
@@ -119,9 +134,10 @@ So Mike chooses like this:
 - **A job** gets up to 30, as it has the time, and more often makes something where your taste
   counts.
 
-**No database.** Going through 40,000 made-up diary lines (9.9 MB, about 100 a day for a year)
-for three words took 7 ms: the median of 21 runs, twice, on 1 January 2027, with a throwaway
-Rust program, outside Mike. Embeddings are left out until the tests show that words alone miss too much.
+**No database.** Going through 40,000 made-up diary lines (9.9 MB, about 100 a day for a
+year) for three words took 7 ms: the median of 21 runs, twice, on 1 January 2027, with a
+throwaway Rust program, outside Mike. Embeddings are left out until the tests show that
+words alone miss too much.
 
 ## What must hold
 
@@ -151,13 +167,16 @@ Rust program, outside Mike. Embeddings are left out until the tests show that wo
 
 ## What it is like
 
-To be chosen from pictures first. The idea:
+Floris chose this from pictures on 1 January 2027:
 
 - **A window of its own,** Mike's Memory, from the menu and from Mike Settings, which has
-  seven tabs already. It has what you told Mike, which you can change and remove, and what you
-  did by day, with a field to search.
-- **In the conversation,** a quiet line when something is noted: “Noted: I think purple is an
-  ugly color”, with Undo. When a memory made a difference, the reply can show which.
+  seven tabs already. It has two tabs, What You Told Mike and What We Did, with a field to
+  search. Both look like pages of a diary, not like tables. What you told Mike can be
+  changed and removed there.
+- **In the conversation,** a quiet line when something is noted: “Noted: I think purple is
+  an ugly color”, with Undo.
+- **“Went by …”** is under every reply for which Mike used something you told it. Not for
+  names: what Mike opened shows that already.
 - **The wishes typed in Mike Settings** become part of this list, as Names I say became
   part of Words. The setting in the file keeps working.
 
@@ -171,10 +190,11 @@ To be chosen from pictures first. The idea:
 | [Claude's memory tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool) | Claude only. It looks in its files before each task, which would be a call more |
 | [The MCP memory server](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) | Node, and a model that calls it each time |
 
-Simple ways do well besides. [SmartSearch](https://arxiv.org/html/2603.15599) searches the plain
-text of old conversations, without a model to store or to search, and reports 88 to 93% on two
-tests that are much used. It finds that putting the best on top matters more than structure. In [one
-comparison](https://arxiv.org/html/2602.19320) an elaborate system took 32 seconds a turn.
+Simple ways do well besides. [SmartSearch](https://arxiv.org/html/2603.15599) searches the
+plain text of old conversations, without a model to store or to search, and reports 88 to
+93% on two tests that are much used. It finds that putting the best on top matters more
+than structure. In [one comparison](https://arxiv.org/html/2602.19320) an elaborate system
+took 32 seconds a turn.
 
 Who has a memory elsewhere can connect it as an MCP server, and jobs can use it, as now.
 
@@ -194,24 +214,29 @@ Who has a memory elsewhere can connect it as an MCP server, and jobs can use it,
 
 Each ends in a commit.
 
-1. **Pictures:** Mike's Memory, the line in the conversation, the question about the diary,
-   and an answer about the past.
-2. **Names:** keywords and actions of apps, and the names you give.
-3. **What you told Mike:** noting, choosing, forgetting, and the window for it. With a test
-   in which a mail and a web page try to get something remembered.
+1. **Pictures:** Mike's Memory, the line in the conversation, the question about the
+   diary, and an answer about the past. Done on 1 January 2027.
+2. **Names:** keywords and actions of apps, and the names you give. Done on 1 January 2027
+   ([measured](MEASURED.md#names)): in `src/told.rs`, with `mike memory` and the setting
+   `memory.told`. Mike notes, uses, undoes and forgets a name without a model, in all its
+   languages. The line with Undo in the conversation comes with the window, in stage 3.
+   Until then “undo that” does it.
+3. **What you told Mike:** noting, choosing, forgetting, and the window for it. With a
+   test in which a mail and a web page try to get something remembered.
 4. **The diary:** writing it, asking about it, its switch, and forgetting there too.
-5. **Going back:** what is at hand, and “let's continue where we left off on Friday”, which
-   opens the files and pages again.
-6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a model
-   found the same way more than once.
+5. **Going back:** what is at hand, which of two apps you used last, and “let's continue
+   where we left off on Friday”, which opens the files and pages again.
+6. **Mike suggests a name itself:** “Shall I always use this app for the lamp?”, when a
+   model found the same way more than once.
 7. **The README,** DESIGN.md, MEASURED.md and NEWS.md.
 
 The tests use stand-in servers. Whether real models note the right things is tried once at the
 end of stage 3, with made-up sentences, and only after a yes to what it may cost.
 
-Not now: playing back a whole task that went well. [EchoPath](https://neurips.cc/virtual/2026/165722)
-reports over 90% fewer tokens with that, and about 60% less time. It is the largest gain of all
-these, but a playback that goes wrong clicks the wrong things. The names come first.
+Not now: playing back a whole task that went well.
+[EchoPath](https://neurips.cc/virtual/2026/165722) reports over 90% fewer tokens with
+that, and about 60% less time. It is the largest gain of all these, but a playback that
+goes wrong clicks the wrong things. The names come first.
 
 ## Not known yet
 

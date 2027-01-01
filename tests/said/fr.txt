@@ -36,6 +36,9 @@ Affiche en liste. = view-list
 Où sont mes clés ? = -
 Quel fichier est le plus gros ? = -
 [terminal]
+Éteins la lumière. = Desk Lamp ▸ Turn Off
+Allume la lampe, s'il te plaît. = Desk Lamp ▸ Turn On
+Éteins la télé. = -
 Nouvel onglet. = new-tab
 Agrandis le texte. = bigger
 [deskcalc]

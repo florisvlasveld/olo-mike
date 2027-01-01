@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use crate::point::Mark;
 use crate::sayings;
-use crate::screen::{Action, App, Context, MenuEntry, Node, TAKES_TEXT, Window};
+use crate::screen::{Action, App, Context, Does, MenuEntry, Node, TAKES_TEXT, Window};
 use crate::tongue;
 
 /// What the fast path is sure of: an action, and any that must follow it.
@@ -368,7 +368,7 @@ const KEYS: &[(&str, &[&str])] = &[
 ];
 /// What people call Olo's apps besides their names, by program. Matched
 /// only as said: "files" is never a misheard "file".
-const ALIASES: &[(&str, &[&str])] = &[
+pub(crate) const ALIASES: &[(&str, &[&str])] = &[
     ("olo-deskcalc", &["calculator", "calc", "rekenmachine"]),
     ("olo-styled-edit", &["text editor", "editor", "teksteditor"]),
     ("olo-tracker", &["files", "file manager", "bestanden", "verkenner"]),
@@ -460,6 +460,10 @@ pub fn opens(said: &str, ctx: &Context) -> bool {
         matches!(split_verb(&strip(&all, true)).0, Some(Verb::Open | Verb::Switch))
     };
     let only_opens = |p: Option<Plan>| p.is_some_and(|p| p.actions().all(|a| matches!(a, Action::Run { .. } | Action::Focus { .. })));
+    // (“Turn off the light” is no answer to a job either.)
+    if plan(said, ctx).is_some_and(|p| p.actions().all(|a| matches!(a, Action::Does { .. }))) {
+        return true;
+    }
     let all = OnceCell::new();
     (verb(said) && only_opens(plan_in(said, ctx, None, &all))) || tongue::spoken().flat_map(|t| t.english(said)).any(|r| verb(&r.english) && only_opens(plan_in(&r.english, ctx, r.joined.as_deref(), &all)))
 }
@@ -667,8 +671,153 @@ fn plan_in(said: &str, ctx: &Context, joined: Option<&str>, all_commands: &OnceC
         }
         _ => {}
     }
+    // Nothing here is called that: what an app can do at once, and the app
+    // the person always uses.
+    if !cands.iter().any(|c| c.score >= SURE) {
+        cands.extend(at_once(&u, ctx));
+        cands.extend(regular(&u, ctx));
+    }
     let joined = joined.or_else(|| u.iter().find(|w| AND.contains(&w.as_str())).map(String::as_str));
     choose(cands, joined)
+}
+
+/// Words between what an app is to do and its name: “new window in Firefox”.
+const IN: &[&str] = &["in", "with", "of", "from", "on", "for", "van", "met", "bij", "op", "voor"];
+/// How what puts an app's thing on or off is called, as a rule.
+const TURN_ON: &[&str] = &["turn on", "switch on", "on", "enable"];
+const TURN_OFF: &[&str] = &["turn off", "switch off", "off", "disable"];
+
+/// What the words ask of an app that can do it at once, by its desktop entry
+/// ([`Does`]): “turn off the light” is Key Light's Turn Off, where no other
+/// app that can be put off says it is for light. With an app's own name, or
+/// one the person gave it, only that app is meant.
+fn at_once(u: &[String], ctx: &Context) -> Vec<Cand> {
+    let can = |a: &&App| !a.does.is_empty();
+    if !ctx.apps.iter().any(|a| can(&a)) {
+        return Vec::new();
+    }
+    let cand = |a: &App, d: &Does| Cand {
+        action: Action::Does { app: a.name.clone(), what: d.name.clone(), program: d.program.clone() },
+        why: format!("app {} ▸ {}", a.name, d.name),
+        enabled: true,
+        score: 0.95,
+        fuzzy: false,
+        name: key(&format!("{} {}", d.name, a.name)),
+        behind: false,
+    };
+    let said = u.join(" ");
+    // A phrase that the person gave it.
+    let given: Vec<Cand> = ctx.apps.iter().flat_map(|a| a.does.iter().filter(|d| d.also.contains(&said)).map(move |d| (a, d))).map(|(a, d)| cand(a, d)).collect();
+    if !given.is_empty() {
+        return given;
+    }
+    if let Some((on, what)) = sayings::put_on_or_off(u) {
+        let turns = |d: &&Does| (if on { TURN_ON } else { TURN_OFF }).contains(&key(&d.name).as_str());
+        let what = what.join(" ");
+        let found: Vec<Cand> = meant_by(&what, &ctx.apps, |a| a.does.iter().any(|d| turns(&d))).into_iter().filter_map(|a| Some(cand(a, a.does.iter().find(turns)?))).collect();
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    // By the name of what it does and the app: “new private window in
+    // Firefox”, “Firefox, new private window”.
+    let asked = match split_verb(u) {
+        (Some(Verb::Open | Verb::Choose | Verb::Click), rest) if !rest.is_empty() => vec![u.to_vec(), rest],
+        _ => vec![u.to_vec()],
+    };
+    let mut found = Vec::new();
+    for words in asked.iter().map(|w| w.iter().map(String::as_str).collect::<Vec<_>>()) {
+        for a in ctx.apps.iter().filter(can) {
+            for d in &a.does {
+                let app = std::iter::once(&d.name).chain(&d.theirs).find_map(|n| {
+                    let name = key(n);
+                    let name: Vec<&str> = name.split(' ').collect();
+                    let app = match words.strip_prefix(name.as_slice()) {
+                        Some([w, app @ ..]) if IN.contains(w) => app,
+                        Some(app) => app,
+                        None => words.strip_suffix(name.as_slice())?,
+                    };
+                    (!app.is_empty()).then(|| app.join(" "))
+                });
+                if let Some(app) = app
+                    && meant_by(&app, &ctx.apps, |b| !b.does.is_empty()).iter().any(|b| b.program == a.program)
+                {
+                    found.push(cand(a, d));
+                }
+            }
+        }
+        if !found.is_empty() {
+            break;
+        }
+    }
+    found
+}
+
+/// Whether `d` puts something on or off.
+pub(crate) fn turns(d: &Does) -> bool {
+    TURN_ON.iter().chain(TURN_OFF).any(|t| *t == key(&d.name))
+}
+
+/// What puts back what an app did at once: Turn On after its Turn Off.
+pub(crate) fn opposite(apps: &[App], app: &str, what: &str) -> Option<Action> {
+    let what = key(what);
+    let other = [(TURN_ON, TURN_OFF), (TURN_OFF, TURN_ON)].iter().find(|(these, _)| these.contains(&what.as_str()))?.1;
+    let a = apps.iter().find(|a| a.name == app)?;
+    let d = a.does.iter().find(|d| other.contains(&key(&d.name).as_str()))?;
+    Some(Action::Does { app: a.name.clone(), what: d.name.clone(), program: d.program.clone() })
+}
+
+/// The apps that `what` means: those called that, else those that `can` and
+/// say they are for it.
+fn meant_by<'a>(what: &str, apps: &'a [App], can: impl Fn(&App) -> bool) -> Vec<&'a App> {
+    let named: Vec<&App> = apps.iter().filter(|a| app_names(a, apps).iter().any(|(n, _)| n == what)).collect();
+    if !named.is_empty() {
+        return named;
+    }
+    apps.iter().filter(|a| can(a) && is_for(a, what)).collect()
+}
+
+/// Whether `app` says that it is for `what`, one or more of it: a lamp,
+/// lamps.
+pub(crate) fn is_for(app: &App, what: &str) -> bool {
+    let more = |a: &str, b: &str| a.strip_suffix('s').is_some_and(|a| a == b && a.len() > 2);
+    app.about.iter().map(|k| key(k)).any(|k| k == what || more(&k, what) || more(what, &k))
+}
+
+/// What people call the one they always use.
+const REGULAR: &[&str] = &["regular", "usual", "normal", "default", "standard", "gewone", "vaste", "normale", "standaard", "gebruikelijke"];
+const BROWSER: &[&str] = &["browser", "web browser", "webbrowser"];
+
+/// “Open my regular browser”: [`regular_browser`], its window if it has one.
+fn regular(u: &[String], ctx: &Context) -> Option<Cand> {
+    let (Some(Verb::Open | Verb::Switch), rest) = split_verb(u) else { return None };
+    let words: Vec<&str> = rest.iter().map(String::as_str).filter(|w| !["my", "mijn"].contains(w)).collect();
+    let [first, what @ ..] = words.as_slice() else { return None };
+    if !REGULAR.contains(first) || !BROWSER.contains(&what.join(" ").as_str()) {
+        return None;
+    }
+    let app = regular_browser(ctx)?;
+    let window = ctx.windows.iter().find(|w| same_app(w, app, &ctx.apps));
+    let action = window.map_or_else(|| Action::Run { program: app.program.clone() }, |w| Action::Focus { window: w.id });
+    Some(Cand { action, why: format!("app {}", app.name), enabled: true, score: 0.95, fuzzy: false, name: key(&app.name), behind: false })
+}
+
+/// The browser that Mike uses: the one the person calls so, else the one
+/// that is open, the one in front first, else Olo's Chrome.
+pub(crate) fn regular_browser(ctx: &Context) -> Option<&App> {
+    let given = || ctx.apps.iter().find(|a| BROWSER.iter().any(|b| a.also.iter().any(|n| n == b)));
+    let browses = |a: &App| ["olo-chrome", "olo-browser"].contains(&a.bin()) || BROWSER.iter().any(|b| is_for(a, b));
+    let open = || {
+        let front = ctx.focused_window().into_iter();
+        front.chain(&ctx.windows).find_map(|w| ctx.apps.iter().find(|a| browses(a) && same_app(w, a, &ctx.apps)))
+    };
+    given().or_else(open).or_else(|| ctx.apps.iter().find(|a| a.bin() == "olo-chrome"))
+}
+
+/// Whether `said` is about the browser the person always uses.
+pub(crate) fn says_regular_browser(said: &str) -> bool {
+    let w = words(said);
+    w.iter().any(|w| REGULAR.contains(&w.as_str())) && w.iter().any(|w| ["browser", "webbrowser"].contains(&w.as_str()))
 }
 
 /// What the person wants shown: where it is in words, and a mark round it
@@ -1593,7 +1742,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 
 /// `w` without the words that only make it polite, and without articles
 /// too when `articles`.
-fn strip(w: &[String], articles: bool) -> Vec<String> {
+pub(crate) fn strip(w: &[String], articles: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < w.len() {
@@ -2089,6 +2238,79 @@ pub(crate) mod tests {
         );
     }
 
+    /// An app that can be put on and off at once, by its desktop entry.
+    fn lamp() -> App {
+        let does = |name: &str| Does { name: name.into(), program: vec!["desklamp".into(), name.to_lowercase()], ..Does::default() };
+        let about = ["Light", "lamp", "brightness", "licht", "Lampe", "lumière", "lampe", "luz", "lámpara", "luce", "lampada", "lâmpada", "灯", "電気", "ライト", "조명", "불"];
+        App { name: "Desk Lamp".into(), program: vec!["desklamp".into()], id: "desk.lamp".into(), about: about.map(str::to_owned).into(), does: vec![does("Turn On"), does("Turn Off")], ..App::default() }
+    }
+
+    /// What an app can do at once, by its name, a name the person gave it, or
+    /// what it says it is for, if nothing on the screen is called that.
+    #[test]
+    fn does_what_an_app_can_do_at_once() {
+        let mut ctx = screen("styled-edit");
+        ctx.menus.entries.iter_mut().for_each(|e| e.enabled = true);
+        let window = |name: &str| Does { name: name.into(), program: vec!["fox".into(), name.to_lowercase()], ..Does::default() };
+        ctx.apps.push(lamp());
+        ctx.apps.push(App { name: "Fox".into(), program: vec!["fox".into()], about: vec!["Web Browser".into(), "image".into()], does: vec![window("New Window"), window("New Private Window")], ..App::default() });
+        let does = |ctx: &Context, said: &str| match plan(said, ctx)?.action {
+            Action::Does { app, what, .. } => Some(format!("{app} ▸ {what}")),
+            other => Some(other.describe()),
+        };
+        for (said, want) in [
+            ("Turn off the light.", "Desk Lamp ▸ Turn Off"),
+            ("Turn the lights on, please", "Desk Lamp ▸ Turn On"),
+            ("Can you switch off the lamp?", "Desk Lamp ▸ Turn Off"),
+            ("I want to turn off the light", "Desk Lamp ▸ Turn Off"),
+            ("Doe het licht maar weer uit.", "Desk Lamp ▸ Turn Off"),
+            ("Lamp aan", "Desk Lamp ▸ Turn On"),
+            ("Turn off Desk Lamp", "Desk Lamp ▸ Turn Off"),
+            ("Open a new private window in Fox", "Fox ▸ New Private Window"),
+            ("Fox new window", "Fox ▸ New Window"),
+        ] {
+            assert_eq!(does(&ctx, said).as_deref(), Some(want), "{said:?}");
+        }
+        // What is on the screen comes first, and what an app says it is for
+        // doesn't open it.
+        assert!(matches!(plan("Turn off wrap", &ctx).map(|p| p.action), None | Some(Action::Invoke { .. })));
+        for said in ["Open the light", "Open the image", "Turn off the radio", "Turn off the light in the hall", "Turn off the light and open my mail", "Is the light off?", "The light", "Show the light", "New window"] {
+            assert!(!matches!(plan(said, &ctx).map(|p| p.action), Some(Action::Does { .. } | Action::Run { .. })), "{said:?}");
+        }
+        // Two apps for light: neither is sure, unless it is named, or the
+        // person said which.
+        ctx.apps.push(App { name: "Shelf Light".into(), program: vec!["shelf".into()], ..lamp() });
+        assert_eq!(does(&ctx, "Turn off the light"), None);
+        assert_eq!(does(&ctx, "Turn off the shelf light").as_deref(), Some("Shelf Light ▸ Turn Off"));
+        let last = ctx.apps.len() - 1;
+        crate::apps::goes_by(&mut ctx.apps, last, "light");
+        assert_eq!(does(&ctx, "Turn off the light").as_deref(), Some("Shelf Light ▸ Turn Off"));
+        // A job that waits for an answer doesn't get it.
+        assert!(opens("Turn off the light", &ctx) && !opens("The light", &ctx));
+    }
+
+    /// “My regular browser” is the one that is open, else Olo's Chrome, and
+    /// the one the person calls so before both.
+    #[test]
+    fn opens_the_regular_browser() {
+        let mut ctx = screen("styled-edit");
+        ctx.windows.retain(|w| w.app_id == "olo.styled-edit");
+        ctx.apps.push(App { name: "Google Chrome".into(), program: vec!["olo-chrome".into()], ..App::default() });
+        ctx.apps.push(App { name: "Fox".into(), program: vec!["fox".into()], about: vec!["Web Browser".into()], ..App::default() });
+        let program = |ctx: &Context| match plan("Open my regular browser", ctx)?.action {
+            Action::Run { program } => Some(program.join(" ")),
+            other => Some(other.describe()),
+        };
+        assert_eq!(program(&ctx).as_deref(), Some("olo-chrome"));
+        ctx.windows.push(Window { id: 90, app_id: "fox".into(), title: "News".into(), ..Window::default() });
+        assert_eq!(program(&ctx).as_deref(), Some("switch to window 90"));
+        ctx.windows.pop();
+        let fox = ctx.apps.len() - 1;
+        crate::apps::goes_by(&mut ctx.apps, fox, "browser");
+        assert_eq!(program(&ctx).as_deref(), Some("fox"));
+        assert!(plan("Open my regular mail", &ctx).is_none() && says_regular_browser("use my usual browser for this") && !says_regular_browser("use the browser"));
+    }
+
     /// The sentences in `tests/said`, with every language on.
     #[test]
     fn what_people_say_in_every_language() {
@@ -2100,6 +2322,7 @@ pub(crate) mod tests {
                 if let Some(app) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
                     let mut c = screen(app);
                     c.menus.entries.iter_mut().for_each(|e| e.enabled = true);
+                    c.apps.push(lamp());
                     ctx = Some(c);
                     continue;
                 }
@@ -2112,6 +2335,7 @@ pub(crate) mod tests {
                     Action::Key { chords } => format!("press {}", chords.join(" ")),
                     Action::Click { target, .. } => format!("click {}", target.name),
                     Action::Type { text } => format!("type {text}"),
+                    Action::Does { app, what, .. } => format!("{app} ▸ {what}"),
                     other => format!("{other:?}"),
                 });
                 if got != want {

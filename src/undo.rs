@@ -207,6 +207,7 @@ pub fn doing(action: &Action, ctx: &Context) -> String {
         Action::Type { text } => format!("typing {}", short(text)),
         Action::Key { chords } => format!("pressing {}", chords.join(" ")),
         Action::Run { program } => format!("starting {}", program.first().map_or("an app", String::as_str)),
+        Action::Does { app, what, .. } => format!("choosing “{}” in {}", crate::screen::clean(what), crate::screen::clean(app)),
         Action::Focus { window } => format!("switching to {}", title(Some(*window))),
         Action::Close { window } => format!("closing {}", title(*window)),
         Action::Arrange { places } => format!("putting {}", crate::arrange::describe(places)),
@@ -301,6 +302,13 @@ fn take_back(did: &Did, desk: &dyn Desk) -> Went {
             return Went::No("those windows are closed".into());
         }
         return desk.act(&Action::Arrange { places }, Wait::Quick).map_or_else(Went::No, |_| Went::Back);
+    }
+    if let Action::Does { app, what, .. } = &did.action {
+        let apps = desk.context().map(|c| c.apps).unwrap_or_default();
+        return match crate::fast::opposite(&apps, app, what) {
+            Some(back) => desk.act(&back, Wait::Quick).map_or_else(Went::No, |_| Went::Back),
+            None => Went::No("Undo doesn't cover it".into()),
+        };
     }
     let harmless = matches!(did.action, Action::Run { .. } | Action::Focus { .. } | Action::Scroll { .. });
     if harmless {

@@ -36,6 +36,9 @@ Mostra em lista. = view-list
 Onde estão as minhas chaves? = -
 Qual arquivo é o maior? = -
 [terminal]
+Apaga a luz. = Desk Lamp ▸ Turn Off
+Acende a lâmpada, por favor. = Desk Lamp ▸ Turn On
+Desliga a televisão. = -
 Nova aba. = new-tab
 Aumenta a letra. = bigger
 [deskcalc]

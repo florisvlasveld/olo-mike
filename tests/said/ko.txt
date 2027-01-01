@@ -35,6 +35,9 @@ PDF로 내보내 줘. = export:pdf
 내 열쇠 어디 있어? = -
 제일 큰 파일이 뭐야? = -
 [terminal]
+조명 꺼 줘. = Desk Lamp ▸ Turn Off
+불 켜 줘. = Desk Lamp ▸ Turn On
+텔레비전 꺼 줘. = -
 새 탭 열어 줘. = new-tab
 글자 크게 해 줘. = bigger
 [deskcalc]

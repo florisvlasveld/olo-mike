@@ -36,6 +36,9 @@ PDFで書き出して。 = export:pdf
 鍵はどこ？ = -
 一番大きいファイルはどれ？ = -
 [terminal]
+電気を消して。 = Desk Lamp ▸ Turn Off
+ライトをつけてください。 = Desk Lamp ▸ Turn On
+テレビを消して。 = -
 新しいタブを開いて。 = new-tab
 文字を大きくして。 = bigger
 [deskcalc]

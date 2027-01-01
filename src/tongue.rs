@@ -448,6 +448,17 @@ impl Tongue {
     /// What `said` asks Mike to do, as English the fast path knows, the
     /// likelier first; empty for a question.
     pub fn english(&self, said: &str) -> Vec<Reading> {
+        self.reads(said, &|_| true)
+    }
+
+    /// [`Self::english`], looking only for the sentences that begin as one of
+    /// `all` in English: less work than looking for every command.
+    pub fn told(&self, said: &str, all: &[&str]) -> Vec<String> {
+        // (Not what it makes of a name alone.)
+        self.reads(said, &|e| all.iter().any(|a| e.starts_with(a))).into_iter().filter(|r| !r.bare).map(|r| r.english).collect()
+    }
+
+    fn reads(&self, said: &str, wanted: &dyn Fn(&str) -> bool) -> Vec<Reading> {
         if self.solid != said.contains(is_solid) {
             return Vec::new();
         }
@@ -485,7 +496,7 @@ impl Tongue {
         // The commands with no name in them first: “Suchen und ersetzen” is
         // one, not a search for what follows.
         for u in &heard {
-            for (english, ways) in self.says.iter().filter(|(e, _)| !e.contains('*')) {
+            for (english, ways) in self.says.iter().filter(|(e, _)| !e.contains('*') && wanted(e)) {
                 if ways.iter().any(|w| fit(w, u).is_some()) {
                     push(&mut out, format!("{wish}{english}"), &None, false);
                 }
@@ -498,7 +509,7 @@ impl Tongue {
         }
         // What is typed or searched for keeps every word, as it was said.
         let spoken = self.after(all, &["asks", "polite"]);
-        for (english, ways) in self.says.iter().filter(|(e, _)| verbatim(e)) {
+        for (english, ways) in self.says.iter().filter(|(e, _)| verbatim(e) && wanted(e)) {
             // Where the verb ends it, what is polite after the verb isn't typed.
             let of = |w: &Way| if matches!(w.last(), Some(Token::Name)) { spoken } else { full.as_slice() };
             let Some((of, names)) = ways.iter().find_map(|w| Some((of(w), fit(w, of(w))?))) else { continue };
@@ -512,7 +523,7 @@ impl Tongue {
             return out;
         }
         let joined = self.has(&u, "and");
-        for (u, english, ways) in heard.iter().flat_map(|u| self.says.iter().map(move |(e, w)| (u, *e, w))).filter(|(_, e, _)| e.contains('*') && !verbatim(e) && !points(e)) {
+        for (u, english, ways) in heard.iter().flat_map(|u| self.says.iter().map(move |(e, w)| (u, *e, w))).filter(|(_, e, _)| e.contains('*') && !verbatim(e) && !points(e) && wanted(e)) {
             for names in ways.iter().filter_map(|w| fit(w, u)) {
                 // (Two names are joined by a word of their own.)
                 let joined = joined.clone().filter(|_| names.len() < 2);
@@ -892,7 +903,7 @@ mod tests {
     #[test]
     fn every_language_has_every_command() {
         let known = |t: &Tongue| {
-            let mut k: Vec<&str> = t.known().into_iter().filter(|e| *e != "use * for *").collect();
+            let mut k: Vec<&str> = t.known().into_iter().filter(|e| !e.ends_with("use * for *")).collect();
             k.sort_unstable();
             k
         };

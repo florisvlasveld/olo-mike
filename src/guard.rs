@@ -237,6 +237,8 @@ fn risk(action: &Action, ctx: &Context) -> Option<Risk> {
             risk(kinds, format!("{} “{}”", if *double { "double-clicks" } else { "clicks" }, target.name))
         }
         Action::Set { target, .. } => risk(grave(&target.name), format!("fills in “{}”", target.name)),
+        // (As a button of that name.)
+        Action::Does { app, what, .. } => risk(pressed(what), format!("chooses “{what}” in {app}")),
         Action::Key { chords } => {
             // All the chords, as one can send and the next delete.
             let mut all: Option<Risk> = None;

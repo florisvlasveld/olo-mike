@@ -304,6 +304,30 @@ was done, what was found, for ten minutes after the last command or until
 “no, by someone else” and “put that in the other mail” work. It isn't
 written anywhere but the journal.
 
+### Names, and what an app does at once
+
+Written on 1 January 2027; the rest of Mike's memory is a [plan](MEMORY.md) still.
+
+- **What an app can do** is in its desktop entry (`Actions`), and so is what it is for
+  (`GenericName`, `Keywords`), in English and the languages the person speaks. “Turn off
+  the light” is Key Light's Turn Off, when it is the only app that can be turned off and
+  says it is for light. “New private window in Firefox” works the same way.
+- **The screen comes first.** With “Wrap Lines” in the menu, “turn off line wrap” is that.
+  An app's action is looked at only when nothing on the screen is called what was said.
+- **Mike starts an action itself,** with the screen's environment, and waits at most 4
+  seconds. `olo-screen run` waits 5.3 for a window that never comes, and doesn't tell that
+  a program failed. If one fails, Mike says so with the last line of its error.
+- **The guard** judges an action by its name, as it does a button. Undo does the opposite
+  one, where there is one: on after off.
+- **The names a person gives** are in `~/.local/share/mike/memory/told.json`. “Remember
+  that the lamp is Key Light” is understood without a model (`src/told.rs`), only from the
+  person's own words, and only for an app that is here. With a microphone that listens to
+  everything it takes a “remember”. What comes of it goes through the same place as “Use
+  Thunderbird for email” in the standing instructions, and wins over it.
+- **The model** hears of a name or an action only with words that have to do with it,
+  after the screen, so what it reads from its cache stays the same. `start_app` takes “Key
+  Light: Turn Off” too.
+
 ### When Mike listens
 
 `listen.to` says what begins a command (`mode` only says how one ends);
@@ -644,6 +668,7 @@ tools are only in the file.
 | `feedback` | `overlay` (full, minimal, off), `sounds`, `speech` (always, answers, off), `voice_en` and the same for nl, de, fr, es, it and pt, `voice_from` (here, elevenlabs, gemini, openai), `voice_elevenlabs`, `voice_gemini` and `voice_openai`, `speech_rate`, `speaker` |
 | `mcp.servers.NAME` | `url`, or `command` with `args` and `env`; `token_file` or `oauth` (with `client_id`, `scopes`, `redirect_uri`); `allow`, `ask`, `refuse` (tool names); `notes` (what the person says of it, 4,000 characters at most); `timeout_s` |
 | `web` | `search`, `searches_per_job` |
+| `memory` | `told` (true): whether Mike keeps the names the person gives, and goes by them |
 | `privacy` | `keep_days`, `log_contents`, `keep_audio` |
 | `budget` | `day`, `month`, `job` |
 | `prices` | `web_search` (dollars a search, the same for every model); `prices.MODEL` with `input`, `output`, `cache_read`, `cache_write` per million tokens. A model with no price is counted at the dearest model's. |

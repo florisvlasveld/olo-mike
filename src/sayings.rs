@@ -905,8 +905,25 @@ const OFF_FIRST: &[&str] = &["hide", "verberg", "disable", "deactivate", "deacti
 const TURNS: &[&str] = &["zet", "schakel", "turn", "switch", "doe", "put", "laat"];
 const ON: &[&str] = &["on", "aan", "in", "zien"];
 const OFF: &[&str] = &["off", "uit"];
-const ON_LAST: &[&str] = &["on", "aan", "aanzetten", "inschakelen", "tonen", "weergeven", "activeren"];
-const OFF_LAST: &[&str] = &["off", "uit", "uitzetten", "uitschakelen", "verbergen", "deactiveren"];
+const ON_LAST: &[&str] = &["on", "aan", "aanzetten", "aandoen", "inschakelen", "tonen", "weergeven", "activeren"];
+const OFF_LAST: &[&str] = &["off", "uit", "uitzetten", "uitdoen", "uitschakelen", "verbergen", "deactiveren"];
+
+/// What is to be put on (true) or off: “turn off the light”, “doe het licht
+/// uit” and “licht uit” are light and false. Showing and hiding is for what
+/// is on the screen. Words as the fast path has them.
+pub fn put_on_or_off(said: &[String]) -> Option<(bool, Vec<&str>)> {
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    let said = &said[wish(&said)..];
+    let (first, last) = (*said.first()?, *said.last()?);
+    let shows = ["show", "toon", "display", "laat", "hide", "verberg", "remove"].contains(&first) || ["tonen", "weergeven", "verbergen", "zien"].contains(&last);
+    // (“Put the lamp in” isn't “schakel de lamp in”.)
+    if shows || (last == "in" && first != "schakel") {
+        return None;
+    }
+    let (on, mut what) = switched(said)?;
+    what.retain(|w| !LOOSE.contains(w));
+    (!what.is_empty()).then_some((on, what))
+}
 
 /// A command that what was said may mean.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1149,5 +1166,19 @@ mod tests {
             assert_eq!(to(said), Some(("line numbers", Some(false))), "{said:?}");
         }
         assert_eq!(to("regelnummers"), Some(("line numbers", None)));
+    }
+
+    #[test]
+    fn what_is_put_on_or_off() {
+        let what = |said: &str| put_on_or_off(&said.split(' ').map(str::to_owned).collect::<Vec<_>>()).map(|(on, w)| (w.join(" "), on));
+        for said in ["turn off light", "turn light off", "switch off light", "light off", "doe licht uit", "zet licht weer uit", "licht uitdoen", "disable light", "i want to turn off light"] {
+            assert!(what(said).is_some_and(|(w, on)| ["light", "licht"].contains(&w.as_str()) && !on), "{said:?}");
+        }
+        for said in ["turn on desk lamp", "schakel desk lamp in", "desk lamp aan", "zet desk lamp aan"] {
+            assert_eq!(what(said), Some(("desk lamp".to_owned(), true)), "{said:?}");
+        }
+        for said in ["turn light", "turn off", "turn off light in hall and open mail", "light", "put light in", "laat licht aan", "show light", "uit"] {
+            assert!(what(said).is_none_or(|(w, _)| !["light", "licht"].contains(&w.as_str())), "{said:?}");
+        }
     }
 }

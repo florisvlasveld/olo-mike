@@ -47,7 +47,8 @@ pub struct Entry {
     /// "name", "key", "reply", "stop" or "anything" ([`crate::open::By`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
-    /// "fast", "model", "none" (nothing matched and no model), "refused".
+    /// "fast", "model", "told" (something to remember or forget), "none"
+    /// (nothing matched and no model), "refused".
     pub path: String,
     pub actions: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

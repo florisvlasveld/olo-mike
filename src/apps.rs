@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::screen::App;
+use crate::screen::{App, Does};
 
 /// Olo's own applications: program and name, as Olo's `OUR_APPS` has them.
 pub const OLO_APPS: &[(&str, &str)] = &[
@@ -62,9 +62,16 @@ fn listed(dirs: &[PathBuf]) -> Vec<App> {
             if p.extension().is_some_and(|x| x == "desktop")
                 && let Some(app) = parse(&p)
                 && !in_their_chrome(&app)
-                && !apps.iter().any(|a| a.name.eq_ignore_ascii_case(&app.name) || (a.bin() == app.bin() && a.program[1..] == app.program[1..]))
             {
-                apps.push(app);
+                let same = |a: &App| a.bin() == app.bin() && a.program[1..] == app.program[1..];
+                match apps.iter_mut().find(|a| a.name.eq_ignore_ascii_case(&app.name) || same(a)) {
+                    None => apps.push(app),
+                    // What Olo's own say in their entries. (Not what another
+                    // program of that name says: Chrome's would start it in
+                    // the person's own.)
+                    Some(own) if own.id.is_empty() && own.about.is_empty() && own.does.is_empty() && same(own) => (own.about, own.does) = (app.about, app.does),
+                    Some(_) => {}
+                }
             }
         }
     }
@@ -92,14 +99,20 @@ pub fn instructed(apps: &mut [App], instructions: &str) {
         };
         let Some(chosen) = crate::fast::app_called(apps, &app.join(" ")) else { continue };
         for one in what.split(|w| ["and", "or", "en", "of"].contains(&w.as_str())).filter(|w| (1..=3).contains(&w.len())) {
-            for name in crate::fast::same_kind(apps, &one.join(" ")) {
-                for (i, a) in apps.iter_mut().enumerate() {
-                    let (gets, loses) = if i == chosen { (&mut a.also, &mut a.not) } else { (&mut a.not, &mut a.also) };
-                    loses.retain(|n| *n != name);
-                    if !gets.contains(&name) {
-                        gets.push(name.clone());
-                    }
-                }
+            goes_by(apps, chosen, &one.join(" "));
+        }
+    }
+}
+
+/// From here on `name`, and what else people say for the same, is the app at
+/// `chosen` and no other.
+pub(crate) fn goes_by(apps: &mut [App], chosen: usize, name: &str) {
+    for name in crate::fast::same_kind(apps, name) {
+        for (i, a) in apps.iter_mut().enumerate() {
+            let (gets, loses) = if i == chosen { (&mut a.also, &mut a.not) } else { (&mut a.not, &mut a.also) };
+            loses.retain(|n| *n != name);
+            if !gets.contains(&name) {
+                gets.push(name.clone());
             }
         }
     }
@@ -119,41 +132,66 @@ fn app_dirs() -> Vec<PathBuf> {
     std::iter::once(data_home).chain(data_dirs.split(':').filter(|d| !d.is_empty()).map(PathBuf::from)).map(|d| d.join("applications")).collect()
 }
 
-/// A desktop entry's name and command, unless it hides itself.
+/// A desktop entry's name and command, what it is for and what it can do at
+/// once, unless it hides itself.
 fn parse(path: &Path) -> Option<App> {
     let text = std::fs::read_to_string(path).ok()?;
-    let (mut name, mut exec, mut hidden, mut in_entry, mut theirs) = (None, None, false, false, Vec::new());
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_entry = line == "[Desktop Entry]";
-            continue;
-        }
-        if !in_entry {
-            continue;
-        }
-        if let Some(v) = line.strip_prefix("Name=") {
-            name = Some(v.to_owned());
-        } else if let Some((code, v)) = line.strip_prefix("Name[").and_then(|l| l.split_once("]=")) {
-            // `pt_BR`, `sr@latin`: the language is what comes first.
-            if crate::tongue::speaks(code.split(['_', '-', '@']).next().unwrap_or(code)) && !theirs.contains(&v.to_owned()) {
-                theirs.push(v.to_owned());
-            }
-        } else if let Some(v) = line.strip_prefix("Exec=") {
-            exec = Some(v.to_owned());
-        } else if line == "NoDisplay=true" || line == "Hidden=true" || line == "Terminal=true" || line == "Type=Link" {
-            hidden = true;
-        }
-    }
-    if hidden {
-        return None;
-    }
-    // Field codes (%U, %f…) stand for files the person opens: none here,
-    // nor the marks (@@u … @@) that Flatpak has round them.
-    let program: Vec<String> = exec?.split_whitespace().filter(|w| !w.starts_with('%') && !w.starts_with("@@")).map(|w| w.trim_matches('"').to_owned()).collect();
-    let name = name?;
     let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    (!program.is_empty()).then_some(App { name, program, id, theirs, ..Default::default() })
+    let mut app = App { id, ..App::default() };
+    let (mut hidden, mut acts) = (false, Vec::new());
+    // By the id of each action there is a group for.
+    let mut does: Vec<(&str, Does)> = Vec::new();
+    let mut group = "";
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            group = line.trim_matches(['[', ']']);
+            if let Some(id) = group.strip_prefix("Desktop Action ") {
+                does.push((id, Does::default()));
+            }
+            continue;
+        }
+        let Some((key, v)) = line.split_once('=').map(|(k, v)| (k.trim_end(), v.trim_start())) else { continue };
+        // `Name[pt_BR]`, `Name[sr@latin]`: the language is what comes first.
+        let (key, theirs) = key.strip_suffix(']').and_then(|k| k.split_once('[')).map_or((key, None), |(k, code)| (k, Some(code)));
+        if theirs.is_some_and(|code| !crate::tongue::speaks(code.split(['_', '-', '@']).next().unwrap_or(code))) {
+            continue;
+        }
+        let add = |to: &mut Vec<String>, v: &str| {
+            if !v.is_empty() && !to.iter().any(|n| n == v) {
+                to.push(v.to_owned());
+            }
+        };
+        if group == "Desktop Entry" {
+            match (key, theirs) {
+                ("Name", None) => app.name = v.to_owned(),
+                ("Name", _) => add(&mut app.theirs, v),
+                ("GenericName", _) => add(&mut app.about, v),
+                ("Keywords", _) => v.split(';').for_each(|k| add(&mut app.about, k.trim())),
+                ("Exec", None) => app.program = program(v),
+                ("Actions", None) => acts = v.split(';').collect(),
+                ("NoDisplay" | "Hidden" | "Terminal", None) => hidden |= v == "true",
+                ("Type", None) => hidden |= v == "Link",
+                _ => {}
+            }
+        } else if let Some((_, one)) = does.last_mut().filter(|(id, _)| group.strip_prefix("Desktop Action ") == Some(id)) {
+            match (key, theirs) {
+                ("Name", None) => one.name = v.to_owned(),
+                ("Name", _) => add(&mut one.theirs, v),
+                ("Exec", None) => one.program = program(v),
+                _ => {}
+            }
+        }
+    }
+    // (A group that `Actions` doesn't name isn't offered.)
+    app.does = does.into_iter().filter(|(id, d)| acts.contains(id) && !d.name.is_empty() && !d.program.is_empty()).map(|(_, d)| d).collect();
+    (!hidden && !app.name.is_empty() && !app.program.is_empty()).then_some(app)
+}
+
+/// The words of an `Exec` line. Its field codes (%U, %f…) stand for files the
+/// person opens: none here, nor the marks (@@u … @@) that Flatpak has round
+/// them.
+fn program(exec: &str) -> Vec<String> {
+    exec.split_whitespace().filter(|w| !w.starts_with('%') && !w.starts_with("@@")).map(|w| w.trim_matches('"').to_owned()).collect()
 }
 
 /// The program of the app whose windows go by `app_id`: a GTK or Qt app's
@@ -206,9 +244,29 @@ mod tests {
         let apps: Vec<App> = listed(&[own, all]).into_iter().filter(|a| !a.id.is_empty()).collect();
         std::fs::remove_dir_all(&dir).unwrap();
         let found: Vec<(&str, &str, usize)> = apps.iter().map(|a| (a.name.as_str(), a.bin(), a.program.len())).collect();
+        // The group of an action that `Actions` doesn't name isn't offered.
+        assert!(apps.iter().all(|a| a.does.is_empty()));
         assert_eq!(
             found,
             [("Tickbox Quick Add", "tickbox", 2), ("Tickbox", "tickbox", 1), ("LibreOffice Calc", "libreoffice", 2), ("Zed", "Zed", 6), ("Length", "Length", 4), ("LibreOffice Writer", "libreoffice", 2)]
         );
+    }
+
+    /// What an entry says it is for and can do, in English and a language the
+    /// person speaks.
+    #[test]
+    fn an_entry_says_what_it_can_do() {
+        let dir = std::env::temp_dir().join(format!("does-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = "[Desktop Entry]\nName=Desk Lamp\nGenericName=Light\nKeywords=lamp;brightness;\nKeywords[nl]=licht;lamp;\nExec=\"desklamp\" %U\nActions=on;off;gone;\n\n\
+            [Desktop Action on]\nName=Turn On\nName[nl]=Zet aan\nExec=desklamp on\n\n[Desktop Action off]\nName=Turn Off\nExec=desklamp off\n\n[Desktop Action other]\nName=Other\nExec=x\n";
+        std::fs::write(dir.join("desk.lamp.desktop"), text).unwrap();
+        let app = parse(&dir.join("desk.lamp.desktop"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let app = app.unwrap();
+        assert_eq!((app.name.as_str(), app.program.join(" ")), ("Desk Lamp", "desklamp".to_owned()));
+        assert_eq!(app.about, ["Light", "lamp", "brightness", "licht"]);
+        let does: Vec<(&str, String, usize)> = app.does.iter().map(|d| (d.name.as_str(), d.program.join(" "), d.theirs.len())).collect();
+        assert_eq!(does, [("Turn On", "desklamp on".to_owned(), 1), ("Turn Off", "desklamp off".to_owned(), 0)]);
     }
 }
