@@ -1,0 +1,175 @@
+# Corrections, of your own and from elsewhere: a plan
+
+Written on 1 January 2027, before anything was built. Floris asked that day whether
+Mike could take corrections from a file or a web address, as many people have such a
+list already. It is stage 17 of [the plan for providers](PROVIDERS.md#stages), and comes
+before stage 11.
+
+## In short
+
+- Mike gets a list of corrections: what it hears, and what you meant (“Kalska” is
+  Kowalska). Today it only has the right spellings, in Names I say, and asks.
+- The list can be typed, taken from a file, or fetched from a web address each day.
+- Mike works out the format by itself and shows what it found before it keeps anything.
+- A correction that could spoil an ordinary command is held back. You see which, and why.
+- The list stays on this computer. Only the corrected command goes to the model that
+  was chosen, as every command does.
+
+## Which corrections are risky
+
+Most lists were made for dictation or for meetings. There, “Show” can be written down as
+the name Shaw without much harm. Mike gets commands, and those begin with “Show” all
+the time: “Shaw me the notes” is a command it can't do.
+
+So Mike looks at each correction when it comes in, and puts it in one of three groups:
+
+| Group | Which | When it is used |
+| --- | --- | --- |
+| **Always** | What was heard is no ordinary word (“Kalska”), or only the capitals change (“olo” is Olo) | Wherever it is heard as a whole word |
+| **As a name** | What was heard is an ordinary word too (“Show”, “Kun”, “Mark”), or is made of such words | Only with a capital, and not as the first word: “Mail Show about Friday”, and never “Show me the notes” |
+| **Never** | The words that steer Mike (yes, no, stop, wait, undo that, in all its languages), its own name, and small words such as “to” and “de” | Not at all, and it can't be turned on |
+
+**An ordinary word** is one of the 20,000 most used in a language the person speaks to
+Mike. The [lists](https://github.com/hermitdave/FrequencyWords) come from film
+subtitles and may be passed on under CC BY-SA 4.0, with a credit and as files of their own.
+
+**Why the capital works:** the speech model nearly always writes a name with one, also
+a name it gets wrong, and `names.rs` counts on that already. The first word of a
+sentence has a capital anyway, and so does what follows “Mike,” so neither counts. In German all nouns
+have one, so there the second group isn't used in German sentences.
+
+Four more things are looked at:
+
+- **Two corrections that disagree.** The same word with two meanings, or a word that is
+  another one's right spelling or stands in Names I say: neither is used until the
+  person chooses.
+- **One pass.** The longest goes first, and what one correction wrote no other changes.
+- **What is on the screen wins.** If a button, a menu or an app is called what was heard,
+  it is left as it is.
+- **A yes stays a yes.** The words that steer Mike are recognised before any correction.
+  So a list from elsewhere can't turn a no into something else.
+
+### Does it work?
+
+Tried on 1 January 2027 with a script, outside Mike, and a list of 468 corrections that
+someone had made for transcripts of meetings in English and Dutch. Four of them had gone
+from that list when the public requests were tried. Sentences that changed:
+
+| | All corrections used | With this check |
+| --- | --- | --- |
+| 915 commands from Mike's own tests | 22 | 0 |
+| 16,521 English requests to an assistant | 39 | 1 |
+| 16,521 Dutch ones | 42 | 0 |
+
+The requests are [MASSIVE](https://github.com/alexa/massive) (CC BY 4.0), and weren't
+looked at when the check was thought of; the 915 commands were. They are written without
+capitals, so the script gave each a first capital. They therefore say nothing about the
+second group. In the 915 commands, which have their capitals, it changed nothing.
+
+135 of the 468 went to the second group. A shorter list of ordinary words held back
+fewer, but let more through: with 5,000 words 6 English and 14 Dutch requests changed,
+with 50,000 as many as with 20,000.
+
+**What it can't know** is whether a Johan is your Johan. A correction that makes one real
+name of another is right for the people you talk about and wrong for everyone else. The common ones
+land in the second group. For the rest there are the next two things.
+
+### When one goes wrong all the same
+
+- **You see it.** Where Mike shows what it heard, a corrected word is marked, with what
+  was heard. One click there turns that correction off.
+- **The guard still asks.** Before a mail goes out or something is deleted, Mike says
+  what it is about to do, with the corrected name in it.
+
+## What it is like
+
+In Mike Settings, a list with what is heard, what you meant, and where it came from.
+Yours come first and win from any other. Pictures first, for Floris to choose from: it may be a part
+of Listening or a tab of its own.
+
+**Import…** takes a file or a web address and shows what it found before anything is
+kept: the first lines, which side is which with a button to swap them, and the groups
+with their numbers (“333 always, 131 as a name”). Each group opens, with the
+reason beside each correction, and one of the second group can be set to always.
+
+Names I say keeps working. The right spellings of a list count as names Mike knows, so
+it asks about them less often.
+
+## Files
+
+Mike looks at what is in a file, not at its name:
+
+- **Plain text:** one on each line, with `->`, `=>`, `=`, a tab or a comma between, or right
+  spellings alone.
+- **CSV:** with commas, semicolons or tabs, with or without a first line of titles.
+- **JSON:** a list of objects with two texts in them (`pattern` and `replacement`, `from`
+  and `to`, `original` and `replacement`), at whatever depth, or one object with a text
+  for each word. Several words that were heard may share one right spelling, as
+  [AssemblyAI](https://www.assemblyai.com/docs/pre-recorded-audio/custom-spelling) has it.
+
+**Which side is right** isn't the same everywhere: [Wispr
+Flow](https://docs.wisprflow.ai/articles/8955301725-how-do-i-bulk-import-for-dictionary-and-snippets)
+has the misheard word first, [Talon](https://github.com/talonhub/community) the right one. Titles and keys tell.
+Without them Mike counts: several misheard words share one right spelling, and hardly
+ever the other way round. When that doesn't settle it either, it asks in the preview.
+
+No model is asked to read the file: nobody would expect their list of names to go to one.
+
+Corrections that are patterns (regular expressions) are left out at first, and Mike says
+how many, as Floris agreed. It is hard to see what a pattern can spoil.
+
+## Web addresses
+
+- The same formats, over `https`, or `http` on this computer itself. If the address wants
+  a key, the person gives the header's name and the key, which is kept as
+  Mike's other keys are.
+- Fetched when Mike starts and once a day, and when asked. If it fails, the last good
+  list stays, and the settings say since when.
+- What is new goes through the same check, and Mike says how many it held back.
+- What is gone at the address goes from Mike too, but for what the person changed or
+  turned off.
+- At most 1 MB and 5,000 corrections.
+
+A list from an address isn't the person's own work, and whoever keeps it can change
+it later. That is why it can't touch the words that steer Mike.
+
+## How it is built
+
+- **Where:** after the speech model and before anything reads the words, for what was
+  spoken only. What is typed is never corrected.
+- **Kept in** `~/.local/share/mike/corrections/`, a file for each source, and not in
+  `settings.toml`, which would grow by hundreds of lines. That file has the sources and
+  their addresses.
+- **The journal** has what was heard and what it became, as it has the words now.
+- **Time:** to be measured, with 5,000 corrections. It may not add a millisecond that
+  anyone notices.
+
+## Stages
+
+Each ends in a commit.
+
+1. **Pictures** of the list, the preview and a corrected word, to choose from.
+2. **The core:** the list, the check, what it does to what Mike hears. A test
+   with a made-up list on all of the commands in `tests`: none may change.
+3. **The window,** and import from a file.
+4. **Web addresses,** with a server of the test's own.
+
+## Not known yet
+
+- Whether a few hundred more names make Mike offer the wrong one more often, when it
+  asks “Did you say…?”. To be measured with the sentences of [Names in a
+  command](MEASURED.md#names-in-a-command).
+- Chinese, Japanese and Korean: no spaces between words, so “as a whole word” means
+  nothing there. At first corrections are for the other seven languages.
+- How MacWhisper names the two texts in the file it exports. Its page doesn't say.
+
+## Sources
+
+Read on 1 January 2027: [Wispr
+Flow](https://docs.wisprflow.ai/articles/8955301725-how-do-i-bulk-import-for-dictionary-and-snippets),
+[MacWhisper](https://docs.macwhisper.com/article/37-find-and-replace-in-transcriptions),
+[Superwhisper](https://superwhisper.com/docs/get-started/interface-vocabulary),
+[Talon's community files](https://raw.githubusercontent.com/talonhub/community/main/core/vocabulary/vocabulary.py),
+[AssemblyAI](https://www.assemblyai.com/docs/pre-recorded-audio/custom-spelling),
+[FrequencyWords](https://github.com/hermitdave/FrequencyWords),
+[MASSIVE](https://github.com/alexa/massive).

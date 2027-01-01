@@ -541,8 +541,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
 11. **Mike listens to you alone.** Leaving alone what other voices say, for who
     wants that. It isn't about providers, so it has [a plan of its own](VOICE.md).
     It begins with measuring whether it can be good enough. Added on 31 December
-    2026, when Floris asked for it. It comes after the release and after stage 16, as
-    Floris decided that evening: it waits for recordings of their voice on two days.
+    2026, when Floris asked for it. It comes after the release and after stages 16 and
+    17, as Floris decided: it waits for recordings of their voice on two days.
 12. **Services that say little about themselves.** *Done on 31 December 2026.* An MCP server can say how to use
     it when it connects. Mike gives that to jobs and not to commands. Vea's says to
     read its guide first, and Claude did so in all three jobs that used Vea, for
@@ -669,6 +669,12 @@ servers. Only stages 4, 7 and 9 ask a real model.
 
     Tried with `tools/open-mic elsewhere` and `elsewhere-openai` for what is heard, and
     `tools/try-window speaking` and `gone` for the window.
+
+17. **Corrections, of your own and from elsewhere.** What Mike hears, and what you meant:
+    typed, from a file, or from a web address. It isn't about providers either, so it has
+    [a plan of its own](CORRECTIONS.md). Added on 1 January 2027, when Floris asked for it,
+    and it comes before stage 11. What could spoil an ordinary command is held back, and
+    patterns are left out at first.
 
 Later, after stage 11: **talking with Mike through GPT-Live**, an idea of Floris's of the
 same day. OpenAI's GPT-Live 1.2 listens and speaks at once and hands work to any model the
