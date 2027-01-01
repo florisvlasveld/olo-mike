@@ -6,6 +6,7 @@
 //! does nothing: no frame is drawn and no thread wakes until Mike writes.
 
 mod bar;
+mod columns;
 mod highlight;
 #[allow(dead_code)]
 mod markdown;

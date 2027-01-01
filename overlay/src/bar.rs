@@ -26,8 +26,8 @@ use std::{
 };
 
 use olo_kit::{
-    Bounds, Cx, Element, FontWeight, Hsla, LocalWindow, ParentElement as _, Pixels, Size, StrikethroughStyle, Styled as _, TextRun, View, agent, canvas, div, icons, metrics as m,
-    palette::{self, Palette},
+    Bounds, Cx, Element, FontWeight, Hsla, LocalWindow, ParentElement as _, Pixels, Point, Size, StrikethroughStyle, Styled as _, TextAlign, TextRun, View, agent, canvas, div, icons, metrics as m,
+    palette::{self, Palette, mix},
     para::Para,
     point, px, size,
     style::{self, Align},
@@ -35,9 +35,12 @@ use olo_kit::{
     widgets::{self, Button, DEFAULT_RING, Light, SMALL_BUTTON_HEIGHT, Tone, button_width},
 };
 
+use pulldown_cmark::Alignment;
+
 use crate::{
+    columns::{CELL, columns},
     highlight::{self, Highlight},
-    markdown::{self, Span, Spans},
+    markdown::{self, Part, Span, Spans},
     model::{self, Chosen, Model},
     protocol::{Event, JobState, Microphone, Rect, Source, State},
     server::Heard,
@@ -97,6 +100,9 @@ const SMALL_PAD: f32 = 4.0;
 const TEXT_LINES: usize = 8;
 /// The most lines of a question.
 const QUESTION_LINES: usize = 3;
+/// At most in a card with a table, its rows among them, and in a cell.
+const TABLE_LINES: usize = 14;
+const CELL_LINES: usize = 2;
 /// A job's plan as a bar: its width and height.
 const PLAN_BAR: (f32, f32) = (40.0, 8.0);
 /// The budget's bar.
@@ -418,9 +424,10 @@ struct Card {
     icon: &'static str,
     /// What it is, for agents: "Suggestion", "Answer", "Question".
     role: &'static str,
-    first: Block,
-    /// Words under the first, wrapped (a suggestion's text).
-    body: Option<String>,
+    /// None when its body comes at once (an answer).
+    first: Option<Block>,
+    /// Under the first, a suggestion's text, or an answer.
+    body: Vec<Body>,
     /// Lines in the detail size: its sources, a note on what it is, and
     /// what to do (“Say your answer.”).
     sources: String,
@@ -436,6 +443,20 @@ struct Card {
 struct Block {
     text: Spans,
     lines: usize,
+}
+
+/// Of a card's text: words, wrapped to so many lines at most, or a table.
+enum Body {
+    Words(Spans, usize),
+    Table(Table),
+}
+
+/// A table on a card: as many of its rows as there is room for, the first its
+/// header, how high each is, and how wide each column.
+struct Table {
+    align: Vec<Alignment>,
+    columns: Vec<f32>,
+    rows: Vec<(Vec<Spans>, f32)>,
 }
 
 impl Block {
@@ -550,8 +571,8 @@ fn sources_line(sources: &[Source]) -> String {
 /// The room a card's words have.
 const TEXT_W: f32 = WIDE - TEXT_X - PAD;
 
-/// `text` in `ink`, wrapped to a card's words' width, `lines` at most.
-fn wrapped(text: &[Span], lines: usize, ink: Hsla) -> Para {
+/// `text` in `ink`, wrapped to `wide`, `lines` at most.
+fn wrapped(text: &[Span], wide: f32, lines: usize, ink: Hsla) -> Para {
     let runs: Vec<TextRun> = text
         .iter()
         .filter(|s| !s.text.is_empty())
@@ -570,21 +591,75 @@ fn wrapped(text: &[Span], lines: usize, ink: Hsla) -> Para {
         })
         .collect();
     let whole: String = text.iter().map(|s| s.text.as_str()).collect();
-    Para::new(&whole, style::PLAIN_SIZE, &runs, TEXT_W, Some(lines))
+    Para::new(&whole, style::PLAIN_SIZE, &runs, wide, Some(lines))
 }
 
 fn plainly(text: &str) -> Spans {
     vec![Span { text: text.to_owned(), ..Span::default() }]
 }
 
+/// A header's words are bold.
+fn in_bold(text: &[Span]) -> Spans {
+    text.iter().map(|s| Span { bold: true, ..s.clone() }).collect()
+}
+
+/// `parts` as a card has room for them, and whether a table, or some of its
+/// rows, had to be left out.
+fn fitted(parts: Vec<Part>) -> (Vec<Body>, bool) {
+    let line = style::line_row(style::PLAIN_SIZE);
+    let clear = Hsla::default();
+    let mut left = if parts.iter().any(|p| matches!(p, Part::Table(..))) { TABLE_LINES } else { TEXT_LINES };
+    let (mut body, mut cut) = (Vec::new(), false);
+    for part in parts {
+        match part {
+            Part::Words(_) if left == 0 => {}
+            Part::Words(text) => {
+                let most = left.min(TEXT_LINES);
+                left = left.saturating_sub((wrapped(&text, TEXT_W, most, clear).h / line).round() as usize);
+                body.push(Body::Words(text, most));
+            }
+            Part::Table(align, rows) => {
+                let Some(columns) = columns(&rows, TEXT_W, |s, bold| wrapped(&if bold { in_bold(s) } else { s.to_vec() }, WIDE * 100.0, 1, clear).w) else {
+                    cut = true;
+                    continue;
+                };
+                let all = rows.len();
+                let mut shown: Vec<(Vec<Spans>, f32)> = Vec::new();
+                for row in rows {
+                    let high = row.iter().zip(&columns).map(|(s, w)| wrapped(s, w - 2.0 * CELL.0, CELL_LINES, clear).h).fold(line, f32::max);
+                    let lines = (high / line).round() as usize;
+                    if lines > left {
+                        break;
+                    }
+                    left -= lines;
+                    shown.push((row, high + 2.0 * CELL.1));
+                }
+                cut |= shown.len() < all;
+                // (A header alone says nothing.)
+                if shown.len() > 1 {
+                    body.push(Body::Table(Table { align, columns, rows: shown }));
+                }
+            }
+        }
+    }
+    (body, cut)
+}
+
+/// How high that is, with what is between it.
+fn body_height(body: &[Body]) -> f32 {
+    let own = |b: &Body| match b {
+        Body::Words(text, lines) => wrapped(text, TEXT_W, *lines, Hsla::default()).h.max(style::line_row(style::PLAIN_SIZE)),
+        Body::Table(t) => t.rows.iter().map(|(_, h)| h).sum(),
+    };
+    body.iter().map(own).sum::<f32>() + m::TIGHT * body.len().saturating_sub(1) as f32
+}
+
 fn card_height(c: &Card) -> f32 {
     let line = style::line_row(style::PLAIN_SIZE);
     let detail = style::line_row(style::DETAIL_SIZE);
-    let first = if c.first.lines > 1 { wrapped(&c.first.text, c.first.lines, Hsla::default()).h.max(line) } else { line };
-    let mut h = PAD + first;
-    if let Some(body) = &c.body {
-        h += m::TIGHT + wrapped(&plainly(body), TEXT_LINES, Hsla::default()).h;
-    }
+    let first = c.first.as_ref().map_or(0.0, |f| if f.lines > 1 { wrapped(&f.text, TEXT_W, f.lines, Hsla::default()).h.max(line) } else { line });
+    let between = if c.first.is_some() && !c.body.is_empty() { m::TIGHT } else { 0.0 };
+    let mut h = PAD + first + between + body_height(&c.body);
     let details = [!c.sources.is_empty(), c.note.is_some(), c.hint.is_some()].into_iter().filter(|d| *d).count();
     if details > 0 {
         h += DETAIL_GAP + detail * details as f32;
@@ -610,8 +685,8 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
             let mut c = Card {
                 icon: "message-reply",
                 role: "Question",
-                first: Block::bold(markdown::plain(&ask.question), QUESTION_LINES),
-                body: None,
+                first: Some(Block::bold(markdown::plain(&ask.question), QUESTION_LINES)),
+                body: Vec::new(),
                 sources: String::new(),
                 note: None,
                 hint: Some(tr!("Say your answer.").to_owned()),
@@ -630,14 +705,20 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
         let sources = sources_line(&s.sources);
         let key = key_of(("suggestion", &heading, &s.text, &sources, &s.note));
         let (key, panel) = lay(key, &mut || {
+            // What goes in the document is shown as it is. Only a table
+            // can't be read that way, and it is drawn.
+            let text = s.text.trim();
+            let table = markdown::has_table(text);
+            let (body, cut) = fitted(if table { markdown::parts(text) } else { vec![Part::Words(plainly(text))] });
+            let hint = [table.then(|| tr!("It goes in as Markdown.")), cut.then(|| tr!("The rest is in Mike’s window."))];
             let mut c = Card {
                 icon: "idea",
                 role: "Suggestion",
-                first: Block::heading(heading.clone()),
-                body: Some(s.text.trim().to_owned()),
+                first: Some(Block::heading(heading.clone())),
+                body,
                 sources: sources.clone(),
                 note: s.note.clone().filter(|n| !n.trim().is_empty()),
-                hint: None,
+                hint: table.then(|| hint.into_iter().flatten().collect::<Vec<_>>().join(" ")),
                 height: 0.0,
                 until: None,
             };
@@ -676,18 +757,18 @@ fn plan(model: &Model, laid: &mut HashMap<u64, Rc<Panel>>, foot: bool) -> Plan {
     if let Some(a) = &model.answer {
         let sources = sources_line(&a.sources);
         let (key, panel) = lay(key_of(("answer", &a.text, &sources, a.until)), &mut || {
-            let (mut text, table) = markdown::brief(&a.text);
-            if text.is_empty() {
-                text = plainly(tr!("A table"));
+            let (mut body, cut) = fitted(markdown::parts(&a.text));
+            if body.is_empty() {
+                body.push(Body::Words(plainly(tr!("A table")), 1));
             }
             let mut c = Card {
                 icon: "message",
                 role: "Answer",
-                first: Block { text, lines: TEXT_LINES },
-                body: None,
+                first: None,
+                body,
                 sources: sources.clone(),
                 note: None,
-                hint: table.then(|| tr!("Say “show me the rest” for the table.").to_owned()),
+                hint: cut.then(|| tr!("Say “show me the rest” for the table.").to_owned()),
                 height: 0.0,
                 until: Some(a.until),
             };
@@ -1015,6 +1096,50 @@ fn paint_jobs(g: &mut olo_kit::Painter, r: Bounds<Pixels>, rows: &[JobRow], more
     }
 }
 
+/// A table's rows, a line between them and the header on a ground of its own,
+/// as the window draws it. Gives how high it is.
+fn paint_table(g: &mut olo_kit::Painter, at: Point<Pixels>, t: &Table, p: &Palette) -> f32 {
+    let (ink, tint) = (style::c(p.panel_text), |by: f32| style::c(mix(p.panel_background, p.panel_text, by)));
+    let wide: f32 = t.columns.iter().sum();
+    let mut y = at.y;
+    for (r, (row, high)) in t.rows.iter().enumerate() {
+        let all = Bounds::new(point(at.x, y), size(px(wide), px(*high)));
+        if r == 0 {
+            style::fill_rect(g, all, tint(0.06));
+        }
+        if r + 1 < t.rows.len() {
+            style::fill_rect(g, Bounds::new(point(at.x, y + px(high - 1.0)), size(px(wide), px(1.0))), tint(0.25));
+        }
+        let mut x = at.x;
+        for (c, (cell, w)) in row.iter().zip(&t.columns).enumerate() {
+            let room = w - 2.0 * CELL.0;
+            let mut laid = wrapped(&if r == 0 { in_bold(cell) } else { cell.clone() }, room, CELL_LINES, ink);
+            laid.align = match t.align.get(c) {
+                Some(Alignment::Right) => TextAlign::Right,
+                Some(Alignment::Center) => TextAlign::Center,
+                _ => TextAlign::Left,
+            };
+            laid.w = room;
+            let to = point(x + px(CELL.0), y + px(CELL.1));
+            laid.paint(g, to);
+            agent::record(g, agent::Node { role: "Label", name: Some(markdown::words(cell).into()), bounds: Bounds::new(to, size(px(room), px(laid.h))), enabled: true, ..Default::default() });
+            x += px(*w);
+        }
+        y += px(*high);
+    }
+    f32::from(y - at.y)
+}
+
+impl Body {
+    /// Its words, for agents.
+    fn said(&self) -> String {
+        match self {
+            Body::Words(text, _) => markdown::words(text),
+            Body::Table(t) => t.rows.iter().map(|(row, _)| row.iter().map(|c| markdown::words(c)).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("\n"),
+        }
+    }
+}
+
 fn paint_card(g: &mut olo_kit::Painter, r: Bounds<Pixels>, c: &Card, p: &Palette) {
     let line = style::line_row(style::PLAIN_SIZE);
     let detail = style::line_row(style::DETAIL_SIZE);
@@ -1022,25 +1147,31 @@ fn paint_card(g: &mut olo_kit::Painter, r: Bounds<Pixels>, c: &Card, p: &Palette
     let ink = style::c(p.panel_text);
     let mut y = r.top() + px(PAD);
     // The icon, its middle on the first line's.
-    let first_mid = style::snap_coord(g, y + px(line / 2.0));
+    let in_cell = if c.first.is_none() && matches!(c.body.first(), Some(Body::Table(_))) { CELL.1 } else { 0.0 };
+    let first_mid = style::snap_coord(g, y + px(in_cell + line / 2.0));
     icons::paint(g, mark_at(g, r, first_mid), c.icon);
     let words = |g: &mut olo_kit::Painter, text: &[Span], lines: usize, y: Pixels| -> f32 {
-        let laid = wrapped(text, lines, ink);
+        let laid = wrapped(text, TEXT_W, lines, ink);
         laid.paint(g, point(x, y));
         agent::record(g, agent::Node { role: "Label", name: Some(markdown::words(text).into()), bounds: Bounds::new(point(x, y), size(px(laid.w), px(laid.h))), enabled: true, ..Default::default() });
         laid.h.max(line)
     };
-    if c.first.lines > 1 {
-        y += px(words(g, &c.first.text, c.first.lines, y));
-    } else {
-        let text = markdown::words(&c.first.text);
+    if let Some(first) = c.first.as_ref().filter(|f| f.lines > 1) {
+        y += px(words(g, &first.text, first.lines, y));
+    } else if let Some(first) = &c.first {
+        let text = markdown::words(&first.text);
         let at = style::label_fit(g, x, first_mid, Align::Left, text.clone(), style::PLAIN_SIZE, font(true), ink, px(TEXT_W));
         agent::record(g, agent::Node { role: "Label", name: Some(text.into()), bounds: at, enabled: true, ..Default::default() });
         y += px(line);
     }
-    if let Some(body) = &c.body {
-        y += px(m::TIGHT);
-        y += px(words(g, &plainly(body), TEXT_LINES, y));
+    for (i, body) in c.body.iter().enumerate() {
+        if i > 0 || c.first.is_some() {
+            y += px(m::TIGHT);
+        }
+        y += px(match body {
+            Body::Words(text, lines) => words(g, text, *lines, y),
+            Body::Table(t) => paint_table(g, point(x, y), t, p),
+        });
     }
     let details = [(Some(c.sources.as_str()).filter(|s| !s.is_empty()), style::secondary_text(p)), (c.note.as_deref(), style::warning_text(p)), (c.hint.as_deref(), style::secondary_text(p))];
     if details.iter().any(|(said, _)| said.is_some()) {
@@ -1052,7 +1183,7 @@ fn paint_card(g: &mut olo_kit::Painter, r: Bounds<Pixels>, c: &Card, p: &Palette
             y += px(detail);
         }
     }
-    let value = c.body.clone().unwrap_or_else(|| markdown::words(&c.first.text));
+    let value = if c.body.is_empty() { c.first.iter().map(|f| markdown::words(&f.text)).collect() } else { c.body.iter().map(Body::said).collect::<Vec<_>>().join("\n") };
     agent::record(g, agent::Node { role: "Group", name: Some(c.role.into()), value: Some(value.into()), bounds: r, enabled: true, ..Default::default() });
 }
 

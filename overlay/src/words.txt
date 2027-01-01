@@ -5322,3 +5322,27 @@ zh-Hans: Mike 不保存密码、验证码或卡号。这些应放在密码管理
 zh-Hant: Mike 不保存密碼、驗證碼或卡號。這些應放在密碼管理器中。
 ja: Mike はパスワード、暗証番号、カード番号を覚えません。パスワードマネージャーに保存してください。
 ko: Mike는 비밀번호, 코드, 카드 번호를 저장하지 않습니다. 비밀번호 관리자에 보관하세요.
+
+It goes in as Markdown.
+nl: Het komt er als Markdown in.
+de: Es wird als Markdown eingefügt.
+fr: Le texte est inséré en Markdown.
+es: Se inserta como Markdown.
+it: Viene inserito come Markdown.
+pt-BR: Entra como Markdown.
+zh-Hans: 将以 Markdown 格式插入。
+zh-Hant: 將以 Markdown 格式插入。
+ja: Markdown のまま入力されます。
+ko: Markdown 형식 그대로 들어갑니다.
+
+The rest is in Mike’s window.
+nl: De rest staat in het venster van Mike.
+de: Der Rest steht im Fenster von Mike.
+fr: Le reste est dans la fenêtre de Mike.
+es: El resto está en la ventana de Mike.
+it: Il resto è nella finestra di Mike.
+pt-BR: O restante está na janela do Mike.
+zh-Hans: 其余内容在 Mike 的窗口中。
+zh-Hant: 其餘內容在 Mike 的視窗中。
+ja: 続きは Mike のウインドウにあります。
+ko: 나머지는 Mike 창에 있습니다.

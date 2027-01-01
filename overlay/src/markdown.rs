@@ -246,41 +246,64 @@ pub fn words(spans: &[Span]) -> String {
     out
 }
 
-/// Whether `text` has what a card and a voice leave to the window: a table
-/// or code of its own.
-pub fn has_more(text: &str) -> bool {
-    fn any(blocks: &[Block]) -> bool {
-        blocks.iter().any(|b| match b {
-            Block::Table(..) | Block::Code(_) => true,
-            Block::Quote(blocks) => any(blocks),
-            _ => false,
-        })
-    }
-    any(&blocks(text))
+/// Whether one of `blocks`, also in a quote, is what `is` says.
+fn any(blocks: &[Block], is: fn(&Block) -> bool) -> bool {
+    blocks.iter().any(|b| is(b) || matches!(b, Block::Quote(blocks) if any(blocks, is)))
 }
 
-/// What a card has room for: `text` in one run of words, a line for each
-/// paragraph and item, and whether there was a table, which it leaves out.
-pub fn brief(text: &str) -> (Spans, bool) {
-    fn lines(blocks: Vec<Block>, out: &mut Vec<Spans>, table: &mut bool) {
+/// Whether `text` has what a voice leaves to the window: a table or code of
+/// its own.
+pub fn has_more(text: &str) -> bool {
+    any(&blocks(text), |b| matches!(b, Block::Table(..) | Block::Code(_)))
+}
+
+/// Whether `text` has a table.
+pub fn has_table(text: &str) -> bool {
+    any(&blocks(text), |b| matches!(b, Block::Table(..)))
+}
+
+/// Of a card.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    /// A line for each paragraph and item.
+    Words(Spans),
+    /// Rows of cells, the first the header.
+    Table(Vec<Alignment>, Vec<Vec<Spans>>),
+}
+
+/// `text` for a card: runs of words, and the tables between them.
+pub fn parts(text: &str) -> Vec<Part> {
+    fn read(blocks: Vec<Block>, out: &mut Vec<Part>) {
         for b in blocks {
-            match b {
-                Block::Heading(_, s) => out.push(s.into_iter().map(|s| Span { bold: true, ..s }).collect()),
-                Block::Para(s) => out.push(s),
+            let line = match b {
+                Block::Heading(_, s) => s.into_iter().map(|s| Span { bold: true, ..s }).collect(),
+                Block::Para(s) => s,
                 Block::Item(deep, mark, s) => {
                     let mark = Span { text: format!("{}{mark}{}", "    ".repeat(deep), if mark.is_empty() { "" } else { " " }), ..Span::default() };
-                    out.push(std::iter::once(mark).chain(s).collect());
+                    std::iter::once(mark).chain(s).collect()
                 }
-                Block::Code(text) => out.push(vec![Span { text, code: true, ..Span::default() }]),
-                Block::Quote(blocks) => lines(blocks, out, table),
-                Block::Table(..) => *table = true,
-                Block::Rule => {}
+                Block::Code(text) => vec![Span { text, code: true, ..Span::default() }],
+                Block::Quote(blocks) => {
+                    read(blocks, out);
+                    continue;
+                }
+                Block::Table(align, rows) => {
+                    out.push(Part::Table(align, rows));
+                    continue;
+                }
+                Block::Rule => continue,
+            };
+            if let Some(Part::Words(words)) = out.last_mut() {
+                words.push(Span { text: "\n".into(), ..Span::default() });
+                words.extend(line);
+            } else {
+                out.push(Part::Words(line));
             }
         }
     }
-    let (mut out, mut table) = (Vec::new(), false);
-    lines(blocks(text), &mut out, &mut table);
-    (out.join(&Span { text: "\n".into(), ..Span::default() }), table)
+    let mut out = Vec::new();
+    read(blocks(text), &mut out);
+    out
 }
 
 /// `text` for a letter, a mail or another app: only its marks are gone, and
@@ -502,12 +525,16 @@ mod tests {
     }
 
     #[test]
-    fn a_card_leaves_the_table() {
-        let (spans, table) = brief("## Walks\nThe **mill**:\n- coffee\n\n| A | B |\n|---|---|\n| 1 | 2 |");
-        assert!(table);
-        assert_eq!(words(&spans), "Walks\nThe mill:\n• coffee");
-        assert_eq!(spans.iter().filter(|s| s.bold).map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Walks", "mill"]);
+    fn a_card_has_words_and_tables() {
+        let all = parts("## Walks\nThe **mill**:\n- coffee\n\n| A | B |\n|---|--:|\n| 1 | 2 |\n\nGo early.");
+        let [Part::Words(before), Part::Table(align, rows), Part::Words(after)] = &all[..] else { panic!("{all:?}") };
+        assert_eq!(words(before), "Walks\nThe mill:\n• coffee");
+        assert_eq!(before.iter().filter(|s| s.bold).map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Walks", "mill"]);
+        assert_eq!(align[1], Alignment::Right);
+        assert_eq!(rows.iter().map(|r| r.iter().map(|c| words(c)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>(), ["A B", "1 2"]);
+        assert_eq!(words(after), "Go early.");
         assert!(has_more("| A | B |\n|---|---|\n| 1 | 2 |") && has_more("```\nls\n```") && !has_more("The **mill**, `ls`."));
+        assert!(has_table("> | A |\n> |---|\n> | 1 |") && !has_table("```\nls\n```") && !has_table("a | b\n1 | 2"));
     }
 
     #[test]

@@ -8,6 +8,8 @@
 //! What it is told to do in a terminal (`mike listen`, `mike settings`) it
 //! leaves to `mike-core`: that one becomes this process.
 
+#[path = "../columns.rs"]
+mod columns;
 mod core;
 mod corrections;
 mod feed;

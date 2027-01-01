@@ -607,7 +607,8 @@ servers. Only stages 4, 7 and 9 ask a real model.
       same answer takes as long to say with marks as without.
     - **The status line** and the bar under the screen show the words alone.
     - **The card on Mike's screen** draws bold, lists and code. It has eight lines and goes
-      away, so for a table it says to say “show me the rest”.
+      away, so for a table it says to say “show me the rest”. (Since 1 January 2027 it draws
+      tables too, as far as 14 lines go.)
     - **Their documents:** no marks in what Mike puts into a letter or a mail, unless they
       ask for Markdown. The model is told, and Mike takes out what it writes all the same;
       `suggest` has a word, `as_is`, for Markdown they asked for and for code.

@@ -683,6 +683,27 @@ def card(s):
         s.olo("look", s.screen, s.args.shots / "card-1.png", "--no-pointer")
 
 
+def offer(s):
+    """A text for a document: a table in Markdown is drawn, and other text has its lines; both in the window and on Mike's screen."""
+    s.lisbon()
+    s.say("Make me an overview of my day.", 0)
+    s.shows("the window has the table", 'Label "Dentist"', within=20)
+    s.check("without its marks", not re.search(r'(Label|Text) "[^"]*(\*\*|\| |\|-)', s.tree()))
+    s.shows("and says how it goes in", "It goes in as Markdown")
+    s.shot()
+    if s.args.shots:
+        s.olo("look", s.screen, s.args.shots / "offer-card-1.png", "--no-pointer")
+    s.olo("invoke", s.window, "sidebar")
+    s.shows("and so has the bar", 'Label "Dentist"')
+    s.shot()
+    s.olo("invoke", s.window, "sidebar")
+    s.press("Another One")
+    s.shows("plain text has its lines", "See you on Friday")
+    s.shot()
+    if s.args.shots:
+        s.olo("look", s.screen, s.args.shots / "offer-card-2.png", "--no-pointer")
+
+
 def look(s):
     """The widest pages, in the language Olo speaks."""
     said = words(s.language)
@@ -819,6 +840,23 @@ What to bring:
    - more in summer
 3. The map, `walks-lisbon.pdf`, from [the walkers' site](https://example.org/walks)
 """
+DAY = """Friday, 1 January, all from your calendar:
+
+| Time | What | Where |
+|---|---|---|
+| 9:00 | Dentist | Mill Street 4 |
+| 10:30 | **Planning** with Noor and Alex, and the numbers for the spring | Online |
+| 13:00 | Lunch | The old harbor |
+| 15:15 | Call Robin back | |
+| 16:00 | Gym | |"""
+LETTER = """Hi Noor,
+
+Thank you for the plan. I like it, and have two small things:
+1. Can we start at ten?
+2. Is there a room with a screen?
+
+See you on Friday,
+Alex"""
 LAPTOPS = """The **second** is the best for you: it is the lightest, and you travel a lot.
 
 | Laptop | Screen | Weight | Battery | What people say of it |
@@ -943,6 +981,7 @@ SCENES = {
         ("remember", {"words": "I like long walks", "this": "", "about": "them", "when": ["walk"], "replaces": 0, "message": "The castle is a good one, an hour from the river."}, 1000),
     ]}),
     "card": (card, {"hand": {"task": "Find the best laptop for them.", "title": "The best laptop", "kind": "find"}, "steps": [("answer", {"text": CARD, "sources": [{"title": "Laptops compared", "url": "https://example.org/laptops"}]}), ("ask_person", {"question": "Is that what you meant?"})]}),
+    "offer": (offer, {"hand": {"task": "Write down their day.", "title": "Your day", "kind": "find"}, "steps": [("suggest", {"text": DAY, "as_is": True, "sources": [], "note": None, "window": None}), ("suggest", {"text": LETTER, "as_is": False, "sources": [], "note": None, "window": None})]}),
     "wide": (wide, {"theme": "dark", "settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": LAPTOPS}, 1000)], "keys": {"openai": KEY}}),
     "marked": (marked, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": TABLE}, 1000)], "keys": {"openai": KEY}}),
     "reply": (reply, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [("done", {"message": WALKS}, 1000)], "keys": {"openai": KEY}}),

@@ -296,6 +296,11 @@ there all the same (`markdown::unmarked`, which leaves blank lines, indents and
 all else as they were), unless the call says `as_is`, for code or for Markdown
 the person asked for. When Mike can't tell where the text should go, it asks.
 
+The card and the window show the text as it will go in, line for line. Only a table
+in Markdown is drawn as one, as nobody can read it otherwise, and then they say that it goes
+in as Markdown. What a person only wants to see, such as their day, is an answer and no
+suggestion; the worker is told so since 1 January 2027, when one came with “Put It In”.
+
 ### Remembering the conversation
 
 Mike keeps the last exchanges of a session in memory: what was said, what
@@ -419,8 +424,9 @@ Written on 1 January 2027 too; the diary and going back are a [plan](MEMORY.md) 
 - **A reply in Markdown.** Models write it, so one reader (`overlay/src/markdown.rs`,
   which Mike, its window and its overlay all build) makes of it what each place can use.
   The window draws all of it (`marked.rs`), and a table with too little room for its columns
-  becomes a list for each row. The card draws bold, lists and code, and for a table says to
-  say “show me the rest”. The status line has the words alone. The voice says no marks, no
+  becomes a list for each row. The card draws bold, lists, code and tables, 14 lines at most,
+  and when a table is longer or too wide it says to say “show me the rest”. How wide the
+  columns are is worked out in one place for both (`columns.rs`). The status line has the words alone. The voice says no marks, no
   address but the name of its site, and of a table or code that it is on the screen. HTML
   stays text, and nothing a reply points to is fetched.
 - **The microphone mark stays on while the microphone is open,** smaller

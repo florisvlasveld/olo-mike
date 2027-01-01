@@ -13,6 +13,7 @@
 
 use olo_kit::tr;
 use std::{
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -30,7 +31,7 @@ use crate::{
     fit::{self, Fit},
     hub::hub,
     kept::Kept,
-    keys, marked, memory,
+    keys, markdown, marked, memory,
     model::{Chosen, Job, Suggestion, one_line},
     protocol::State,
     reply::{self, Reply},
@@ -55,6 +56,10 @@ const ONE_ROW: f32 = 1000.0;
 const BAR_FIELD: f32 = 260.0;
 /// A question, suggestion or job in it, at least.
 const CARD_LEAST: f32 = 280.0;
+/// What is beside the text Mike suggests in its card: the card's insets, the
+/// well's and the scroll bar. And how tall that well is at most.
+const BESIDE_OFFER: f32 = 2.0 * (m::SPACING + 2.0) + 2.0 * m::SPACING + 18.0;
+const OFFER: f32 = 230.0;
 /// How long after the sidebar was last sized or put away that is kept.
 const KEEP_AFTER: Duration = Duration::from_millis(400);
 /// A turning ring before a line.
@@ -138,6 +143,8 @@ pub enum Msg {
 pub struct Mike {
     field: Child<TextField>,
     scroll: ScrollHandle,
+    /// How far the texts it suggests are scrolled, by their number.
+    offers: HashMap<u64, ScrollHandle>,
     pane: Child<ScreenPane>,
     /// The screen the pane shows: which start of it.
     bound: Option<screens::LaunchIdentity>,
@@ -233,7 +240,7 @@ impl Mike {
         cx.every(LOOK_EVERY, || Msg::Look);
         let kept = Kept::read();
         let side = SidePane::new(SIDEBAR, SIDEBAR_LEAST).restored(kept.sidebar_width, kept.sidebar_hidden).first(if kept.sidebar_hidden { Front::Rest } else { Front::Pane });
-        Mike { field, scroll: ScrollHandle::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, correcting: false, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false, reply: None, replied: None }
+        Mike { field, scroll: ScrollHandle::new(), offers: HashMap::new(), pane, bound: None, screen_shown: true, side, kept, shows: Panes::Pane, entries: 0, settings: None, correcting: false, full: false, fills: false, focus: FocusHandle::new(), strip: None, says: Says::default(), strip_wide: 0.0, strip_until: Instant::now(), strip_timed: false, over_strip: false, pointer: None, looks: 0, front: false, reply: None, replied: None }
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -577,9 +584,11 @@ impl Mike {
         col.into_element()
     }
 
-    /// What waits for the person, and what is being worked on.
-    fn now(&self, cx: &Cx<Self>) -> Vec<Element> {
+    /// What waits for the person, and what is being worked on, in cards this
+    /// `wide`.
+    fn now(&mut self, wide: f32, cx: &Cx<Self>) -> Vec<Element> {
         let feed = hub().feed();
+        self.offers.retain(|id, _| feed.now.suggestions.iter().any(|s| s.id == *id));
         let mut parts = Vec::new();
         if let Some((_, ask)) = &feed.now.ask {
             let mut card = div().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(ask.question.clone()).wrap(true));
@@ -597,14 +606,15 @@ impl Mike {
             };
             parts.push(BBox::new("Mike asks").child(card).into_element());
         }
-        parts.extend(feed.now.suggestions.iter().map(|s| offered(s, cx)));
+        parts.extend(feed.now.suggestions.iter().map(|s| offered(s, self.offers.entry(s.id).or_default(), wide, cx)));
         parts.extend(feed.now.jobs.iter().map(|j| working(j, cx)));
         parts
     }
 
     /// The sidebar: all but the screen.
-    fn sidebar(&self, wide: f32, cx: &mut Cx<Self>) -> Element {
+    fn sidebar(&mut self, wide: f32, cx: &mut Cx<Self>) -> Element {
         let today = hub().feed().today();
+        let now = self.now(wide - 2.0 * m::WINDOW_INSET, cx);
         div()
             .h_full()
             .p(px(m::WINDOW_INSET))
@@ -613,7 +623,7 @@ impl Mike {
             .gap(px(m::SPACING))
             .on_key_down(cx.listener(never_mind))
             .child(self.top(cx))
-            .children(self.now(cx))
+            .children(now)
             .child(div().flex_1().min_h_0().flex().flex_col().child(self.conversation(wide - BESIDE, cx)))
             .child(TextControl::new(cx, &self.field))
             .children(news(false, cx))
@@ -634,7 +644,7 @@ impl Mike {
     /// The bar under the screen while the sidebar is away: what Mike asks,
     /// offers and works on, how it stands or what came last, and what else
     /// the sidebar has to begin a command with.
-    fn bar(&self, wide: f32, cx: &mut Cx<Self>) -> Element {
+    fn bar(&mut self, wide: f32, cx: &mut Cx<Self>) -> Element {
         let (listens_to, talk) = self.controls(cx);
         let back = ArrowButton::back("Show Sidebar").on_click(cx.msg(Msg::Sidebar));
         let stands = div().flex_1().min_w_0().child(self.last(cx));
@@ -648,7 +658,11 @@ impl Mike {
         } else {
             vec![row().child(back).child(stands).child(control).child(full), row().child(listens_to).child(div().flex_1().min_w_0().child(field)).child(talk)]
         };
-        let now = self.now(cx);
+        // (As many beside each other as there is room for.)
+        let room = wide - 2.0 * m::WINDOW_INSET;
+        let cards = { let now = &hub().feed().now; usize::from(now.ask.is_some()) + now.suggestions.len() + now.jobs.len() };
+        let beside = (((room + m::SPACING) / (CARD_LEAST + m::SPACING)).floor() as usize).clamp(1, cards.max(1)) as f32;
+        let now = self.now((room - (beside - 1.0) * m::SPACING) / beside, cx);
         div()
             .flex_shrink_0()
             .px(px(m::WINDOW_INSET))
@@ -806,9 +820,18 @@ fn entry(e: &Entry, wide: f32, p: &olo_kit::palette::Palette, ready: bool, cx: &
 }
 
 /// A suggestion of a job's, and what can be done with it.
-fn offered(s: &Suggestion, cx: &Cx<Mike>) -> Element {
-    let id = s.id;
-    let mut card = div().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(s.text.clone()).wrap(true).lines(12));
+/// Text for the person's document, on a ground like a document's: as it goes
+/// in, except that a table in Markdown is drawn, as nobody can read it else.
+fn offered(s: &Suggestion, scroll: &ScrollHandle, wide: f32, cx: &Cx<Mike>) -> Element {
+    let (id, p, wide) = (s.id, theme::palette(), wide - BESIDE_OFFER);
+    let text = s.text.trim();
+    let table = markdown::has_table(text);
+    let (drawn, tall) = if table { (marked::draw(text, wide, &p), marked::height(text, wide)) } else { (marked::as_written(text, &p), marked::height_as_written(text, wide)) };
+    let well = ScrollView::new(scroll).auto_hide(true).background(p.document_background).child(div().p(px(m::SPACING)).child(drawn));
+    let mut card = div().flex().flex_col().gap(px(m::TIGHT)).child(div().h(px((tall + 2.0 * m::SPACING + 4.0).min(OFFER))).flex().flex_col().child(well));
+    if table {
+        card = card.child(StringView::new("It goes in as Markdown.").dim(true).small(true));
+    }
     if let Some(note) = &s.note {
         card = card.child(StringView::new(note.clone()).dim(true).wrap(true));
     }

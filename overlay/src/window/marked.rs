@@ -13,7 +13,10 @@ use olo_kit::{
 };
 use pulldown_cmark::Alignment;
 
-use crate::markdown::{self, Block, Span, Spans};
+use crate::{
+    columns::CELL,
+    markdown::{self, Block, Span, Spans},
+};
 
 /// A list's level, and what a quote is set in by.
 const INDENT: f32 = 16.0;
@@ -21,10 +24,7 @@ const QUOTE_BAR: f32 = 3.0;
 /// Between blocks, and between what belongs together.
 const GAP: f32 = 8.0;
 const CLOSE: f32 = 3.0;
-const CELL: (f32, f32) = (8.0, 4.0);
 const CODE_PAD: f32 = 8.0;
-/// A table's narrowest column, when it has more to say than that.
-const COLUMN: f32 = 72.0;
 
 /// What the text is drawn in.
 #[derive(Clone, Copy)]
@@ -140,28 +140,9 @@ fn measured(spans: &[Span], size: f32, bold: bool, wide: Option<f32>) -> (f32, u
     (lines.iter().map(|l| f32::from(l.unwrapped_layout.width)).fold(0.0, f32::max), lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum::<usize>().max(1))
 }
 
-/// How wide a table's columns are in `wide`: as they need, or else each as
-/// near to it as there is room for and no word broken. None in too little
-/// room for that.
+/// How wide a table's columns are in `wide`. None in too little room.
 fn columns(rows: &[Vec<Spans>], wide: f32) -> Option<Vec<f32>> {
-    let cell = |s: &Spans, bold: bool| {
-        let whole = measured(s, style::PLAIN_SIZE, bold, None).0;
-        let word = s.iter().flat_map(|s| s.text.split_whitespace().map(move |w| Span { text: w.to_owned(), ..s.clone() })).map(|w| measured(&[w], style::PLAIN_SIZE, bold, None).0).fold(0.0, f32::max);
-        (whole, whole.min(COLUMN).max(word))
-    };
-    let count = rows.iter().map(Vec::len).max()?;
-    let (needs, least): (Vec<f32>, Vec<f32>) = (0..count)
-        .map(|c| {
-            let cells = rows.iter().enumerate().filter_map(|(r, row)| Some(cell(row.get(c)?, r == 0)));
-            let (whole, least) = cells.fold((0.0, 0.0), |a: (f32, f32), b| (a.0.max(b.0), a.1.max(b.1)));
-            (whole.ceil() + 1.0 + 2.0 * CELL.0, least.ceil() + 1.0 + 2.0 * CELL.0)
-        })
-        .unzip();
-    let (all, must) = (needs.iter().sum::<f32>(), least.iter().sum::<f32>());
-    if all <= wide {
-        return Some(needs);
-    }
-    (must <= wide).then(|| needs.iter().zip(&least).map(|(n, l)| (l + (n - l) * (wide - must) / (all - must)).floor()).collect())
+    crate::columns::columns(rows, wide, |s, bold| measured(s, style::PLAIN_SIZE, bold, None).0)
 }
 
 fn table(align: &[Alignment], rows: &[Vec<Spans>], wide: f32, ink: Hsla, inks: &Inks) -> Element {
@@ -251,6 +232,17 @@ fn column(blocks: &[Block], wide: f32, ink: Hsla, inks: &Inks) -> Element {
 pub fn draw(reply: &str, wide: f32, p: &Palette) -> Element {
     let inks = Inks::new(p);
     column(&markdown::blocks(reply), wide, inks.text, &inks)
+}
+
+/// `words` as they are, marks and all, on the same ground.
+pub fn as_written(words: &str, p: &Palette) -> Element {
+    let inks = Inks::new(p);
+    text(&[Span { text: words.to_owned(), ..Span::default() }], style::PLAIN_SIZE, false, inks.text, &inks)
+}
+
+/// How tall those are in a column this `wide`.
+pub fn height_as_written(words: &str, wide: f32) -> f32 {
+    (measured(&[Span { text: words.to_owned(), ..Span::default() }], style::PLAIN_SIZE, false, Some(wide)).1 as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil()
 }
 
 /// Whether `reply` begins with a heading.
