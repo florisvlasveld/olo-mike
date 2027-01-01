@@ -220,6 +220,7 @@ pub fn key_file(name: &str) -> PathBuf {
 pub(crate) fn may_hold_keys(s: &Settings) -> (Vec<&'static str>, Vec<PathBuf>) {
     let vars: Vec<_> = KNOWN.iter().filter_map(|k| k.var).chain(["MIKE_MODEL_KEY"]).collect();
     let mut files: Vec<PathBuf> = std::fs::read_dir(settings::dir().join("keys")).into_iter().flatten().flatten().map(|f| f.path()).collect();
+    files.extend(crate::fetched::key_files());
     files.extend(s.providers.values().flatten().filter_map(|g| settings::path(&g.key_file.as_ref()?.to_string_lossy())));
     (vars, files)
 }

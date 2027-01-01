@@ -47,6 +47,8 @@ pub struct Found {
     /// Whether it says which side is the misheard one, or its words tell.
     /// Else the first is taken for it, and the person is asked.
     pub sure: bool,
+    /// Whether the first is the misheard one, before they are swapped.
+    pub first: bool,
     /// Patterns, which Mike doesn't take.
     pub patterns: usize,
     pub words: Vec<Word>,
@@ -61,8 +63,10 @@ struct Pairs {
 }
 
 /// What `bytes` holds. `swap`: the sides are the other way round than Mike
-/// takes them by itself.
-pub fn read(bytes: &[u8], swap: bool) -> Result<Found, String> {
+/// takes them by itself. `settled`: which one Mike took for the misheard one
+/// ([`Found::first`]) when the person looked at it, for a list that doesn't
+/// say; its next words could tell otherwise.
+pub fn read(bytes: &[u8], swap: bool, settled: Option<bool>) -> Result<Found, String> {
     if bytes.len() > LARGEST {
         return Err("It is larger than 1 MB, and no list of corrections.".into());
     }
@@ -71,9 +75,13 @@ pub fn read(bytes: &[u8], swap: bool) -> Result<Found, String> {
     if text.is_empty() {
         return Err("There is nothing in it.".into());
     }
+    // (What an address often gives to who isn't signed in.)
+    if text.starts_with('<') {
+        return Err("This is a web page, and no list of corrections.".into());
+    }
     let mut patterns = 0;
     let (kind, pairs, names) = if text.starts_with(['{', '[']) { json(text, &mut patterns)? } else { lines(text, &mut patterns) };
-    let (heard_first, sure) = match pairs.first_heard {
+    let (heard_first, sure) = match pairs.first_heard.or(settled) {
         Some(first) => (first, true),
         None => guess(&pairs.all),
     };
@@ -105,7 +113,7 @@ pub fn read(bytes: &[u8], swap: bool) -> Result<Found, String> {
     if words.is_empty() {
         return Err(if patterns > 0 { "It only has patterns, and Mike doesn’t take those.".into() } else { "Mike finds no words in it.".into() });
     }
-    Ok(Found { kind, sure: sure || count == 0, patterns, words })
+    Ok(Found { kind, sure: sure || count == 0, first: heard_first, patterns, words })
 }
 
 /// Text as the programs that write lists write it: UTF-8, UTF-16 with its
@@ -382,7 +390,7 @@ mod tests {
     use super::*;
 
     fn found(text: &str) -> Found {
-        read(text.as_bytes(), false).unwrap_or_else(|e| panic!("{text}: {e}"))
+        read(text.as_bytes(), false, None).unwrap_or_else(|e| panic!("{text}: {e}"))
     }
 
     /// Each word with what is heard for it, in one line.
@@ -430,10 +438,10 @@ mod tests {
         let text = "Kalska,Kowalska\nLegin,Le Guin\n";
         let f = found(text);
         assert_eq!((told(&f).as_str(), f.sure), ("Kowalska: Kalska; Le Guin: Legin", false));
-        let f = read(text.as_bytes(), true).unwrap();
+        let f = read(text.as_bytes(), true, None).unwrap();
         assert_eq!(told(&f), "Kalska: Kowalska; Legin: Le Guin");
         // Swapped where it was sure, too.
-        assert_eq!(told(&read(b"Kalska -> Kowalska", true).unwrap()), "Kalska: Kowalska");
+        assert_eq!(told(&read(b"Kalska -> Kowalska", true, None).unwrap()), "Kalska: Kowalska");
     }
 
     #[test]
@@ -459,7 +467,7 @@ mod tests {
         assert_eq!((told(&f).as_str(), f.patterns), ("Kowalska: Kalska", 2));
         let f = found("heard,meant,type\nKalska,Kowalska,word\nkal.ska,Kowalska,regex\n\\bLegin\\b,Le Guin,word\n");
         assert_eq!((told(&f).as_str(), f.patterns), ("Kowalska: Kalska", 2));
-        assert!(read(br"\bKalska\b -> Kowalska", false).unwrap_err().contains("patterns"));
+        assert!(read(br"\bKalska\b -> Kowalska", false, None).unwrap_err().contains("patterns"));
         let f = found("heard,correct\n/kal ska/i,Kowalska\ncolou?r,colour\nsee plus plus,C++\nC+,C++\nwhat's up?,WhatsApp\n");
         assert_eq!((told(&f).as_str(), f.patterns), ("C++: see plus plus, C+; WhatsApp: what's up?", 2));
     }
@@ -468,8 +476,8 @@ mod tests {
     #[test]
     fn other_encodings() {
         let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain("Kalska\tKowałska\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
-        assert_eq!(told(&read(&wide, false).unwrap()), "Kowałska: Kalska");
-        assert_eq!(told(&read(b"Zoe,Zo\xeb\n", false).unwrap()), "Zoë: Zoe");
+        assert_eq!(told(&read(&wide, false, None).unwrap()), "Kowałska: Kalska");
+        assert_eq!(told(&read(b"Zoe,Zo\xeb\n", false, None).unwrap()), "Zoë: Zoe");
     }
 
     /// What is no list is told of, and nothing is taken from it.
@@ -482,17 +490,18 @@ mod tests {
             (b"{\"a\": 1}", "no words"),
             (b"PK\x03\x04\x00\x00", "no text"),
             (b"# only a remark", "no words"),
+            (b"<!DOCTYPE html>\n<html lang=\"en\"><title>Sign In</title>", "web page"),
         ] {
-            let e = read(bytes, false).unwrap_err();
+            let e = read(bytes, false, None).unwrap_err();
             assert!(e.contains(why), "{e}");
             // (The window says it in the person's language.)
             assert!(include_str!("../overlay/src/words.txt").contains(&format!("\n{e}\nnl: ")), "no translation: {e}");
         }
-        assert!(read(&vec![b'a'; LARGEST + 1], false).unwrap_err().contains("1 MB"));
+        assert!(read(&vec![b'a'; LARGEST + 1], false, None).unwrap_err().contains("1 MB"));
         let many: String = (0..=MOST).map(|i| format!("a{i} -> b{i}\n")).collect();
-        assert!(read(many.as_bytes(), false).unwrap_err().contains("more than 5,000"));
+        assert!(read(many.as_bytes(), false, None).unwrap_err().contains("more than 5,000"));
         // Never ends.
         let deep = "[".repeat(200) + &"]".repeat(200);
-        assert!(read(deep.as_bytes(), false).is_err());
+        assert!(read(deep.as_bytes(), false, None).is_err());
     }
 }

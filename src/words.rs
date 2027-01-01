@@ -4,9 +4,12 @@
 //! - `add MEANT HEARD…` and `remove MEANT` change the person's own.
 //! - `off HEARD MEANT` ends one correction, and `everywhere HEARD MEANT` has
 //!   one of an ordinary word count wherever it is heard.
-//! - `look FILE` shows what is in a list from elsewhere, `import FILE` takes
-//!   it, and `forget LIST` lets it go. `--swap` takes its sides the other way
-//!   round.
+//! - `look PLACE` shows what is in a list from elsewhere, `import PLACE`
+//!   takes it, and `forget LIST` lets it go. The place is a file or a web
+//!   address. `--swap` takes its sides the other way round, and `--key` reads
+//!   the key an address asks for from stdin, alone or as JSON with the header
+//!   it goes in.
+//! - `fetch [LIST]` looks at the addresses again, or at the one of that list.
 //! - `try WORDS…` shows what becomes of a sentence, on a screen with nothing
 //!   on it.
 //!
@@ -14,19 +17,20 @@
 //! and `judge`, which read what the person filled in from stdin. A Mike that
 //! runs goes by a change at once.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::BTreeMap, io::Read as _};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
-    corrections::{self, Book, List, Table, When, Why},
+    corrections::{self, Book, List, Table, Web, When, Why},
+    fetched::{self, Key},
     lists,
     screen::Context,
     settings::{Listen, Settings},
 };
 
-const USAGE: &str = "usage: mike words [add MEANT HEARD… | remove MEANT | off HEARD MEANT | everywhere HEARD MEANT | look FILE [--swap] | import FILE [--swap] | forget LIST | try WORDS…]";
+const USAGE: &str = "usage: mike words [add MEANT HEARD… | remove MEANT | off HEARD MEANT | everywhere HEARD MEANT | look PLACE [--swap] [--key] | import PLACE [--swap] [--key] | fetch [LIST] | forget LIST | try WORDS…]";
 
 /// A word as the window fills it in.
 #[derive(Debug, Default, Deserialize)]
@@ -65,19 +69,37 @@ pub fn command(words: &[&str], given: impl Fn() -> Result<String, String>) -> Re
     }
     problems.iter().for_each(|p| eprintln!("mike: {p}"));
     let table = |book: &Book| Table::new(book, &listen.vocabulary, &listen.name);
-    let swap = words.last() == Some(&"--swap");
-    match if swap { &words[..words.len() - 1] } else { words } {
+    let first = words.iter().position(|w| matches!(*w, "--swap" | "--key")).filter(|_| matches!(words, ["look" | "import", ..])).unwrap_or(words.len());
+    let (words, flags) = words.split_at(first);
+    let place = |place: &str| Ok::<_, String>(Place { place: place.trim().to_owned(), swap: flags.contains(&"--swap"), key: if flags.contains(&"--key") { Key::read(&given()?)? } else { Key::default() } });
+    match words {
         [] | ["list"] => return Ok(told(&table(&book), listen)),
         ["json"] => return Ok(all(&book, &table(&book), listen)),
         ["judge"] => return Ok(judged(&book, &read(&given()?)?, listen)),
         ["try", said @ ..] if !said.is_empty() => return Ok(table(&book).apply(&said.join(" "), &Context::default()).0 + "\n"),
-        ["look", file] => return look(&mut book, Path::new(file), swap, listen).map(|(_, seen)| seen),
-        ["import", file] => {
-            let (id, _) = look(&mut book, Path::new(file), swap, listen)?;
+        ["look", at] => return place(at)?.look(&mut book, listen).map(|(_, seen)| seen),
+        ["import", at] => {
+            let place = place(at)?;
+            let (id, _) = place.look(&mut book, listen)?;
+            if book.lists[&id].web.is_some() {
+                fetched::keep_key(&id, &place.key.key)?;
+            }
             return book.keep_list(&folder, &id).map(|()| String::new());
         }
+        ["fetch", id @ ..] if id.len() < 2 => {
+            if let [id] = id
+                && book.lists.get(*id).is_none_or(|l| l.web.is_none())
+            {
+                return Err(format!("there is no list {id} with an address"));
+            }
+            let looked = fetched::refresh(&folder, |l, _| id.is_empty() || id == [l]);
+            return Ok(looked.iter().map(|(from, how)| format!("{from}: {}\n", how.as_ref().err().map_or("up to date", |why| why))).collect());
+        }
         ["forget", id] => {
-            book.lists.remove(*id).ok_or_else(|| format!("there is no list {id}"))?;
+            let gone = book.lists.remove(*id).ok_or_else(|| format!("there is no list {id}"))?;
+            if gone.web.is_some() {
+                fetched::keep_key(id, "")?;
+            }
             return book.keep_list(&folder, id).map(|()| String::new());
         }
         ["set"] => {
@@ -153,12 +175,12 @@ fn all(book: &Book, table: &Table, listen: &Listen) -> String {
             row.heard.push(Heard { heard: &r.heard, when: r.when.name() });
         }
     }
-    let lists: Vec<_> = book
-        .lists
-        .iter()
-        .enumerate()
-        .map(|(i, (id, l))| json!({"id": id, "from": l.from, "at": l.at, "corrections": table.rules.iter().filter(|r| r.list == Some(i)).count(), "words": l.words.len()}))
-        .collect();
+    let list = |(i, (id, l)): (usize, (&String, &List))| {
+        let mut said = json!({"id": id, "from": l.from, "at": l.at, "words": l.words.len(), "patterns": l.patterns, "web": l.web.is_some(), "failed": l.web.as_ref().and_then(|w| w.failed.as_ref())});
+        said.as_object_mut().expect("an object").extend(counted(table, i));
+        said
+    };
+    let lists: Vec<_> = book.lists.iter().enumerate().map(list).collect();
     json!({"words": of.values().collect::<Vec<_>>(), "lists": lists}).to_string()
 }
 
@@ -183,39 +205,47 @@ fn judged(book: &Book, f: &Filled, listen: &Listen) -> String {
     json!({"heard": all, "everywhere": everywhere}).to_string()
 }
 
-/// What is in the list `file`, now in `book` too: its name there, and what
-/// the window shows of it.
-fn look(book: &mut Book, file: &Path, swap: bool, listen: &Listen) -> Result<(String, String), String> {
-    use std::io::Read as _;
-    let file = &crate::settings::path(&file.to_string_lossy()).ok_or("no file is named")?;
-    let told = |e: std::io::Error| format!("{}: {e}", file.display());
-    let mut bytes = Vec::new();
-    // (No more than is needed to say that it is too much.)
-    std::fs::File::open(file).and_then(|f| f.take(lists::LARGEST as u64 + 1).read_to_end(&mut bytes)).map_err(told)?;
-    let found = lists::read(&bytes, swap)?;
-    let from = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    Ok(taken(book, from, found, listen))
+/// How many corrections the list at `at` has, and how they count.
+fn counted(table: &Table, at: usize) -> serde_json::Map<String, Value> {
+    let rules = || table.rules.iter().filter(|r| r.list == Some(at));
+    let count = |is: fn(When) -> bool| json!(rules().filter(|r| is(r.when)).count());
+    [("corrections", count(|_| true)), ("always", count(|w| w == When::Always)), ("as_name", count(|w| w == When::AsName)), ("held", count(|w| matches!(w, When::Never(_))))].map(|(k, n)| (k.to_owned(), n)).into_iter().collect()
 }
 
-fn taken(book: &mut Book, from: String, found: lists::Found, listen: &Listen) -> (String, String) {
-    let id = book.take(List { from, at: crate::journal::now(), patterns: found.patterns, words: found.words });
+/// Where a list is, and how the person wants it read.
+struct Place {
+    place: String,
+    swap: bool,
+    key: Key,
+}
+
+impl Place {
+    /// What is there, now in `book` too: its name in it, and what the window
+    /// shows of it.
+    fn look(&self, book: &mut Book, listen: &Listen) -> Result<(String, String), String> {
+        if fetched::is_address(&self.place) {
+            let found = lists::read(&fetched::fetch(&self.place, &self.key)?, self.swap, None)?;
+            let web = Web { url: self.place.clone(), header: self.key.header.trim().to_owned(), swap: self.swap, first: Some(found.first), failed: None };
+            return Ok(taken(book, fetched::called(&self.place), Some(web), found, listen));
+        }
+        let file = &crate::settings::path(&self.place).ok_or("no file is named")?;
+        let told = |e: std::io::Error| format!("{}: {e}", file.display());
+        let mut bytes = Vec::new();
+        // (No more than is needed to say that it is too much.)
+        std::fs::File::open(file).and_then(|f| f.take(lists::LARGEST as u64 + 1).read_to_end(&mut bytes)).map_err(told)?;
+        let found = lists::read(&bytes, self.swap, None)?;
+        Ok(taken(book, file.file_name().unwrap_or_default().to_string_lossy().into_owned(), None, found, listen))
+    }
+}
+
+fn taken(book: &mut Book, from: String, web: Option<Web>, found: lists::Found, listen: &Listen) -> (String, String) {
+    let id = book.take(List { from, at: crate::journal::now(), patterns: found.patterns, words: found.words, web });
     let table = Table::new(book, &listen.vocabulary, &listen.name);
-    let at = book.lists.keys().position(|k| *k == id);
-    let rules: Vec<_> = table.rules.iter().filter(|r| r.list == at).collect();
-    let count = |is: fn(When) -> bool| rules.iter().filter(|r| is(r.when)).count();
+    let at = book.lists.keys().position(|k| *k == id).expect("it was taken");
     let names: Vec<&str> = book.lists[&id].words.iter().filter(|w| w.heard.is_empty()).map(|w| w.meant.as_str()).collect();
-    let rows = rules.iter().map(|r| json!([r.heard, r.meant, r.when.name()])).chain(names.iter().map(|n| json!(["", n, "known"])));
-    let seen = json!({
-        "kind": found.kind,
-        "sure": found.sure,
-        "patterns": found.patterns,
-        "corrections": rules.len(),
-        "names": names.len(),
-        "always": count(|w| w == When::Always),
-        "as_name": count(|w| w == When::AsName),
-        "held": count(|w| matches!(w, When::Never(_))),
-        "rows": rows.collect::<Vec<_>>(),
-    });
+    let rows = table.rules.iter().filter(|r| r.list == Some(at)).map(|r| json!([r.heard, r.meant, r.when.name()])).chain(names.iter().map(|n| json!(["", n, "known"])));
+    let mut seen = json!({"kind": found.kind, "sure": found.sure, "patterns": found.patterns, "names": names.len(), "rows": rows.collect::<Vec<_>>()});
+    seen.as_object_mut().expect("an object").extend(counted(&table, at));
     (id, seen.to_string())
 }
 
@@ -235,8 +265,8 @@ mod tests {
         listen.vocabulary = vec!["Lisbon".into()];
         let mut book = Book::default();
         book.add("Shaw", &["Show".into()]).unwrap();
-        let found = lists::read(b"Kalska,Kowalska\nKovalska,Kowalska\nshow,Shaw\nLegin,Le Guin\nyes,Jess\n", false).unwrap();
-        let (id, seen) = taken(&mut book, "names.csv".into(), found, &listen);
+        let found = lists::read(b"Kalska,Kowalska\nKovalska,Kowalska\nshow,Shaw\nLegin,Le Guin\nyes,Jess\n", false, None).unwrap();
+        let (id, seen) = taken(&mut book, "names.csv".into(), None, found, &listen);
         let seen = value(&seen);
         assert_eq!((&seen["corrections"], &seen["always"], &seen["as_name"], &seen["held"]), (&json!(5), &json!(3), &json!(1), &json!(1)));
         assert_eq!(seen["rows"][2], json!(["show", "Shaw", "as_name"]));

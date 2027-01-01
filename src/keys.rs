@@ -303,7 +303,7 @@ pub fn add(name: &str, new: &str) -> Result<(), String> {
 }
 
 /// Writes `key` to `file`, for the person's eyes alone.
-fn keep(file: &Path, key: &str) -> io::Result<()> {
+pub(crate) fn keep(file: &Path, key: &str) -> io::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     }

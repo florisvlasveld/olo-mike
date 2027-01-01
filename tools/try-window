@@ -17,6 +17,7 @@ those of the widest pages in other languages instead, to look whether all fits.
 
 import argparse
 import contextlib
+import http.server
 import importlib.machinery
 import importlib.util
 import json
@@ -40,6 +41,7 @@ loader.exec_module(open_mic)
 
 BOLD, DONE = ("invoke", {"command": "bold"}, 1000), ("done", {"message": "Hm."}, 1000)
 KEY, REFUSED = "sk-proj-0123456789-good", "sk-proj-0123456789-refused"
+LIST_KEY = "a-key-for-the-list-0123"
 CREDIT = (429, {"error": {"code": "insufficient_quota", "type": "insufficient_quota", "message": "You exceeded your current quota."}})
 FULL = (400, {"error": {"message": "request (4461 tokens) exceeds the available context size (4096 tokens), try increasing it", "type": "invalid_request_error"}})
 
@@ -290,6 +292,104 @@ def gone(s):
     s.shows("a service whose voices nobody describes has them too", 'ComboBox "Voice" value="Ada"')
     s.press("Gemini", "RadioButton")
     s.saved('voice_gemini = "default"')
+
+
+class Names(http.server.BaseHTTPRequestHandler):
+    """Somebody's list of corrections, for who has the key."""
+
+    def do_GET(self):
+        self.server.asked.append(self.path)
+        lists = self.server.lists
+        good = self.headers.get("X-Api-Key") == LIST_KEY
+        status, body = (401, b"") if not good else (200, json.dumps(lists[self.path]).encode()) if self.path in lists else (503, b"")
+        self.send_response(status)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def fetched(s):
+    """Lists from a web address: with a key, each day, and when the address fails."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Names)
+    server.daemon_threads, server.asked = True, []
+    pair = lambda heard, meant: {"heard": heard, "correct": meant}
+    server.lists = {"/team.json": [pair("Kalska", "Kowalska"), pair("Kovalska", "Kowalska"), pair("yes", "Jess")], "/old.json": [pair("Legin", "Le Guin")]}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    at = f"127.0.0.1:{server.server_port}"
+    lists, keys = s.home / ".local/share/mike/corrections", s.home / ".config/mike/keys/corrections"
+    lists.mkdir(parents=True)
+    keys.mkdir(parents=True, mode=0o700)
+    days = int(time.time()) - 3 * 86400
+    for name, meant in (("old", "Wieringa"), ("gone", "Wierenga")):
+        web = {"url": f"http://{at}/{name}.json", "header": "X-Api-Key", "swap": False, "first": None}
+        (lists / f"list-{name}.json").write_text(json.dumps({"from": f"{at}/{name}.json", "at": days, "words": [{"meant": meant, "heard": ["Wieringer"]}], "web": web}))
+        (keys / f"list-{name}").touch(0o600)
+        (keys / f"list-{name}").write_text(LIST_KEY)
+
+    def waits(what, ready):
+        end = time.monotonic() + 8
+        while not ready() and time.monotonic() < end:
+            time.sleep(0.1)
+        s.check(what, ready())
+
+    s.lisbon()
+    waits("an old list is fetched when Mike starts", lambda: "Le Guin" in (lists / "list-old.json").read_text())
+    waits("one that fails is kept as it was", lambda: "failed" in (gone := (lists / "list-gone.json").read_text()) and "Wierenga" in gone)
+    s.olo("key", s.window, "Cmd+,")
+    time.sleep(0.8)
+    s.press("Words", "Tab")
+    s.shows("the tab has what is there now", "Le Guin")
+    s.shows("and says which can’t be fetched for days", re.escape(f"Mike can’t fetch {at}/gone.json any more. Mike uses what it fetched"))
+    s.shot()
+    s.press("Import…")
+    s.shows("a list comes from a file or an address", 'ComboBox "Import from" value="A file"')
+    s.choose("Import from", "A web address")
+    asked = len(server.asked)
+    s.olo("type", s.window, f"http://{at}/team.json")
+    time.sleep(1)
+    s.check("an address isn’t looked at while it is typed", len(server.asked) == asked)
+    s.shot("Import Corrections")
+    s.press("Check Now")
+    s.shows("it says that a key is asked for", "It asks for a key, or refuses this one")
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Key", LIST_KEY)
+    s.shows("with a key it asks in which header", "Key’s header")
+    s.check("the key can’t be read on the screen", LIST_KEY not in s.tree())
+    s.olo("set", s.window, "--role", "TextInput", "--name", "Key’s header", "X-Api-Key")
+    s.press("Check Now")
+    s.shows("it says what it found", "JSON: 3 corrections")
+    s.shot("Import Corrections")
+    s.press("Import", title="Import Corrections")
+    s.shows("the tab counts it", re.escape("5 corrections from 3 lists."))
+    mine = next(f for f in lists.glob("list-*") if "team.json" in f.read_text())
+    kept = keys / mine.stem
+    s.check("its key is kept for the person’s eyes alone", kept.read_text().strip() == LIST_KEY and kept.stat().st_mode & 0o077 == 0)
+    s.press("Imported Lists…")
+    s.shows("the lists", "Fetched today at")
+    s.shows("with which one failed", "Failed today at")
+    row = lambda name: s.olo("click", s.window, "--role", "Row", "--name", next(r for r in re.findall(r'Row "([^"]+)"', s.tree()) if r.startswith(f"{at}/{name}")))
+    row("team")
+    s.shows("how careful Mike is with one", re.escape("2 are always corrected. 1 is held back."))
+    server.lists["/team.json"].append(pair("Lisbonne", "Lisbon"))
+    s.press("Check Now", title="Imported Lists")
+    s.shows("what is new there is known here", re.escape("3 are always corrected. 1 is held back."))
+    s.shot("Imported Lists")
+    team = server.lists.pop("/team.json")
+    s.press("Check Now", title="Imported Lists")
+    s.shows("it says when the address fails, and what it goes by", "The server there can’t answer now. Mike uses what it fetched today at")
+    s.check("and keeps what it had", "Lisbonne" in mine.read_text())
+    s.shot("Imported Lists")
+    server.lists["/team.json"] = team
+    s.press("Remove…", title="Imported Lists")
+    s.shows("it asks first", "Its corrections go with it")
+    s.press("Remove", title="Remove List")
+    waits("the list is gone, and its key with it", lambda: not mine.exists() and not kept.exists())
+    # (But for what these screens keep of what was typed on them.)
+    told = [f for f in s.home.rglob("*") if f.is_file() and not f.is_symlink() and f.parent != keys and "olo/screens" not in str(f) and f.stat().st_size < 1 << 22 and LIST_KEY.encode() in f.read_bytes()]
+    s.check(f"the key is written nowhere else {' '.join(str(f.relative_to(s.home)) for f in told)}".strip(), not told)
+    server.shutdown()
 
 
 def notes(s):
@@ -589,6 +689,8 @@ def look(s):
     (lists / "own.json").write_text(json.dumps({"words": own}))
     for name, meant in (("names.csv", "Wieringa"), ("people.json", "Wierenga")):
         (lists / f"list-{name.replace('.', '-')}.json").write_text(json.dumps({"from": name, "at": int(time.time()) - 86400, "words": [{"meant": meant, "heard": ["Wieringer"]}]}))
+    old, url = int(time.time()) - 3 * 86400, "http://127.0.0.1:9/names"
+    (lists / "list-a.json").write_text(json.dumps({"from": url[7:], "at": old, "words": [{"meant": "Shaw", "heard": ["Sjaw"]}], "web": {"url": url}}))
     (s.home / "two.txt").write_text("Kowalska = Kalska\nMark = Marc\nyes = Jess\n/colou?r/ = colour\n")
     last = lambda: max((w for w in json.loads(s.olo("windows", s.window)) if w["title"] != "Mike"), key=lambda w: w["id"])["title"]
     s.lisbon()
@@ -622,6 +724,17 @@ def look(s):
     s.olo("key", s.window, "Cmd+a")
     s.olo("type", s.window, "/dev/null")
     s.shows("what is wrong with one", re.escape(said["There is nothing in it."]))
+    s.press(re.search(r'ComboBox "([^"]+)" value="' + re.escape(said["A file"]), s.tree())[1], "ComboBox")
+    time.sleep(0.5)
+    s.press(said["A web address"], "MenuItem")
+    time.sleep(0.5)
+    s.olo("type", s.window, "http://127.0.0.1:9/names")
+    s.olo("key", s.window, "Tab")  # (The button beside it.)
+    s.olo("key", s.window, "Tab")
+    s.olo("type", s.window, "a")
+    s.olo("key", s.window, "Return")
+    s.shows("an address that isn’t there", re.escape(said["Nothing answers at this address."]))
+    s.shot(last())
     s.olo("key", s.window, "Escape")
     time.sleep(0.5)
     s.press(said["Imported Lists…"], title=settings)
@@ -724,6 +837,7 @@ SCENES = {
     "speaking": (speaking, {"claude": False, "settings": '[providers.openrouter]\nurl = "STAND-IN"\n'}),
     "gone": (gone, {"settings": 'voice_from = "gemini"\nvoice_gemini = "Oldie"\n[providers.openrouter]\nurl = "STAND-IN"\n', "keys": {"openrouter": "sk-or-v1-0123456789"}}),
     "corrected": (corrected, {"answers": [DONE, DONE, DONE]}),
+    "fetched": (fetched, {}),
     "notes": (notes, {"settings": SERVICE, "answers": [DONE]}),
     "first": (first, {"claude": False, "settings": '[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, BOLD, BOLD, DONE]}),
     "wrong": (wrong, {"settings": '[models]\nprovider = "openai"\n[providers.openai]\nurl = "STAND-IN"\n', "answers": [401, CREDIT, 503, 503, DONE, 401], "keys": {"openai": KEY}}),

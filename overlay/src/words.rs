@@ -117,7 +117,7 @@ mod tests {
                     for (i, _) in code.match_indices(asks).filter(|(i, _)| !code[..*i].ends_with("include_s")) {
                         let Some(word) = code[i + asks.len()..].strip_prefix('"').and_then(|r| r.split('"').next()) else { continue };
                         // (A thread's name, a file, a menu without a title, and a window nobody sees the title of.)
-                        let unseen = word.is_empty() || word.starts_with("~/") || word.starts_with("mike-") || word.starts_with('/') || word == "Mike’s highlight";
+                        let unseen = word.is_empty() || word.starts_with("~/") || word.starts_with("https://") || word == "Authorization" || word.starts_with("mike-") || word.starts_with('/') || word == "Mike’s highlight";
                         if word != "Mike" && !unseen && !known.contains(word) {
                             missing.push(word.to_owned());
                         }

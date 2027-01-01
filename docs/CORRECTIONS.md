@@ -102,8 +102,8 @@ as they do for the MCP servers.
   kept: the format, which side is which with a button to swap them, the corrections, and
   how many are in each group.
 - **Imported Lists…**, a link below the list once there is one, shows where they came
-  from, with Look Now and Remove…. What you changed or removed yourself stays that way
-  when a list is fetched again. Yours win from any other.
+  from and when, with Check Now for an address, and Remove…. What you changed or removed
+  yourself stays that way when a list is fetched again. Yours win from any other.
 
 **In the conversation**, where most mistakes are seen:
 
@@ -144,11 +144,19 @@ how many, as Floris agreed. It is hard to see what a pattern can spoil.
 
 ## Web addresses
 
-- The same formats, over `https`, or `http` on this computer itself. If the address wants
-  a key, the person gives the header's name and the key, which is kept as
-  Mike's other keys are.
-- Fetched when Mike starts and once a day, and when asked. If it fails, the last good
-  list stays, and the settings say since when.
+- The same formats, over `https`, or `http` on this computer itself. A web page, which an
+  address often gives to someone who isn't signed in, is refused.
+- If the address wants a key, the person gives it, and the header it goes in when that
+  isn't `Authorization`. Mike keeps it in a file of its own (`keys/corrections/` beside the
+  settings, mode 600), and sends it to that address only: with a key it goes along with no
+  redirect.
+- In the window an address is looked at when the person says so (Check Now, or Return), and
+  not while it is typed: half an address may be somebody else's.
+- Fetched when Mike starts and once a day, and when asked. If it fails, Mike tries again
+  each hour, and the last good list stays. Imported Lists says why it failed and which list
+  Mike goes by. After two days the tab Words says so too.
+- A list that doesn't say which word is the misheard one is read as it was when the person
+  looked at it, also when its words change later.
 - What is new goes through the same check, and Mike says how many it held back.
 - What is gone at the address goes from Mike too, but for what the person changed or
   turned off.
@@ -167,7 +175,9 @@ it later. That is why it can't touch the words that steer Mike.
 - **One place for the rules:** `mike-core` reads, checks and changes the lists. The window
   asks it to (`mike words`), and a Mike that runs sees that a file has changed.
 - **Tried** by `tools/try-window corrected`, which says a name through a microphone that is no
-  person's: heard wrong, corrected from the conversation, and right the next time.
+  person's: heard wrong, corrected from the conversation, and right the next time. And by
+  `tools/try-window fetched`, with a server of its own that asks for a key, gets a longer
+  list, and breaks.
 - **The journal** has what was heard and what it became, as it has the words now.
 - **Time:** 0.13 ms for a sentence with 5,000 corrections
   ([MEASURED.md](MEASURED.md#corrections)). Judging them takes 90 ms, so Mike does that
@@ -182,7 +192,7 @@ Each ends in a commit.
    with a list made to do harm, which has every ordinary word of the commands in `tests` as
    a misheard name: only a word with a capital inside a sentence may change. Done.
 3. **The window,** import from a file, and correcting from the conversation. Done.
-4. **Web addresses,** with a server of the test's own.
+4. **Web addresses,** with a server of the test's own. Done.
 5. **The README:** a part of its own on corrections, with the formats, an example file and
    a picture, and the places that speak of `vocabulary` today. DESIGN.md, MEASURED.md and
    NEWS.md too.

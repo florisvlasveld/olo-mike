@@ -27,6 +27,7 @@ pub mod ear;
 pub mod endpoint;
 pub mod eval;
 pub mod fast;
+pub mod fetched;
 pub mod figures;
 pub mod guard;
 pub mod jobs;

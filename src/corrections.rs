@@ -69,6 +69,31 @@ pub struct List {
     #[serde(skip_serializing_if = "is_none")]
     pub patterns: usize,
     pub words: Vec<Word>,
+    /// Where it is fetched, when it has an address ([`crate::fetched`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<Web>,
+}
+
+/// A list's address, and how it is read. Its key is kept apart.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Web {
+    pub url: String,
+    /// The header its key goes in; empty for `Authorization`.
+    pub header: String,
+    /// Its sides the other way round than Mike takes them by itself.
+    pub swap: bool,
+    /// Which side Mike took for the misheard one when the person looked.
+    pub first: Option<bool>,
+    /// The last time it was looked at, when that failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Failed>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Failed {
+    pub at: u64,
+    pub why: String,
 }
 
 fn is_none(n: &usize) -> bool {
@@ -222,7 +247,12 @@ impl Book {
     /// Takes `list` in the place of the one from the same place, or as a new
     /// one; its name.
     pub fn take(&mut self, list: List) -> String {
-        let had = self.lists.iter().find(|(_, l)| l.from == list.from).map(|(id, _)| id.clone());
+        let same = |l: &List| match (&l.web, &list.web) {
+            (Some(a), Some(b)) => a.url == b.url,
+            (None, None) => l.from == list.from,
+            _ => false,
+        };
+        let had = self.lists.iter().find(|(_, l)| same(l)).map(|(id, _)| id.clone());
         let id = had.unwrap_or_else(|| {
             let plain: String = list.from.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
             let plain = plain.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");

@@ -910,7 +910,7 @@ fn listen(o: &Options) -> Result<(), String> {
     // Olo's labels in every language spoken, before the first command.
     std::thread::spawn(mike::tongue::warm);
     // (A long list of corrections takes a tenth of a second to judge.)
-    std::thread::spawn(mike::corrections::now);
+    std::thread::spawn(mike::fetched::keep_up);
     live.out.start_bar(&o.screen);
     live.follow_bar();
     let (conversation, spend, ledger, out) = (live.conversation.clone(), live.spend.clone(), live.ledger.clone(), live.out.clone());

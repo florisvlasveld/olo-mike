@@ -4531,17 +4531,269 @@ zh-Hant: {}匯入
 ja: {}にインポート
 ko: {} 가져옴
 
-Import a file again to bring its list up to date. What you changed or removed yourself stays that way.
-nl: Importeer een bestand opnieuw om de lijst bij te werken. Wat je zelf hebt gewijzigd of verwijderd, blijft zo.
-de: Importieren Sie eine Datei erneut, um ihre Liste zu aktualisieren. Was Sie selbst geändert oder entfernt haben, bleibt so.
-fr: Importez à nouveau un fichier pour mettre sa liste à jour. Ce que vous avez changé ou retiré vous-même reste ainsi.
-es: Vuelva a importar un archivo para actualizar su lista. Lo que usted haya cambiado o quitado se queda así.
-it: Importa di nuovo un file per aggiornare la sua lista. Quello che hai cambiato o rimosso tu resta così.
-pt-BR: Importe um arquivo de novo para atualizar a lista dele. O que você mesmo mudou ou removeu fica assim.
-zh-Hans: 再次导入文件即可更新它的列表。你自己更改或移除的内容保持不变。
-zh-Hant: 再次匯入檔案即可更新它的清單。你自己更改或移除的內容保持不變。
-ja: ファイルをもう一度インポートすると、リストが新しくなります。自分で変えたものや削除したものはそのままです。
-ko: 파일을 다시 가져오면 목록이 새로워집니다. 직접 바꾸거나 제거한 것은 그대로 남습니다.
+Mike looks at a web address once a day. Import a file again to bring its list up to date. What you changed or removed yourself stays that way.
+nl: Mike kijkt eens per dag op een webadres. Importeer een bestand opnieuw om de lijst bij te werken. Wat je zelf hebt gewijzigd of verwijderd, blijft zo.
+de: Mike sieht einmal am Tag unter einer Webadresse nach. Importieren Sie eine Datei erneut, um ihre Liste zu aktualisieren. Was Sie selbst geändert oder entfernt haben, bleibt so.
+fr: Mike regarde une adresse web une fois par jour. Importez à nouveau un fichier pour mettre sa liste à jour. Ce que vous avez changé ou retiré vous-même reste ainsi.
+es: Mike mira en una dirección web una vez al día. Vuelva a importar un archivo para actualizar su lista. Lo que usted haya cambiado o quitado se queda así.
+it: Mike guarda un indirizzo web una volta al giorno. Importa di nuovo un file per aggiornare la sua lista. Quello che hai cambiato o rimosso tu resta così.
+pt-BR: O Mike olha um endereço web uma vez por dia. Importe um arquivo de novo para atualizar a lista dele. O que você mesmo mudou ou removeu fica assim.
+zh-Hans: Mike 每天查看一次网址。再次导入文件即可更新它的列表。你自己更改或移除的内容保持不变。
+zh-Hant: Mike 每天查看一次網址。再次匯入檔案即可更新它的清單。你自己更改或移除的內容保持不變。
+ja: Mike はウェブアドレスを 1 日 1 回見ます。ファイルをもう一度インポートすると、リストが新しくなります。自分で変えたものや削除したものはそのままです。
+ko: Mike는 웹 주소를 하루에 한 번 확인합니다. 파일을 다시 가져오면 목록이 새로워집니다. 직접 바꾸거나 제거한 것은 그대로 남습니다.
+
+Import from:
+nl: Uit:
+de: Aus:
+fr: Depuis :
+es: Desde:
+it: Da:
+pt-BR: De:
+zh-Hans: 来源：
+zh-Hant: 來源：
+ja: 読み込み元:
+ko: 가져올 곳:
+
+A file
+nl: Een bestand
+de: Einer Datei
+fr: Un fichier
+es: Un archivo
+it: Un file
+pt-BR: Um arquivo
+zh-Hans: 文件
+zh-Hant: 檔案
+ja: ファイル
+ko: 파일
+
+A web address
+nl: Een webadres
+de: Einer Webadresse
+fr: Une adresse web
+es: Una dirección web
+it: Un indirizzo web
+pt-BR: Um endereço web
+zh-Hans: 网址
+zh-Hant: 網址
+ja: ウェブアドレス
+ko: 웹 주소
+
+Header:
+nl: Header:
+de: Header:
+fr: En-tête :
+es: Cabecera:
+it: Header:
+pt-BR: Cabeçalho:
+zh-Hans: 标头：
+zh-Hant: 標頭：
+ja: ヘッダー:
+ko: 헤더:
+
+Key’s header
+nl: Header van de sleutel
+de: Header des Schlüssels
+fr: En-tête de la clé
+es: Cabecera de la clave
+it: Header della chiave
+pt-BR: Cabeçalho da chave
+zh-Hans: 密钥的标头
+zh-Hant: 金鑰的標頭
+ja: キーのヘッダー
+ko: 키의 헤더
+
+Only if the address asks for one
+nl: Alleen als het adres erom vraagt
+de: Nur wenn die Adresse einen verlangt
+fr: Seulement si l’adresse en demande une
+es: Solo si la dirección pide una
+it: Solo se l’indirizzo ne chiede una
+pt-BR: Só se o endereço pedir uma
+zh-Hans: 仅当网址需要时
+zh-Hant: 僅在網址要求時
+ja: アドレスが求めるときだけ
+ko: 주소에서 요구할 때만
+
+Mike looks at this address when it starts and once a day. You see what is there before Mike keeps it.
+nl: Mike kijkt op dit adres als het start en eens per dag. Je ziet wat er staat voordat Mike het bewaart.
+de: Mike sieht beim Start und einmal am Tag unter dieser Adresse nach. Sie sehen, was dort steht, bevor Mike es behält.
+fr: Mike regarde cette adresse à son démarrage et une fois par jour. Vous voyez ce qu’elle contient avant que Mike ne le garde.
+es: Mike mira en esta dirección al iniciarse y una vez al día. Verá lo que hay antes de que Mike lo guarde.
+it: Mike guarda questo indirizzo all’avvio e una volta al giorno. Vedi che cosa contiene prima che Mike lo conservi.
+pt-BR: O Mike olha este endereço ao iniciar e uma vez por dia. Você vê o que há nele antes de o Mike guardar.
+zh-Hans: Mike 会在启动时以及每天查看一次此网址。Mike 保存之前，你会看到其中的内容。
+zh-Hant: Mike 會在啟動時以及每天查看一次此網址。Mike 儲存之前，你會看到其中的內容。
+ja: Mike は起動したときと 1 日 1 回、このアドレスを見ます。Mike が保存する前に中身を確かめられます。
+ko: Mike는 시작할 때와 하루에 한 번 이 주소를 확인합니다. Mike가 보관하기 전에 내용을 볼 수 있습니다.
+
+Failed {}
+nl: Mislukt {}
+de: Fehler {}
+fr: Échec {}
+es: Falló {}
+it: Non riuscita {}
+pt-BR: Falhou {}
+zh-Hans: {}失败
+zh-Hant: {}失敗
+ja: {}に失敗
+ko: {} 실패
+
+Fetched {}
+nl: Opgehaald {}
+de: Abgerufen {}
+fr: Récupérée {}
+es: Obtenida {}
+it: Recuperata {}
+pt-BR: Obtida {}
+zh-Hans: {}获取
+zh-Hant: {}取得
+ja: {}に取得
+ko: {} 받아 옴
+
+Mike uses what it fetched {}.
+nl: Mike gebruikt wat het {} heeft opgehaald.
+de: Mike nutzt, was es {} abgerufen hat.
+fr: Mike utilise ce qu’il a récupéré {}.
+es: Mike usa lo que obtuvo {}.
+it: Mike usa quello che ha recuperato {}.
+pt-BR: O Mike usa o que obteve {}.
+zh-Hans: Mike 使用{}获取的内容。
+zh-Hant: Mike 使用{}取得的內容。
+ja: Mike は{}に取得したものを使います。
+ko: Mike는 {}에 받아 온 것을 사용합니다.
+
+Mike can’t fetch {} any more.
+nl: Mike kan {} niet meer ophalen.
+de: Mike kann {} nicht mehr abrufen.
+fr: Mike ne peut plus récupérer {}.
+es: Mike ya no puede obtener {}.
+it: Mike non riesce più a recuperare {}.
+pt-BR: O Mike não consegue mais obter {}.
+zh-Hans: Mike 无法再获取 {}。
+zh-Hant: Mike 無法再取得 {}。
+ja: Mike は {} を取得できなくなりました。
+ko: Mike가 {}을(를) 더는 받아 올 수 없습니다.
+
+This is a web page, and no list of corrections.
+nl: Dit is een webpagina en geen lijst met correcties.
+de: Das ist eine Webseite und keine Liste mit Korrekturen.
+fr: C’est une page web, et non une liste de corrections.
+es: Esto es una página web, no una lista de correcciones.
+it: Questa è una pagina web, non un elenco di correzioni.
+pt-BR: Isto é uma página web, e não uma lista de correções.
+zh-Hans: 这是一个网页，不是更正列表。
+zh-Hant: 這是一個網頁，不是更正清單。
+ja: これはウェブページで、訂正のリストではありません。
+ko: 이것은 웹 페이지이며 고침 목록이 아닙니다.
+
+Mike looks only at https addresses, and at http on this computer.
+nl: Mike kijkt alleen op https-adressen, en met http op deze computer.
+de: Mike sieht nur unter https-Adressen nach, und mit http auf diesem Computer.
+fr: Mike ne regarde que les adresses https, et http sur cet ordinateur.
+es: Mike solo mira en direcciones https, y en http en este ordenador.
+it: Mike guarda solo gli indirizzi https, e http su questo computer.
+pt-BR: O Mike só olha endereços https, e http neste computador.
+zh-Hans: Mike 只查看 https 网址，以及这台电脑上的 http 网址。
+zh-Hant: Mike 只查看 https 網址，以及這台電腦上的 http 網址。
+ja: Mike が見るのは https のアドレスと、このコンピュータの http だけです。
+ko: Mike는 https 주소와 이 컴퓨터의 http 주소만 확인합니다.
+
+Mike can’t send this key, or not in this header.
+nl: Mike kan deze sleutel niet sturen, of niet in deze header.
+de: Mike kann diesen Schlüssel nicht senden, oder nicht in diesem Header.
+fr: Mike ne peut pas envoyer cette clé, ou pas dans cet en-tête.
+es: Mike no puede enviar esta clave, o no en esta cabecera.
+it: Mike non può inviare questa chiave, o non in questo header.
+pt-BR: O Mike não pode enviar esta chave, ou não neste cabeçalho.
+zh-Hans: Mike 无法发送此密钥，或无法放在此标头中发送。
+zh-Hant: Mike 無法傳送此金鑰，或無法放在此標頭中傳送。
+ja: Mike はこのキーを送れないか、このヘッダーでは送れません。
+ko: Mike가 이 키를 보낼 수 없거나 이 헤더로는 보낼 수 없습니다.
+
+It sends Mike on to another address. Give that one.
+nl: Het stuurt Mike door naar een ander adres. Geef dat.
+de: Es leitet Mike an eine andere Adresse weiter. Geben Sie diese an.
+fr: Elle renvoie Mike vers une autre adresse. Donnez celle-là.
+es: Envía a Mike a otra dirección. Indique esa.
+it: Rimanda Mike a un altro indirizzo. Indica quello.
+pt-BR: Ele envia o Mike a outro endereço. Informe esse.
+zh-Hans: 它把 Mike 转到另一个网址。请填写那个网址。
+zh-Hant: 它把 Mike 轉到另一個網址。請填寫那個網址。
+ja: 別のアドレスに転送されます。転送先のアドレスを入れてください。
+ko: Mike를 다른 주소로 보냅니다. 그 주소를 입력하세요.
+
+Nothing answers at this address.
+nl: Op dit adres antwoordt niets.
+de: Unter dieser Adresse antwortet nichts.
+fr: Rien ne répond à cette adresse.
+es: Nada responde en esta dirección.
+it: Nessuno risponde a questo indirizzo.
+pt-BR: Nada responde neste endereço.
+zh-Hans: 此网址没有回应。
+zh-Hant: 此網址沒有回應。
+ja: このアドレスは応答しません。
+ko: 이 주소에서 응답이 없습니다.
+
+It asks for a key, or refuses this one.
+nl: Het vraagt om een sleutel, of weigert deze.
+de: Es wird ein Schlüssel verlangt, oder dieser wird abgelehnt.
+fr: Elle demande une clé, ou refuse celle-ci.
+es: Pide una clave, o rechaza esta.
+it: Chiede una chiave, o rifiuta questa.
+pt-BR: Ele pede uma chave, ou recusa esta.
+zh-Hans: 它需要密钥，或拒绝了此密钥。
+zh-Hant: 它需要金鑰，或拒絕了此金鑰。
+ja: キーが必要か、このキーが拒否されました。
+ko: 키를 요구하거나 이 키를 거부합니다.
+
+There is nothing at this address.
+nl: Op dit adres staat niets.
+de: Unter dieser Adresse gibt es nichts.
+fr: Il n’y a rien à cette adresse.
+es: No hay nada en esta dirección.
+it: Non c’è nulla a questo indirizzo.
+pt-BR: Não há nada neste endereço.
+zh-Hans: 此网址没有任何内容。
+zh-Hant: 此網址沒有任何內容。
+ja: このアドレスには何もありません。
+ko: 이 주소에는 아무것도 없습니다.
+
+The server there can’t answer now.
+nl: De server daar kan nu niet antwoorden.
+de: Der Server dort kann gerade nicht antworten.
+fr: Le serveur ne peut pas répondre pour le moment.
+es: El servidor no puede responder ahora.
+it: Il server ora non può rispondere.
+pt-BR: O servidor não pode responder agora.
+zh-Hans: 那里的服务器现在无法回应。
+zh-Hant: 那裡的伺服器現在無法回應。
+ja: サーバーがいま応答できません。
+ko: 그곳의 서버가 지금 응답할 수 없습니다.
+
+It doesn’t give a list.
+nl: Het geeft geen lijst.
+de: Es wird keine Liste geliefert.
+fr: Elle ne donne pas de liste.
+es: No da ninguna lista.
+it: Non fornisce un elenco.
+pt-BR: Ele não fornece uma lista.
+zh-Hans: 它没有给出列表。
+zh-Hant: 它沒有給出清單。
+ja: リストが返ってきません。
+ko: 목록을 주지 않습니다.
+
+It stopped halfway.
+nl: Het stopte halverwege.
+de: Es brach mittendrin ab.
+fr: Elle s’est arrêtée à mi-chemin.
+es: Se detuvo a medias.
+it: Si è interrotto a metà.
+pt-BR: Parou no meio.
+zh-Hans: 传到一半就中断了。
+zh-Hant: 傳到一半就中斷了。
+ja: 途中で止まりました。
+ko: 중간에 멈췄습니다.
 
 Remove List
 nl: Lijst verwijderen
